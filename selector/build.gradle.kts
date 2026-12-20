@@ -37,3 +37,11 @@ kotlin {
         }
     }
 }
+
+// Local, read-only page replay. Keep the CLI and JSON adapter off production classpaths.
+val pageTest = kotlin.targets.getByName("jvm").compilations.getByName("test")
+tasks.register<JavaExec>("verifyPages") {
+    classpath(pageTest.output.allOutputs, pageTest.runtimeDependencyFiles)
+    mainClass.set("li.songe.selector.PageReplayKt")
+    standardInput = System.`in`
+}
