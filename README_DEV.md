@@ -453,21 +453,66 @@ repository root. Python 3 and ADB are sufficient. For multiple devices, select o
 python3 scripts/analyze_app_page.py --package com.jingdong.app.mall --label 首页 --label 逛
 ```
 
-Press Enter on a normal page, then twice on the target page (vary the content or let
-the bottom bar disappear), then once after returning. Use `--targets N` to change the
-number of target samples or `--inspect` for a single snapshot. The script reports
-the foreground activity and the centers and selection states of clickable controls
-matching the supplied public labels. It never taps, presses Back or installs a rule.
+Press Enter on a normal page, twice on the target (change content or scroll), then
+after returning. Repeat `--route` for different entry points. Each route gets its own
+before/after controls. `--targets N` sets the number of target samples per route.
+For a quick check, use `--inspect --structure`. Labels match exact public text or
+descriptions and report the nearest clickable ancestor's center and selected state.
+The script never taps, presses Back or installs anything.
 
-The JSON lists up to eight candidate selectors shared by all target samples and absent
-from both controls. Pick a small stable subset and test it on unrelated screens and
-repeat visits. An empty list means the tool found no distinguishing resource IDs.
-A hidden address bar, custom drawing or a changing activity can prevent capture.
-Check selectors with the actual matcher and verify the action on a device.
+The top-level `matches` contains suggestions common to all targets. Check `groups`
+when different screens serve the same feature. Routes can share a group when they
+share an Activity and a stable candidate absent from all controls. Heuristics favor
+unique containers and descriptive IDs. For ID-less screens, inspect sibling order,
+parent/child relationships and child counts. Use `--limit 16` to see more than eight
+suggestions. Ranking and grouping are hints. Test nearby screens, especially other
+pages hosted by the same Activity.
 
-The UI hierarchy stays in memory. Only use public navigation names as labels.
-Treat activity names, resource IDs and coordinates as local debugging data.
-Use synthetic fixtures in tests and do not publish device output.
+### Save, replay and draft
+
+Use a fresh local directory. Only include public route names and navigation labels.
+The following commands illustrate a multi-entry comparison and offline iteration.
+
+```bash
+work=$(mktemp -d)
+python3 scripts/analyze_app_page.py --package com.tencent.mm \
+  --route 发现 --route 搜索 --route 好友资料 --label 返回 --label Back \
+  --save "$work/samples.json"
+python3 scripts/analyze_app_page.py --package com.tencent.mm \
+  --replay "$work/samples.json" --draft "$work/draft" --key 99001
+python3 scripts/analyze_app_page.py --package com.tencent.mm \
+  --replay "$work/samples.json" --verify "$work/draft/group.json"
+```
+
+`--save` writes a new file, including the package version when available. Replay
+does not need ADB. `--draft` chooses up to two candidates per group and proposes
+a Back action. It requires a positive group key and a new output directory. Only
+after successful replay does it write the app group, sanitized samples, Kotlin test
+and checklist with test instructions. Review key conflicts, localizations, action
+choice and false positives before integrating. Regenerate synthetic fixtures for
+committed tests. Never commit captured device samples.
+
+`--verify` and `--draft` use the repository JDK 21 and Android SDK via
+`scripts/verify-local.sh`. The test-only `:selector:verifyPages` task runs the real
+Kotlin selector parser and matcher. It accepts app group JSON with array fields
+and checks Activity prefixes, matches, alternatives and exclusions against the root
+and descendants. Results list **one-based rule positions** per sample. A mismatch
+exits nonzero. For one live screen use `--inspect --verify path/to/group.json`
+with `--expect target` or `--expect control`. Without an expectation this only
+reports hits. Include all required public `text` and `desc` values via `--label`
+at capture time. Other strings are discarded and cannot be recovered by replay.
+
+Raw XML stays in memory. Password subtrees and foreign packages are skipped.
+Removing even one child changes sibling positions and child counts. Such samples
+(and legacy samples without a topology marker or captures with synthetic roots)
+are inspection-only: do not treat their tree as a model of the device. The tool
+will not generate structural candidates from them, verify them, or export drafts.
+Recapture a clean page to verify; do not manually mark a filtered capture complete.
+Treat structural output, IDs, public labels, app versions and navigation coordinates
+as local debugging data. Visibility is inferred from the UIAutomator dump when
+unspecified. Replay excludes geometry, editable state and runtime-only attributes.
+It does not emulate version gates, timing, fast queries, navigation or Android
+accessibility events. Test the action separately on a device.
 
 ## Suggested Reading Order
 

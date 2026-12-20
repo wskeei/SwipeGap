@@ -1,6 +1,6 @@
 ---
 name: analyze-app-page
-description: 使用 SwipeGap 的 ADB 工具分析已连接 Android 设备上的页面，定位公开导航控件，对比普通页和目标页，为页面级退出预设筛选或排查选择器。适用于“只屏蔽某个频道”“这个页面漏拦或误拦”等需要真机页面证据的请求。整应用限时、网址规则和纯选择器语法问题无需调用。
+description: 使用 SwipeGap 的 ADB 工具分析已连接 Android 设备上的页面，定位公开导航控件，对比多入口与无 ID 页面，用真实选择器回放脱敏样本，生成和排查页面级退出预设。适用于“只屏蔽某个频道”“这个页面漏拦或误拦”等需要真机页面证据的请求。整应用限时、网址规则和纯选择器语法问题无需调用。
 ---
 
 # 分析 Android 页面
@@ -29,9 +29,35 @@ python3 scripts/analyze_app_page.py --package com.jingdong.app.mall --label 首�
 
 脚本只读取页面。仅在用户授权的范围内导航，点击前用当前页面核对目标，避免沿用旧坐标。锁屏、设备未授权或前台不符时停止采集，说明需要恢复的状态。若 Activity 在采集中变化，待页面稳定后重新对比。
 
-## 判断与交付
+## 多入口与无 ID 页面
 
-- 标准错误流显示每次采样的 Activity、节点数和指定公开按钮的状态及中心位置。`--label` 只匹配可点击节点的完整文字或内容描述。未列出按钮时，不能据此判定页面不存在。
-- 标准输出的 JSON 提供 `activityIds` 和最多八个 `matches` 候选。对比模式取目标样本交集，再排除两次普通页出现的控件。`--inspect` 只提供单页线索。优先验证页面专属容器和导航结构，避免整组照搬。候选为空时说明缺失的证据，检查独立 Activity 或换用更有代表性的样本。
-- 汇报推荐的最小识别条件、容易混淆的页面、实际验证过的返回路径和未验证项。仅使用公开导航词作参数。原始控件树、屏幕内容、设备标识和采集输出留在本地，测试使用合成数据。
-- 仅当用户要求实现或修复预设时，参照 `app/src/main/assets/jd-discovery.json`、`AppRulePreset.kt` 和 `JdDiscoveryTest.kt` 接入本地订阅，核对中英文资源。用真实选择器匹配器覆盖目标页、相似普通页、隐藏与缺失控件。分别记录页面观察、自动化测试和安装后真机验证结果。
+先问清或从已有证据确定需要覆盖的入口。用 `--inspect --structure` 查看脱敏层级。公开导航词完整匹配文字或描述后，工具会向上寻找最近的可点击节点。坐标只供当次核对。不要为找入口输出原始 XML。遇到共享 Activity 时，同时采集相似的普通页。
+
+多入口排查优先一次采完，保存在权限受限的临时目录。用公开入口名作 `--route`，每条入口都按普通页、目标页、返回后普通页的顺序采集。将选择器依赖的公开文字和描述逐个加入 `--label`，其他文字不会保留。
+
+```bash
+work=$(mktemp -d)
+python3 scripts/analyze_app_page.py --package com.tencent.mm \
+  --route 发现 --route 搜索 --route 好友资料 --label 返回 --label Back --save "$work/samples.json"
+python3 scripts/analyze_app_page.py --package com.tencent.mm --replay "$work/samples.json" --structure --limit 16
+```
+
+- 标准错误流报告 Activity、节点数和指定按钮。JSON 中 `matches` 是所有目标样本共有且普通页未出现的候选。不同页面可能没有共同候选，检查 `groups` 内的入口、Activity 和样本数。
+- 同一 Activity 且存在共同区分特征的入口可合并。优先核对独有容器，缺少资源 ID 时检查父子关系、相邻兄弟和子节点数。候选默认最多八个，排序考虑容器、唯一性和短 ID。位置和子节点数量可能随内容、语言或版本改变，需要额外采样。
+- 如果对照不足或采集中 Activity 改变，重新采集。不要只凭通用 Activity、返回按钮、普通文字或候选排序决定退出。
+
+## 验证和交付
+
+`--verify` 与 `--draft` 通过仓库 JDK 21 和 Android SDK 调用 JVM 选择器。已有规则优先用 `--verify` 指向实际应用规则组 JSON。也可用 `--inspect --verify 文件 --expect target` 或 `--expect control` 做单页核对。未指定预期的单页只报告命中。
+
+```bash
+python3 scripts/analyze_app_page.py --package com.tencent.mm --replay "$work/samples.json" \
+  --draft "$work/draft" --key 99001
+python3 scripts/analyze_app_page.py --package com.tencent.mm --replay "$work/samples.json" \
+  --verify "$work/draft/group.json"
+```
+
+- 草稿使用每组前两个以内的候选和返回动作。编号仅为示例。缺少独有证据或复验不符时不会导出。检查 `verification` 逐页预期、实际结果和命中规则序号（从 1 开始）。出现误拦或漏拦时检查公开词、层级变化和分组，再修改规则回放。
+- 只在新目录生成规则组、脱敏树、Kotlin 测试和检查清单。原始树、设备样本、入口、版本与输出留在本地。只提交合成测试数据。详见 [README_DEV](../../../README_DEV.md#compare-android-pages-for-a-local-preset)。
+- 回放验证页面选择器，不执行动作。无法复现系统事件、权限、冷却、版本限制和实际返回落点。分别汇报页面观察、选择器复验、安装后真机结果和未覆盖项。
+- 仅当用户要求实现或修复预设时，参照 `app/src/main/assets/jd-discovery.json`、`AppRulePreset.kt` 和 `JdDiscoveryTest.kt` 接入本地订阅，核对编号、动作、中英文资源和隐藏或缺失控件。

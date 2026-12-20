@@ -9,12 +9,14 @@ All notable SwipeGap changes are documented here. The format follows
 ### 中文
 
 - 新增可选的「朋友圈-打开即退出」预设。识别到动态列表或好友的个人相册时返回上一页，不隐藏入口。
+- 页面分析工具支持多入口分组、无资源 ID 的布局分析、脱敏样本回放和规则草稿生成，可用项目选择器验证误拦与漏拦。
 - 重构分析页与数字自律复盘：将订阅与内置规则自动执行纳入统计、时段分布与按规则组拆分的横向排行，仅存在自动执行记录时不再显示空态；默认自动选中当前范围有数据的榜单与趋势维度。
 - 分析页收束为守护大盘、高频排行、时段分布与节律变化四块主卡片；重做「与上期平均值对比」为全宽对比行与变化徽章，将统计口径与隐私说明收纳至弹窗，复盘页置顶明细记录并增加取消与自动执行快捷入口。
 
 ### English
 
 - Added an optional preset that goes back when you open the social feed or a contact’s photo album. The entry points remain available.
+- Added multi-route page comparisons, ID-less layout analysis, sanitized replay and rule drafts checked with the project selector engine.
 - Redesigned Analytics and Self-Discipline Review: included subscription and built-in rule automatic actions in totals, period bars, and per-rule-group horizontal rankings, fixed empty-state handling when only automatic actions exist, and auto-selected populated ranking tabs and trend metrics.
 - Streamlined Analytics into four core cards (Guarded overview, Top activity, Activity by period, and Rhythm & comparison), replaced dense comparison tiles with full-width rows and delta badges, moved metric definitions into an info dialog, and prioritized recent records with cancellation and auto-action shortcuts in Review.
 
