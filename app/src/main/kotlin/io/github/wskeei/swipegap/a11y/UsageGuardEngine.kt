@@ -1,6 +1,9 @@
 package io.github.wskeei.swipegap.a11y
 
 import android.content.Intent
+import android.os.SystemClock
+import io.github.wskeei.swipegap.data.RuleUsageRequestConfig
+import io.github.wskeei.swipegap.util.UsageGuardQuotaPolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -60,6 +63,11 @@ object UsageGuardEngine {
     val appProfilesFlow = DbSet.usageGuardAppProfileDao.queryAll()
         .stateIn(appScope, SharingStarted.Eagerly, emptyList())
 
+    val ruleUsageConfigsFlow = DbSet.ruleUsageRequestConfigDao.queryAll()
+        .stateIn(appScope, SharingStarted.Eagerly, emptyList())
+    val globalLockFlow = DbSet.usageGuardLockDao.getLock()
+        .stateIn(appScope, SharingStarted.Eagerly, null)
+
     val tagsFlow = DbSet.usageGuardTagDao.queryAll()
         .stateIn(appScope, SharingStarted.Eagerly, emptyList())
 
@@ -104,38 +112,36 @@ object UsageGuardEngine {
         )
     }
 
-    fun onRequestOverlayStopped(appId: String?) {
+    fun onRequestOverlayStopped(targetKey: String?, appId: String? = targetKey) {
         appScope.launch(Dispatchers.IO) {
             stateMutex.withLock {
-                blockingOverlayState.clearRequest(appId)
-                val owner = sdpRuntimeFeatureCoordinator.currentOwner() ?: return@withLock
-                val token = appChangeToken.get()
-                if (appId != null && !isCurrentRequest(appId, owner, token)) return@withLock
-                if (appId == null) return@withLock
-                if (topActivityFlow.value.appId != appId) {
-                    stopCountdownOverlay(appId = appId, owner = owner, token = token)
-                    return@withLock
+                val cleared = blockingOverlayState.clearRequest(targetKey)
+                if (targetKey == null || appId == null) return@withLock
+                val granted = DbSet.usageGuardRecordDao.getActiveRecord(targetKey) != null
+                if (!granted && cleared && UsageGuardPolicy.isRuleTargetKey(targetKey)) {
+                    blockingOverlayState.markRuleCancelled(targetKey, SystemClock.elapsedRealtime())
                 }
-                val record = DbSet.usageGuardRecordDao.getActiveRecord(appId) ?: run {
-                    stopCountdownOverlay(appId = appId, owner = owner, token = token)
-                    return@withLock
+                if (topActivityFlow.value.appId != appId && cleared) {
+                    syncAfterRequest(topActivityFlow.value.appId)
+                } else if (granted || UsageGuardPolicy.isRuleTargetKey(targetKey)) {
+                    syncAfterRequest(appId)
                 }
-                scheduleExpiryWatch(record, owner, token)
-                syncCountdownOverlay(
-                    activeRecord = record,
-                    foregroundAppId = appId,
-                    owner = owner,
-                    token = token,
-                )
             }
         }
+    }
+
+    private suspend fun syncAfterRequest(appId: String) {
+        val owner = sdpRuntimeFeatureCoordinator.currentOwner() ?: return
+        val token = appChangeToken.get()
+        if (isCurrentRequest(appId, owner, token)) handleAppChanged(appId, owner, token)
     }
 
     fun onTimeoutOverlayStopped(appId: String?) {
         appScope.launch {
             stateMutex.withLock {
-                blockingOverlayState.clearTimeout(appId)
-                if (sdpRuntimeFeatureCoordinator.currentOwner() == null) return@withLock
+                val cleared = blockingOverlayState.clearTimeout(appId)
+                val foreground = topActivityFlow.value.appId
+                if (cleared && foreground != appId) syncAfterRequest(foreground)
             }
         }
     }
@@ -165,14 +171,11 @@ object UsageGuardEngine {
                 // that new runtime.
                 if (sdpRuntimeFeatureCoordinator.currentOwner() != null) return@withLock
                 val disconnectedAppId = lastProtectedAppId
-                val disconnectedRecordId = disconnectedAppId?.let { appId ->
-                    DbSet.usageGuardRecordDao.getActiveRecord(appId)?.id
-                }
-                if (disconnectedRecordId != null) {
-                    // A process/runtime handoff is not proof that the user left at a known
-                    // timestamp. Invalidate a resumable candidate instead of overestimating the
-                    // next request's gap.
-                    DbSet.usageGuardRecordDao.markUsageStarted(disconnectedRecordId)
+                // A runtime handoff is not evidence of a real departure.
+                if (disconnectedAppId != null) {
+                    DbSet.usageGuardRecordDao.getActiveRecordsForApp(disconnectedAppId).forEach {
+                        DbSet.usageGuardRecordDao.markUsageStarted(it.id)
+                    }
                 }
                 lastProtectedAppId = null
                 cancelExpiryWatch()
@@ -202,7 +205,7 @@ object UsageGuardEngine {
         appScope.launch {
             stateMutex.withLock {
                 when (kind) {
-                    "request" -> blockingOverlayState.clearRequest(appId)
+                    "request" -> blockingOverlayState.requestMountFailed(appId)
                     "timeout" -> blockingOverlayState.clearTimeout(appId)
                     "countdown" -> {
                         val activeLease = countdownOverlayLease.get()
@@ -217,28 +220,25 @@ object UsageGuardEngine {
                     }
                 }
             }
+            sdpRuntimeFeatureCoordinator.invalidateCurrentApp("usage-guard-overlay-mount-failed")
         }
-        sdpRuntimeFeatureCoordinator.invalidateCurrentApp("usage-guard-overlay-mount-failed")
         LogUtils.d("usage guard overlay mount failed", "kind=$kind")
     }
 
-    fun onRequestGranted(appId: String) {
+    fun onRequestGranted(targetKey: String, appId: String = targetKey) {
         appScope.launch(Dispatchers.IO) {
             stateMutex.withLock {
-                blockingOverlayState.clearRequest(appId)
-                val owner = sdpRuntimeFeatureCoordinator.currentOwner() ?: return@withLock
-                val token = appChangeToken.get()
-                if (!isCurrentRequest(appId, owner, token)) return@withLock
-                lastProtectedAppId = appId
-                val record = DbSet.usageGuardRecordDao.getActiveRecord(appId) ?: run {
-                    stopCountdownOverlay(appId = appId, owner = owner, token = token)
-                    return@withLock
+                blockingOverlayState.clearRequest(targetKey)
+                val foreground = topActivityFlow.value.appId
+                if (foreground != appId && lastProtectedAppId != appId) {
+                    // The persistence callback can arrive after the foreground changed.
+                    val record = DbSet.usageGuardRecordDao.getActiveRecord(targetKey)
+                    if (record != null && record.appId == appId && record.lastUsageEndedAt == null) {
+                        leaveRecord(record, System.currentTimeMillis())
+                        UsageGuardReviewWidget.refreshAll(app)
+                    }
                 }
-                scheduleExpiryWatch(record, owner, token)
-                if (!isCurrentRequest(appId, owner, token)) return@withLock
-                if (topActivityFlow.value.appId != appId) {
-                    stopCountdownOverlay(appId = appId, owner = owner, token = token)
-                }
+                syncAfterRequest(foreground)
             }
         }
     }
@@ -254,11 +254,12 @@ object UsageGuardEngine {
         }
     }
 
-    fun terminateActiveUsage(appId: String, recordId: Long) {
-        if (appId.isBlank() || recordId <= 0L) return
+    fun terminateActiveUsage(targetKey: String, recordId: Long) {
+        if (targetKey.isBlank() || recordId <= 0L) return
         appScope.launch(Dispatchers.IO) {
             stateMutex.withLock {
-                val activeRecord = DbSet.usageGuardRecordDao.getActiveRecord(appId) ?: return@withLock
+                val activeRecord = DbSet.usageGuardRecordDao.getActiveRecord(targetKey) ?: return@withLock
+                val appId = activeRecord.appId
                 if (activeRecord.id != recordId) return@withLock
 
                 val now = System.currentTimeMillis()
@@ -270,7 +271,6 @@ object UsageGuardEngine {
                 UsageGuardReviewWidget.refreshAll(app)
                 cancelExpiryWatch(appId)
                 stopCountdownOverlay(appId = appId)
-                lastProtectedAppId = null
                 A11yRuleEngine.performActionHome()
             }
         }
@@ -296,13 +296,11 @@ object UsageGuardEngine {
         if (FocusModeEngine.blocks(packageName)) {
             sdpRuntimeFeatureCoordinator.recordDecision(owner, "usage-guard", packageName, "focus_priority")
             stopCountdownOverlay(owner = owner, token = token)
-            lastProtectedAppId = null
             return
         }
         if (AppBlockerEngine.shouldBlock(packageName).first) {
             sdpRuntimeFeatureCoordinator.recordDecision(owner, "usage-guard", packageName, "app_blocker_priority")
             stopCountdownOverlay(owner = owner, token = token)
-            lastProtectedAppId = null
             return
         }
         val profile = DbSet.usageGuardAppProfileDao.getByAppId(packageName)
@@ -312,108 +310,142 @@ object UsageGuardEngine {
             scopeMode = settings.usageGuardScopeMode,
             appProfile = profile?.toSnapshot(),
         )
-        if (!shouldProtect) {
-            sdpRuntimeFeatureCoordinator.recordDecision(owner, "usage-guard", packageName, "outside_scope")
-            stopCountdownOverlay(owner = owner, token = token)
-            lastProtectedAppId = null
-            return
-        }
-
-        lastProtectedAppId = packageName
+        val allRecords = DbSet.usageGuardRecordDao.getActiveRecordsForApp(packageName)
+        val records = allRecords.filter { it.isRuleTarget || shouldProtect }
+        if (!isCurrentRequest(packageName, owner, token)) return
+        lastProtectedAppId = packageName.takeIf { shouldProtect || allRecords.isNotEmpty() }
         if (blockingOverlayState.hasBlockingOverlay) {
-            sdpRuntimeFeatureCoordinator.recordDecision(
-                owner,
-                "usage-guard",
-                packageName,
-                "blocking_overlay_${blockingOverlayState.activeKind ?: "unknown"}",
-            )
-            stopCountdownOverlay(appId = packageName, owner = owner, token = token)
+            stopCountdownOverlay(owner = owner, token = token)
             return
         }
-
-        val activeRecord = DbSet.usageGuardRecordDao.getActiveRecord(packageName)
-        if (!isCurrentRequest(packageName, owner, token)) return
         val now = System.currentTimeMillis()
-        val expiredWhileAway = activeRecord != null &&
-            UsageGuardUsageEndPolicy.expiredWhileAway(activeRecord, now)
-        if (activeRecord == null || expiredWhileAway) {
-            if (activeRecord != null) {
-                // Close the grant at its deadline without overwriting the actual departure.
-                DbSet.usageGuardRecordDao.closeRecord(
-                    id = activeRecord.id,
-                    endedAt = activeRecord.expiresAt,
-                    endReason = UsageGuardRecord.END_REASON_EXPIRED,
-                )
-                UsageGuardReviewWidget.refreshAll(app)
-            }
-            cancelExpiryWatch(packageName)
+        val valid = records.filter { record ->
             if (!isCurrentRequest(packageName, owner, token)) return
-            val result = showRequestOverlay(
-                packageName,
-                profile,
-                settings.usageGuardMinReasonLength,
-                owner,
-                token,
-            )
-            sdpRuntimeFeatureCoordinator.recordDecision(
-                owner,
-                "usage-guard",
-                packageName,
-                "request_${result::class.simpleName ?: "unknown"}",
-            )
-            if (result == OverlayLaunchResult.Accepted && isCurrentRequest(packageName, owner, token)) {
-                blockingOverlayState.markRequestStarted(packageName)
+            if (record.expiresAt > now) true else {
+                expire(record, now, owner, token)
+                false
             }
+        }
+        if (!isCurrentRequest(packageName, owner, token) || blockingOverlayState.hasBlockingOverlay) return
+        val first = UsageGuardUsageEndPolicy.countdownRecord(valid, packageName, shouldProtect, now)
+        if (shouldProtect && first == null) {
+            cancelExpiryWatch(packageName)
+            val result = showRequestOverlay(packageName, profile, settings.usageGuardMinReasonLength, owner, token)
+            sdpRuntimeFeatureCoordinator.recordDecision(owner, "usage-guard", packageName, "request_${result::class.simpleName}")
+            if (result == OverlayLaunchResult.Accepted) blockingOverlayState.markRequestStarted(packageName)
             return
         }
-
-        if (activeRecord.expiresAt <= now) {
+        if (first == null) {
             cancelExpiryWatch(packageName)
-            if (!isCurrentRequest(packageName, owner, token)) return
-            UsageGuardRecordRepository.closeRecordFromActiveUse(
-                id = activeRecord.id,
-                endedAt = now,
-                endReason = UsageGuardRecord.END_REASON_EXPIRED,
-            )
-            UsageGuardReviewWidget.refreshAll(app)
-            if (!isCurrentRequest(packageName, owner, token)) return
-            val result = showTimeoutOverlay(
-                packageName,
-                activeRecord.id,
-                activeRecord.reasonText,
-                owner,
-                token,
-            )
-            sdpRuntimeFeatureCoordinator.recordDecision(
-                owner,
-                "usage-guard",
-                packageName,
-                "timeout_${result::class.simpleName ?: "unknown"}",
-            )
-            if (result == OverlayLaunchResult.Accepted && isCurrentRequest(packageName, owner, token)) {
-                blockingOverlayState.markTimeoutStarted(packageName)
-            }
+            stopCountdownOverlay(owner = owner, token = token)
+            sdpRuntimeFeatureCoordinator.recordDecision(owner, "usage-guard", packageName, "outside_scope")
             return
         }
-
-        if (
-            activeRecord.grantMode == UsageGuardPolicy.GRANT_MODE_RESUMABLE &&
-            activeRecord.lastUsageEndedAt != null
-        ) {
+        for (record in valid) {
             if (!isCurrentRequest(packageName, owner, token)) return
-            DbSet.usageGuardRecordDao.markUsageStarted(activeRecord.id)
+            if (record.lastUsageEndedAt != null && UsageGuardUsageEndPolicy.shouldClearCandidateOnReturn(record.grantMode)) {
+                DbSet.usageGuardRecordDao.markUsageStarted(record.id)
+            }
         }
-
-        scheduleExpiryWatch(activeRecord, owner, token)
-        if (!isCurrentRequest(packageName, owner, token)) return
+        scheduleExpiryWatch(first, owner, token)
+        syncCountdownOverlay(first, packageName, now, owner, token)
         sdpRuntimeFeatureCoordinator.recordDecision(owner, "usage-guard", packageName, "countdown")
-        syncCountdownOverlay(
-            activeRecord = activeRecord,
-            foregroundAppId = packageName,
-            now = now,
-            owner = owner,
-            token = token,
-        )
+    }
+
+    private suspend fun expire(
+        record: UsageGuardRecord, now: Long, owner: SdpRuntimeFeatureCoordinator.RuntimeOwner?, token: Long,
+    ) {
+        val away = UsageGuardUsageEndPolicy.expiredWhileAway(record, now)
+        val changed = if (away) {
+            DbSet.usageGuardRecordDao.closeRecord(record.id, record.expiresAt, UsageGuardRecord.END_REASON_EXPIRED)
+        } else {
+            UsageGuardRecordRepository.closeRecordFromActiveUse(record.id, now, UsageGuardRecord.END_REASON_EXPIRED)
+        }
+        if (changed == 0) return
+        UsageGuardReviewWidget.refreshAll(app)
+        if (away || blockingOverlayState.hasBlockingOverlay || !isCurrentRequest(record.appId, owner, token)) return
+        cancelExpiryWatch(record.appId)
+        val result = showTimeoutOverlay(record, owner, token)
+        if (result == OverlayLaunchResult.Accepted) blockingOverlayState.markTimeoutStarted(record.appId)
+        sdpRuntimeFeatureCoordinator.recordDecision(owner, "usage-guard", record.appId, "timeout_${result::class.simpleName}")
+    }
+
+    suspend fun isRuleTemporarilyAllowed(
+        subsId: Long, ruleAppId: String?, groupKey: Int, actualAppId: String,
+        owner: SdpRuntimeFeatureCoordinator.RuntimeOwner? = null,
+    ): Boolean = stateMutex.withLock {
+        val token = appChangeToken.get()
+        if (!isCurrentRequest(actualAppId, owner, token)) return@withLock false
+        closePreviousSessionIfNeeded(actualAppId, owner, token)
+        val key = UsageGuardPolicy.ruleTargetKey(subsId, ruleAppId, groupKey)
+        val dao = DbSet.usageGuardRecordDao
+        val record = dao.getActiveRecord(key) ?: return@withLock false
+        val now = System.currentTimeMillis()
+        if (!isCurrentRequest(actualAppId, owner, token)) return@withLock false
+        if (record.expiresAt <= now) {
+            expire(record, now, owner, token)
+            return@withLock false
+        }
+        if (DbSet.ruleUsageRequestConfigDao.get(subsId, ruleAppId.orEmpty(), groupKey)?.enabled != true) {
+            return@withLock false
+        }
+        if (!isCurrentRequest(actualAppId, owner, token)) return@withLock false
+        if (record.appId != actualAppId) {
+            if (!ruleAppId.isNullOrEmpty() || dao.resumeGlobalRule(record.id, actualAppId) == 0) return@withLock false
+        } else if (record.lastUsageEndedAt != null && UsageGuardUsageEndPolicy.shouldClearCandidateOnReturn(record.grantMode)) {
+            dao.markUsageStarted(record.id)
+        }
+        lastProtectedAppId = actualAppId
+        handleAppChanged(actualAppId, owner, token)
+        isCurrentRequest(actualAppId, owner, token) && record.expiresAt > System.currentTimeMillis()
+    }
+
+    /** Rule quotas are explicit. The application defaults never restrict a subscription group. */
+    fun onRuleTriggeredForUsageRequest(
+        subsId: Long, ruleAppId: String?, groupKey: Int, actualAppId: String, groupName: String,
+        config: RuleUsageRequestConfig, owner: SdpRuntimeFeatureCoordinator.RuntimeOwner? = null,
+    ) {
+        appScope.launch(Dispatchers.IO) {
+            stateMutex.withLock {
+                val token = appChangeToken.get()
+                val key = UsageGuardPolicy.ruleTargetKey(subsId, ruleAppId, groupKey)
+                if (!config.enabled || blockingOverlayState.hasBlockingOverlay ||
+                    !isCurrentRequest(actualAppId, owner, token) || shouldSkipApp(actualAppId)
+                ) return@withLock
+                if (!blockingOverlayState.canLaunchRule(key, SystemClock.elapsedRealtime()) ||
+                    FocusModeEngine.blocks(actualAppId) ||
+                    AppBlockerEngine.shouldBlock(actualAppId).first
+                ) return@withLock
+                val active = DbSet.usageGuardRecordDao.getActiveRecord(key)
+                if (active != null && active.expiresAt > System.currentTimeMillis()) return@withLock
+                if (DbSet.ruleUsageRequestConfigDao.get(subsId, ruleAppId.orEmpty(), groupKey) != config ||
+                    !isCurrentRequest(actualAppId, owner, token)
+                ) return@withLock
+                val settings = storeFlow.value
+                val title = UsageGuardPolicy.formatRuleDisplayName(appInfoMapFlow.value[actualAppId]?.name, groupName)
+                val limit = UsageGuardQuotaPolicy.effectiveLimit(config.dailyMaxRequests, config.dailyMaxMinutes, null, null)
+                val intent = Intent(app, UsageGuardRequestOverlayService::class.java).apply {
+                    putExtra("appId", actualAppId)
+                    putExtra("appName", title)
+                    putExtra("grantMode", UsageGuardPolicy.resolveGrantMode(config.grantMode, settings.usageGuardDefaultGrantMode))
+                    putExtra("minReasonLength", settings.usageGuardMinReasonLength)
+                    putExtra(UsageGuardRequestOverlayService.EXTRA_TARGET_KEY, key)
+                    putExtra(UsageGuardRequestOverlayService.EXTRA_REQUEST_SOURCE, UsageGuardPolicy.REQUEST_SOURCE_RULE)
+                    putExtra(UsageGuardRequestOverlayService.EXTRA_DAILY_MAX_REQUESTS, limit.maxRequests ?: 0)
+                    putExtra(UsageGuardRequestOverlayService.EXTRA_DAILY_MAX_MINUTES, limit.maxMinutes ?: 0)
+                    putExtra(UsageGuardRequestOverlayService.EXTRA_RULE_SUBS_ID, subsId)
+                    putExtra(UsageGuardRequestOverlayService.EXTRA_RULE_APP_ID, ruleAppId.orEmpty())
+                    putExtra(UsageGuardRequestOverlayService.EXTRA_RULE_GROUP_KEY, groupKey)
+                    putExtra(UsageGuardRequestOverlayService.EXTRA_RULE_GROUP_NAME, groupName)
+                }
+                val result = selfControlOverlayLauncher.launch(intent)
+                if (result == OverlayLaunchResult.Accepted) {
+                    stopCountdownOverlay(owner = owner, token = token)
+                    blockingOverlayState.markRuleRequestStarted(key, SystemClock.elapsedRealtime())
+                }
+                sdpRuntimeFeatureCoordinator.recordDecision(owner, "usage-guard", actualAppId, "rule_request_${result::class.simpleName}")
+            }
+        }
     }
 
     private suspend fun closePreviousSessionIfNeeded(
@@ -425,32 +457,30 @@ object UsageGuardEngine {
         if (previousAppId == nextAppId) return
         if (!isCurrentRequest(nextAppId, owner, token)) return
 
-        stopCountdownOverlay(appId = previousAppId, owner = owner, token = token)
+        stopCountdownOverlay(appId = previousAppId)
         cancelExpiryWatch(previousAppId)
 
-        val active = DbSet.usageGuardRecordDao.getActiveRecord(previousAppId) ?: return
+        val records = DbSet.usageGuardRecordDao.getActiveRecordsForApp(previousAppId)
         if (!isCurrentRequest(nextAppId, owner, token)) return
         val endedAt = System.currentTimeMillis()
+        lastProtectedAppId = null
+        var changed = false
+        for (active in records) {
+            val rows = leaveRecord(active, endedAt)
+            if (rows > 0) changed = true
+        }
+        if (changed) UsageGuardReviewWidget.refreshAll(app)
+    }
+
+    private suspend fun leaveRecord(active: UsageGuardRecord, endedAt: Long) =
         when (UsageGuardUsageEndPolicy.onLeave(active.grantMode)) {
             UsageGuardUsageEndPolicy.LeaveDecision.MARK_AND_CLOSE ->
-                UsageGuardRecordRepository.closeRecordFromActiveUse(
-                    id = active.id,
-                    endedAt = endedAt,
-                    endReason = UsageGuardRecord.END_REASON_LEFT_APP,
-                )
-
+                UsageGuardRecordRepository.closeRecordFromActiveUse(active.id, endedAt, UsageGuardRecord.END_REASON_LEFT_APP)
             UsageGuardUsageEndPolicy.LeaveDecision.MARK_ONLY ->
                 DbSet.usageGuardRecordDao.markUsageEnded(active.id, endedAt)
-
             UsageGuardUsageEndPolicy.LeaveDecision.CLOSE_ONLY ->
-                DbSet.usageGuardRecordDao.closeRecord(
-                    id = active.id,
-                    endedAt = endedAt,
-                    endReason = UsageGuardRecord.END_REASON_LEFT_APP,
-                )
+                DbSet.usageGuardRecordDao.closeRecord(active.id, endedAt, UsageGuardRecord.END_REASON_LEFT_APP)
         }
-        UsageGuardReviewWidget.refreshAll(app)
-    }
 
     private fun shouldSkipApp(packageName: String): Boolean {
         if (packageName.isBlank()) return true
@@ -492,31 +522,8 @@ object UsageGuardEngine {
                 if (topActivityFlow.value.appId != record.appId) return@withLock
                 if (blockingOverlayState.timeoutAppId == record.appId) return@withLock
 
-                val activeRecord = DbSet.usageGuardRecordDao.getActiveRecord(record.appId) ?: return@withLock
-                if (activeRecord.id != record.id) return@withLock
-                if (activeRecord.expiresAt > System.currentTimeMillis()) return@withLock
-                if (!isCurrentRequest(record.appId, owner, token)) return@withLock
-
-                UsageGuardRecordRepository.closeRecordFromActiveUse(
-                    id = activeRecord.id,
-                    endedAt = System.currentTimeMillis(),
-                    endReason = UsageGuardRecord.END_REASON_EXPIRED,
-                )
-                UsageGuardReviewWidget.refreshAll(app)
-
-                stopCountdownOverlay(appId = record.appId, owner = owner, token = token)
-                cancelExpiryWatch(record.appId)
-                if (!isCurrentRequest(record.appId, owner, token)) return@withLock
-                val result = showTimeoutOverlay(
-                    record.appId,
-                    activeRecord.id,
-                    activeRecord.reasonText,
-                    owner,
-                    token,
-                )
-                if (result == OverlayLaunchResult.Accepted && isCurrentRequest(record.appId, owner, token)) {
-                    blockingOverlayState.markTimeoutStarted(record.appId)
-                }
+                expiryWatchJob = null
+                handleAppChanged(record.appId, owner, token)
             }
         }
     }
@@ -607,6 +614,8 @@ object UsageGuardEngine {
             runtimeGeneration = runtimeGeneration,
         )
         val result = selfControlOverlayLauncher.launch(Intent(app, UsageGuardCountdownOverlayService::class.java).apply {
+            putExtra(UsageGuardCountdownOverlayService.EXTRA_TARGET_KEY, record.effectiveTargetKey)
+            putExtra(UsageGuardCountdownOverlayService.EXTRA_DISPLAY_TITLE, record.appName)
             putExtra("appId", record.appId)
             putExtra("recordId", record.id)
             putExtra("expiresAt", record.expiresAt)
@@ -657,6 +666,15 @@ object UsageGuardEngine {
         val grantMode = profile?.grantMode ?: storeFlow.value.usageGuardDefaultGrantMode
         return selfControlOverlayLauncher.launch(Intent(app, UsageGuardRequestOverlayService::class.java).apply {
             putExtra("appId", appId)
+            val settings = storeFlow.value
+            val limit = UsageGuardQuotaPolicy.effectiveLimit(
+                profile?.dailyMaxRequests, profile?.dailyMaxMinutes,
+                settings.usageGuardDefaultDailyMaxRequests, settings.usageGuardDefaultDailyMaxMinutes,
+            )
+            putExtra(UsageGuardRequestOverlayService.EXTRA_TARGET_KEY, appId)
+            putExtra(UsageGuardRequestOverlayService.EXTRA_REQUEST_SOURCE, UsageGuardPolicy.REQUEST_SOURCE_APP)
+            putExtra(UsageGuardRequestOverlayService.EXTRA_DAILY_MAX_REQUESTS, limit.maxRequests ?: 0)
+            putExtra(UsageGuardRequestOverlayService.EXTRA_DAILY_MAX_MINUTES, limit.maxMinutes ?: 0)
             putExtra("appName", appName)
             putExtra("grantMode", grantMode)
             putExtra("minReasonLength", minReasonLength)
@@ -664,17 +682,17 @@ object UsageGuardEngine {
     }
 
     private fun showTimeoutOverlay(
-        appId: String,
-        recordId: Long,
-        reasonText: String,
-        owner: SdpRuntimeFeatureCoordinator.RuntimeOwner? = null,
-        token: Long = appChangeToken.get(),
+        record: UsageGuardRecord,
+        owner: SdpRuntimeFeatureCoordinator.RuntimeOwner?,
+        token: Long,
     ): OverlayLaunchResult {
-        stopCountdownOverlay(appId = appId, owner = owner, token = token)
+        stopCountdownOverlay(appId = record.appId, owner = owner, token = token)
         return selfControlOverlayLauncher.launch(Intent(app, UsageGuardTimeoutOverlayService::class.java).apply {
-            putExtra("appId", appId)
-            putExtra("recordId", recordId)
-            putExtra("reasonText", reasonText)
+            putExtra("appId", record.appId)
+            putExtra("recordId", record.id)
+            putExtra("reasonText", record.reasonText)
+            putExtra(UsageGuardTimeoutOverlayService.EXTRA_TARGET_KEY, record.effectiveTargetKey)
+            putExtra(UsageGuardTimeoutOverlayService.EXTRA_DISPLAY_TITLE, record.appName)
         })
     }
 
@@ -691,6 +709,9 @@ object UsageGuardEngine {
             selectedTarget = selectedTarget,
             globalWhitelist = globalWhitelist,
             grantMode = grantMode,
+            dailyMaxRequests = dailyMaxRequests,
+            dailyMaxMinutes = dailyMaxMinutes,
+            lockEndTime = lockEndTime,
         )
     }
 }

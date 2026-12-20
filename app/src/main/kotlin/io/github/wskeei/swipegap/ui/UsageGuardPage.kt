@@ -4,6 +4,7 @@ import io.github.wskeei.swipegap.R
 
 import android.app.DatePickerDialog
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,14 +21,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.Button
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -34,11 +37,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
@@ -55,42 +60,61 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
+import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import io.github.wskeei.swipegap.data.AppInfo
+import io.github.wskeei.swipegap.data.RuleUsageRequestConfig
+import io.github.wskeei.swipegap.data.UsageGuardAppProfile
 import io.github.wskeei.swipegap.data.UsageGuardRecord
+import io.github.wskeei.swipegap.store.SettingsStore
 import io.github.wskeei.swipegap.store.storeFlow
 import io.github.wskeei.swipegap.ui.component.AppIcon
 import io.github.wskeei.swipegap.ui.component.AppPickerDialog
+import io.github.wskeei.swipegap.ui.component.LiquidGlassButton
 import io.github.wskeei.swipegap.ui.component.LiquidGlassChip
 import io.github.wskeei.swipegap.ui.component.LiquidGlassModalBottomSheet
 import io.github.wskeei.swipegap.ui.component.LiquidGlassScaffold
 import io.github.wskeei.swipegap.ui.component.LiquidGlassSegmentedControl
 import io.github.wskeei.swipegap.ui.component.LiquidGlassTextField
+import io.github.wskeei.swipegap.ui.component.LiquidGlassTonalButton
+import io.github.wskeei.swipegap.ui.component.OverlayInsetPanel
+import io.github.wskeei.swipegap.ui.component.OverlayStatusPill
 import io.github.wskeei.swipegap.ui.component.PerfIcon
 import io.github.wskeei.swipegap.ui.component.PerfIconButton
 import io.github.wskeei.swipegap.ui.component.PerfSwitch
 import io.github.wskeei.swipegap.ui.component.PerfTopAppBar
-import io.github.wskeei.swipegap.ui.style.LiquidGlassShapes
-import io.github.wskeei.swipegap.ui.style.liquidGlassContentBorder
+import io.github.wskeei.swipegap.ui.component.overlaySemanticWarningColor
+import io.github.wskeei.swipegap.ui.component.overlaySemanticWarningContainer
 import io.github.wskeei.swipegap.ui.share.LocalMainViewModel
+import io.github.wskeei.swipegap.ui.style.LiquidGlassShapes
 import io.github.wskeei.swipegap.ui.style.itemPadding
+import io.github.wskeei.swipegap.ui.style.liquidGlassContentBorder
 import io.github.wskeei.swipegap.ui.style.scaffoldPadding
 import io.github.wskeei.swipegap.ui.style.surfaceCardColors
+import io.github.wskeei.swipegap.util.UsageGuardLockPolicy
 import io.github.wskeei.swipegap.util.UsageGuardPolicy
+import io.github.wskeei.swipegap.util.UsageGuardQuotaPolicy
 import io.github.wskeei.swipegap.util.UsageGuardReviewPolicy
 import io.github.wskeei.swipegap.util.UsageGuardUiStatePolicy
 import io.github.wskeei.swipegap.util.appInfoMapFlow
+import io.github.wskeei.swipegap.util.ruleSummaryFlow
 
 private val usageGuardDateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
 private val usageGuardTimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+private val usageGuardLockDateTimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
 
 private enum class UsageGuardActionScope { Selected, Whitelist, Override }
 
 private data class UsageGuardAppAction(val appId: String, val scope: UsageGuardActionScope)
+
+private sealed interface UsageGuardLockTarget {
+    data class Global(val currentEndTime: Long) : UsageGuardLockTarget
+    data class App(val appId: String, val appName: String, val currentEndTime: Long) : UsageGuardLockTarget
+}
 
 // UI in this page must follow .impeccable.md:
 // stronger grouping, less vertical bloat, deliberate feedback, and a more ritualized feel.
@@ -105,12 +129,28 @@ fun UsageGuardPage() {
     val vm = viewModel<UsageGuardVm>()
     val settings by storeFlow.collectAsState()
     val appProfiles by vm.appProfilesFlow.collectAsState()
+    val globalLock by vm.globalLockFlow.collectAsState()
+    val todayUsageMap by vm.todayUsageByTargetFlow.collectAsState()
+    val enabledRuleConfigs by vm.enabledRuleUsageConfigsFlow.collectAsState()
+    val ruleSummary by ruleSummaryFlow.collectAsState()
     val tags by vm.tagsFlow.collectAsState()
     val history by vm.historyFlow.collectAsState()
     val groupedApps by vm.selectedAppSectionsFlow.collectAsState()
     val durationOptions by vm.durationOptionsFlow.collectAsState()
     val appInfoMap by appInfoMapFlow.collectAsState()
     val context = LocalContext.current
+
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        vm.refreshTodayUsage()
+        while (true) {
+            delay(30_000L)
+            nowMs = System.currentTimeMillis()
+        }
+    }
+
+    val globalLockEndTime = globalLock?.takeIf { it.isLocked }?.lockEndTime ?: 0L
+    val isGloballyLocked = UsageGuardLockPolicy.isLocked(globalLockEndTime, nowMs)
 
     val selectedTargetApps = remember(appProfiles) {
         appProfiles.filter { it.selectedTarget }.map { it.appId }
@@ -119,14 +159,42 @@ fun UsageGuardPage() {
         appProfiles.filter { it.globalWhitelist }.map { it.appId }
     }
     val profileMap = remember(appProfiles) { appProfiles.associateBy { it.appId } }
-    val globalOverrideApps = remember(appProfiles, settings.usageGuardDefaultGrantMode) {
+    val modeOverrideApps = remember(appProfiles, settings.usageGuardDefaultGrantMode) {
+        appProfiles.filter { !it.globalWhitelist && it.grantMode != settings.usageGuardDefaultGrantMode }
+            .map { it.appId }
+    }
+    val globalOverrideApps = remember(appProfiles, settings.usageGuardDefaultGrantMode, nowMs) {
         appProfiles.filter {
-            !it.globalWhitelist && it.grantMode != settings.usageGuardDefaultGrantMode
+            !it.globalWhitelist && (
+                it.grantMode != settings.usageGuardDefaultGrantMode ||
+                    it.dailyMaxRequests != null ||
+                    it.dailyMaxMinutes != null ||
+                    it.isCurrentlyLocked(nowMs)
+                )
         }.map { it.appId }
+    }
+
+    val ruleGroupNames = remember(ruleSummary) {
+        buildMap {
+            ruleSummary.globalGroups.forEach { group ->
+                put(Triple(group.subscription.id, "", group.group.key), group.localizedName)
+            }
+            ruleSummary.appIdToAllGroups.forEach { (appId, groups) ->
+                groups.forEach { group ->
+                    put(Triple(group.subscription.id, appId, group.group.key), group.localizedName)
+                }
+            }
+        }
     }
 
     var minReasonLengthText by remember(settings.usageGuardMinReasonLength) {
         mutableStateOf(settings.usageGuardMinReasonLength.toString())
+    }
+    var defaultMaxRequestsText by remember(settings.usageGuardDefaultDailyMaxRequests) {
+        mutableStateOf(settings.usageGuardDefaultDailyMaxRequests?.toString().orEmpty())
+    }
+    var defaultMaxMinutesText by remember(settings.usageGuardDefaultDailyMaxMinutes) {
+        mutableStateOf(settings.usageGuardDefaultDailyMaxMinutes?.toString().orEmpty())
     }
     var durationOptionTexts by remember(durationOptions) {
         mutableStateOf(durationOptions.map(Int::toString))
@@ -137,6 +205,7 @@ fun UsageGuardPage() {
     var showWhitelistPicker by remember { mutableStateOf(false) }
     var showOverridePicker by remember { mutableStateOf(false) }
     var appAction by remember { mutableStateOf<UsageGuardAppAction?>(null) }
+    var lockTarget by remember { mutableStateOf<UsageGuardLockTarget?>(null) }
     var strictBoardBounds by remember { mutableStateOf<Rect?>(null) }
     var resumableBoardBounds by remember { mutableStateOf<Rect?>(null) }
     var draggingAppId by remember { mutableStateOf<String?>(null) }
@@ -144,6 +213,11 @@ fun UsageGuardPage() {
     LaunchedEffect(selectedDate) {
         vm.updateSelectedHistoryDate(selectedDate)
     }
+
+    val defaultQuotaSummary = formatQuotaLimitText(
+        maxRequests = settings.usageGuardDefaultDailyMaxRequests,
+        maxMinutes = settings.usageGuardDefaultDailyMaxMinutes,
+    )
 
     LiquidGlassScaffold(
         topBar = {
@@ -181,6 +255,16 @@ fun UsageGuardPage() {
                             )
                         },
                     )
+
+                    ConfigurationLockBanner(
+                        isLocked = isGloballyLocked,
+                        lockEndTime = globalLockEndTime,
+                        nowMs = nowMs,
+                        onLockClick = {
+                            lockTarget = UsageGuardLockTarget.Global(globalLockEndTime)
+                        },
+                    )
+
                     HorizontalDivider()
                     CompactInfoRow(
                         label = pageResources.getString(R.string.i18n_pages_current_scope),
@@ -199,9 +283,19 @@ fun UsageGuardPage() {
                         },
                     )
                     CompactInfoRow(
+                        label = pageResources.getString(R.string.i18n_pages_usage_quota_summary_label),
+                        value = defaultQuotaSummary,
+                    )
+                    CompactInfoRow(
                         label = pageResources.getString(R.string.i18n_pages_quick_durations),
                         value = durationOptions.joinToString(" / ") { pageResources.getString(R.string.i18n_pages_min, it.toString()) },
                     )
+                    if (enabledRuleConfigs.isNotEmpty()) {
+                        CompactInfoRow(
+                            label = pageResources.getString(R.string.i18n_pages_usage_rule_requests_count_label),
+                            value = enabledRuleConfigs.size.toString(),
+                        )
+                    }
                     Text(
                         text = UsageGuardUiStatePolicy.protectionStatusAutoReenableMessage(),
                         style = MaterialTheme.typography.bodySmall,
@@ -248,6 +342,56 @@ fun UsageGuardPage() {
                     }
                     HorizontalDivider()
                     PreferenceBlock(
+                        title = pageResources.getString(R.string.i18n_pages_usage_quota_default_title),
+                        supporting = pageResources.getString(R.string.i18n_pages_usage_quota_default_desc),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            LiquidGlassTextField(
+                                value = defaultMaxRequestsText,
+                                onValueChange = { value ->
+                                    if (value.all(Char::isDigit) && value.length <= 4) {
+                                        defaultMaxRequestsText = value
+                                    }
+                                },
+                                modifier = Modifier.weight(1f),
+                                label = { Text(pageResources.getString(R.string.i18n_pages_usage_quota_max_requests)) },
+                                placeholder = { Text(pageResources.getString(R.string.i18n_pages_usage_quota_unlimited)) },
+                                singleLine = true,
+                                enabled = !isGloballyLocked,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            )
+                            LiquidGlassTextField(
+                                value = defaultMaxMinutesText,
+                                onValueChange = { value ->
+                                    if (value.all(Char::isDigit) && value.length <= 4) {
+                                        defaultMaxMinutesText = value
+                                    }
+                                },
+                                modifier = Modifier.weight(1f),
+                                label = { Text(pageResources.getString(R.string.i18n_pages_usage_quota_max_minutes)) },
+                                placeholder = { Text(pageResources.getString(R.string.i18n_pages_usage_quota_unlimited)) },
+                                singleLine = true,
+                                enabled = !isGloballyLocked,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            )
+                        }
+                        LiquidGlassButton(
+                            enabled = !isGloballyLocked,
+                            onClick = {
+                                vm.updateDefaultDailyLimits(
+                                    maxRequests = defaultMaxRequestsText.toIntOrNull(),
+                                    maxMinutes = defaultMaxMinutesText.toIntOrNull(),
+                                )
+                            },
+                        ) {
+                            Text(pageResources.getString(R.string.i18n_pages_usage_quota_save))
+                        }
+                    }
+                    HorizontalDivider()
+                    PreferenceBlock(
                         title = pageResources.getString(R.string.i18n_pages_reason_requirement),
                         supporting = pageResources.getString(R.string.i18n_pages_saving_changes_the_minimum_length_required),
                     ) {
@@ -263,9 +407,11 @@ fun UsageGuardPage() {
                                 modifier = Modifier.width(132.dp),
                                 label = { Text(pageResources.getString(R.string.i18n_pages_minimum_characters)) },
                                 singleLine = true,
+                                enabled = !isGloballyLocked,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             )
-                            Button(
+                            LiquidGlassButton(
+                                enabled = !isGloballyLocked,
                                 onClick = {
                                     vm.updateMinReasonLength(
                                         minReasonLengthText.toIntOrNull() ?: settings.usageGuardMinReasonLength,
@@ -298,12 +444,14 @@ fun UsageGuardPage() {
                                     modifier = Modifier.width(112.dp),
                                     label = { Text(pageResources.getString(R.string.i18n_pages_option, (index + 1).toString())) },
                                     singleLine = true,
+                                    enabled = !isGloballyLocked,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 )
                             }
                         }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Button(
+                        Spacer(modifier = Modifier.height(6.dp))
+                        LiquidGlassButton(
+                            enabled = !isGloballyLocked,
                             onClick = {
                                 vm.updateDurationOptions(durationOptionTexts.map { it.toIntOrNull() ?: 0 })
                             },
@@ -328,7 +476,7 @@ fun UsageGuardPage() {
                                 )
                             }
                         }
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(6.dp))
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -336,11 +484,13 @@ fun UsageGuardPage() {
                             LiquidGlassTextField(
                                 value = customTagText,
                                 onValueChange = { customTagText = it },
-                                modifier = Modifier.width(132.dp),
+                                modifier = Modifier.width(156.dp),
                                 label = { Text(pageResources.getString(R.string.i18n_pages_add_tag)) },
                                 singleLine = true,
+                                enabled = !isGloballyLocked,
                             )
-                            Button(
+                            LiquidGlassButton(
+                                enabled = !isGloballyLocked && customTagText.isNotBlank(),
                                 onClick = {
                                     vm.addCustomTag(customTagText)
                                     customTagText = ""
@@ -364,7 +514,10 @@ fun UsageGuardPage() {
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
                                 Text(pageResources.getString(R.string.i18n_pages_selected_apps_only), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                                 Text(
                                     if (draggingAppId == null) {
@@ -376,14 +529,21 @@ fun UsageGuardPage() {
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            TextButton(onClick = { showSelectedPicker = true }) { Text(pageResources.getString(R.string.i18n_pages_choose_controlled_apps)) }
+                            TextButton(
+                                enabled = !isGloballyLocked,
+                                onClick = { showSelectedPicker = true },
+                            ) { Text(pageResources.getString(R.string.i18n_pages_choose_controlled_apps)) }
                         }
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
                         SelectedAppModeBoard(
                             title = pageResources.getString(R.string.i18n_pages_strict_mode),
                             subtitle = pageResources.getString(R.string.i18n_pages_request_again_after_leaving_the_app),
                             appIds = groupedApps.strictAppIds,
                             appInfoMap = appInfoMap,
+                            profileMap = profileMap,
+                            todayUsageMap = todayUsageMap,
+                            settings = settings,
+                            nowMs = nowMs,
                             onBoardBoundsChanged = { strictBoardBounds = it },
                             onAppClick = {
                                 appAction = UsageGuardAppAction(it, UsageGuardActionScope.Selected)
@@ -403,12 +563,16 @@ fun UsageGuardPage() {
                                 }
                             },
                         )
-                        Spacer(modifier = Modifier.height(16.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
                         SelectedAppModeBoard(
                             title = pageResources.getString(R.string.i18n_pages_standard_mode),
                             subtitle = pageResources.getString(R.string.i18n_pages_return_anytime_before_expiry),
                             appIds = groupedApps.resumableAppIds,
                             appInfoMap = appInfoMap,
+                            profileMap = profileMap,
+                            todayUsageMap = todayUsageMap,
+                            settings = settings,
+                            nowMs = nowMs,
                             onBoardBoundsChanged = { resumableBoardBounds = it },
                             onAppClick = {
                                 appAction = UsageGuardAppAction(it, UsageGuardActionScope.Selected)
@@ -434,7 +598,10 @@ fun UsageGuardPage() {
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
                                 Text(pageResources.getString(R.string.i18n_pages_allowed_apps_8a87de), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                                 Text(
                                     pageResources.getString(R.string.i18n_pages_these_apps_skip_usage_requests_when),
@@ -442,24 +609,35 @@ fun UsageGuardPage() {
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            TextButton(onClick = { showWhitelistPicker = true }) { Text(pageResources.getString(R.string.i18n_pages_choose_allowed_apps_4adcd2)) }
+                            TextButton(
+                                enabled = !isGloballyLocked,
+                                onClick = { showWhitelistPicker = true },
+                            ) { Text(pageResources.getString(R.string.i18n_pages_choose_allowed_apps_4adcd2)) }
                         }
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
                         IconAppFlow(
                             appIds = whitelistApps,
                             appInfoMap = appInfoMap,
+                            profileMap = profileMap,
+                            todayUsageMap = todayUsageMap,
+                            settings = settings,
+                            nowMs = nowMs,
+                            showQuotaSublabel = false,
                             emptyText = pageResources.getString(R.string.i18n_pages_no_allowed_apps),
                             onAppClick = {
                                 appAction = UsageGuardAppAction(it, UsageGuardActionScope.Whitelist)
                             },
                         )
-                        Spacer(modifier = Modifier.height(16.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
                                 Text(pageResources.getString(R.string.i18n_pages_mode_overrides), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                                 Text(
                                     pageResources.getString(R.string.i18n_pages_set_strict_or_standard_mode_for),
@@ -467,17 +645,53 @@ fun UsageGuardPage() {
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            TextButton(onClick = { showOverridePicker = true }) { Text(pageResources.getString(R.string.i18n_pages_choose_apps_for_overrides)) }
+                            TextButton(
+                                enabled = !isGloballyLocked,
+                                onClick = { showOverridePicker = true },
+                            ) { Text(pageResources.getString(R.string.i18n_pages_choose_apps_for_overrides)) }
                         }
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
                         IconAppFlow(
                             appIds = globalOverrideApps,
                             appInfoMap = appInfoMap,
+                            profileMap = profileMap,
+                            todayUsageMap = todayUsageMap,
+                            settings = settings,
+                            nowMs = nowMs,
+                            showQuotaSublabel = true,
                             emptyText = pageResources.getString(R.string.i18n_pages_no_mode_overrides),
                             onAppClick = {
                                 appAction = UsageGuardAppAction(it, UsageGuardActionScope.Override)
                             },
                         )
+                    }
+                }
+            }
+
+            item(key = "rule_requests_section") {
+                SectionCard(
+                    title = pageResources.getString(R.string.i18n_pages_usage_rule_requests_section_title),
+                    subtitle = pageResources.getString(R.string.i18n_pages_usage_rule_requests_section_subtitle),
+                ) {
+                    if (enabledRuleConfigs.isEmpty()) {
+                        Text(
+                            text = pageResources.getString(R.string.i18n_pages_usage_rule_requests_empty),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        enabledRuleConfigs.forEachIndexed { index, config ->
+                            RuleUsageConfigRow(
+                                config = config,
+                                appInfoMap = appInfoMap,
+                                ruleGroupNames = ruleGroupNames,
+                                defaultGrantMode = settings.usageGuardDefaultGrantMode,
+                                todayUsage = todayUsageMap[UsageGuardPolicy.ruleTargetKey(config.subsId, config.appId, config.groupKey)],
+                            )
+                            if (index != enabledRuleConfigs.lastIndex) {
+                                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                            }
+                        }
                     }
                 }
             }
@@ -516,12 +730,17 @@ fun UsageGuardPage() {
                             Text(selectedDate.format(usageGuardDateFormatter))
                         }
                     }
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     if (history.isEmpty()) {
                         Text(pageResources.getString(R.string.i18n_pages_no_requests_on_this_date), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } else {
                         history.forEachIndexed { index, record ->
-                            HistoryRow(record = record, appName = appInfoMap[record.appId]?.name ?: record.appName)
+                            val displayName = if (record.isRuleTarget) {
+                                record.appName.ifBlank { appInfoMap[record.appId]?.name ?: record.appId }
+                            } else {
+                                appInfoMap[record.appId]?.name ?: record.appName
+                            }
+                            HistoryRow(record = record, appName = displayName)
                             if (index != history.lastIndex) {
                                 HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
                             }
@@ -554,44 +773,216 @@ fun UsageGuardPage() {
     }
     if (showOverridePicker) {
         AppPickerDialog(
-            currentApps = globalOverrideApps,
+            currentApps = modeOverrideApps,
+            excludedApps = whitelistApps.toSet(),
             onDismiss = { showOverridePicker = false },
             onConfirm = {
-                vm.saveGrantModeOverrideApps(it)
+                vm.saveGrantModeOverrideApps(modeOverrideApps, it)
                 showOverridePicker = false
             },
         )
     }
+
     appAction?.let { target ->
-        val currentGrantMode = profileMap[target.appId]?.grantMode ?: settings.usageGuardDefaultGrantMode
+        val profile = profileMap[target.appId]
+        val appName = appInfoMap[target.appId]?.name ?: target.appId
+        val currentGrantMode = profile?.grantMode ?: settings.usageGuardDefaultGrantMode
+        val appLockEndTime = profile?.lockEndTime ?: 0L
+        val isAppLocked = UsageGuardLockPolicy.isLocked(appLockEndTime, nowMs)
+        val effectiveLockEndTime = maxOf(globalLockEndTime, appLockEndTime)
+        val isAnyLocked = isGloballyLocked || isAppLocked
+        val todayUsage = todayUsageMap[target.appId]
+        val effectiveLimit = UsageGuardQuotaPolicy.effectiveLimit(
+            profile?.dailyMaxRequests,
+            profile?.dailyMaxMinutes,
+            settings.usageGuardDefaultDailyMaxRequests,
+            settings.usageGuardDefaultDailyMaxMinutes,
+        )
+
+        var appMaxRequestsText by remember(target.appId, profile?.dailyMaxRequests) {
+            mutableStateOf(profile?.dailyMaxRequests?.toString().orEmpty())
+        }
+        var appMaxMinutesText by remember(target.appId, profile?.dailyMaxMinutes) {
+            mutableStateOf(profile?.dailyMaxMinutes?.toString().orEmpty())
+        }
+
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         LiquidGlassModalBottomSheet(onDismissRequest = { appAction = null }, sheetState = sheetState) {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Text(appInfoMap[target.appId]?.name ?: target.appId, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    AppIcon(appId = target.appId, modifier = Modifier.size(40.dp))
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(appName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        if (isAnyLocked) {
+                            Text(
+                                text = formatLockActiveText(effectiveLockEndTime, nowMs),
+                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                color = overlaySemanticWarningColor(),
+                            )
+                        }
+                    }
+                    if (isAnyLocked) {
+                        val (warnBg, warnFg) = overlaySemanticWarningContainer()
+                        OverlayStatusPill(
+                            text = pageResources.getString(R.string.i18n_pages_usage_app_locked_badge),
+                            containerColor = warnBg,
+                            contentColor = warnFg,
+                            leadingIcon = PerfIcon.Lock,
+                        )
+                    }
+                }
+
                 if (target.scope != UsageGuardActionScope.Whitelist) {
+                    val progressText = formatTodayProgressText(todayUsage, effectiveLimit)
+                    OverlayInsetPanel(padding = 12.dp) {
+                        Text(
+                            text = pageResources.getString(R.string.i18n_pages_usage_quota_today_progress, progressText),
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontWeight = FontWeight.Medium,
+                                fontFeatureSettings = "tnum",
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         LiquidGlassChip(
                             label = pageResources.getString(R.string.i18n_pages_strict_mode),
                             selected = currentGrantMode == UsageGuardPolicy.GRANT_MODE_STRICT,
+                            enabled = !isAnyLocked,
                             onClick = {
                                 vm.moveSelectedAppToGrantMode(target.appId, UsageGuardPolicy.GRANT_MODE_STRICT)
-                                appAction = null
                             },
                         )
                         LiquidGlassChip(
                             label = pageResources.getString(R.string.i18n_pages_standard_mode),
                             selected = currentGrantMode == UsageGuardPolicy.GRANT_MODE_RESUMABLE,
+                            enabled = !isAnyLocked,
                             onClick = {
                                 vm.moveSelectedAppToGrantMode(target.appId, UsageGuardPolicy.GRANT_MODE_RESUMABLE)
-                                appAction = null
                             },
                         )
                     }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
+
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = pageResources.getString(R.string.i18n_pages_usage_app_quota_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = pageResources.getString(R.string.i18n_pages_usage_app_quota_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            val defaultReqHint = settings.usageGuardDefaultDailyMaxRequests?.let {
+                                pageResources.getString(
+                                    R.string.i18n_pages_usage_quota_follow_default,
+                                    pageResources.getString(R.string.i18n_pages_usage_quota_count_unit, it),
+                                )
+                            } ?: pageResources.getString(R.string.i18n_pages_usage_quota_unlimited)
+                            val defaultMinHint = settings.usageGuardDefaultDailyMaxMinutes?.let {
+                                pageResources.getString(
+                                    R.string.i18n_pages_usage_quota_follow_default,
+                                    pageResources.getString(R.string.i18n_pages_usage_quota_minutes_unit, it),
+                                )
+                            } ?: pageResources.getString(R.string.i18n_pages_usage_quota_unlimited)
+
+                            LiquidGlassTextField(
+                                value = appMaxRequestsText,
+                                onValueChange = { value ->
+                                    if (value.all(Char::isDigit) && value.length <= 4) {
+                                        appMaxRequestsText = value
+                                    }
+                                },
+                                modifier = Modifier.weight(1f),
+                                label = { Text(pageResources.getString(R.string.i18n_pages_usage_quota_max_requests)) },
+                                placeholder = { Text(defaultReqHint, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                singleLine = true,
+                                enabled = !isGloballyLocked,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            )
+                            LiquidGlassTextField(
+                                value = appMaxMinutesText,
+                                onValueChange = { value ->
+                                    if (value.all(Char::isDigit) && value.length <= 4) {
+                                        appMaxMinutesText = value
+                                    }
+                                },
+                                modifier = Modifier.weight(1f),
+                                label = { Text(pageResources.getString(R.string.i18n_pages_usage_quota_max_minutes)) },
+                                placeholder = { Text(defaultMinHint, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                singleLine = true,
+                                enabled = !isGloballyLocked,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            )
+                        }
+                        LiquidGlassButton(
+                            enabled = !isGloballyLocked,
+                            onClick = {
+                                vm.saveAppQuota(
+                                    appId = target.appId,
+                                    dailyMaxRequests = appMaxRequestsText.toIntOrNull(),
+                                    dailyMaxMinutes = appMaxMinutesText.toIntOrNull(),
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(pageResources.getString(R.string.i18n_pages_usage_quota_save))
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        LiquidGlassTonalButton(
+                            enabled = !isGloballyLocked,
+                            onClick = {
+                                appAction = null
+                                lockTarget = UsageGuardLockTarget.App(
+                                    appId = target.appId,
+                                    appName = appName,
+                                    currentEndTime = appLockEndTime,
+                                )
+                            },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            PerfIcon(
+                                imageVector = PerfIcon.Lock,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                if (isAppLocked) {
+                                    pageResources.getString(R.string.i18n_pages_usage_lock_extend_action)
+                                } else {
+                                    pageResources.getString(R.string.i18n_pages_usage_app_lock_action)
+                                },
+                            )
+                        }
+                    }
                 }
+
                 TextButton(
+                    enabled = !isAnyLocked,
                     onClick = {
                         when (target.scope) {
                             UsageGuardActionScope.Selected -> vm.saveSelectedTargets(selectedTargetApps - target.appId)
@@ -612,6 +1003,382 @@ fun UsageGuardPage() {
                 Spacer(modifier = Modifier.height(8.dp))
             }
         }
+    }
+
+    lockTarget?.let { target ->
+        UsageGuardLockSheet(
+            target = target,
+            nowMs = nowMs,
+            onDismiss = { lockTarget = null },
+            onConfirm = { preset, customDays, customHours ->
+                when (target) {
+                    is UsageGuardLockTarget.Global -> vm.lockGlobal(preset, customDays, customHours)
+                    is UsageGuardLockTarget.App -> vm.lockApp(target.appId, preset, customDays, customHours)
+                }
+                nowMs = System.currentTimeMillis()
+                lockTarget = null
+            },
+        )
+    }
+}
+
+@Composable
+private fun ConfigurationLockBanner(
+    isLocked: Boolean,
+    lockEndTime: Long,
+    nowMs: Long,
+    onLockClick: () -> Unit,
+) {
+    val pageResources = androidx.compose.ui.platform.LocalResources.current
+    val cs = MaterialTheme.colorScheme
+    val accentBorder = if (isLocked) overlaySemanticWarningColor().copy(alpha = 0.55f) else null
+
+    OverlayInsetPanel(
+        padding = 14.dp,
+        accentBorderColor = accentBorder,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            PerfIcon(
+                imageVector = if (isLocked) PerfIcon.Lock else PerfIcon.History,
+                contentDescription = null,
+                tint = if (isLocked) overlaySemanticWarningColor() else cs.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text(
+                    text = pageResources.getString(R.string.i18n_pages_usage_lock_status_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = if (isLocked) {
+                        formatLockActiveText(lockEndTime, nowMs)
+                    } else {
+                        pageResources.getString(R.string.i18n_pages_usage_lock_unlocked_hint)
+                    },
+                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                    color = if (isLocked) overlaySemanticWarningColor() else cs.onSurfaceVariant,
+                )
+            }
+            LiquidGlassTonalButton(
+                onClick = onLockClick,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+            ) {
+                Text(
+                    if (isLocked) {
+                        pageResources.getString(R.string.i18n_pages_usage_lock_extend_action)
+                    } else {
+                        pageResources.getString(R.string.i18n_pages_usage_lock_action)
+                    },
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun UsageGuardLockSheet(
+    target: UsageGuardLockTarget,
+    nowMs: Long,
+    onDismiss: () -> Unit,
+    onConfirm: (preset: UsageGuardLockPolicy.LockPreset, customDays: Int, customHours: Int) -> Unit,
+) {
+    val pageResources = androidx.compose.ui.platform.LocalResources.current
+    val currentEndTime = when (target) {
+        is UsageGuardLockTarget.Global -> target.currentEndTime
+        is UsageGuardLockTarget.App -> target.currentEndTime
+    }
+    val alreadyLocked = UsageGuardLockPolicy.isLocked(currentEndTime, nowMs)
+    var selectedPreset by remember(target) {
+        mutableStateOf(
+            if (alreadyLocked) UsageGuardLockPolicy.LockPreset.ONE_WEEK
+            else UsageGuardLockPolicy.LockPreset.TODAY_END,
+        )
+    }
+    var customDaysText by remember(target) { mutableStateOf("") }
+    var customHoursText by remember(target) { mutableStateOf("") }
+
+    val customDays = customDaysText.toIntOrNull() ?: 0
+    val customHours = customHoursText.toIntOrNull() ?: 0
+    val previewEndTime = UsageGuardLockPolicy.computeLockEndTime(
+        preset = selectedPreset,
+        currentLockEndTime = currentEndTime,
+        nowEpochMs = nowMs,
+        customDays = customDays,
+        customHours = customHours,
+    )
+
+    val title = when (target) {
+        is UsageGuardLockTarget.Global -> if (alreadyLocked) {
+            pageResources.getString(R.string.i18n_pages_usage_lock_sheet_extend_title)
+        } else {
+            pageResources.getString(R.string.i18n_pages_usage_lock_sheet_title)
+        }
+        is UsageGuardLockTarget.App -> pageResources.getString(
+            R.string.i18n_pages_usage_lock_sheet_app_title,
+            target.appName,
+        )
+    }
+
+    LiquidGlassModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                if (alreadyLocked) {
+                    Text(
+                        text = formatLockActiveText(currentEndTime, nowMs),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                        color = overlaySemanticWarningColor(),
+                    )
+                }
+                Text(
+                    text = pageResources.getString(R.string.i18n_pages_usage_lock_sheet_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = pageResources.getString(R.string.i18n_pages_choose_duration),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val presets = listOf(
+                        UsageGuardLockPolicy.LockPreset.TODAY_END to pageResources.getString(R.string.i18n_pages_usage_lock_preset_today),
+                        UsageGuardLockPolicy.LockPreset.ONE_WEEK to pageResources.getString(R.string.i18n_pages_usage_lock_preset_week),
+                        UsageGuardLockPolicy.LockPreset.ONE_MONTH to pageResources.getString(R.string.i18n_pages_usage_lock_preset_month),
+                        UsageGuardLockPolicy.LockPreset.CUSTOM to pageResources.getString(R.string.i18n_pages_custom),
+                    )
+                    presets.forEach { (preset, label) ->
+                        LiquidGlassChip(
+                            label = label,
+                            selected = selectedPreset == preset,
+                            onClick = { selectedPreset = preset },
+                        )
+                    }
+                }
+            }
+
+            if (selectedPreset == UsageGuardLockPolicy.LockPreset.CUSTOM) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    LiquidGlassTextField(
+                        value = customDaysText,
+                        onValueChange = { value ->
+                            if (value.all(Char::isDigit) && value.length <= 3) customDaysText = value
+                        },
+                        label = { Text(pageResources.getString(R.string.i18n_pages_days)) },
+                        modifier = Modifier.weight(1f),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                    )
+                    LiquidGlassTextField(
+                        value = customHoursText,
+                        onValueChange = { value ->
+                            if (value.all(Char::isDigit) && value.length <= 3) customHoursText = value
+                        },
+                        label = { Text(pageResources.getString(R.string.i18n_pages_hours)) },
+                        modifier = Modifier.weight(1f),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                    )
+                }
+            }
+
+            previewEndTime?.let { deadline ->
+                val formatted = Instant.ofEpochMilli(deadline)
+                    .atZone(ZoneId.systemDefault())
+                    .format(usageGuardLockDateTimeFormatter)
+                OverlayInsetPanel(padding = 12.dp) {
+                    Text(
+                        text = pageResources.getString(R.string.i18n_pages_usage_lock_preview, formatted),
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontWeight = FontWeight.Medium,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+
+            LiquidGlassButton(
+                enabled = previewEndTime != null,
+                onClick = { onConfirm(selectedPreset, customDays, customHours) },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    if (alreadyLocked) {
+                        pageResources.getString(R.string.i18n_pages_usage_lock_extend_action)
+                    } else {
+                        pageResources.getString(R.string.i18n_pages_confirm_lock)
+                    },
+                )
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+    }
+}
+
+@Composable
+private fun RuleUsageConfigRow(
+    config: RuleUsageRequestConfig,
+    appInfoMap: Map<String, AppInfo>,
+    ruleGroupNames: Map<Triple<Long, String, Int>, String>,
+    defaultGrantMode: Int,
+    todayUsage: UsageGuardRecord.TargetDailyUsage?,
+) {
+    val pageResources = androidx.compose.ui.platform.LocalResources.current
+    val resolvedAppName = config.appId.takeIf { it.isNotBlank() }?.let { appInfoMap[it]?.name ?: it }
+    val groupName = ruleGroupNames[Triple(config.subsId, config.appId, config.groupKey)]
+        ?: "#${config.groupKey}"
+    val displayTitle = UsageGuardPolicy.formatRuleDisplayName(resolvedAppName, groupName)
+    val effectiveMode = UsageGuardPolicy.resolveGrantMode(config.grantMode, defaultGrantMode)
+    val modeLabel = if (effectiveMode == UsageGuardPolicy.GRANT_MODE_STRICT) {
+        pageResources.getString(R.string.i18n_pages_strict_mode)
+    } else {
+        pageResources.getString(R.string.i18n_pages_standard_mode)
+    }
+    val quotaLimit = UsageGuardQuotaPolicy.effectiveLimit(
+        config.dailyMaxRequests,
+        config.dailyMaxMinutes,
+        null,
+        null,
+    )
+    val progressText = formatTodayProgressText(todayUsage, quotaLimit)
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (config.appId.isNotBlank()) {
+            AppIcon(appId = config.appId, modifier = Modifier.size(32.dp))
+        } else {
+            PerfIcon(
+                imageVector = PerfIcon.Mindful,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(28.dp),
+            )
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = displayTitle,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "$modeLabel · ${pageResources.getString(R.string.i18n_pages_usage_quota_today_progress, progressText)}",
+                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun formatLockActiveText(lockEndTime: Long, nowMs: Long): String {
+    val pageResources = androidx.compose.ui.platform.LocalResources.current
+    val formattedEnd = Instant.ofEpochMilli(lockEndTime)
+        .atZone(ZoneId.systemDefault())
+        .format(usageGuardLockDateTimeFormatter)
+    val remaining = formatRemainingTime((lockEndTime - nowMs).coerceAtLeast(0L))
+    return pageResources.getString(R.string.i18n_pages_usage_lock_active_until, formattedEnd, remaining)
+}
+
+@Composable
+private fun formatQuotaLimitText(maxRequests: Int?, maxMinutes: Int?): String {
+    val pageResources = androidx.compose.ui.platform.LocalResources.current
+    val parts = buildList {
+        maxRequests?.takeIf { it > 0 }?.let {
+            add(pageResources.getString(R.string.i18n_pages_usage_quota_count_unit, it))
+        }
+        maxMinutes?.takeIf { it > 0 }?.let {
+            add(pageResources.getString(R.string.i18n_pages_usage_quota_minutes_unit, it))
+        }
+    }
+    return if (parts.isEmpty()) {
+        pageResources.getString(R.string.i18n_pages_usage_quota_unlimited)
+    } else {
+        parts.joinToString(" · ")
+    }
+}
+
+@Composable
+private fun formatTodayProgressText(
+    usage: UsageGuardRecord.TargetDailyUsage?,
+    limit: UsageGuardQuotaPolicy.QuotaLimit,
+): String {
+    val pageResources = androidx.compose.ui.platform.LocalResources.current
+    val usedReq = usage?.requestCount ?: 0
+    val usedMin = usage?.totalMinutes ?: 0
+    val reqPart = limit.maxRequests?.let {
+        pageResources.getString(R.string.i18n_pages_usage_quota_today_requests_of, usedReq, it)
+    } ?: pageResources.getString(R.string.i18n_pages_usage_quota_today_requests_only, usedReq)
+    val minPart = limit.maxMinutes?.let {
+        pageResources.getString(R.string.i18n_pages_usage_quota_today_minutes_of, usedMin, it)
+    } ?: pageResources.getString(R.string.i18n_pages_usage_quota_today_minutes_only, usedMin)
+    return "$reqPart · $minPart"
+}
+
+@Composable
+private fun appTileQuotaSublabel(
+    profile: UsageGuardAppProfile?,
+    usage: UsageGuardRecord.TargetDailyUsage?,
+    settings: SettingsStore,
+): String? {
+    val pageResources = androidx.compose.ui.platform.LocalResources.current
+    val limit = UsageGuardQuotaPolicy.effectiveLimit(
+        profile?.dailyMaxRequests,
+        profile?.dailyMaxMinutes,
+        settings.usageGuardDefaultDailyMaxRequests,
+        settings.usageGuardDefaultDailyMaxMinutes,
+    )
+    if (!limit.hasAnyLimit) return null
+    val usedReq = usage?.requestCount ?: 0
+    val usedMin = usage?.totalMinutes ?: 0
+    return when {
+        limit.maxRequests != null -> pageResources.getString(
+            R.string.i18n_pages_usage_quota_today_requests_of,
+            usedReq,
+            limit.maxRequests,
+        )
+        limit.maxMinutes != null -> pageResources.getString(
+            R.string.i18n_pages_usage_quota_today_minutes_of,
+            usedMin,
+            limit.maxMinutes,
+        )
+        else -> null
     }
 }
 
@@ -649,7 +1416,7 @@ private fun SettingRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Column(modifier = Modifier.padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -667,7 +1434,11 @@ private fun CompactInfoRow(label: String, value: String) {
     ) {
         Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(modifier = Modifier.width(12.dp))
-        Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+        Text(
+            value,
+            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+            fontWeight = FontWeight.Medium,
+        )
     }
 }
 
@@ -691,6 +1462,10 @@ private fun SelectedAppModeBoard(
     subtitle: String,
     appIds: List<String>,
     appInfoMap: Map<String, AppInfo>,
+    profileMap: Map<String, UsageGuardAppProfile>,
+    todayUsageMap: Map<String, UsageGuardRecord.TargetDailyUsage>,
+    settings: SettingsStore,
+    nowMs: Long,
     onBoardBoundsChanged: (Rect) -> Unit,
     onAppClick: (String) -> Unit,
     onDragStart: (String) -> Unit,
@@ -710,9 +1485,14 @@ private fun SelectedAppModeBoard(
         } else {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 appIds.forEach { appId ->
+                    val profile = profileMap[appId]
+                    val isLocked = profile?.isCurrentlyLocked(nowMs) == true
+                    val sublabel = appTileQuotaSublabel(profile, todayUsageMap[appId], settings)
                     DraggableAppIcon(
                         appId = appId,
                         appName = appInfoMap[appId]?.name ?: appId,
+                        isLocked = isLocked,
+                        sublabel = sublabel,
                         onClick = { onAppClick(appId) },
                         onDragStart = { onDragStart(appId) },
                         onDrop = { onDragEnd(appId, it) },
@@ -728,6 +1508,11 @@ private fun SelectedAppModeBoard(
 private fun IconAppFlow(
     appIds: List<String>,
     appInfoMap: Map<String, AppInfo>,
+    profileMap: Map<String, UsageGuardAppProfile>,
+    todayUsageMap: Map<String, UsageGuardRecord.TargetDailyUsage>,
+    settings: SettingsStore,
+    nowMs: Long,
+    showQuotaSublabel: Boolean,
     emptyText: String,
     onAppClick: (String) -> Unit,
 ) {
@@ -736,21 +1521,59 @@ private fun IconAppFlow(
     } else {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             appIds.forEach { appId ->
+                val profile = profileMap[appId]
+                val isLocked = profile?.isCurrentlyLocked(nowMs) == true
+                val sublabel = if (showQuotaSublabel) {
+                    appTileQuotaSublabel(profile, todayUsageMap[appId], settings)
+                } else {
+                    null
+                }
                 Column(
-                    modifier = Modifier.width(72.dp).clickable { onAppClick(appId) },
+                    modifier = Modifier.width(74.dp).clickable { onAppClick(appId) },
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Box(modifier = Modifier.size(52.dp), contentAlignment = Alignment.Center) {
-                        AppIcon(appId = appId, modifier = Modifier.size(48.dp))
-                    }
+                    AppIconWithLockBadge(appId = appId, isLocked = isLocked)
                     Text(
                         text = appInfoMap[appId]?.name ?: appId,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.labelSmall,
                     )
+                    sublabel?.let {
+                        Text(
+                            text = it,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppIconWithLockBadge(appId: String, isLocked: Boolean) {
+    Box(modifier = Modifier.size(52.dp), contentAlignment = Alignment.Center) {
+        AppIcon(appId = appId, modifier = Modifier.size(48.dp))
+        if (isLocked) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(18.dp)
+                    .clip(CircleShape)
+                    .background(overlaySemanticWarningColor()),
+                contentAlignment = Alignment.Center,
+            ) {
+                PerfIcon(
+                    imageVector = PerfIcon.Lock,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier.size(11.dp),
+                )
             }
         }
     }
@@ -761,6 +1584,8 @@ private fun IconAppFlow(
 private fun DraggableAppIcon(
     appId: String,
     appName: String,
+    isLocked: Boolean,
+    sublabel: String?,
     onClick: () -> Unit,
     onDragStart: () -> Unit,
     onDrop: (Offset) -> Unit,
@@ -770,7 +1595,7 @@ private fun DraggableAppIcon(
     var tileSize by remember(appId) { mutableStateOf(IntSize.Zero) }
     Column(
         modifier = Modifier
-            .width(72.dp)
+            .width(74.dp)
             .pointerInput(appId) {
                 detectDragGesturesAfterLongPress(
                     onDragStart = { onDragStart() },
@@ -795,12 +1620,19 @@ private fun DraggableAppIcon(
             }
             .zIndex(if (dragOffset != Offset.Zero) 1f else 0f),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Box(modifier = Modifier.size(52.dp), contentAlignment = Alignment.Center) {
-            AppIcon(appId = appId, modifier = Modifier.size(48.dp))
-        }
+        AppIconWithLockBadge(appId = appId, isLocked = isLocked)
         Text(appName, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
+        sublabel?.let {
+            Text(
+                text = it,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
     }
 }
 
@@ -816,10 +1648,30 @@ private fun HistoryRow(record: UsageGuardRecord, appName: String) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(appName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Row(
+                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    appName,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (record.isRuleTarget) {
+                    OverlayStatusPill(
+                        text = pageResources.getString(R.string.i18n_pages_usage_rule_request_badge),
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
+            }
             Text(
                 requestedAt.format(usageGuardTimeFormatter),
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

@@ -191,15 +191,19 @@ lifecycle, and configured flag contracts.
 
 #### Interception attribution and rhythm data
 
-Selector interception has two separate persistence boundaries. `A11yRuleEngine`
-captures a safe `SelectorRuleSnapshot` and an exact v2 event key, launches the
-overlay, and returns without calling `rule.trigger()`. After `WindowManager.addView`
-actually succeeds, `MountedInterceptRecorder` writes the `ActionLog` row with
-`INTERCEPTED` outcome and the append-only attempt event. A rejected, duplicate, or
-failed mount writes neither displayed history nor a fake interval. Both accessibility
-and automation/Shizuku owners enter this same engine path.
+Room 34 backfills each existing request target from its package. New requests use
+the package or `rule:<subsId>:<ruleAppId>:<groupKey>` with an empty middle app
+field for global groups. Use the actual package for foreground tracking and icons.
+Quota checks and writes share one transaction. Each successful grant consumes its
+requested minutes on the local day of submission. Only app targets inherit default
+limits. A rule can independently inherit the default grant mode.
 
-The selector key is scoped by subscription, actual app, group type/key, and exact
+Both runtime owners check an enabled group's active grant before executing its
+action. Otherwise the normal action and log run first. Only a successful action
+can launch a request. The old subscription intercept settings remain stored and
+do not opt users into a bypass. Cancellation records a resisted event only.
+
+The historical selector key is scoped by subscription, actual app, group type/key, and exact
 rule identity (key when present, otherwise subscription version plus rule index),
 so different rules cannot share an interval. URL attempts keep
 `url_intercept:<ruleId>`; app-blocker attempts keep `app_blocker:<packageName>` while
@@ -297,6 +301,7 @@ High-level table groups:
 - Focus mode: `focus_rule`, `focus_session`
 - App blocker: `app_group`, `block_time_rule`, `app_blocker_lock`
 - URL blocker: `browser_config`, `url_block_rule`, `url_rule_group`, `url_time_rule`, `url_blocker_lock`
+- Usage Guard: `usage_guard_record`, `usage_guard_app_profile`, `usage_guard_tag`, `usage_guard_lock`, `rule_usage_request_config`
 - Constraint/intercept state: `intercept_config`, `constraint_config`
 
 When you change entities:
@@ -345,7 +350,7 @@ Examples:
 - global selector matching is controlled by `SettingsStore.enableMatch`
 - focus mode active state is driven by `focus_session` and active `focus_rule`s
 - app/url blocker rules have their own `enabled` fields
-- intercept overlays are configured through `intercept_config`
+- subscription request eligibility comes from `rule_usage_request_config`
 - lock windows are enforced through `constraint_config`, `is_locked`, and `lock_end_time` fields depending on domain
 - auto re-enable can turn disabled content back on later
 

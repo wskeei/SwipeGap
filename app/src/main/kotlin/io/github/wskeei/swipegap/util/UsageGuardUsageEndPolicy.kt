@@ -11,6 +11,21 @@ object UsageGuardUsageEndPolicy {
         CLOSE_ONLY,
     }
 
+    /** An outstanding app request takes priority over any rule grant for that package. */
+    fun countdownRecord(
+        records: List<UsageGuardRecord>,
+        packageName: String,
+        protectApp: Boolean,
+        now: Long,
+    ): UsageGuardRecord? {
+        val valid = records.filter {
+            it.appId == packageName && it.endedAt == 0L && it.expiresAt > now &&
+                (it.isRuleTarget || protectApp)
+        }
+        if (protectApp && valid.none { it.effectiveTargetKey == packageName }) return null
+        return valid.minWithOrNull(compareBy<UsageGuardRecord> { it.expiresAt }.thenByDescending { it.id })
+    }
+
     fun onLeave(grantMode: Int): LeaveDecision = if (
         grantMode == UsageGuardPolicy.GRANT_MODE_STRICT
     ) {

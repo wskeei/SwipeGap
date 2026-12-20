@@ -46,6 +46,11 @@ import io.github.wskeei.swipegap.util.LogUtils
 import io.github.wskeei.swipegap.util.appInfoMapFlow
 
 class UsageGuardTimeoutOverlayService : LifecycleService(), SavedStateRegistryOwner {
+    companion object {
+        const val EXTRA_TARGET_KEY = "targetKey"
+        const val EXTRA_DISPLAY_TITLE = "displayTitle"
+    }
+
     private val windowManager by lazy { getSystemService(WINDOW_SERVICE) as WindowManager }
     private var view: ComposeView? = null
     private var layoutParams: WindowManager.LayoutParams? = null
@@ -56,6 +61,7 @@ class UsageGuardTimeoutOverlayService : LifecycleService(), SavedStateRegistryOw
     override val savedStateRegistry = savedStateRegistryController.savedStateRegistry
 
     private var appId: String = ""
+    private var displayTitle: String = ""
     private var recordId: Long = 0L
     private var reasonText: String = ""
 
@@ -69,6 +75,7 @@ class UsageGuardTimeoutOverlayService : LifecycleService(), SavedStateRegistryOw
         super.onStartCommand(intent, flags, startId)
         if (view != null) return START_NOT_STICKY
         appId = intent?.getStringExtra("appId").orEmpty()
+        displayTitle = intent?.getStringExtra(EXTRA_DISPLAY_TITLE).orEmpty()
         recordId = intent?.getLongExtra("recordId", 0L) ?: 0L
         reasonText = intent?.getStringExtra("reasonText").orEmpty()
         goHomeHandled.set(false)
@@ -79,7 +86,9 @@ class UsageGuardTimeoutOverlayService : LifecycleService(), SavedStateRegistryOw
     private fun showOverlay() {
         if (view != null) return
 
-        val resolvedAppName = appInfoMapFlow.value[appId]?.name?.takeIf { it.isNotBlank() } ?: appId
+        val resolvedAppName = displayTitle.takeIf { it.isNotBlank() }
+            ?: appInfoMapFlow.value[appId]?.name?.takeIf { it.isNotBlank() }
+            ?: appId
         view = ComposeView(this).apply {
             setViewTreeLifecycleOwner(this@UsageGuardTimeoutOverlayService)
             setViewTreeSavedStateRegistryOwner(this@UsageGuardTimeoutOverlayService)

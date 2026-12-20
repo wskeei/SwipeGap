@@ -15,6 +15,10 @@ interface DigitalSelfDisciplineLockDao {
     @Query(
         """
         SELECT EXISTS(
+            SELECT 1 FROM usage_guard_lock WHERE is_locked = 1 AND lock_end_time > :nowEpochMs
+            UNION ALL
+            SELECT 1 FROM usage_guard_app_profile WHERE lock_end_time > :nowEpochMs
+            UNION ALL
             SELECT 1 FROM constraint_config
                 WHERE lock_end_time > :nowEpochMs
             UNION ALL

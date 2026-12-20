@@ -51,7 +51,7 @@ object UsageGuardReviewPolicy {
             requestCount = effectiveRecords.size,
             totalRequestedMinutes = effectiveRecords.sumOf { it.requestedDurationMinutes },
             totalUsedSeconds = effectiveRecords.sumOf { effectiveUsedSeconds(it, now) },
-            topApps = effectiveRecords.groupBy { it.appId }.map { (id, grants) ->
+            topApps = effectiveRecords.groupBy { it.effectiveTargetKey }.map { (id, grants) ->
                 RankedItem(grants.minOf { it.appName.ifBlank { id } }, grants.size)
             }.sortedWith(compareByDescending<RankedItem> { it.count }.thenBy { it.label }),
             topTags = rankByCount(effectiveRecords.flatMap { it.tagNames }),

@@ -25,6 +25,7 @@ class SelfControlIntervalRepository(
                     UsageReviewRow(
                         id = record.id,
                         appId = record.appId,
+                        targetKey = record.effectiveTargetKey,
                         appName = record.appName,
                         tagNames = record.tagNames,
                         requestedDurationMinutes = record.requestedDurationMinutes,
@@ -180,7 +181,7 @@ class SelfControlIntervalRepository(
             .queryReviewRowsByRequestedAtRange(startAt, endAt)
             .mapLatest { records ->
                 records.sortedWith(
-                    compareBy<UsageReviewRow> { it.appId }
+                    compareBy<UsageReviewRow> { it.effectiveTargetKey }
                         .thenBy { it.requestedAt }
                         .thenBy { it.id },
                 )

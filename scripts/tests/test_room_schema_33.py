@@ -1,6 +1,9 @@
 import json
 import pathlib
+import re
+import sqlite3
 import unittest
+from contextlib import closing
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -72,13 +75,51 @@ class RoomSchema33Test(unittest.TestCase):
 
     def test_schema_33_has_a_non_destructive_upgrade_path(self):
         source = APP_DB.read_text(encoding="utf-8")
-        self.assertIn("version = 33", source)
+        self.assertIn("version = 34", source)
         self.assertIn("val MIGRATION_32_33", source)
         self.assertIn("Migration(32, 33)", source)
-        self.assertIn(".addMigrations(MIGRATION_32_33)", source)
-        self.assertIn("fallbackToDestructiveMigration(false)", source)
+        self.assertIn("val MIGRATION_33_34 = object : Migration(33, 34)", source)
+        self.assertIn(".addMigrations(MIGRATION_32_33, MIGRATION_33_34)", source)
+        self.assertNotIn("fallbackToDestructiveMigration", source)
         self.assertIn("last_usage_ended_at INTEGER DEFAULT NULL", source)
         self.assertIn("request_gap_ms INTEGER DEFAULT NULL", source)
+
+    def test_upgrade_matches_fresh_database_and_preserves_records(self):
+        def create(db, version):
+            for table in self.load(version)["database"]["entities"]:
+                for item in [table, *table.get("indices", [])]:
+                    db.execute(item["createSql"].replace("${TABLE_NAME}", table["tableName"]))
+
+        def describe(db):
+            tables = {}
+            for name, in db.execute("SELECT name FROM sqlite_master WHERE type='table'"):
+                indices = {
+                    index[1]: (index[2:], db.execute(f"PRAGMA index_xinfo({index[1]})").fetchall())
+                    for index in db.execute(f"PRAGMA index_list({name})")
+                }
+                tables[name] = (
+                    db.execute(f"PRAGMA table_info({name})").fetchall(),
+                    db.execute(f"PRAGMA foreign_key_list({name})").fetchall(),
+                    indices,
+                )
+            return tables
+
+        with closing(sqlite3.connect(":memory:")) as old, closing(sqlite3.connect(":memory:")) as fresh:
+            create(old, 33)
+            create(fresh, 34)
+            for table in ("usage_guard_record", "usage_guard_app_profile", "intercept_config"):
+                columns = old.execute(f"PRAGMA table_info({table})").fetchall()
+                values = ["example" if c[1] == "app_id" else "[]" if c[2] == "TEXT" else 1 for c in columns]
+                old.execute(f"INSERT INTO {table} VALUES ({','.join('?' for _ in values)})", values)
+            source = APP_DB.read_text(encoding="utf-8").split("val MIGRATION_33_34")[1].split("object DbSet")[0]
+            for statement in re.findall(r'db.execSQL\("(.+?)"\)', source):
+                old.execute(statement)
+            self.assertEqual(describe(fresh), describe(old))
+            self.assertEqual(("example",), old.execute("SELECT target_key FROM usage_guard_record").fetchone())
+            self.assertEqual((None, None, 0), old.execute(
+                "SELECT daily_max_requests, daily_max_minutes, lock_end_time FROM usage_guard_app_profile"
+            ).fetchone())
+            self.assertEqual((1,), old.execute("SELECT count(*) FROM intercept_config").fetchone())
 
 
 if __name__ == "__main__":

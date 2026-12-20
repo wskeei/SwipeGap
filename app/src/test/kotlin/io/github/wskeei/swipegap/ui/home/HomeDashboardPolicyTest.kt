@@ -749,4 +749,20 @@ class HomeDashboardPolicyTest {
             }
         }
     }
+
+    @Test
+    fun appAndRuleKeepSeparateLabelsAndCancellationCountsOnce() {
+        val app = UsageReviewRow(1, "example", "Chat", emptyList(), 5, dayStart + 1, 1, null)
+        val rule = app.copy(id = 2, targetKey = "rule:1:example:3", appName = "Chat · Feed")
+        val cancel = SelfControlAttemptEvent(1, "cancel:rule", SelfControlAttempt.KIND_USAGE_GUARD_CANCELLED,
+            rule.targetKey, rule.appName, dayStart + 2, null)
+        val result = HomeDashboardPolicy.summarize(
+            DigitalSelfDisciplineReviewPolicy.Range.Today, today, zone, listOf(app, rule), listOf(cancel),
+            emptyList(), emptyList(), null, dayStart + 3,
+        )
+        assertEquals(setOf("Chat", "Chat · Feed"), result.topAppSlices.map { it.label }.toSet())
+        assertEquals(2, result.heroMetrics.requestCount)
+        assertEquals(1, result.heroMetrics.resistedCount)
+        assertEquals(0, result.heroMetrics.interceptCount)
+    }
 }

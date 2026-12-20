@@ -1,6 +1,13 @@
 package io.github.wskeei.swipegap.ui
 
 import io.github.wskeei.swipegap.R
+import io.github.wskeei.swipegap.a11y.scheduleClock
+import io.github.wskeei.swipegap.data.UsageGuardLock
+import io.github.wskeei.swipegap.util.UsageGuardLockPolicy
+import io.github.wskeei.swipegap.util.UsageGuardLockPolicy.LockCheckResult
+import io.github.wskeei.swipegap.util.UsageGuardQuotaPolicy
+import io.github.wskeei.swipegap.util.UsageGuardQuotaPolicy.normalizePositiveOrNull
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
@@ -14,6 +21,8 @@ import kotlinx.coroutines.launch
 import io.github.wskeei.swipegap.data.UsageGuardAppProfile
 import io.github.wskeei.swipegap.data.UsageGuardTag
 import io.github.wskeei.swipegap.db.DbSet
+import io.github.wskeei.swipegap.store.SettingsStore
+import io.github.wskeei.swipegap.util.FocusLockUtils
 import io.github.wskeei.swipegap.store.storeFlow
 import io.github.wskeei.swipegap.ui.share.BaseViewModel
 import io.github.wskeei.swipegap.util.UsageGuardHistoryPolicy
@@ -22,6 +31,17 @@ import io.github.wskeei.swipegap.util.UsageGuardUiStatePolicy
 import io.github.wskeei.swipegap.util.toast
 
 class UsageGuardVm : BaseViewModel() {
+    val globalLockFlow = DbSet.usageGuardLockDao.getLock().stateInit(null)
+    val enabledRuleUsageConfigsFlow = DbSet.ruleUsageRequestConfigDao.queryEnabled().stateInit(emptyList())
+    private val dailyRefresh = MutableStateFlow(0)
+    val todayUsageByTargetFlow = combine(scheduleClock, dailyRefresh) { _, refresh ->
+        UsageGuardQuotaPolicy.localDayRange(System.currentTimeMillis()) to refresh
+    }.distinctUntilChanged().flatMapLatest { (range, _) ->
+        DbSet.usageGuardRecordDao.queryDailyUsageByTarget(range.first, range.second)
+    }.map { rows -> rows.associateBy { it.targetKey } }.stateInit(emptyMap())
+
+    fun refreshTodayUsage() = dailyRefresh.update { it + 1 }
+
     val appProfilesFlow = DbSet.usageGuardAppProfileDao.queryAll().stateInit(emptyList())
     val tagsFlow = DbSet.usageGuardTagDao.queryAll().stateInit(emptyList())
     val selectedAppSectionsFlow = combine(appProfilesFlow, storeFlow) { profiles, settings ->
@@ -55,141 +75,193 @@ class UsageGuardVm : BaseViewModel() {
         }
     }
 
-    fun updateEnabled(enabled: Boolean) {
-        storeFlow.update { it.copy(usageGuardEnabled = enabled) }
-    }
+    private val profiles get() = DbSet.usageGuardAppProfileDao
 
-    fun updateScopeMode(scopeMode: Int) {
-        storeFlow.update { it.copy(usageGuardScopeMode = scopeMode) }
-    }
+    private fun blocked() = toast(pagesText(R.string.i18n_pages_usage_config_locked))
 
-    fun updateDefaultGrantMode(grantMode: Int) {
-        storeFlow.update { it.copy(usageGuardDefaultGrantMode = grantMode) }
-        viewModelScope.launch(Dispatchers.IO) {
-            DbSet.usageGuardAppProfileDao.deleteUnusedProfiles(grantMode)
+    private fun mutate(
+        allowGlobalLock: Boolean = false,
+        block: suspend (Long) -> Unit,
+    ) = viewModelScope.launch(Dispatchers.IO) {
+        DbSet.withTransaction {
+            val now = System.currentTimeMillis()
+            val end = DbSet.usageGuardLockDao.getLockNow()?.takeIf { it.isLocked }?.lockEndTime ?: 0L
+            if (!allowGlobalLock && UsageGuardLockPolicy.canModifyGlobalConfig(end, now) != LockCheckResult.Allowed) {
+                blocked()
+                return@withTransaction
+            }
+            block(now)
         }
     }
 
-    fun updateMinReasonLength(minLength: Int) {
+    fun updateEnabled(enabled: Boolean) = mutate(allowGlobalLock = enabled) { now ->
+        if (!enabled && profiles.getAllNow().any { it.isCurrentlyLocked(now) }) return@mutate blocked()
+        storeFlow.update { it.copy(usageGuardEnabled = enabled) }
+    }
+
+    fun updateScopeMode(scopeMode: Int) = mutate { now ->
+        if (profiles.getAllNow().any { it.isCurrentlyLocked(now) }) return@mutate blocked()
+        storeFlow.update { it.copy(usageGuardScopeMode = scopeMode) }
+    }
+
+    fun updateDefaultGrantMode(grantMode: Int) = mutate { now ->
+        if (storeFlow.value.usageGuardDefaultGrantMode == UsageGuardPolicy.GRANT_MODE_STRICT &&
+            grantMode != UsageGuardPolicy.GRANT_MODE_STRICT
+        ) {
+            val constraints = DbSet.constraintConfigDao.getAllNow()
+            val followsLockedRule = DbSet.ruleUsageRequestConfigDao.followingDefaultNow().any {
+                FocusLockUtils.ruleLockEndTime(it.subsId, it.appId, it.groupKey, constraints) > now
+            }
+            if (followsLockedRule) return@mutate blocked()
+        }
+        storeFlow.update { it.copy(usageGuardDefaultGrantMode = grantMode) }
+        profiles.deleteUnusedProfiles(grantMode)
+    }
+
+    fun updateMinReasonLength(minLength: Int) = mutate {
         storeFlow.update { it.copy(usageGuardMinReasonLength = minLength.coerceAtLeast(1)) }
         toast(pagesText(R.string.i18n_pages_minimum_reason_length_saved))
     }
 
-    fun updateDurationOptions(raw: List<Int>) {
+    fun updateDurationOptions(raw: List<Int>) = mutate {
         val normalized = UsageGuardUiStatePolicy.normalizeDurationOptions(raw)
         storeFlow.update { it.copy(usageGuardDurationOptionsMinutes = normalized) }
         toast(pagesText(R.string.i18n_pages_duration_options_saved))
     }
 
-    fun saveSelectedTargets(appIds: List<String>) = viewModelScope.launch(Dispatchers.IO) {
-        saveProfileFlags(
-            appIds = appIds,
-            updateProfile = { profile, selected ->
-                profile.copy(
-                    selectedTarget = selected,
-                    updatedAt = System.currentTimeMillis(),
-                )
-            },
-            createProfile = { appId ->
-                UsageGuardAppProfile(
-                    appId = appId,
-                    selectedTarget = true,
-                    grantMode = storeFlow.value.usageGuardDefaultGrantMode,
-                )
-            },
+    fun updateDefaultDailyLimits(maxRequests: Int?, maxMinutes: Int?) = mutate { now ->
+        val next = storeFlow.value.copy(
+            usageGuardDefaultDailyMaxRequests = normalizePositiveOrNull(maxRequests),
+            usageGuardDefaultDailyMaxMinutes = normalizePositiveOrNull(maxMinutes),
         )
+        if (profiles.getAllNow().any {
+                it.isCurrentlyLocked(now) && relaxes(effective(it), effective(it, next))
+            }) return@mutate blocked()
+        storeFlow.update { it.copy(
+            usageGuardDefaultDailyMaxRequests = next.usageGuardDefaultDailyMaxRequests,
+            usageGuardDefaultDailyMaxMinutes = next.usageGuardDefaultDailyMaxMinutes,
+        ) }
+        toast(pagesText(R.string.i18n_pages_usage_quota_saved))
+    }
+
+    private fun effective(profile: UsageGuardAppProfile, settings: SettingsStore = storeFlow.value) =
+        UsageGuardQuotaPolicy.effectiveLimit(
+            profile.dailyMaxRequests, profile.dailyMaxMinutes,
+            settings.usageGuardDefaultDailyMaxRequests, settings.usageGuardDefaultDailyMaxMinutes,
+        )
+
+    private fun relaxes(old: UsageGuardQuotaPolicy.QuotaLimit, next: UsageGuardQuotaPolicy.QuotaLimit) =
+        UsageGuardLockPolicy.isLimitRelaxation(old.maxRequests, next.maxRequests) ||
+            UsageGuardLockPolicy.isLimitRelaxation(old.maxMinutes, next.maxMinutes)
+
+    fun saveSelectedTargets(appIds: List<String>) = mutate { now ->
+        if (profiles.getAllNow().any { it.isCurrentlyLocked(now) && it.selectedTarget && it.appId !in appIds }) {
+            return@mutate blocked()
+        }
+        saveProfileFlags(appIds, { p, selected -> p.copy(selectedTarget = selected, updatedAt = now) }) {
+            newProfile(it).copy(selectedTarget = true)
+        }
         toast(pagesText(R.string.i18n_pages_controlled_apps_saved))
     }
 
-    fun saveWhitelist(appIds: List<String>) = viewModelScope.launch(Dispatchers.IO) {
-        saveProfileFlags(
-            appIds = appIds,
-            updateProfile = { profile, selected ->
-                profile.copy(
-                    globalWhitelist = selected,
-                    updatedAt = System.currentTimeMillis(),
-                )
-            },
-            createProfile = { appId ->
-                UsageGuardAppProfile(
-                    appId = appId,
-                    globalWhitelist = true,
-                    grantMode = storeFlow.value.usageGuardDefaultGrantMode,
-                )
-            },
-        )
+    fun saveWhitelist(appIds: List<String>) = mutate { now ->
+        if (profiles.getAllNow().any { it.isCurrentlyLocked(now) && it.appId in appIds }) return@mutate blocked()
+        saveProfileFlags(appIds, { p, selected -> p.copy(globalWhitelist = selected, updatedAt = now) }) {
+            newProfile(it).copy(globalWhitelist = true)
+        }
         toast(pagesText(R.string.i18n_pages_allowlist_saved))
     }
 
-    fun saveAppGrantMode(appId: String, grantMode: Int) = viewModelScope.launch(Dispatchers.IO) {
-        val current = appProfilesFlow.value.associateBy { it.appId }[appId]
-        DbSet.usageGuardAppProfileDao.insert(
-            current?.copy(
-                grantMode = grantMode,
-                updatedAt = System.currentTimeMillis(),
-            ) ?: UsageGuardAppProfile(
-                appId = appId,
-                grantMode = grantMode,
-            )
-        )
-        DbSet.usageGuardAppProfileDao.deleteUnusedProfiles(storeFlow.value.usageGuardDefaultGrantMode)
-        toast(pagesText(R.string.i18n_pages_app_mode_saved))
-    }
+    private fun newProfile(appId: String) =
+        UsageGuardAppProfile(appId = appId, grantMode = storeFlow.value.usageGuardDefaultGrantMode)
+
+    fun saveAppGrantMode(appId: String, grantMode: Int) = saveModes(listOf(appId)) { grantMode }
 
     fun moveSelectedAppToGrantMode(appId: String, grantMode: Int) {
         saveAppGrantMode(appId, grantMode)
     }
 
-    fun saveGrantModeOverrideApps(appIds: List<String>) = viewModelScope.launch(Dispatchers.IO) {
-        val targetSet = appIds.toSet()
-        val profilesByAppId = appProfilesFlow.value.associateBy { it.appId }
-        val defaultGrantMode = storeFlow.value.usageGuardDefaultGrantMode
-        val overrideGrantMode = oppositeGrantMode(defaultGrantMode)
-
-        targetSet.forEach { appId ->
-            val current = profilesByAppId[appId]
-            DbSet.usageGuardAppProfileDao.insert(
-                if (current == null) {
-                    UsageGuardAppProfile(
-                        appId = appId,
-                        grantMode = overrideGrantMode,
-                    )
-                } else if (current.grantMode == defaultGrantMode) {
-                    current.copy(
-                        grantMode = overrideGrantMode,
-                        updatedAt = System.currentTimeMillis(),
-                    )
-                } else {
-                    current
-                }
-            )
+    fun saveGrantModeOverrideApps(original: List<String>, selected: List<String>) = mutate { now ->
+        val defaultMode = storeFlow.value.usageGuardDefaultGrantMode
+        val changes = modeOverrideChanges(original, selected, defaultMode).mapNotNull { (id, mode) ->
+            val profile = profiles.getByAppId(id) ?: newProfile(id)
+            if (profile.globalWhitelist || profile.grantMode == mode) null else profile to mode
         }
+        if (changes.any { (profile, _) -> profile.isCurrentlyLocked(now) }) return@mutate blocked()
+        changes.forEach { (profile, mode) -> profiles.insert(profile.copy(grantMode = mode, updatedAt = now)) }
+        profiles.deleteUnusedProfiles(defaultMode)
+        toast(pagesText(R.string.i18n_pages_app_mode_saved))
     }
 
-    fun clearAppGrantModeOverride(appId: String) = viewModelScope.launch(Dispatchers.IO) {
-        val current = appProfilesFlow.value.associateBy { it.appId }[appId] ?: return@launch
-        val defaultGrantMode = storeFlow.value.usageGuardDefaultGrantMode
-        DbSet.usageGuardAppProfileDao.insert(
-            current.copy(
-                grantMode = defaultGrantMode,
-                updatedAt = System.currentTimeMillis(),
-            )
+    fun clearAppGrantModeOverride(appId: String) = saveModes(listOf(appId)) { it }
+
+    private fun saveModes(appIds: List<String>, mode: (Int) -> Int) = mutate { now ->
+        val targets = appIds.distinct().map { profiles.getByAppId(it) ?: newProfile(it) }
+        if (targets.any { UsageGuardLockPolicy.canModifyAppConfig(0L, it.lockEndTime, now) != LockCheckResult.Allowed }) {
+            return@mutate blocked()
+        }
+        val default = storeFlow.value.usageGuardDefaultGrantMode
+        targets.forEach { profiles.insert(it.copy(grantMode = mode(default), updatedAt = now)) }
+        profiles.deleteUnusedProfiles(default)
+        toast(pagesText(R.string.i18n_pages_app_mode_saved))
+    }
+
+    fun saveAppQuota(appId: String, dailyMaxRequests: Int?, dailyMaxMinutes: Int?) = mutate { now ->
+        val current = profiles.getByAppId(appId) ?: newProfile(appId)
+        val next = current.copy(
+            dailyMaxRequests = normalizePositiveOrNull(dailyMaxRequests),
+            dailyMaxMinutes = normalizePositiveOrNull(dailyMaxMinutes),
+            updatedAt = now,
         )
-        DbSet.usageGuardAppProfileDao.deleteUnusedProfiles(defaultGrantMode)
+        if (current.isCurrentlyLocked(now) && (relaxes(effective(current), effective(next)) ||
+                relaxes(UsageGuardQuotaPolicy.QuotaLimit(current.dailyMaxRequests, current.dailyMaxMinutes),
+                    UsageGuardQuotaPolicy.QuotaLimit(next.dailyMaxRequests, next.dailyMaxMinutes)))) {
+            return@mutate blocked()
+        }
+        profiles.insert(next)
+        profiles.deleteUnusedProfiles(storeFlow.value.usageGuardDefaultGrantMode)
+        toast(pagesText(R.string.i18n_pages_usage_quota_saved))
     }
 
-    fun addCustomTag(name: String) = viewModelScope.launch(Dispatchers.IO) {
+    fun lockGlobal(
+        preset: UsageGuardLockPolicy.LockPreset, customDays: Int = 0, customHours: Int = 0,
+    ) = mutate(allowGlobalLock = true) { now ->
+        val current = DbSet.usageGuardLockDao.getLockNow()?.takeIf { it.isLocked }?.lockEndTime ?: 0L
+        val end = UsageGuardLockPolicy.computeLockEndTime(preset, current, now, customDays, customHours)
+            ?: return@mutate
+        storeFlow.update { it.copy(usageGuardEnabled = true) }
+        DbSet.usageGuardLockDao.insert(UsageGuardLock(isLocked = true, lockEndTime = end))
+        toast(pagesText(R.string.i18n_pages_usage_lock_saved))
+    }
+
+    fun lockApp(
+        appId: String, preset: UsageGuardLockPolicy.LockPreset, customDays: Int = 0, customHours: Int = 0,
+    ) = mutate { now ->
+        val current = profiles.getByAppId(appId) ?: newProfile(appId)
+        val end = UsageGuardLockPolicy.computeLockEndTime(preset, current.lockEndTime, now, customDays, customHours)
+            ?: return@mutate
+        storeFlow.update { it.copy(usageGuardEnabled = true) }
+        profiles.insert(current.copy(
+            selectedTarget = current.selectedTarget || storeFlow.value.usageGuardScopeMode == UsageGuardPolicy.SCOPE_SELECTED_ONLY,
+            globalWhitelist = false,
+            lockEndTime = end,
+            updatedAt = now,
+        ))
+        toast(pagesText(R.string.i18n_pages_usage_lock_saved))
+    }
+
+    fun addCustomTag(name: String) = mutate {
         val normalized = name.trim()
-        if (normalized.isBlank()) return@launch
+        if (normalized.isBlank()) return@mutate
         val duplicated = tagsFlow.value.any { it.name.equals(normalized, ignoreCase = true) }
-        if (duplicated) return@launch
+        if (duplicated) return@mutate
         DbSet.usageGuardTagDao.insert(
             UsageGuardTag(name = normalized, isPreset = false),
         )
     }
 
-    fun deleteCustomTag(tag: UsageGuardTag) = viewModelScope.launch(Dispatchers.IO) {
-        if (tag.isPreset) return@launch
+    fun deleteCustomTag(tag: UsageGuardTag) = mutate {
+        if (tag.isPreset) return@mutate
         DbSet.usageGuardTagDao.deleteCustomTag(tag.id)
     }
 
@@ -203,7 +275,7 @@ class UsageGuardVm : BaseViewModel() {
         createProfile: (String) -> UsageGuardAppProfile,
     ) {
         val targetSet = appIds.toSet()
-        val profilesByAppId = appProfilesFlow.value.associateBy { it.appId }
+        val profilesByAppId = profiles.getAllNow().associateBy { it.appId }
 
         profilesByAppId.values.forEach { profile ->
             DbSet.usageGuardAppProfileDao.insert(
@@ -222,7 +294,19 @@ class UsageGuardVm : BaseViewModel() {
         fun shouldRetainProfile(profile: UsageGuardAppProfile, defaultGrantMode: Int): Boolean {
             return profile.selectedTarget ||
                 profile.globalWhitelist ||
-                profile.grantMode != defaultGrantMode
+                profile.grantMode != defaultGrantMode ||
+                profile.dailyMaxRequests != null || profile.dailyMaxMinutes != null || profile.lockEndTime > 0L
+        }
+
+        internal fun modeOverrideChanges(
+            original: List<String>, selected: List<String>, defaultMode: Int,
+        ): Map<String, Int> {
+            val before = original.toSet()
+            val after = selected.toSet()
+            return buildMap {
+                (after - before).forEach { put(it, oppositeGrantMode(defaultMode)) }
+                (before - after).forEach { put(it, defaultMode) }
+            }
         }
 
         fun oppositeGrantMode(defaultGrantMode: Int): Int {

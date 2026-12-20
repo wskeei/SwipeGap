@@ -96,6 +96,8 @@ internal val USAGE_GUARD_COUNTDOWN_OVERLAY_FLAGS =
 
 class UsageGuardCountdownOverlayService : LifecycleService(), SavedStateRegistryOwner {
     companion object {
+        const val EXTRA_TARGET_KEY = "targetKey"
+        const val EXTRA_DISPLAY_TITLE = "displayTitle"
         const val EXTRA_REASON_TEXT = "reasonText"
         const val EXTRA_OVERLAY_LEASE_ID = "overlayLeaseId"
         const val EXTRA_RUNTIME_GENERATION = "runtimeGeneration"
@@ -111,6 +113,8 @@ class UsageGuardCountdownOverlayService : LifecycleService(), SavedStateRegistry
     private val savedStateRegistryController = SavedStateRegistryController.create(this)
     override val savedStateRegistry = savedStateRegistryController.savedStateRegistry
 
+    private var targetKey = ""
+    private var displayTitleState by mutableStateOf("")
     private var appId: String = ""
     private var appIdState by mutableStateOf("")
     private var recordId: Long = 0L
@@ -168,6 +172,8 @@ class UsageGuardCountdownOverlayService : LifecycleService(), SavedStateRegistry
             return START_NOT_STICKY
         }
 
+        targetKey = intent?.getStringExtra(EXTRA_TARGET_KEY).orEmpty().ifBlank { incomingAppId }
+        displayTitleState = intent?.getStringExtra(EXTRA_DISPLAY_TITLE).orEmpty()
         appId = incomingAppId
         appIdState = incomingAppId
         recordId = incomingRecordId
@@ -207,8 +213,8 @@ class UsageGuardCountdownOverlayService : LifecycleService(), SavedStateRegistry
                         screenWidthPx = ScreenUtils.getScreenWidth(),
                         horizontalMarginPx = horizontalMarginPx,
                     )
-                    val resolvedAppName = appInfoMapFlow.value[appIdState]?.name
-                        ?.takeIf { it.isNotBlank() }
+                    val resolvedAppName = displayTitleState.takeIf { it.isNotBlank() }
+                        ?: appInfoMapFlow.value[appIdState]?.name?.takeIf { it.isNotBlank() }
                         ?: appIdState
                     UsageGuardCountdownOverlayContent(
                         expiresAt = expiresAtState,
@@ -223,7 +229,7 @@ class UsageGuardCountdownOverlayService : LifecycleService(), SavedStateRegistry
                         onDismissTerminate = { hideTerminateConfirm() },
                         onHideForScreenshot = { hideOverlayForScreenshot() },
                         onConfirmTerminate = {
-                            UsageGuardEngine.terminateActiveUsage(appId, recordId)
+                            UsageGuardEngine.terminateActiveUsage(targetKey, recordId)
                             stopSelf()
                         },
                     )

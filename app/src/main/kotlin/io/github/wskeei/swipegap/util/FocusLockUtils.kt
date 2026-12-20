@@ -27,6 +27,18 @@ object FocusLockUtils {
         }
     }
 
+    /** Use a transaction snapshot for writes, including parent locks and legacy null global ids. */
+    fun ruleLockEndTime(
+        subsId: Long, appId: String?, groupKey: Int, constraints: List<ConstraintConfig>,
+    ): Long = constraints.asSequence().filter {
+        it.subsId == subsId && when (it.targetType) {
+            ConstraintConfig.TYPE_SUBSCRIPTION -> true
+            ConstraintConfig.TYPE_APP -> !appId.isNullOrEmpty() && it.appId == appId
+            ConstraintConfig.TYPE_RULE_GROUP -> it.appId.orEmpty() == appId.orEmpty() && it.groupKey == groupKey
+            else -> false
+        }
+    }.maxOfOrNull { it.lockEndTime } ?: 0L
+
     fun isRuleLocked(subsId: Long, appId: String?, groupKey: Int): Boolean {
         return allConstraintsFlow.value.any {
             it.targetType == ConstraintConfig.TYPE_RULE_GROUP &&

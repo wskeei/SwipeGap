@@ -59,17 +59,23 @@ import io.github.wskeei.swipegap.a11y.FocusModeEngine
 import io.github.wskeei.swipegap.a11y.sdpRuntimeFeatureCoordinator
 import io.github.wskeei.swipegap.a11y.UrlBlockerEngine
 import io.github.wskeei.swipegap.data.ConstraintConfig
-import io.github.wskeei.swipegap.data.InterceptConfig
+import io.github.wskeei.swipegap.data.RuleUsageRequestConfig
 import io.github.wskeei.swipegap.service.AccessibilityGuardController
 import io.github.wskeei.swipegap.permission.canDrawOverlaysState
 import io.github.wskeei.swipegap.ui.component.LiquidGlassAlertDialog
+import io.github.wskeei.swipegap.ui.component.LiquidGlassButton
 import io.github.wskeei.swipegap.ui.component.LiquidGlassModalBottomSheet
+import io.github.wskeei.swipegap.ui.component.LiquidGlassSegmentedControl
 import io.github.wskeei.swipegap.ui.component.LiquidGlassTextField
+import io.github.wskeei.swipegap.ui.component.OverlayStatusPill
 import io.github.wskeei.swipegap.ui.component.PerfIcon
+import io.github.wskeei.swipegap.ui.component.PerfSwitch
+import io.github.wskeei.swipegap.ui.component.overlaySemanticWarningContainer
 import io.github.wskeei.swipegap.ui.share.LocalMainViewModel
 import io.github.wskeei.swipegap.store.storeFlow
 import io.github.wskeei.swipegap.ui.style.surfaceCardColors
 import io.github.wskeei.swipegap.util.AutoReenablePolicy
+import io.github.wskeei.swipegap.util.UsageGuardPolicy
 import io.github.wskeei.swipegap.util.format
 import io.github.wskeei.swipegap.util.toast
 import kotlin.math.roundToInt
@@ -98,17 +104,17 @@ internal fun rememberPauseControls(): PauseControls {
     val settings by storeFlow.collectAsState()
 
     val lockSheetState = rememberModalBottomSheetState()
-    val pauseSheetState = rememberModalBottomSheetState()
+    val ruleRequestSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     
     var showLockSheet by remember { mutableStateOf(false) }
-    var showPauseSheet by remember { mutableStateOf(false) }
+    var showRuleRequestSheet by remember { mutableStateOf(false) }
     var showPermissionDialog by remember { mutableStateOf(false) }
     var showAccessibilityGuardDialog by remember { mutableStateOf(false) }
     var showAccessibilityGuardDisableDialog by remember { mutableStateOf(false) }
     var showAutoReenableDialog by remember { mutableStateOf(false) }
     
     var currentLockTarget by remember { mutableStateOf<LockTarget?>(null) }
-    var currentPauseTarget by remember { mutableStateOf<PauseTarget?>(null) }
+    var currentRuleRequestTarget by remember { mutableStateOf<RuleUsageRequestTarget?>(null) }
     
     val scope = rememberCoroutineScope()
 
@@ -139,37 +145,40 @@ internal fun rememberPauseControls(): PauseControls {
         }
     }
 
-    // Mindful Pause Config Sheet
-    if (showPauseSheet && currentPauseTarget != null) {
+    // Rule Usage Request Config Sheet
+    if (showRuleRequestSheet && currentRuleRequestTarget != null) {
         LiquidGlassModalBottomSheet(
-            onDismissRequest = { showPauseSheet = false },
-            sheetState = pauseSheetState
+            onDismissRequest = { showRuleRequestSheet = false },
+            sheetState = ruleRequestSheetState,
         ) {
-            MindfulPauseSheet(
-                target = currentPauseTarget!!,
-                onConfirm = { enabled, cooldown, msg ->
-                    if (currentPauseTarget!!.groupKey != null) {
-                        vm.updateInterceptConfig(
-                            currentPauseTarget!!.subsId,
-                            currentPauseTarget!!.appId,
-                            currentPauseTarget!!.groupKey!!,
-                            enabled,
-                            cooldown,
-                            msg
+            RuleUsageRequestSheet(
+                target = currentRuleRequestTarget!!,
+                onConfirm = { enabled, grantMode, dailyMaxRequests, dailyMaxMinutes ->
+                    val target = currentRuleRequestTarget!!
+                    if (target.groupKey != null) {
+                        vm.updateRuleUsageRequestConfig(
+                            subsId = target.subsId,
+                            appId = target.appId,
+                            groupKey = target.groupKey,
+                            enabled = enabled,
+                            grantMode = grantMode,
+                            dailyMaxRequests = dailyMaxRequests,
+                            dailyMaxMinutes = dailyMaxMinutes,
                         )
                     } else {
-                        vm.batchUpdateInterceptConfig(
-                            currentPauseTarget!!.subsId,
-                            currentPauseTarget!!.appId,
-                            enabled,
-                            cooldown,
-                            msg
+                        vm.batchUpdateRuleUsageRequestConfig(
+                            subsId = target.subsId,
+                            appId = target.appId,
+                            enabled = enabled,
+                            grantMode = grantMode,
+                            dailyMaxRequests = dailyMaxRequests,
+                            dailyMaxMinutes = dailyMaxMinutes,
                         )
                     }
-                    scope.launch { pauseSheetState.hide() }.invokeOnCompletion {
-                        if (!pauseSheetState.isVisible) showPauseSheet = false
+                    scope.launch { ruleRequestSheetState.hide() }.invokeOnCompletion {
+                        if (!ruleRequestSheetState.isVisible) showRuleRequestSheet = false
                     }
-                }
+                },
             )
         }
     }
@@ -502,12 +511,12 @@ internal fun rememberPauseControls(): PauseControls {
                         currentLockTarget = target
                         showLockSheet = true
                     },
-                    onPauseClick = { target ->
+                    onRuleRequestClick = { target ->
                         if (!android.provider.Settings.canDrawOverlays(context)) {
                             showPermissionDialog = true
                         } else {
-                            currentPauseTarget = target
-                            showPauseSheet = true
+                            currentRuleRequestTarget = target
+                            showRuleRequestSheet = true
                         }
                     }
                 )
@@ -597,14 +606,14 @@ data class LockTarget(
     val currentEndTime: Long = 0
 )
 
-data class PauseTarget(
+data class RuleUsageRequestTarget(
     val subsId: Long,
     val appId: String?,
     val groupKey: Int?,
     val groupName: String,
-    val config: InterceptConfig?,
+    val config: RuleUsageRequestConfig?,
     val isLocked: Boolean = false,
-    val initialEnabled: Boolean = false
+    val initialEnabled: Boolean = false,
 )
 
 // --- Composable Components ---
@@ -617,7 +626,7 @@ private fun SubscriptionProtection(
     onExpandSubs: () -> Unit,
     onExpandApp: (String) -> Unit,
     onLockClick: (LockTarget) -> Unit,
-    onPauseClick: (PauseTarget) -> Unit
+    onRuleRequestClick: (RuleUsageRequestTarget) -> Unit,
 ) {
     val pageResources = androidx.compose.ui.platform.LocalResources.current
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -650,16 +659,26 @@ private fun SubscriptionProtection(
                 }
             }
 
-            // Batch Pause Button (Subs)
+            // Batch Usage Request Button (Subs)
             IconButton(
                 onClick = {
-                    onPauseClick(PauseTarget(subState.subsId, null, null, subState.subsName, null, isLocked = subState.isLocked, initialEnabled = subState.allInterceptEnabled))
+                    onRuleRequestClick(
+                        RuleUsageRequestTarget(
+                            subsId = subState.subsId,
+                            appId = null,
+                            groupKey = null,
+                            groupName = subState.subsName,
+                            config = null,
+                            isLocked = subState.isLocked,
+                            initialEnabled = subState.allUsageRequestEnabled,
+                        ),
+                    )
                 }
             ) {
                 PerfIcon(
                     imageVector = PerfIcon.Mindful,
-                    contentDescription = pageResources.getString(R.string.pause_configure_blocking_for, subState.subsName),
-                    tint = if (subState.allInterceptEnabled) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                    contentDescription = pageResources.getString(R.string.i18n_pages_rule_request_configure_for, subState.subsName),
+                    tint = if (subState.allUsageRequestEnabled) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
                 )
             }
 
@@ -699,7 +718,18 @@ private fun SubscriptionProtection(
                             state = rule,
                             paddingStart = 40.dp, // Indented
                             onLockClick = { onLockClick(LockTarget(ConstraintConfig.TYPE_RULE_GROUP, subState.subsId, null, rule.group.group.key, rule.group.localizedName, currentEndTime = rule.lockEndTime)) },
-                            onPauseClick = { onPauseClick(PauseTarget(subState.subsId, "", rule.group.group.key, rule.group.localizedName, rule.interceptConfig, isLocked = rule.isLocked)) }
+                            onRuleRequestClick = {
+                                onRuleRequestClick(
+                                    RuleUsageRequestTarget(
+                                        subsId = subState.subsId,
+                                        appId = "",
+                                        groupKey = rule.group.group.key,
+                                        groupName = rule.group.localizedName,
+                                        config = rule.ruleUsageRequestConfig,
+                                        isLocked = rule.isLocked,
+                                    ),
+                                )
+                            }
                         )
                     }
                 }
@@ -738,17 +768,27 @@ private fun SubscriptionProtection(
                             }
                         }
                         
-                        // Batch Pause Button (App)
+                        // Batch Usage Request Button (App)
                         IconButton(
                             onClick = {
-                                onPauseClick(PauseTarget(subState.subsId, appState.appId, null, appState.appName, null, isLocked = appState.isLocked, initialEnabled = appState.allInterceptEnabled))
+                                onRuleRequestClick(
+                                    RuleUsageRequestTarget(
+                                        subsId = subState.subsId,
+                                        appId = appState.appId,
+                                        groupKey = null,
+                                        groupName = appState.appName,
+                                        config = null,
+                                        isLocked = appState.isLocked,
+                                        initialEnabled = appState.allUsageRequestEnabled,
+                                    ),
+                                )
                             },
                             modifier = Modifier.size(32.dp)
                         ) {
                             PerfIcon(
                                 imageVector = PerfIcon.Mindful,
-                                contentDescription = pageResources.getString(R.string.pause_configure_blocking_for, appState.appName),
-                                tint = if (appState.allInterceptEnabled) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                contentDescription = pageResources.getString(R.string.i18n_pages_rule_request_configure_for, appState.appName),
+                                tint = if (appState.allUsageRequestEnabled) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -780,7 +820,18 @@ private fun SubscriptionProtection(
                                     state = rule,
                                     paddingStart = 64.dp, // More indented
                                     onLockClick = { onLockClick(LockTarget(ConstraintConfig.TYPE_RULE_GROUP, subState.subsId, appState.appId, rule.group.group.key, rule.group.localizedName, currentEndTime = rule.lockEndTime)) },
-                                    onPauseClick = { onPauseClick(PauseTarget(subState.subsId, appState.appId, rule.group.group.key, rule.group.localizedName, rule.interceptConfig, isLocked = rule.isLocked)) }
+                                    onRuleRequestClick = {
+                                        onRuleRequestClick(
+                                            RuleUsageRequestTarget(
+                                                subsId = subState.subsId,
+                                                appId = appState.appId,
+                                                groupKey = rule.group.group.key,
+                                                groupName = rule.group.localizedName,
+                                                config = rule.ruleUsageRequestConfig,
+                                                isLocked = rule.isLocked,
+                                            ),
+                                        )
+                                    }
                                 )
                             }
                             Spacer(modifier = Modifier.height(8.dp))
@@ -798,9 +849,11 @@ fun RuleItem(
     state: RuleState,
     paddingStart: androidx.compose.ui.unit.Dp,
     onLockClick: () -> Unit,
-    onPauseClick: () -> Unit
+    onRuleRequestClick: () -> Unit,
 ) {
     val pageResources = androidx.compose.ui.platform.LocalResources.current
+    val requestConfig = state.ruleUsageRequestConfig
+    val requestEnabled = requestConfig?.enabled == true
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -814,22 +867,35 @@ fun RuleItem(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
-            val statusText = buildString {
+            val statusParts = buildList {
                 if (state.isLocked) {
                     val lockSource = when (state.lockedBy) {
                         2 -> pageResources.getString(R.string.i18n_pages_app)
                         3 -> pageResources.getString(R.string.i18n_pages_subscription)
                         else -> ""
                     }
-                    append(pageResources.getString(R.string.i18n_pages_locked_cc1633, lockSource))
+                    add(pageResources.getString(R.string.i18n_pages_locked_cc1633, lockSource).trim())
                 }
-                if (state.interceptConfig?.enabled == true) {
-                    append(pageResources.getString(R.string.i18n_pages_full_screen_blocking))
+                if (requestEnabled) {
+                    val quotaParts = buildList {
+                        requestConfig.dailyMaxRequests?.let {
+                            add(pageResources.getString(R.string.i18n_pages_usage_quota_count_unit, it))
+                        }
+                        requestConfig.dailyMaxMinutes?.let {
+                            add(pageResources.getString(R.string.i18n_pages_usage_quota_minutes_unit, it))
+                        }
+                    }
+                    val requestLabel = if (quotaParts.isEmpty()) {
+                        pageResources.getString(R.string.i18n_pages_rule_request_status_enabled)
+                    } else {
+                        "${pageResources.getString(R.string.i18n_pages_rule_request_status_enabled)} (${quotaParts.joinToString(" · ")})"
+                    }
+                    add(requestLabel)
                 }
             }
-            if (statusText.isNotEmpty()) {
+            if (statusParts.isNotEmpty()) {
                 Text(
-                    text = statusText,
+                    text = statusParts.joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.secondary
                 )
@@ -838,15 +904,15 @@ fun RuleItem(
         
         // Action Buttons Row
         Row(horizontalArrangement = Arrangement.spacedBy(0.dp)) {
-            // Mindful Pause Button (Eco Icon)
+            // Usage Request Button
             IconButton(
-                onClick = onPauseClick,
+                onClick = onRuleRequestClick,
                 modifier = Modifier.size(36.dp)
             ) {
                 PerfIcon(
                     imageVector = PerfIcon.Mindful,
-                    contentDescription = pageResources.getString(R.string.pause_configure_blocking_for, state.group.localizedName),
-                    tint = if (state.interceptConfig?.enabled == true) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
+                    contentDescription = pageResources.getString(R.string.i18n_pages_rule_request_configure_for, state.group.localizedName),
+                    tint = if (requestEnabled) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -868,75 +934,182 @@ fun RuleItem(
 }
 
 @Composable
-fun MindfulPauseSheet(
-    target: PauseTarget,
-    onConfirm: (Boolean, Int, String) -> Unit
+fun RuleUsageRequestSheet(
+    target: RuleUsageRequestTarget,
+    onConfirm: (enabled: Boolean, grantMode: Int, dailyMaxRequests: Int?, dailyMaxMinutes: Int?) -> Unit,
 ) {
     val pageResources = androidx.compose.ui.platform.LocalResources.current
-    var enabled by remember { mutableStateOf(target.config?.enabled ?: target.initialEnabled) }
-    // Cooldown is hardcoded to 10s by request
-    val cooldown = 10 
-    var message by remember { mutableStateOf(target.config?.message ?: pageResources.getString(R.string.i18n_pages_does_this_really_matter)) }
-    
-    val isBatch = target.groupKey == null
-    
-    Column(modifier = Modifier.padding(24.dp)) {
-        Text(
-            text = if (isBatch) pageResources.getString(R.string.i18n_pages_configure_full_screen_blocking_in_bulk) else pageResources.getString(R.string.i18n_pages_configure_full_screen_blocking),
-            style = MaterialTheme.typography.titleLarge
-        )
-        Text(
-            text = target.groupName,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(modifier = Modifier.height(24.dp))
+    val initialEnabled = target.config?.enabled ?: target.initialEnabled
+    var enabled by remember(target) { mutableStateOf(initialEnabled) }
+    var grantMode by remember(target) {
+        mutableStateOf(target.config?.grantMode ?: UsageGuardPolicy.GRANT_MODE_FOLLOW_DEFAULT)
+    }
+    var maxRequestsText by remember(target) {
+        mutableStateOf(target.config?.dailyMaxRequests?.toString().orEmpty())
+    }
+    var maxMinutesText by remember(target) {
+        mutableStateOf(target.config?.dailyMaxMinutes?.toString().orEmpty())
+    }
 
-        // Toggle
+    val isBatch = target.groupKey == null
+    val (warnBg, warnFg) = overlaySemanticWarningContainer()
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = if (isBatch) {
+                    pageResources.getString(R.string.i18n_pages_rule_request_sheet_batch_title)
+                } else {
+                    pageResources.getString(R.string.i18n_pages_rule_request_sheet_title)
+                },
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = target.groupName,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        if (target.isLocked) {
+            OverlayStatusPill(
+                text = pageResources.getString(R.string.i18n_pages_rule_request_locked_warning),
+                containerColor = warnBg,
+                contentColor = warnFg,
+                leadingIcon = PerfIcon.Lock,
+            )
+        }
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(pageResources.getString(R.string.i18n_pages_enable_blocking), style = MaterialTheme.typography.titleMedium)
-            
-            val switchInteractionEnabled = !target.isLocked || !enabled
-            
-            Switch(
-                checked = enabled, 
-                onCheckedChange = { enabled = it },
-                enabled = switchInteractionEnabled
+            Column(
+                modifier = Modifier.weight(1f).padding(end = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = pageResources.getString(R.string.i18n_pages_rule_request_enable),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Text(
+                    text = pageResources.getString(R.string.i18n_pages_rule_request_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            // When locked, cannot turn temporary usage request ON (weakening an exit rule),
+            // while turning it OFF (stricter) stays allowed.
+            val canToggleSwitch = !target.isLocked || initialEnabled
+            PerfSwitch(
+                checked = enabled,
+                onCheckedChange = { requested ->
+                    if (!target.isLocked || !requested) {
+                        enabled = requested
+                    }
+                },
+                enabled = canToggleSwitch,
             )
         }
-        
-        HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
 
-        // Message
-        LiquidGlassTextField(
-            value = message,
-            onValueChange = { message = it },
-            label = { Text(pageResources.getString(R.string.i18n_pages_reflection_prompt)) },
+        AnimatedVisibility(
+            visible = enabled,
+            enter = expandVertically(),
+            exit = shrinkVertically(),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = pageResources.getString(R.string.i18n_pages_rule_request_grant_mode),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    val modeOptions = listOf(
+                        UsageGuardPolicy.GRANT_MODE_FOLLOW_DEFAULT to pageResources.getString(R.string.i18n_pages_rule_request_follow_default),
+                        UsageGuardPolicy.GRANT_MODE_STRICT to pageResources.getString(R.string.i18n_pages_strict_mode),
+                        UsageGuardPolicy.GRANT_MODE_RESUMABLE to pageResources.getString(R.string.i18n_pages_standard_mode),
+                    )
+                    val selectedIndex = modeOptions.indexOfFirst { it.first == grantMode }.coerceAtLeast(0)
+                    LiquidGlassSegmentedControl(
+                        items = modeOptions,
+                        selectedIndex = selectedIndex,
+                        labelProvider = { it.second },
+                        onSelect = { _, (mode, _) -> grantMode = mode },
+                    )
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = pageResources.getString(R.string.i18n_pages_usage_quota_default_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = pageResources.getString(R.string.i18n_pages_rule_request_quota_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        LiquidGlassTextField(
+                            value = maxRequestsText,
+                            onValueChange = { value ->
+                                if (value.all(Char::isDigit) && value.length <= 4) {
+                                    maxRequestsText = value
+                                }
+                            },
+                            label = { Text(pageResources.getString(R.string.i18n_pages_usage_quota_max_requests)) },
+                            placeholder = { Text(pageResources.getString(R.string.i18n_pages_usage_quota_unlimited)) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        LiquidGlassTextField(
+                            value = maxMinutesText,
+                            onValueChange = { value ->
+                                if (value.all(Char::isDigit) && value.length <= 4) {
+                                    maxMinutesText = value
+                                }
+                            },
+                            label = { Text(pageResources.getString(R.string.i18n_pages_usage_quota_max_minutes)) },
+                            placeholder = { Text(pageResources.getString(R.string.i18n_pages_usage_quota_unlimited)) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(4.dp))
+
+        LiquidGlassButton(
+            onClick = {
+                onConfirm(
+                    enabled,
+                    grantMode,
+                    maxRequestsText.toIntOrNull()?.takeIf { it > 0 },
+                    maxMinutesText.toIntOrNull()?.takeIf { it > 0 },
+                )
+            },
             modifier = Modifier.fillMaxWidth(),
-            singleLine = false,
-            maxLines = 2
-        )
-        
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = pageResources.getString(R.string.i18n_pages_when_triggered_a_full_screen_prompt),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-
-        Spacer(modifier = Modifier.height(32.dp))
-
-        Button(
-            onClick = { onConfirm(enabled, cooldown, message) },
-            modifier = Modifier.fillMaxWidth()
         ) {
             Text(pageResources.getString(R.string.i18n_pages_save_settings))
         }
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(12.dp))
     }
 }
 
@@ -1079,7 +1252,7 @@ fun LockDurationSheet(
     }
 }
 
-private fun formatRemainingTime(millis: Long): String {
+internal fun formatRemainingTime(millis: Long): String {
     if (millis <= 0) return pagesText(R.string.i18n_pages_ended)
     val minutes = millis / 60000
     val hours = minutes / 60

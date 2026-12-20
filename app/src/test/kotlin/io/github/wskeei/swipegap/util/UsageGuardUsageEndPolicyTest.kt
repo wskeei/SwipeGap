@@ -102,4 +102,22 @@ class UsageGuardUsageEndPolicyTest {
         assertFalse(UsageGuardUsageEndPolicy.expiredWhileAway(grant.copy(lastUsageEndedAt = null), 6 * minute))
         assertFalse(UsageGuardUsageEndPolicy.expiredWhileAway(grant, 0))
     }
+
+    @Test
+    fun earliestLiveGrantWinsWithoutBypassingAppProtection() {
+        val app = io.github.wskeei.swipegap.data.UsageGuardRecord(
+            id = 1, appId = "example", appName = "Example", tagNames = emptyList(), reasonText = "",
+            requestedDurationMinutes = 5, requestedAt = 1, grantedAt = 1, expiresAt = 300001,
+        )
+        val rule = app.copy(id = 2, targetKey = "rule:1:example:1", expiresAt = 200001)
+        val other = rule.copy(id = 3, targetKey = "rule:1::2")
+        val ignored = listOf(rule.copy(endedAt = 2), rule.copy(appId = "other"), rule.copy(expiresAt = 100))
+        fun select(protect: Boolean, vararg records: io.github.wskeei.swipegap.data.UsageGuardRecord) =
+            UsageGuardUsageEndPolicy.countdownRecord(ignored + records, "example", protect, 100)
+        assertEquals(null, select(true, rule))
+        assertEquals(null, select(false, app))
+        assertEquals(rule, select(false, rule))
+        assertEquals(other, select(true, app, rule, other))
+        assertEquals(app, select(true, app, rule.copy(expiresAt = 400001)))
+    }
 }

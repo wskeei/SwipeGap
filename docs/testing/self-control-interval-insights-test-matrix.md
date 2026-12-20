@@ -3,6 +3,13 @@
 本矩阵覆盖规则归因、申请节律、滚动洞察和 Room 迁移。自动化数据使用测试包名、虚构规则名和虚构申请理由；不写入真实 URL、屏幕文本或设备标识。
 本次发布不把真机/OEM 验收设为门禁，device-only 状态统一为：**未执行；用户选择在公开 prerelease 下载后自行验证，不作为本次发布门禁。**
 
+## Room 34 使用申请回归
+
+- 用 `UsageGuardMigration33To34ContractTest` 核对升级 SQL、目标键回填和索引。真机覆盖升级后原配置、历史、活动授权和旧拦截配置保留。
+- 用 `UsageGuardRecordRepositoryTest` 和 `UsageGuardQuotaPolicyTest` 检查本地日界、拒绝不写入及应用和规则分别计数。真机检查跨午夜提交、表单展示后修改额度、取消后重新触发。
+- 用 `UsageGuardLockPolicyTest` 和 `FocusLockVmRuleUsageRequestTest` 核对锁定期间批量更新及父锁。真机检查全局锁和应用锁均阻止关闭无障碍守护。
+- 在无障碍和 Automation/Shizuku 模式下检查成功动作后申请、授权跳过动作、失败不展示、重复事件、挂载失败、模式切换和 URL 拦截。应用与多个规则同时授权时，检查最早到期、离开、重返、终止和截图保护。以下旧版选择器拦截项只适用于历史数据和兼容代码。
+
 ## 自动化矩阵
 
 | requirement | data setup | automated test | expected result | device-only status |

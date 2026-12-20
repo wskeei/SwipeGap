@@ -181,4 +181,13 @@ class UsageGuardReviewPolicyTest {
         )
         assertEquals(listOf(2, 1), summary.topApps.map { it.count })
     }
+
+    @Test
+    fun widgetRanksRuleSeparatelyFromItsApp() {
+        val app = recordAt(9, "example", "Chat", emptyList(), 5, UsageGuardRecord.END_REASON_EXPIRED)
+        val rule = app.copy(targetKey = "rule:1:example:2", appName = "Chat · Feed")
+        val summary = UsageGuardReviewPolicy.summarize(listOf(app, rule), at(10), zoneId)
+        assertEquals(listOf("Chat", "Chat · Feed"), summary.topApps.map { it.label })
+        assertEquals(10, summary.totalRequestedMinutes)
+    }
 }

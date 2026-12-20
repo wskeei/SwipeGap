@@ -54,7 +54,7 @@ data class UsageGuardReviewRoute(
             ReviewSource(source.usageRows.filter { row ->
                 matchesTime(row.requestedAt) && if (tags) {
                     row.tagNames.any { it.isNotBlank() && matches(id(it.trim())) }
-                } else matches(row.appId)
+                } else matches(row.effectiveTargetKey)
             }, emptyList())
         }
     }

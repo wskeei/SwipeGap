@@ -69,6 +69,8 @@ data class SettingsStore(
     val autoReenableDailyDisableLimit: Int = 1,
     val autoReenableDailyDisableUsed: Int = 0,
     val autoReenableDailyDisableDayStartAt: Long = 0L,
+    val usageGuardDefaultDailyMaxRequests: Int? = null,
+    val usageGuardDefaultDailyMaxMinutes: Int? = null,
     val usageGuardEnabled: Boolean = false,
     val usageGuardScopeMode: Int = UsageGuardPolicy.SCOPE_SELECTED_ONLY,
     val usageGuardDefaultGrantMode: Int = UsageGuardPolicy.GRANT_MODE_RESUMABLE,

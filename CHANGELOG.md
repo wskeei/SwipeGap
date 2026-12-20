@@ -8,6 +8,7 @@ All notable SwipeGap changes are documented here. The format follows
 
 ### 中文
 
+- 使用申请新增每日申请次数上限、每日申请总时长上限及配置锁定（支持今日内、一周、一个月与自定义锁定时长，全局与单应用锁定并联动无障碍守护）；订阅「规则保护」中的批量/单规则全屏拦截改为规则使用申请，触发规则后可发起临时申请并在批准时长内暂停拦截，与使用申请模块复用悬浮窗及统一复盘/分析统计口径，保留旧配置与历史数据。
 - 新增可选的「朋友圈-打开即退出」预设。识别到动态列表或好友的个人相册时返回上一页，不隐藏入口。
 - 页面分析工具支持多入口分组、无资源 ID 的布局分析、脱敏样本回放和规则草稿生成，可用项目选择器验证误拦与漏拦。
 - 重构分析页与数字自律复盘：将订阅与内置规则自动执行纳入统计、时段分布与按规则组拆分的横向排行，仅存在自动执行记录时不再显示空态；默认自动选中当前范围有数据的榜单与趋势维度。
@@ -15,6 +16,7 @@ All notable SwipeGap changes are documented here. The format follows
 
 ### English
 
+- Added daily request count and total duration caps plus configuration locks (rest of today, 1 week, 1 month, and custom global/per-app locks integrated with Accessibility Guard) to Usage Guard, and replaced subscription full-screen intercept configuration in Rule Protection with temporary rule usage requests reusing the Usage Guard overlay and unified review/analytics metrics while preserving legacy data.
 - Added an optional preset that goes back when you open the social feed or a contact’s photo album. The entry points remain available.
 - Added multi-route page comparisons, ID-less layout analysis, sanitized replay and rule drafts checked with the project selector engine.
 - Redesigned Analytics and Self-Discipline Review: included subscription and built-in rule automatic actions in totals, period bars, and per-rule-group horizontal rankings, fixed empty-state handling when only automatic actions exist, and auto-selected populated ranking tabs and trend metrics.
