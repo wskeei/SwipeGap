@@ -352,6 +352,11 @@
     <string name="preset_taobao_video_subtitle">加入本地订阅，从底栏进入「视频」后自动切回淘宝首页</string>
     <string name="preset_taobao_video_home">点击淘宝底栏首页</string>
     <string name="preset_taobao_video_back">恢复淘宝视频底栏</string>
+    <string name="preset_social_app">社交应用</string>
+    <string name="preset_social_feed">朋友圈-打开即退出</string>
+    <string name="preset_social_feed_subtitle">加入本地订阅，打开朋友圈动态列表或个人朋友圈时自动返回</string>
+    <string name="preset_social_feed_list">退出朋友圈动态列表</string>
+    <string name="preset_social_feed_profile">退出个人朋友圈</string>
     <string name="preset_jd">京东</string>
     <string name="preset_jd_discovery">京东逛-打开即退出</string>
     <string name="preset_jd_discovery_subtitle">加入本地订阅，从底栏进入「逛」后自动返回</string>

@@ -20,7 +20,10 @@ class XVideoTest {
     fun installsOnlyForXAndPreservesLocalRulesAfterReload() {
         val preset = AppRulePreset.XVideo
         assertEquals(listOf(preset), AppRulePreset.forApp("com.twitter.android"))
-        assertEquals(listOf(AppRulePreset.Channels, AppRulePreset.Zhihu), AppRulePreset.forApp("com.tencent.mm"))
+        assertEquals(
+            listOf(AppRulePreset.Channels, AppRulePreset.Moments, AppRulePreset.Zhihu),
+            AppRulePreset.forApp(WECHAT_APP_ID),
+        )
         assertTrue(AppRulePreset.forApp("example.app").isEmpty())
         val local = RawSubscription(LOCAL_SUBS_ID, "本地订阅", 2)
         val channels = AppRulePreset.Channels

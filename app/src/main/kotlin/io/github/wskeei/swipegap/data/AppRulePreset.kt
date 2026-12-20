@@ -26,6 +26,10 @@ enum class AppRulePreset(
         WECHAT_APP_ID, "微信", 88080, "视频号-打开即退出", "wechat-channels.json",
         { localizedCoreText(R.string.i18n_core_add_to_the_local_subscription_to_exit_wechat_channels_and_close) },
     ),
+    Moments(
+        WECHAT_APP_ID, "社交应用", 88091, "朋友圈-打开即退出", "social-feed.json",
+        { localizedCoreText(R.string.preset_social_feed_subtitle) },
+    ),
     Zhihu(
         WECHAT_APP_ID, "微信", 88081, "知乎小程序-打开即退出", "wechat-zhihu.json",
         { localizedCoreText(R.string.i18n_core_add_to_the_local_subscription_to_close_the_zhihu_mini_program_w) },
@@ -69,7 +73,9 @@ enum class AppRulePreset(
 
     val subtitle: String get() = subtitleText()
 
-    val displayAppName: String get() = when (appId) {
+    val displayAppName: String get() = if (this == Moments) {
+        localizedCoreText(R.string.preset_social_app)
+    } else when (appId) {
         WECHAT_APP_ID -> localizedCoreText(R.string.i18n_core_wechat)
         ALIPAY_APP_ID -> localizedCoreText(R.string.preset_alipay)
         PDD_APP_ID -> localizedCoreText(R.string.preset_pdd)
@@ -80,6 +86,7 @@ enum class AppRulePreset(
 
     val displayGroupName: String get() = when (this) {
         Channels -> localizedCoreText(R.string.i18n_core_exit_wechat_channels)
+        Moments -> localizedCoreText(R.string.preset_social_feed)
         Zhihu -> localizedCoreText(R.string.i18n_core_exit_the_zhihu_mini_program)
         XVideo -> localizedCoreText(R.string.i18n_core_exit_the_x_video_feed)
         AlipayIndexPlus -> localizedCoreText(R.string.preset_alipay_index_plus)
@@ -97,6 +104,10 @@ enum class AppRulePreset(
         this == Channels && rule.key == 1 && rule.name == "视频号首页和视频播放页" -> localizedCoreText(R.string.i18n_core_channels_rule_1)
         this == Channels && rule.key == 2 && rule.name == "关闭视频号直播" -> localizedCoreText(R.string.i18n_core_channels_rule_2)
         this == Channels && rule.key == 3 && rule.name == "视频号作者主页" -> localizedCoreText(R.string.i18n_core_channels_rule_3)
+        this == Moments && rule.key == 1 && rule.name == "退出朋友圈动态列表" ->
+            localizedCoreText(R.string.preset_social_feed_list)
+        this == Moments && rule.key == 2 && rule.name == "退出个人朋友圈" ->
+            localizedCoreText(R.string.preset_social_feed_profile)
         this == Zhihu && rule.key == 1 && rule.name == "关闭已确认的知乎小程序窗口" -> localizedCoreText(R.string.i18n_core_zhihu_rule_1)
         this == XVideo && rule.key == 1 && rule.name == "退出沉浸式视频" -> localizedCoreText(R.string.i18n_core_xvideo_rule_1)
         this == AlipayIndexPlus && rule.key == 1 && rule.name == "退出指数+首页" ->

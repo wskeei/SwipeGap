@@ -352,6 +352,11 @@
     <string name="preset_taobao_video_subtitle">Switch back to Taobao Home automatically when you open the Video tab.</string>
     <string name="preset_taobao_video_home">Tap Home in the Taobao bottom bar</string>
     <string name="preset_taobao_video_back">Restore the bottom bar in Taobao Video</string>
+    <string name="preset_social_app">Social app</string>
+    <string name="preset_social_feed">Exit the social feed</string>
+    <string name="preset_social_feed_subtitle">Go back automatically when you open the social feed or a contact’s photo album.</string>
+    <string name="preset_social_feed_list">Leave the social feed</string>
+    <string name="preset_social_feed_profile">Leave a contact’s photo album</string>
     <string name="preset_jd">JD.com</string>
     <string name="preset_jd_discovery">Exit JD Discover</string>
     <string name="preset_jd_discovery_subtitle">Go back automatically when you open the Discover tab in JD.com.</string>
