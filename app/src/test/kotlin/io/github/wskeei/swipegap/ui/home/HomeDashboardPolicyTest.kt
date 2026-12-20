@@ -5,7 +5,10 @@ import io.github.wskeei.swipegap.data.SelfControlAttempt
 import io.github.wskeei.swipegap.data.SelfControlAttemptEvent
 import io.github.wskeei.swipegap.data.UsageGuardRecord
 import io.github.wskeei.swipegap.data.UsageReviewRow
+import io.github.wskeei.swipegap.ui.reviewId
 import io.github.wskeei.swipegap.util.DigitalSelfDisciplineReviewPolicy
+import io.github.wskeei.swipegap.util.DigitalSelfDisciplineReviewPolicy.ReviewMetric
+import io.github.wskeei.swipegap.ui.home.HomeDashboardPolicy.BreakdownTab
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -527,6 +530,177 @@ class HomeDashboardPolicyTest {
         assertEquals(null, result.heroMetrics.autoActionCount)
         assertEquals(null, result.heroMetrics.installEventCount)
         assertEquals("—", result.heroMetrics.totalUsedDurationText)
+    }
+
+    private val dayStart = today.atStartOfDay(zone).toInstant().toEpochMilli()
+    private val action = ActionLog(
+        ctime = dayStart, appId = "example.chat", subsId = -2L, subsVersion = 1,
+        groupType = 2, groupKey = 1, ruleIndex = 0, groupNameSnapshot = "Channels",
+        outcome = ActionLog.OUTCOME_ACTION_EXECUTED,
+    )
+
+    private val request = UsageReviewRow(1, "a", "A", emptyList(), 5, dayStart, 1, 60_000)
+    private val block = SelfControlAttemptEvent(
+        1, "app:a", SelfControlAttempt.KIND_APP_BLOCKER, "a", "A", dayStart, 120_000,
+    )
+
+    private fun dashboard(
+        requests: List<UsageReviewRow> = emptyList(),
+        events: List<SelfControlAttemptEvent> = emptyList(),
+        logs: List<ActionLog>? = emptyList(),
+    ) = HomeDashboardPolicy.summarize(
+        DigitalSelfDisciplineReviewPolicy.Range.Today, today, zone, requests, events,
+        emptyList(), emptyList(), emptyList(), dayStart + 23 * 3_600_000L,
+        currentActionLogs = logs,
+    )
+
+    @Test
+    fun guardedCountIncludesCancellationsAndExecutedActionsWithoutCountingBlocksTwice() {
+        val cancelled = block.copy(id = 2, eventKind = SelfControlAttempt.KIND_USAGE_GUARD_CANCELLED)
+        val events = listOf(block, cancelled)
+        val logs = listOf(action, action.copy(outcome = ActionLog.OUTCOME_INTERCEPTED))
+        assertEquals(3, dashboard(listOf(request), events, logs).heroMetrics.totalGuardedCount)
+        assertEquals(2, dashboard(events = events, logs = null).heroMetrics.totalGuardedCount)
+    }
+
+    @Test
+    fun overviewPeakUsesCombinedCountsAndShortLabelsInPeriodOrder() {
+        assertEquals("—", dashboard().heroMetrics.peakOverviewLabel)
+        val result = dashboard(listOf(request), listOf(block), listOf(action))
+        assertEquals("${result.barColumns.first().label} · 3", result.heroMetrics.peakOverviewLabel)
+        val tied = dashboard(listOf(request), listOf(block.copy(occurredAt = dayStart + 12 * 3_600_000L)))
+        val labels = tied.barColumns.filter { it.totalCount == 1 }.joinToString(", ") { it.label }
+        assertEquals("${HomePhrase.TIE.text()} · $labels · 1", tied.heroMetrics.peakOverviewLabel)
+    }
+
+    @Test
+    fun breakdownDefaultsToLargestSliceTotalWithStableTiePriority() {
+        assertEquals(BreakdownTab.TopApps, dashboard().preferredBreakdownTab)
+        assertEquals(BreakdownTab.AutoActions, dashboard(logs = listOf(action)).preferredBreakdownTab)
+        val tied = dashboard(listOf(request), listOf(block), listOf(action))
+        assertEquals(BreakdownTab.AutoActions, tied.preferredBreakdownTab)
+        val blocks = dashboard(listOf(request), listOf(block, block.copy(id = 2)), listOf(action))
+        assertEquals(BreakdownTab.InterceptTargets, blocks.preferredBreakdownTab)
+        val requests = dashboard(listOf(request, request.copy(id = 2)), listOf(block), listOf(action))
+        assertEquals(BreakdownTab.TopApps, requests.preferredBreakdownTab)
+    }
+
+    @Test
+    fun trendPrefersUsageGapsUnlessOnlyInterceptIntervalsAreAvailable() {
+        assertEquals(ReviewMetric.USAGE_GAP, dashboard().preferredTrendMetric)
+        val intervals = dashboard(events = listOf(block))
+        assertEquals(ReviewMetric.INTERCEPT_INTERVAL, intervals.preferredTrendMetric)
+        val both = dashboard(listOf(request), listOf(block))
+        assertFalse(both.usageGapTrend.empty)
+        assertEquals(ReviewMetric.USAGE_GAP, both.preferredTrendMetric)
+    }
+
+    private fun actionsOnly(logs: List<ActionLog>?) = HomeDashboardPolicy.summarize(
+        DigitalSelfDisciplineReviewPolicy.Range.Today, today, zone,
+        emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), dayStart,
+        currentActionLogs = logs,
+        appNameResolver = { if (it == "example.chat") "Chat" else " " },
+    )
+
+    @Test
+    fun automaticActionsAlonePopulatePeriodsAndSeparateGroupsWithinAnApp() {
+        val morning = dayStart + 5 * 3_600_000L
+        val end = today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val result = actionsOnly(listOf(
+            action,
+            action.copy(ctime = morning, ruleIndex = 1),
+            action.copy(ctime = morning + 1, groupKey = 2, groupNameSnapshot = "Chat News"),
+            action.copy(ctime = end - 1, subsId = 7L, groupNameSnapshot = " ", ruleNameSnapshot = "Feed"),
+            action.copy(ctime = dayStart - 1),
+            action.copy(ctime = end),
+            action.copy(outcome = ActionLog.OUTCOME_INTERCEPTED),
+        ))
+        assertFalse(result.isEmpty)
+        assertEquals(4, result.heroMetrics.autoActionCount)
+        assertEquals(0, result.heroMetrics.interceptCount)
+        assertEquals(listOf(1, 2, 0, 0, 0, 1), result.barColumns.map { it.autoActionCount })
+        assertEquals(4, result.barColumns.sumOf { it.totalCount })
+        assertEquals("${result.barColumns[1].fullLabel} × 2", result.heroMetrics.autoActionPeak)
+        assertTrue(result.barTextRows[1].contains("自动执行 2 次"))
+        assertFalse(result.barTextRows[2].contains("自动执行"))
+        val slices = result.slicesFor(HomeDashboardPolicy.BreakdownTab.AutoActions)
+        assertEquals(listOf("Chat · Channels", "Chat News", "Chat · Feed"), slices.map { it.label })
+        assertEquals(listOf(2, 1, 1), slices.map { it.count })
+        assertEquals("auto_${reviewId("-2:example.chat:2:1")}", slices.first().key)
+        assertTrue(slices.all { it.actionLogAppId == "example.chat" })
+        assertEquals(listOf(-2L, -2L, 7L), slices.map { it.actionLogSubsId })
+    }
+
+    @Test
+    fun automaticActionTiesUseStableKeysAndOverflowConservesCounts() {
+        val logs = (7 downTo 1).map { action.copy(groupKey = it) }
+        val result = actionsOnly(logs)
+        val slices = result.autoActionSlices
+        assertEquals(6, slices.size)
+        assertEquals((1..5).map { "auto_${reviewId("-2:example.chat:2:$it")}" }, slices.take(5).map { it.key })
+        assertEquals(result.heroMetrics.autoActionCount, slices.sumOf { it.count })
+        val other = slices.last()
+        assertEquals("other_auto", other.key)
+        assertEquals(HomePhrase.OTHER.text(), other.label)
+        assertTrue(other.isRemainder)
+        assertEquals(2, other.count)
+        assertEquals(null, other.actionLogAppId)
+        assertEquals(null, other.actionLogSubsId)
+    }
+
+    @Test
+    fun automaticActionLabelsFallBackWhenNamesAreBlank() {
+        val unnamed = action.copy(appId = " ", groupNameSnapshot = null)
+        val slices = actionsOnly(listOf(
+            unnamed.copy(subsNameSnapshot = "Subscription"),
+            unnamed.copy(appId = "example.app"),
+            unnamed.copy(groupType = 1),
+            unnamed.copy(appId = "example.chat"),
+        )).autoActionSlices
+        assertEquals(setOf("Subscription", "example.app", HomePhrase.UNKNOWN_TARGET.text(), "Chat"),
+            slices.map { it.label }.toSet())
+        assertEquals(null, slices.single { it.label == "Subscription" }.actionLogAppId)
+    }
+
+    @Test
+    fun missingActionSourceRemainsUnknownWithoutCreatingActivity() {
+        val result = actionsOnly(null)
+        assertTrue(result.isEmpty)
+        assertEquals(null, result.heroMetrics.autoActionCount)
+        assertEquals("—", result.heroMetrics.autoActionPeak)
+        assertTrue(result.autoActionSlices.isEmpty())
+        assertTrue(result.barColumns.all { it.autoActionCount == 0 && it.totalCount == 0 })
+        val intercepted = actionsOnly(listOf(action.copy(outcome = ActionLog.OUTCOME_INTERCEPTED)))
+        assertTrue(intercepted.isEmpty)
+        assertEquals(0, intercepted.heroMetrics.autoActionCount)
+    }
+
+    @Test
+    fun comparisonCoverageAndInclusiveDatesFollowEachRange() {
+        val request = UsageReviewRow(1, "a", "A", emptyList(), 5, dayStart, 1, 1200000)
+        val block = SelfControlAttemptEvent(1, "app:a", SelfControlAttempt.KIND_APP_BLOCKER,
+            "a", "A", dayStart, 10800000)
+        val spans = mapOf(
+            DigitalSelfDisciplineReviewPolicy.Range.Today to ("08-12" to "08-11"),
+            DigitalSelfDisciplineReviewPolicy.Range.SevenDays to ("08-06 ~ 08-12" to "07-30 ~ 08-05"),
+            DigitalSelfDisciplineReviewPolicy.Range.ThirtyDays to ("07-14 ~ 08-12" to "06-14 ~ 07-13"),
+        )
+        for ((range, dates) in spans) {
+            val before = DigitalSelfDisciplineReviewPolicy.rangeBounds(range, today, zone).startAt - 1
+            val metrics = HomeDashboardPolicy.summarize(
+                range, today, zone,
+                listOf(request, request.copy(id = 2, requestGapMs = null), request.copy(id = 3, requestedAt = before)),
+                listOf(block, block.copy(id = 2), block.copy(id = 3, intervalMs = null),
+                    block.copy(id = 4, occurredAt = before)),
+                emptyList(), emptyList(), emptyList(), dayStart,
+            ).heroMetrics
+            assertEquals(1, metrics.usageGapValidSamples)
+            assertEquals(2, metrics.usageGapTotalRecords)
+            assertEquals(2, metrics.interceptValidSamples)
+            assertEquals(3, metrics.interceptTotalRecords)
+            assertEquals(dates.first, metrics.currentPeriodRangeText)
+            assertEquals(dates.second, metrics.previousPeriodRangeText)
+        }
     }
 
     @Test

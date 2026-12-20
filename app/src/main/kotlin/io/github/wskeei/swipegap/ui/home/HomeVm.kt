@@ -81,16 +81,24 @@ class HomeVm : BaseViewModel() {
     val dashboardTrendMetricFlow = MutableStateFlow(DigitalSelfDisciplineReviewPolicy.ReviewMetric.USAGE_RATIO)
     val dashboardBreakdownTabFlow = MutableStateFlow(HomeDashboardPolicy.BreakdownTab.TopApps)
 
+    val userSelectedTrendMetricFlow =
+        MutableStateFlow<DigitalSelfDisciplineReviewPolicy.ReviewMetric?>(null)
+    val userSelectedBreakdownTabFlow = MutableStateFlow<HomeDashboardPolicy.BreakdownTab?>(null)
+
     fun updateDashboardRange(range: DigitalSelfDisciplineReviewPolicy.Range) {
         dashboardRangeFlow.value = range
+        userSelectedTrendMetricFlow.value = null
+        userSelectedBreakdownTabFlow.value = null
     }
 
     fun updateDashboardTrendMetric(metric: DigitalSelfDisciplineReviewPolicy.ReviewMetric) {
         dashboardTrendMetricFlow.value = metric
+        userSelectedTrendMetricFlow.value = metric
     }
 
     fun updateDashboardBreakdownTab(tab: HomeDashboardPolicy.BreakdownTab) {
         dashboardBreakdownTabFlow.value = tab
+        userSelectedBreakdownTabFlow.value = tab
     }
 
     private val briefRetry = MutableStateFlow(0)

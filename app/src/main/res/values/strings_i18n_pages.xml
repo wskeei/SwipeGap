@@ -881,4 +881,6 @@
     <string name="i18n_pages_selected_trend_point">Selected: %1$s · %2$s</string>
     <string name="i18n_pages_missing_slots_note">%1$s of %2$s slots have no valid samples; the line breaks across gaps.</string>
     <string name="i18n_pages_ended_active_count">Ended %1$s · In progress %2$s</string>
+    <string name="i18n_pages_quick_cancellations">Cancellations</string>
+    <string name="i18n_pages_quick_auto_actions">Auto rule logs</string>
 </resources>
