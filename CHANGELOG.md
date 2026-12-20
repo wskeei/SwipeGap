@@ -6,7 +6,11 @@ All notable SwipeGap changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [4.0.0] - 2026-12-20
+
 ### 中文
+
+**升级须知：**旧版「规则保护」里的订阅全屏拦截开关升级后不再生效。旧配置和历史记录保留，不会自动转换。要对订阅规则启用临时使用申请，请在「规则保护」中重新配置；临时放行仅影响获批的规则组。
 
 - 使用申请新增每日申请次数上限、每日申请总时长上限及配置锁定（支持今日内、一周、一个月与自定义锁定时长，全局与单应用锁定并联动无障碍守护）；订阅「规则保护」中的批量/单规则全屏拦截改为规则使用申请，触发规则后可发起临时申请并在批准时长内暂停拦截，与使用申请模块复用悬浮窗及统一复盘/分析统计口径，保留旧配置与历史数据。
 - 新增可选的「朋友圈-打开即退出」预设。识别到动态列表或好友的个人相册时返回上一页，不隐藏入口。
@@ -15,6 +19,8 @@ All notable SwipeGap changes are documented here. The format follows
 - 分析页收束为守护大盘、高频排行、时段分布与节律变化四块主卡片；重做「与上期平均值对比」为全宽对比行与变化徽章，将统计口径与隐私说明收纳至弹窗，复盘页置顶明细记录并增加取消与自动执行快捷入口。
 
 ### English
+
+**Upgrade note:** The old full-screen subscription block switch in Rule Protection no longer takes effect. Existing settings and history are kept but are not automatically converted. To enable temporary requests for subscription rules, configure them again in Rule Protection. Temporary grants apply only to the approved rule group.
 
 - Added daily request count and total duration caps plus configuration locks (rest of today, 1 week, 1 month, and custom global/per-app locks integrated with Accessibility Guard) to Usage Guard, and replaced subscription full-screen intercept configuration in Rule Protection with temporary rule usage requests reusing the Usage Guard overlay and unified review/analytics metrics while preserving legacy data.
 - Added an optional preset that goes back when you open the social feed or a contact’s photo album. The entry points remain available.
@@ -460,7 +466,8 @@ since that base rather than repeating upstream release notes.
   when the required service permission is disabled.
 - Added screenshot protection for the usage reason overlay.
 
-[Unreleased]: https://github.com/wskeei/SwipeGap/compare/v3.6.0...HEAD
+[Unreleased]: https://github.com/wskeei/SwipeGap/compare/v4.0.0...HEAD
+[4.0.0]: https://github.com/wskeei/SwipeGap/compare/v3.6.0...v4.0.0
 [3.6.0]: https://github.com/wskeei/SwipeGap/compare/v3.5.0...v3.6.0
 [3.0.0]: https://github.com/wskeei/SwipeGap/compare/v2.3.0...v3.0.0
 [2.3.0]: https://github.com/wskeei/SwipeGap/compare/v2.1.0...v2.3.0
