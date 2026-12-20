@@ -342,4 +342,9 @@
     <string name="i18n_home_empty_action_go_pause">"前往「知止」配置规则"</string>
     <string name="i18n_home_open_full_review_trends">"在完整复盘中查看间用比与明细"</string>
     <string name="i18n_home_share_value_short">"%1$s 次 · %2$s"</string>
+    <string name="i18n_home_auto_actions_unavailable_title">自动执行记录暂不可用</string>
+    <string name="i18n_home_auto_actions_unavailable_body">使用申请和拦截记录仍可查看。触发记录恢复后才会显示守护总次数。</string>
+    <string name="i18n_home_auto_actions_retry">重试</string>
+    <string name="i18n_home_no_requests_or_blocks_for_this_range">所选范围内暂无申请或拦截记录。</string>
+    <string name="i18n_home_auto_actions_retention">自动执行仅统计本机仍保留的近期触发记录。已删除或因达到保留上限而清除的记录不计入统计。</string>
 </resources>

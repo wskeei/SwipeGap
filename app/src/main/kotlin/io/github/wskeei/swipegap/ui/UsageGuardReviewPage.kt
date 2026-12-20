@@ -53,6 +53,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.Dispatchers
+import io.github.wskeei.swipegap.data.ExecutedActionScope
 import io.github.wskeei.swipegap.data.SelfControlAttempt
 import io.github.wskeei.swipegap.data.SelfControlAttemptEvent
 import io.github.wskeei.swipegap.data.UsageReviewRow
@@ -136,6 +137,13 @@ class UsageGuardReviewVm(initial: UsageGuardReviewRoute) : BaseViewModel() {
             emit(DigitalSelfDisciplineReviewUiState.Error(pagesText(R.string.i18n_pages_review_data_temporarily_unavailable)))
         }.flowOn(Dispatchers.Default)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, DigitalSelfDisciplineReviewUiState.Loading)
+
+    fun automaticActionScope(route: UsageGuardReviewRoute): ExecutedActionScope {
+        val today = todayFlow.value
+        val bounds = DigitalSelfDisciplineReviewPolicy.rangeBounds(route.range, today.date, today.zoneId)
+        val period = route.periodIndex?.let { HomeDashboardPolicy.periods(bounds).getOrNull(it) }
+        return ExecutedActionScope(period?.startAt ?: bounds.startAt, period?.endAt ?: bounds.endAt)
+    }
 
     fun retry() = retryFlow.update { it + 1 }
 
@@ -330,7 +338,9 @@ fun UsageGuardReviewPage(route: UsageGuardReviewRoute = UsageGuardReviewRoute())
                             LiquidGlassChip(
                                 label = pageResources.getString(R.string.i18n_pages_quick_auto_actions),
                                 selected = false,
-                                onClick = { mainVm.navigatePage(ActionLogRoute()) },
+                                onClick = {
+                                    mainVm.navigatePage(ActionLogRoute(executedScope = vm.automaticActionScope(selected)))
+                                },
                                 modifier = Modifier.minimumInteractiveComponentSize(),
                             )
                         }

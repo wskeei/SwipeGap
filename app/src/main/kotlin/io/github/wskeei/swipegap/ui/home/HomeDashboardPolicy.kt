@@ -1,6 +1,8 @@
 package io.github.wskeei.swipegap.ui.home
 
 import io.github.wskeei.swipegap.data.ActionLog
+import io.github.wskeei.swipegap.data.ActionLogGroup
+import io.github.wskeei.swipegap.data.ExecutedActionScope
 import io.github.wskeei.swipegap.data.SelfControlAttempt
 import io.github.wskeei.swipegap.data.SelfControlAttemptEvent
 import io.github.wskeei.swipegap.data.UsageGuardRecord
@@ -88,8 +90,7 @@ object HomeDashboardPolicy {
         val shareText: String,
         val accent: SliceAccent,
         val isRemainder: Boolean = false,
-        val actionLogAppId: String? = null,
-        val actionLogSubsId: Long? = null,
+        val actionLogGroup: ActionLogGroup? = null,
     )
 
     data class HeroMetrics(
@@ -125,7 +126,7 @@ object HomeDashboardPolicy {
         val interceptTotalRecords: Int = 0,
         val currentPeriodRangeText: String = "",
         val previousPeriodRangeText: String = "",
-        val totalGuardedCount: Int = 0,
+        val totalGuardedCount: Int? = 0,
         val peakOverviewLabel: String = "—",
     )
 
@@ -143,6 +144,7 @@ object HomeDashboardPolicy {
         val topAppSlices: List<RingSlice>,
         val requestTagSlices: List<RingSlice>,
         val isEmpty: Boolean,
+        val autoActionScope: ExecutedActionScope,
         val autoActionSlices: List<RingSlice> = emptyList(),
         val preferredBreakdownTab: BreakdownTab = BreakdownTab.TopApps,
         val preferredTrendMetric: DigitalSelfDisciplineReviewPolicy.ReviewMetric =
@@ -164,7 +166,16 @@ object HomeDashboardPolicy {
             BreakdownTab.RequestTags -> requestTagSlices
         }
 
+        fun automaticActionsFor(slice: RingSlice): ExecutedActionScope? =
+            slice.actionLogGroup?.let { autoActionScope.copy(group = it) }
+
+        fun automaticActionsFor(period: BarColumn): ExecutedActionScope =
+            ExecutedActionScope(period.startAt, period.endAt)
+
         fun breakdownSemanticSummary(tab: BreakdownTab): String {
+            if (tab == BreakdownTab.AutoActions && heroMetrics.autoActionCount == null) {
+                return HomePhrase.AUTO_ACTIONS_UNAVAILABLE.text()
+            }
             val slices = slicesFor(tab)
             if (slices.isEmpty()) {
                 return HomePhrase.NO_LOCAL_RECORDS.text(range.label, tab.label)
@@ -299,9 +310,8 @@ object HomeDashboardPolicy {
         val resistedCount = inRangeAttemptEvents.count {
             it.eventKind == SelfControlAttempt.KIND_USAGE_GUARD_CANCELLED
         }
-        val autoActions = currentActionLogs?.filter {
-            bounds.contains(it.ctime) && it.outcome == ActionLog.OUTCOME_ACTION_EXECUTED
-        }
+        val autoActionScope = ExecutedActionScope(bounds.startAt, bounds.endAt)
+        val autoActions = currentActionLogs?.filter(autoActionScope::includes)
         val autoActionCount = autoActions?.size
         val grantSeconds = currentUsageRecords?.asSequence()
             ?.filter { bounds.contains(it.requestedAt) && it.requestedAt <= nowEpochMs }
@@ -322,7 +332,10 @@ object HomeDashboardPolicy {
             }
         }
         val barSemanticSummary = HomePhrase.ACTIVITY_ACROSS_PERIODS.text(range.label, barColumns.size) +
-            HomePhrase.REQUESTS_BLOCKS_ABANDONED_AUTOMATIC_ACTIONS.text(inRangeUsageRows.size, inRangeInterceptEvents.size, resistedCount, autoActionCount ?: "—")
+            HomePhrase.REQUESTS_BLOCKS_ABANDONED_AUTOMATIC_ACTIONS.text(
+                inRangeUsageRows.size, inRangeInterceptEvents.size, resistedCount,
+                autoActionCount ?: HomePhrase.UNAVAILABLE.text(),
+            )
 
         val interceptSourceSlices = buildInterceptSourceSlices(inRangeInterceptEvents)
         val topAppSlices = rankedTargets(usageSummary.rankedTargets, "app", appNameResolver)
@@ -350,8 +363,8 @@ object HomeDashboardPolicy {
         val interceptDelta = interceptSummary.comparison.intervalDeltaMs
 
         val heroMetrics = HeroMetrics(
-            totalGuardedCount = inRangeInterceptEvents.size + resistedCount + (autoActionCount ?: 0),
-            peakOverviewLabel = peak(overview = true) { it.totalCount },
+            totalGuardedCount = autoActionCount?.let { inRangeInterceptEvents.size + resistedCount + it },
+            peakOverviewLabel = if (autoActionCount == null) "—" else peak(overview = true) { it.totalCount },
             interceptCount = inRangeInterceptEvents.size,
             requestCount = inRangeUsageRows.size,
             resistedCount = resistedCount,
@@ -403,11 +416,12 @@ object HomeDashboardPolicy {
             interceptTargetSlices = interceptTargets,
             topAppSlices = topAppSlices,
             requestTagSlices = requestTagSlices,
+            autoActionScope = autoActionScope,
             autoActionSlices = buildAutoActionSlices(autoActions.orEmpty(), appNameResolver),
             isEmpty = inRangeUsageRows.isEmpty() &&
                 inRangeInterceptEvents.isEmpty() &&
                 resistedCount == 0 &&
-                (autoActionCount ?: 0) == 0,
+                autoActionCount == 0,
             preferredTrendMetric = if (usageGapTrend.empty && !interceptIntervalTrend.empty) {
                 DigitalSelfDisciplineReviewPolicy.ReviewMetric.INTERCEPT_INTERVAL
             } else {
@@ -546,8 +560,7 @@ object HomeDashboardPolicy {
                 share = share,
                 shareText = formatPercent(share),
                 accent = accent,
-                actionLogAppId = log.appId.takeIf { it.isNotBlank() },
-                actionLogSubsId = log.subsId,
+                actionLogGroup = ActionLogGroup(log),
             )
         }
     }

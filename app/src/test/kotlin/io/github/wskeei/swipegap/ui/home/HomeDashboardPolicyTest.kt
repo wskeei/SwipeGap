@@ -560,7 +560,10 @@ class HomeDashboardPolicyTest {
         val events = listOf(block, cancelled)
         val logs = listOf(action, action.copy(outcome = ActionLog.OUTCOME_INTERCEPTED))
         assertEquals(3, dashboard(listOf(request), events, logs).heroMetrics.totalGuardedCount)
-        assertEquals(2, dashboard(events = events, logs = null).heroMetrics.totalGuardedCount)
+        val partial = dashboard(events = events, logs = null)
+        assertEquals(null, partial.heroMetrics.totalGuardedCount)
+        assertEquals(1, partial.heroMetrics.resistedCount)
+        assertEquals(1, partial.heroMetrics.interceptCount)
     }
 
     @Test
@@ -627,8 +630,34 @@ class HomeDashboardPolicyTest {
         assertEquals(listOf("Chat · Channels", "Chat News", "Chat · Feed"), slices.map { it.label })
         assertEquals(listOf(2, 1, 1), slices.map { it.count })
         assertEquals("auto_${reviewId("-2:example.chat:2:1")}", slices.first().key)
-        assertTrue(slices.all { it.actionLogAppId == "example.chat" })
-        assertEquals(listOf(-2L, -2L, 7L), slices.map { it.actionLogSubsId })
+        assertTrue(slices.all { it.actionLogGroup?.appId == "example.chat" })
+        assertEquals(listOf(-2L, -2L, 7L), slices.map { it.actionLogGroup?.subsId })
+    }
+
+    @Test
+    fun drillDownScopesMatchOverviewAndEveryGroupAndPeriodCount() {
+        val end = today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val logs = listOf(
+            action.copy(id = 1),
+            action.copy(id = 2, ctime = dayStart + 5 * 3_600_000L),
+            action.copy(id = 3, groupKey = 2),
+            action.copy(id = 4, groupType = 1),
+            action.copy(id = 5, subsId = 7L),
+            action.copy(id = 6, appId = "another.app"),
+            action.copy(id = 7, ctime = dayStart - 1),
+            action.copy(id = 8, ctime = end),
+            action.copy(id = 9, outcome = ActionLog.OUTCOME_INTERCEPTED),
+        )
+        val result = actionsOnly(logs)
+        assertEquals((1..6).toList(), logs.filter(result.autoActionScope::includes).map { it.id })
+        val matchingGroup = result.autoActionSlices.first { it.count == 2 }
+        val groupScope = checkNotNull(result.automaticActionsFor(matchingGroup))
+        assertEquals(listOf(1, 2), logs.filter(groupScope::includes).map { it.id })
+        result.barColumns.forEach { period ->
+            val scope = result.automaticActionsFor(period)
+            assertEquals(period.autoActionCount, logs.count(scope::includes))
+        }
+        assertEquals(listOf(2), logs.filter(result.automaticActionsFor(result.barColumns[1])::includes).map { it.id })
     }
 
     @Test
@@ -644,8 +673,7 @@ class HomeDashboardPolicyTest {
         assertEquals(HomePhrase.OTHER.text(), other.label)
         assertTrue(other.isRemainder)
         assertEquals(2, other.count)
-        assertEquals(null, other.actionLogAppId)
-        assertEquals(null, other.actionLogSubsId)
+        assertEquals(null, result.automaticActionsFor(other))
     }
 
     @Test
@@ -659,20 +687,24 @@ class HomeDashboardPolicyTest {
         )).autoActionSlices
         assertEquals(setOf("Subscription", "example.app", HomePhrase.UNKNOWN_TARGET.text(), "Chat"),
             slices.map { it.label }.toSet())
-        assertEquals(null, slices.single { it.label == "Subscription" }.actionLogAppId)
+        assertEquals(" ", slices.single { it.label == "Subscription" }.actionLogGroup?.appId)
     }
 
     @Test
     fun missingActionSourceRemainsUnknownWithoutCreatingActivity() {
         val result = actionsOnly(null)
-        assertTrue(result.isEmpty)
+        assertFalse(result.isEmpty)
         assertEquals(null, result.heroMetrics.autoActionCount)
+        assertEquals(null, result.heroMetrics.totalGuardedCount)
+        assertEquals(HomePhrase.AUTO_ACTIONS_UNAVAILABLE.text(), result.breakdownSemanticSummary(BreakdownTab.AutoActions))
+        assertTrue(result.barSemanticSummary.contains(HomePhrase.UNAVAILABLE.text()))
         assertEquals("—", result.heroMetrics.autoActionPeak)
         assertTrue(result.autoActionSlices.isEmpty())
         assertTrue(result.barColumns.all { it.autoActionCount == 0 && it.totalCount == 0 })
         val intercepted = actionsOnly(listOf(action.copy(outcome = ActionLog.OUTCOME_INTERCEPTED)))
         assertTrue(intercepted.isEmpty)
         assertEquals(0, intercepted.heroMetrics.autoActionCount)
+        assertEquals(0, intercepted.heroMetrics.totalGuardedCount)
     }
 
     @Test

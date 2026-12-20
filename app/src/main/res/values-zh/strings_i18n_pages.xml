@@ -880,4 +880,7 @@
     <string name="i18n_pages_ended_active_count">已结束 %1$s 条 · 进行中 %2$s 条</string>
     <string name="i18n_pages_quick_cancellations">取消记录</string>
     <string name="i18n_pages_quick_auto_actions">自动执行记录</string>
+    <string name="i18n_pages_scoped_auto_actions_title">自动执行记录</string>
+    <string name="i18n_pages_scoped_auto_actions_unavailable">暂时无法读取自动执行记录。</string>
+    <string name="i18n_pages_scoped_auto_actions_retry">重试</string>
 </resources>

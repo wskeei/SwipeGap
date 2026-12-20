@@ -39,6 +39,7 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -68,6 +69,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.serialization.Serializable
 import io.github.wskeei.swipegap.data.ActionLog
+import io.github.wskeei.swipegap.data.ExecutedActionScope
 import io.github.wskeei.swipegap.data.ExcludeData
 import io.github.wskeei.swipegap.data.RawSubscription
 import io.github.wskeei.swipegap.data.SubsConfig
@@ -105,6 +107,7 @@ import io.github.wskeei.swipegap.util.toast
 data class ActionLogRoute(
     val subsId: Long? = null,
     val appId: String? = null,
+    val executedScope: ExecutedActionScope? = null,
 ) : NavKey
 
 @Composable
@@ -112,6 +115,7 @@ fun ActionLogPage(route: ActionLogRoute) {
     val pageResources = androidx.compose.ui.platform.LocalResources.current
     val subsId = route.subsId
     val appId = route.appId
+    val isAnalyticsDetail = route.executedScope != null
     val mainVm = LocalMainViewModel.current
     val vm = viewModel { ActionLogVm(route) }
 
@@ -133,7 +137,9 @@ fun ActionLogPage(route: ActionLogRoute) {
                 )
             },
             title = {
-                val title = pageResources.getString(R.string.i18n_pages_rule_activity)
+                val title = pageResources.getString(
+                    if (isAnalyticsDetail) R.string.i18n_pages_scoped_auto_actions_title else R.string.i18n_pages_rule_activity,
+                )
                 val titleModifier = Modifier.noRippleClickable {
                     resetKey.intValue++
                 }
@@ -158,7 +164,7 @@ fun ActionLogPage(route: ActionLogRoute) {
                 }
             },
             actions = {
-                if (list.itemCount > 0) {
+                if (!isAnalyticsDetail && list.itemCount > 0) {
                     PerfIconButton(
                         imageVector = PerfIcon.Delete,
                         onClick = throttle(fn = mainVm.viewModelScope.launchAsFn {
@@ -189,25 +195,27 @@ fun ActionLogPage(route: ActionLogRoute) {
     }, content = { contentPadding ->
         Column(modifier = Modifier.scaffoldPadding(contentPadding)) {
             val selectedTab by vm.selectedTabIndex.collectAsState()
-            PrimaryTabRow(
-                selectedTabIndex = selectedTab,
-                modifier = Modifier.fillMaxWidth(),
-                containerColor = MaterialTheme.colorScheme.surface,
-                divider = {}
-            ) {
-                Tab(
-                    selected = selectedTab == 0,
-                    onClick = { vm.selectedTabIndex.value = 0 },
-                    text = { Text(pageResources.getString(R.string.i18n_pages_activity_list)) }
-                )
-                Tab(
-                    selected = selectedTab == 1,
-                    onClick = { vm.selectedTabIndex.value = 1 },
-                    text = { Text(pageResources.getString(R.string.i18n_pages_charts)) }
-                )
+            if (!isAnalyticsDetail) {
+                PrimaryTabRow(
+                    selectedTabIndex = selectedTab,
+                    modifier = Modifier.fillMaxWidth(),
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    divider = {}
+                ) {
+                    Tab(
+                        selected = selectedTab == 0,
+                        onClick = { vm.selectedTabIndex.value = 0 },
+                        text = { Text(pageResources.getString(R.string.i18n_pages_activity_list)) }
+                    )
+                    Tab(
+                        selected = selectedTab == 1,
+                        onClick = { vm.selectedTabIndex.value = 1 },
+                        text = { Text(pageResources.getString(R.string.i18n_pages_charts)) }
+                    )
+                }
             }
 
-            if (selectedTab == 0) {
+            if (isAnalyticsDetail || selectedTab == 0) {
                 CompositionLocalProvider(
                     LocalNumberCharWidth provides timeTextWidth
                 ) {
@@ -235,7 +243,17 @@ fun ActionLogPage(route: ActionLogRoute) {
                         }
                         item(ListPlaceholder.KEY, ListPlaceholder.TYPE) {
                             Spacer(modifier = Modifier.height(EmptyHeight))
-                            if (list.itemCount == 0 && list.loadState.refresh !is LoadState.Loading) {
+                            if (isAnalyticsDetail && list.loadState.refresh is LoadState.Error) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    EmptyText(text = pageResources.getString(R.string.i18n_pages_scoped_auto_actions_unavailable))
+                                    TextButton(onClick = list::retry) {
+                                        Text(pageResources.getString(R.string.i18n_pages_scoped_auto_actions_retry))
+                                    }
+                                }
+                            } else if (list.itemCount == 0 && list.loadState.refresh !is LoadState.Loading) {
                                 EmptyText(text = pageResources.getString(R.string.i18n_pages_no_data_yet))
                             }
                         }

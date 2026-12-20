@@ -130,7 +130,8 @@ internal fun RhythmGroupedBarChart(
     palette: AnalyticsPalette,
     modifier: Modifier = Modifier,
     scopeKey: String = "",
-    openAutoActions: (() -> Unit)? = null,
+    autoActionsAvailable: Boolean = true,
+    openAutoActions: ((HomeDashboardPolicy.BarColumn) -> Unit)? = null,
 ) {
     val homeResources = LocalResources.current
     val saveKey = remember(scopeKey, columns) {
@@ -217,7 +218,10 @@ internal fun RhythmGroupedBarChart(
 
         if (!hasAnyData) {
             EmptyChartBox(
-                text = homeResources.getString(R.string.i18n_home_no_local_records_for_this_range_yet),
+                text = homeResources.getString(
+                    if (autoActionsAvailable) R.string.i18n_home_no_local_records_for_this_range_yet
+                    else R.string.i18n_home_no_requests_or_blocks_for_this_range,
+                ),
                 semantic = semanticSummary,
             )
             return@Column
@@ -468,7 +472,7 @@ internal fun RhythmGroupedBarChart(
                     }
                     if (hasAutoShortcut) {
                         LiquidGlassTonalButton(
-                            onClick = { openAutoActions.invoke() },
+                            onClick = { openAutoActions?.invoke(selectedCol) },
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                         ) {
                             Text(
@@ -1240,6 +1244,7 @@ private fun niceAxisMax(rawMax: Int): Int {
 internal fun RankedHorizontalList(
     slices: List<HomeDashboardPolicy.RingSlice>,
     openSlice: (HomeDashboardPolicy.RingSlice) -> Unit,
+    canOpenSlice: (HomeDashboardPolicy.RingSlice) -> Boolean = { true },
     semanticSummary: String,
     emptyText: String,
     palette: AnalyticsPalette,
@@ -1270,15 +1275,16 @@ internal fun RankedHorizontalList(
                 animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
                 label = "rank_bar_${slice.key}",
             )
-            val rowDescription = homeResources.getString(
-                R.string.i18n_home_open_matching_records_for,
-                "${slice.label} ${slice.count} (${slice.shareText})",
-            )
+            val canOpen = canOpenSlice(slice)
+            val shareDescription = "${slice.label} ${slice.count} (${slice.shareText})"
+            val rowDescription = if (canOpen) {
+                homeResources.getString(R.string.i18n_home_open_matching_records_for, shareDescription)
+            } else shareDescription
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .clickable(role = Role.Button, onClick = { openSlice(slice) })
+                    .then(if (canOpen) Modifier.clickable(role = Role.Button, onClick = { openSlice(slice) }) else Modifier)
                     .semantics(mergeDescendants = true) {
                         contentDescription = rowDescription
                     }
@@ -1340,7 +1346,7 @@ internal fun RankedHorizontalList(
                         )
                     }
                 }
-                PerfIcon(
+                if (canOpen) PerfIcon(
                     imageVector = PerfIcon.KeyboardArrowRight,
                     modifier = Modifier.size(16.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,

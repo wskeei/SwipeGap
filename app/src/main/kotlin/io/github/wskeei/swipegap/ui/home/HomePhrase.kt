@@ -28,6 +28,8 @@ internal enum class HomePhrase(private val chinese: String, private val english:
     CANCEL_BASE("取消申请占比 = 取消 ÷（取消 + 成功申请）", "Cancellation share = cancelled ÷ (cancelled + successful requests)"),
     GRANT("累计授权时长", "Total authorized time"),
     AUTO("自动执行", "Automatic actions"),
+    AUTO_ACTIONS_UNAVAILABLE("自动执行记录暂不可用", "Automatic action records are unavailable"),
+    UNAVAILABLE("暂不可用", "Unavailable"),
     LONG_BLOCK("最长拦截间隔", "Longest block interval"),
     GAP("最长未使用间隔", "Longest gap between grants"),
     DETAILS("查看对应记录", "View matching records"),

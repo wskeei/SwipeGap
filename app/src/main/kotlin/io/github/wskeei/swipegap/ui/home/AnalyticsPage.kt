@@ -211,6 +211,17 @@ fun useAnalyticsPage(): ScaffoldExt {
                         )
                     }
 
+                    val autoActionsAvailable = m.autoActionCount != null
+                    if (!autoActionsAvailable) {
+                        AnalyticsSectionCard(
+                            title = homeResources.getString(R.string.i18n_home_auto_actions_unavailable_title),
+                            subtitle = homeResources.getString(R.string.i18n_home_auto_actions_unavailable_body),
+                        ) {
+                            TextButton(onClick = { vm.retryDashboard(selectedRange) }) {
+                                Text(homeResources.getString(R.string.i18n_home_auto_actions_retry))
+                            }
+                        }
+                    }
                     if (snapshot.isEmpty) {
                         AnalyticsEmptyStateCard(
                             onConfigureRules = { mainVm.openPauseTab() },
@@ -224,7 +235,9 @@ fun useAnalyticsPage(): ScaffoldExt {
                             onOpenRequests = { openReview(ReviewMetric.USAGE_GAP) },
                             onOpenBlocks = { openReview(ReviewMetric.INTERCEPT_INTERVAL) },
                             onOpenCancellations = { openReview(ReviewMetric.USAGE_GAP, cancelled = true) },
-                            onOpenAutoActions = { mainVm.navigatePage(ActionLogRoute()) },
+                            onOpenAutoActions = if (autoActionsAvailable) {
+                                { mainVm.navigatePage(ActionLogRoute(executedScope = snapshot.autoActionScope)) }
+                            } else null,
                         )
 
                         // 2. Top Activity Ranking (Apple Screen Time style horizontal bars; smart non-empty default tab)
@@ -243,15 +256,9 @@ fun useAnalyticsPage(): ScaffoldExt {
                                 slices = slices,
                                 openSlice = { slice ->
                                     if (activeBreakdownTab == HomeDashboardPolicy.BreakdownTab.AutoActions) {
-                                        mainVm.navigatePage(
-                                            when {
-                                                !slice.isRemainder && !slice.actionLogAppId.isNullOrBlank() ->
-                                                    ActionLogRoute(appId = slice.actionLogAppId)
-                                                !slice.isRemainder && slice.actionLogSubsId != null ->
-                                                    ActionLogRoute(subsId = slice.actionLogSubsId)
-                                                else -> ActionLogRoute()
-                                            },
-                                        )
+                                        snapshot.automaticActionsFor(slice)?.let { scope ->
+                                            mainVm.navigatePage(ActionLogRoute(executedScope = scope))
+                                        }
                                     } else {
                                         mainVm.navigatePage(
                                             rankingRoute(
@@ -263,6 +270,10 @@ fun useAnalyticsPage(): ScaffoldExt {
                                         )
                                     }
                                 },
+                                canOpenSlice = {
+                                    activeBreakdownTab != HomeDashboardPolicy.BreakdownTab.AutoActions ||
+                                        it.actionLogGroup != null
+                                },
                                 semanticSummary = snapshot.breakdownSemanticSummary(activeBreakdownTab),
                                 emptyText = when (activeBreakdownTab) {
                                     HomeDashboardPolicy.BreakdownTab.InterceptTargets,
@@ -270,10 +281,11 @@ fun useAnalyticsPage(): ScaffoldExt {
                                         R.string.i18n_home_no_blocks_recorded,
                                         selectedRange.label,
                                     )
-                                    HomeDashboardPolicy.BreakdownTab.AutoActions -> homeResources.getString(
-                                        R.string.i18n_home_no_auto_actions_recorded,
-                                        selectedRange.label,
-                                    )
+                                    HomeDashboardPolicy.BreakdownTab.AutoActions -> if (autoActionsAvailable) {
+                                        homeResources.getString(R.string.i18n_home_no_auto_actions_recorded, selectedRange.label)
+                                    } else {
+                                        homeResources.getString(R.string.i18n_home_auto_actions_unavailable_title)
+                                    }
                                     HomeDashboardPolicy.BreakdownTab.TopApps -> homeResources.getString(
                                         R.string.i18n_home_no_frequent_apps_recorded,
                                         selectedRange.label,
@@ -306,7 +318,10 @@ fun useAnalyticsPage(): ScaffoldExt {
                                 textRows = snapshot.barTextRows,
                                 palette = palette,
                                 scopeKey = selectedRange.name,
-                                openAutoActions = { mainVm.navigatePage(ActionLogRoute()) },
+                                autoActionsAvailable = autoActionsAvailable,
+                                openAutoActions = { period ->
+                                    mainVm.navigatePage(ActionLogRoute(executedScope = snapshot.automaticActionsFor(period)))
+                                },
                             )
                         }
 
@@ -440,7 +455,7 @@ private fun HeroOverviewCard(
     onOpenRequests: () -> Unit,
     onOpenBlocks: () -> Unit,
     onOpenCancellations: () -> Unit,
-    onOpenAutoActions: () -> Unit,
+    onOpenAutoActions: (() -> Unit)?,
 ) {
     val homeResources = LocalResources.current
     val autoCount = metrics.autoActionCount
@@ -474,12 +489,12 @@ private fun HeroOverviewCard(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
-                            text = "$guardedSum",
+                            text = guardedSum?.toString() ?: "—",
                             style = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "tnum"),
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
-                        Text(
+                        if (guardedSum != null) Text(
                             text = homeResources.getString(R.string.i18n_home_occurrences),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -570,7 +585,7 @@ private fun HeroOverviewCard(
             }
 
             // Proportional segmented composition bar for Guarded interventions
-            if (guardedSum > 0) {
+            if (guardedSum != null && guardedSum > 0) {
                 val segments = listOf(
                     metrics.interceptCount to palette.intercept,
                     metrics.resistedCount to palette.resist,
@@ -656,13 +671,13 @@ private fun HeroSubMetricTile(
     accent: Color,
     label: String,
     value: String,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     Surface(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
-            .clickable(role = Role.Button, onClick = onClick),
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier),
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
@@ -816,6 +831,10 @@ private fun AnalyticsMethodologyDialog(onDismiss: () -> Unit) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(HomePhrase.SCOPE.text(), style = MaterialTheme.typography.bodySmall)
+                Text(
+                    homeResources.getString(R.string.i18n_home_auto_actions_retention),
+                    style = MaterialTheme.typography.bodySmall,
+                )
                 Text(HomePhrase.CANCEL_BASE.text(), style = MaterialTheme.typography.bodySmall)
                 Text(HomePhrase.GRANT_NOTE.text(), style = MaterialTheme.typography.bodySmall)
                 Text(
