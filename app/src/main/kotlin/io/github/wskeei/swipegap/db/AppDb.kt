@@ -21,6 +21,8 @@ import io.github.wskeei.swipegap.data.AppConfig
 import io.github.wskeei.swipegap.data.AppGroup
 import io.github.wskeei.swipegap.data.UsageGuardAppProfile
 import io.github.wskeei.swipegap.data.UsageGuardRecord
+import io.github.wskeei.swipegap.data.UsageGuardLock
+import io.github.wskeei.swipegap.data.RuleUsageRequestConfig
 import io.github.wskeei.swipegap.data.UsageGuardTag
 import io.github.wskeei.swipegap.data.AppVisitLog
 import io.github.wskeei.swipegap.data.BlockTimeRule
@@ -47,7 +49,7 @@ import io.github.wskeei.swipegap.util.dbFolder
 import io.github.wskeei.swipegap.util.json
 
 @Database(
-    version = 33,
+    version = 34,
     entities = [
         SubsItem::class,
         Snapshot::class,
@@ -75,6 +77,8 @@ import io.github.wskeei.swipegap.util.json
         UrlTimeRule::class,
         UrlBlockerLock::class,
         UsageGuardAppProfile::class,
+        UsageGuardLock::class,
+        RuleUsageRequestConfig::class,
         UsageGuardTag::class,
         UsageGuardRecord::class,
         SelfControlAttempt::class,
@@ -141,6 +145,8 @@ abstract class AppDb : RoomDatabase() {
     abstract fun urlTimeRuleDao(): UrlTimeRule.UrlTimeRuleDao
     abstract fun urlBlockerLockDao(): UrlBlockerLock.UrlBlockerLockDao
     abstract fun usageGuardAppProfileDao(): UsageGuardAppProfile.UsageGuardAppProfileDao
+    abstract fun usageGuardLockDao(): UsageGuardLock.UsageGuardLockDao
+    abstract fun ruleUsageRequestConfigDao(): RuleUsageRequestConfig.RuleUsageRequestConfigDao
     abstract fun usageGuardTagDao(): UsageGuardTag.UsageGuardTagDao
     abstract fun usageGuardRecordDao(): UsageGuardRecord.UsageGuardRecordDao
     abstract fun selfControlAttemptDao(): SelfControlAttempt.SelfControlAttemptDao
@@ -209,14 +215,28 @@ class DbConverters {
     }
 }
 
+val MIGRATION_33_34 = object : Migration(33, 34) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE usage_guard_app_profile ADD COLUMN daily_max_requests INTEGER DEFAULT NULL")
+        db.execSQL("ALTER TABLE usage_guard_app_profile ADD COLUMN daily_max_minutes INTEGER DEFAULT NULL")
+        db.execSQL("ALTER TABLE usage_guard_app_profile ADD COLUMN lock_end_time INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE usage_guard_record ADD COLUMN target_key TEXT NOT NULL DEFAULT ''")
+        db.execSQL("UPDATE usage_guard_record SET target_key = app_id WHERE target_key = ''")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_usage_guard_record_target_key_ended_at ON usage_guard_record (target_key, ended_at)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_usage_guard_record_target_key_requested_at ON usage_guard_record (target_key, requested_at)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS usage_guard_lock (id INTEGER NOT NULL, is_locked INTEGER NOT NULL, lock_end_time INTEGER NOT NULL, PRIMARY KEY(id))")
+        db.execSQL("CREATE TABLE IF NOT EXISTS rule_usage_request_config (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, subs_id INTEGER NOT NULL, app_id TEXT NOT NULL DEFAULT '', group_key INTEGER NOT NULL, enabled INTEGER NOT NULL DEFAULT 0, grant_mode INTEGER NOT NULL DEFAULT -1, daily_max_requests INTEGER DEFAULT NULL, daily_max_minutes INTEGER DEFAULT NULL, updated_at INTEGER NOT NULL DEFAULT 0)")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_rule_usage_request_config_subs_id_app_id_group_key ON rule_usage_request_config (subs_id, app_id, group_key)")
+    }
+}
+
 object DbSet {
     private val db by lazy {
         Room.databaseBuilder(
             app,
             AppDb::class.java,
             dbFolder.resolve("gkd.db").absolutePath
-        ).addMigrations(MIGRATION_32_33)
-            .fallbackToDestructiveMigration(false)
+        ).addMigrations(MIGRATION_32_33, MIGRATION_33_34)
             .build()
     }
     val subsItemDao get() = db.subsItemDao()
@@ -244,6 +264,8 @@ object DbSet {
     val urlTimeRuleDao get() = db.urlTimeRuleDao()
     val urlBlockerLockDao get() = db.urlBlockerLockDao()
     val usageGuardAppProfileDao get() = db.usageGuardAppProfileDao()
+    val usageGuardLockDao get() = db.usageGuardLockDao()
+    val ruleUsageRequestConfigDao get() = db.ruleUsageRequestConfigDao()
     val usageGuardTagDao get() = db.usageGuardTagDao()
     val usageGuardRecordDao get() = db.usageGuardRecordDao()
     val selfControlAttemptDao get() = db.selfControlAttemptDao()

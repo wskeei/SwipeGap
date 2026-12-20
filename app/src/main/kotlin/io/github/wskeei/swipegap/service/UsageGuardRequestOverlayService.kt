@@ -79,6 +79,7 @@ import io.github.wskeei.swipegap.util.LogUtils
 import io.github.wskeei.swipegap.a11y.UsageGuardEngine
 import io.github.wskeei.swipegap.data.UsageGuardRecord
 import io.github.wskeei.swipegap.data.UsageGuardRecordRepository
+import io.github.wskeei.swipegap.data.UsageGuardRecordRepository.SubmitRequestResult
 import io.github.wskeei.swipegap.data.UsageGuardTag
 import io.github.wskeei.swipegap.data.SelfControlAttempt
 import io.github.wskeei.swipegap.data.SelfControlIntervalRepository
@@ -98,6 +99,7 @@ import io.github.wskeei.swipegap.ui.component.UsageDurationRatioFeedback
 import io.github.wskeei.swipegap.ui.component.UsageRequestRhythmPresentation
 import io.github.wskeei.swipegap.ui.component.overlaySemanticPositiveColor
 import io.github.wskeei.swipegap.ui.component.overlaySemanticPositiveContainer
+import io.github.wskeei.swipegap.ui.component.overlaySemanticWarningColor
 import io.github.wskeei.swipegap.ui.component.overlaySemanticWarningContainer
 import io.github.wskeei.swipegap.ui.style.AppTheme
 import io.github.wskeei.swipegap.ui.style.LiquidGlassHaptics
@@ -106,8 +108,10 @@ import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassAccessibility
 import io.github.wskeei.swipegap.util.SelfControlElapsedPolicy
 import io.github.wskeei.swipegap.util.SelfControlInsightWindowPolicy
 import io.github.wskeei.swipegap.util.UsageGuardPolicy
+import io.github.wskeei.swipegap.util.UsageGuardQuotaPolicy
 import io.github.wskeei.swipegap.util.UsageGuardUiStatePolicy
 import io.github.wskeei.swipegap.widget.UsageGuardReviewWidget
+import java.time.ZoneId
 
 internal val USAGE_GUARD_REQUEST_OVERLAY_FLAGS =
     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
@@ -123,6 +127,17 @@ sealed interface UsageRequestDatasetState {
 }
 
 class UsageGuardRequestOverlayService : LifecycleService(), SavedStateRegistryOwner {
+    companion object {
+        const val EXTRA_TARGET_KEY = "targetKey"
+        const val EXTRA_REQUEST_SOURCE = "requestSource"
+        const val EXTRA_DAILY_MAX_REQUESTS = "dailyMaxRequests"
+        const val EXTRA_DAILY_MAX_MINUTES = "dailyMaxMinutes"
+        const val EXTRA_RULE_SUBS_ID = "ruleSubsId"
+        const val EXTRA_RULE_APP_ID = "ruleAppId"
+        const val EXTRA_RULE_GROUP_KEY = "ruleGroupKey"
+        const val EXTRA_RULE_GROUP_NAME = "ruleGroupName"
+    }
+
     private val windowManager by lazy { getSystemService(WINDOW_SERVICE) as WindowManager }
     private var view: ComposeView? = null
     private var layoutParams: WindowManager.LayoutParams? = null
@@ -131,9 +146,14 @@ class UsageGuardRequestOverlayService : LifecycleService(), SavedStateRegistryOw
     private val savedStateRegistryController = SavedStateRegistryController.create(this)
     override val savedStateRegistry = savedStateRegistryController.savedStateRegistry
 
+    private var targetKey = ""
+    private var ruleKey: Triple<Long, String, Int>? = null
+    private var isRuleRequest by mutableStateOf(false)
     private var appId: String = ""
     private var appName: String = ""
     private var grantMode: Int = UsageGuardPolicy.GRANT_MODE_RESUMABLE
+    private var quotaStatus by mutableStateOf<UsageGuardQuotaPolicy.QuotaStatus?>(null)
+    private var quotaWindow: UsageGuardQuotaPolicy.DayWindow? = null
     private var datasetState by mutableStateOf<UsageRequestDatasetState>(UsageRequestDatasetState.Loading)
     private var selectedWindow by mutableStateOf(SelfControlInsightWindowPolicy.Window.LAST_24_HOURS)
     private var selectedMetric by mutableStateOf(SelfControlInsightWindowPolicy.Metric.INTERVAL)
@@ -153,9 +173,27 @@ class UsageGuardRequestOverlayService : LifecycleService(), SavedStateRegistryOw
         super.onStartCommand(intent, flags, startId)
         if (view != null) return START_NOT_STICKY
         appId = intent?.getStringExtra("appId").orEmpty()
+        targetKey = intent?.getStringExtra(EXTRA_TARGET_KEY).orEmpty().ifBlank { appId }
+        ruleKey = null
+        isRuleRequest = false
+        if (intent?.getIntExtra(EXTRA_REQUEST_SOURCE, 0) == UsageGuardPolicy.REQUEST_SOURCE_RULE) {
+            isRuleRequest = true
+            ruleKey = Triple(
+                intent.getLongExtra(EXTRA_RULE_SUBS_ID, 0),
+                intent.getStringExtra(EXTRA_RULE_APP_ID).orEmpty(),
+                intent.getIntExtra(EXTRA_RULE_GROUP_KEY, 0),
+            )
+        }
+        val expectedKey = ruleKey?.let { UsageGuardPolicy.ruleTargetKey(it.first, it.second, it.third) } ?: appId
+        if (appId.isBlank() || targetKey != expectedKey) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         appName = intent?.getStringExtra("appName").orEmpty().ifBlank { appId }
         grantMode = intent?.getIntExtra("grantMode", UsageGuardPolicy.GRANT_MODE_RESUMABLE)
             ?: UsageGuardPolicy.GRANT_MODE_RESUMABLE
+        quotaStatus = null
+        quotaWindow = null
         datasetState = UsageRequestDatasetState.Loading
         selectedWindow = SelfControlInsightWindowPolicy.Window.LAST_24_HOURS
         selectedMetric = SelfControlInsightWindowPolicy.Metric.INTERVAL
@@ -170,11 +208,60 @@ class UsageGuardRequestOverlayService : LifecycleService(), SavedStateRegistryOw
         return START_NOT_STICKY
     }
 
+    private fun refreshQuotaForLocalDay(now: Long) {
+        val zone = ZoneId.systemDefault()
+        if (quotaWindow?.covers(now, zone) == true) return
+        val window = UsageGuardQuotaPolicy.dayWindow(now, zone)
+        quotaWindow = window
+        quotaStatus = null
+        val key = targetKey
+        val activeRule = ruleKey
+        val activeAppId = appId
+        lifecycleScope.launch {
+            val status = runCatching {
+                withContext(Dispatchers.IO) {
+                    val settings = storeFlow.value
+                    val limit = if (activeRule != null) {
+                        val config = DbSet.ruleUsageRequestConfigDao.get(
+                            activeRule.first,
+                            activeRule.second,
+                            activeRule.third,
+                        )
+                        UsageGuardQuotaPolicy.effectiveLimit(
+                            config?.dailyMaxRequests,
+                            config?.dailyMaxMinutes,
+                            null,
+                            null,
+                        )
+                    } else {
+                        val profile = DbSet.usageGuardAppProfileDao.getByAppId(activeAppId)
+                        UsageGuardQuotaPolicy.effectiveLimit(
+                            profile?.dailyMaxRequests,
+                            profile?.dailyMaxMinutes,
+                            settings.usageGuardDefaultDailyMaxRequests,
+                            settings.usageGuardDefaultDailyMaxMinutes,
+                        )
+                    }
+                    UsageGuardRecordRepository.loadQuotaStatus(
+                        targetKey = key,
+                        quotaLimit = limit,
+                        nowEpochMs = now,
+                        zoneId = zone,
+                    )
+                }
+            }.getOrNull()
+            if (quotaWindow === window && targetKey == key && status != null) {
+                quotaStatus = status
+            }
+        }
+    }
+
     private fun startTicker() {
         tickerJob?.cancel()
         tickerJob = lifecycleScope.launch {
             while (isActive) {
                 nowEpochMs = System.currentTimeMillis()
+                refreshQuotaForLocalDay(nowEpochMs)
                 delay(1_000L)
             }
         }
@@ -185,7 +272,7 @@ class UsageGuardRequestOverlayService : LifecycleService(), SavedStateRegistryOw
             val result = runCatching {
                 withContext(Dispatchers.IO) {
                     SelfControlIntervalRepository.fromDb().loadUsageRequestOverlayData(
-                        appId = appId,
+                        appId = targetKey,
                         insightAnchorAt = System.currentTimeMillis(),
                     )
                 }
@@ -240,6 +327,8 @@ class UsageGuardRequestOverlayService : LifecycleService(), SavedStateRegistryOw
                     UsageGuardRequestContent(
                         appId = appId,
                         appName = appName,
+                        isRuleRequest = isRuleRequest,
+                        quotaStatus = quotaStatus,
                         tags = tags,
                         grantMode = grantMode,
                         minReasonLength = settings.usageGuardMinReasonLength,
@@ -272,9 +361,11 @@ class UsageGuardRequestOverlayService : LifecycleService(), SavedStateRegistryOw
                                     val result = runCatching {
                                         withContext(Dispatchers.IO) {
                                             val now = System.currentTimeMillis()
-                                            UsageGuardRecordRepository.insertRequestWithGap(
+                                            UsageGuardRecordRepository.submitConfiguredRequest(
+                                                ruleKey = ruleKey,
                                                 record = UsageGuardRecord(
                                                     appId = appId,
+                                                    targetKey = targetKey,
                                                     appName = appName,
                                                     tagNames = selectedTags,
                                                     reasonText = reason.trim(),
@@ -289,9 +380,22 @@ class UsageGuardRequestOverlayService : LifecycleService(), SavedStateRegistryOw
                                         }
                                     }
                                     withContext(Dispatchers.Main) {
-                                        result.onSuccess {
+                                        result.onSuccess { submission ->
+                                            if (submission is SubmitRequestResult.QuotaExceeded) {
+                                                isSubmitting = false
+                                                quotaStatus = submission.status
+                                                submitError = if (submission.status.isExhausted) {
+                                                    null
+                                                } else {
+                                                    app.getString(
+                                                        R.string.i18n_overlay_usage_quota_remaining,
+                                                        submission.status.remainingMinutes ?: 0,
+                                                    )
+                                                }
+                                                return@onSuccess
+                                            }
                                             UsageGuardReviewWidget.refreshAll(applicationContext)
-                                            UsageGuardEngine.onRequestGranted(appId)
+                                            UsageGuardEngine.onRequestGranted(targetKey, appId)
                                             stopSelf()
                                         }.onFailure {
                                             isSubmitting = false
@@ -303,7 +407,7 @@ class UsageGuardRequestOverlayService : LifecycleService(), SavedStateRegistryOw
                         },
                         onCancel = {
                             if (isSubmitting || !cancelHandled.compareAndSet(false, true)) return@UsageGuardRequestContent
-                            val cancelAppId = appId
+                            val cancelAppId = targetKey
                             val cancelAppName = appName
                             if (cancelAppId.isNotBlank()) {
                                 val cancelledAt = System.currentTimeMillis()
@@ -325,7 +429,9 @@ class UsageGuardRequestOverlayService : LifecycleService(), SavedStateRegistryOw
                                     }
                                 }
                             }
-                            A11yRuleEngine.performActionHome()
+                            if (!isRuleRequest) {
+                                A11yRuleEngine.performActionHome()
+                            }
                             stopSelf()
                         },
                     )
@@ -353,7 +459,7 @@ class UsageGuardRequestOverlayService : LifecycleService(), SavedStateRegistryOw
             view = null
             layoutParams = null
             LogUtils.d("usage guard request overlay mount rejected", error::class.java.simpleName)
-            UsageGuardEngine.onOverlayMountFailed("request", appId)
+            UsageGuardEngine.onOverlayMountFailed("request", targetKey)
             stopSelf()
         }
         return view != null
@@ -376,7 +482,7 @@ class UsageGuardRequestOverlayService : LifecycleService(), SavedStateRegistryOw
         view?.let { runCatching { windowManager.removeView(it) } }
         view = null
         layoutParams = null
-        UsageGuardEngine.onRequestOverlayStopped(appId.ifBlank { null })
+        UsageGuardEngine.onRequestOverlayStopped(targetKey.ifBlank { null }, appId)
     }
 }
 
@@ -399,6 +505,8 @@ private fun rememberImeAwareBringIntoViewModifier(): Modifier {
 private fun UsageGuardRequestContent(
     appId: String,
     appName: String,
+    isRuleRequest: Boolean = false,
+    quotaStatus: UsageGuardQuotaPolicy.QuotaStatus? = null,
     tags: List<UsageGuardTag>,
     grantMode: Int,
     minReasonLength: Int,
@@ -420,6 +528,10 @@ private fun UsageGuardRequestContent(
     onSubmit: (List<String>, String, Int) -> Unit,
     onCancel: () -> Unit,
 ) {
+    val remainingMinutes = quotaStatus?.remainingMinutes
+    val availableDurations = remember(durationOptions, remainingMinutes) {
+        UsageGuardQuotaPolicy.availableQuickDurations(durationOptions, remainingMinutes)
+    }
     var selectedTags by remember { mutableStateOf(setOf<String>()) }
     var reasonText by remember { mutableStateOf("") }
     var selectedDuration by remember(durationOptions) { mutableStateOf(durationOptions.firstOrNull() ?: 10) }
@@ -427,6 +539,12 @@ private fun UsageGuardRequestContent(
     var newTagText by remember { mutableStateOf("") }
     var showAddTagEditor by remember { mutableStateOf(false) }
     var showCustomDuration by remember { mutableStateOf(false) }
+
+    LaunchedEffect(availableDurations) {
+        if (availableDurations.isNotEmpty() && selectedDuration !in availableDurations) {
+            selectedDuration = availableDurations.first()
+        }
+    }
 
     var reasonError by remember { mutableStateOf<String?>(null) }
     var durationError by remember { mutableStateOf<String?>(null) }
@@ -473,16 +591,33 @@ private fun UsageGuardRequestContent(
     )
 
     val isStrictMode = grantMode == UsageGuardPolicy.GRANT_MODE_STRICT
-    val (modeBadgeBg, modeBadgeFg) = if (isStrictMode) {
-        overlaySemanticWarningContainer()
-    } else {
-        cs.primaryContainer to cs.onPrimaryContainer
+    val isQuotaExhausted = quotaStatus?.isExhausted == true
+    val (modeBadgeBg, modeBadgeFg) = when {
+        isQuotaExhausted -> overlaySemanticWarningContainer()
+        isStrictMode -> overlaySemanticWarningContainer()
+        else -> cs.primaryContainer to cs.onPrimaryContainer
+    }
+    val headerBadgeText = when {
+        isQuotaExhausted -> app.getString(R.string.i18n_overlay_usage_quota_exhausted)
+        isRuleRequest -> app.getString(R.string.i18n_overlay_rule_request_badge)
+        isStrictMode -> app.getString(R.string.i18n_overlay_strict_mode)
+        else -> app.getString(R.string.i18n_overlay_normal_mode)
+    }
+    val headerSubtitle = when {
+        isQuotaExhausted -> app.getString(R.string.i18n_overlay_usage_quota_reset_tomorrow)
+        isRuleRequest -> app.getString(R.string.i18n_overlay_rule_request_subtitle)
+        isStrictMode -> app.getString(R.string.i18n_overlay_usage_request_request_again_after_leaving)
+        else -> app.getString(R.string.i18n_overlay_usage_request_you_can_return_before_time_expires)
     }
     val inlineValidationHint = tagsError ?: reasonError ?: durationError
 
     LiquidGlassOverlayBackdrop(
         isWindowBlurActive = isWindowBlurActive,
-        accentColor = if (isStrictMode) cs.secondary else cs.primary,
+        accentColor = when {
+            isQuotaExhausted -> overlaySemanticWarningColor()
+            isStrictMode -> cs.secondary
+            else -> cs.primary
+        },
         contentAlignment = Alignment.TopCenter,
     ) {
         Column(
@@ -503,20 +638,20 @@ private fun UsageGuardRequestContent(
                         .padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    // Header: App Identity + Grant Mode Badge
+                    // Header: App / Rule Identity + Mode or Quota Badge
                     OverlayAppIdentityHeader(
                         title = appName.ifBlank { app.getString(R.string.i18n_overlay_protected_app) },
-                        badgeText = if (isStrictMode) app.getString(R.string.i18n_overlay_strict_mode) else app.getString(R.string.i18n_overlay_normal_mode),
+                        badgeText = headerBadgeText,
                         appId = appId.takeIf { it.isNotBlank() },
                         fallbackIcon = PerfIcon.Mindful,
-                        subtitle = if (isStrictMode) {
-                            app.getString(R.string.i18n_overlay_usage_request_request_again_after_leaving)
-                        } else {
-                            app.getString(R.string.i18n_overlay_usage_request_you_can_return_before_time_expires)
-                        },
+                        subtitle = headerSubtitle,
                         badgeContainerColor = modeBadgeBg,
                         badgeContentColor = modeBadgeFg,
-                        badgeIcon = if (isStrictMode) PerfIcon.Lock else PerfIcon.Schedule,
+                        badgeIcon = when {
+                            isQuotaExhausted -> PerfIcon.Lock
+                            isStrictMode -> PerfIcon.Lock
+                            else -> PerfIcon.Schedule
+                        },
                     )
 
                     // Compact Elapsed Hero + Expandable 30-day Trend Card
@@ -534,6 +669,19 @@ private fun UsageGuardRequestContent(
                         nowEpochMs = nowEpochMs,
                         defaultInsightExpanded = false,
                     )
+
+                    // Daily Quota Status Strip (when count or total-minute cap is configured)
+                    if (quotaStatus != null && quotaStatus.limit.hasAnyLimit) {
+                        UsageQuotaStatusPanel(quotaStatus = quotaStatus)
+                    }
+
+                    if (quotaStatus != null && quotaStatus.isExhausted) {
+                        UsageQuotaExhaustedPanel(
+                            quotaStatus = quotaStatus,
+                            isRuleRequest = isRuleRequest,
+                            onDismiss = onCancel,
+                        )
+                    } else {
 
                     // Section 1: Purpose Tags
                     OverlayInsetPanel(
@@ -745,9 +893,16 @@ private fun UsageGuardRequestContent(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                durationOptions.forEach { minutes ->
+                                availableDurations.forEach { minutes ->
+                                    val isRemainingCapChip = remainingMinutes != null &&
+                                        minutes == remainingMinutes &&
+                                        minutes !in durationOptions
                                     LiquidGlassChip(
-                                        label = app.getString(R.string.i18n_overlay_duration_minutes_compact, minutes.toString()),
+                                        label = if (isRemainingCapChip) {
+                                            app.getString(R.string.i18n_overlay_usage_quota_remaining_chip, minutes)
+                                        } else {
+                                            app.getString(R.string.i18n_overlay_duration_minutes_compact, minutes.toString())
+                                        },
                                         selected = selectedDuration == minutes && !showCustomDuration,
                                         enabled = !isSubmitting,
                                         onClick = {
@@ -841,10 +996,21 @@ private fun UsageGuardRequestContent(
                                     minReasonLength = minReasonLength,
                                     requestedDurationMinutes = requestedDurationMinutes,
                                 )
+                                val quotaDurationError = if (validation.accepted && quotaStatus != null) {
+                                    when (val check = UsageGuardQuotaPolicy.checkRequestedDuration(requestedDurationMinutes, quotaStatus)) {
+                                        UsageGuardQuotaPolicy.DurationQuotaCheck.Allowed -> null
+                                        is UsageGuardQuotaPolicy.DurationQuotaCheck.QuotaExhausted ->
+                                            app.getString(R.string.i18n_overlay_usage_quota_exhausted)
+                                        is UsageGuardQuotaPolicy.DurationQuotaCheck.ExceedsRemainingMinutes ->
+                                            app.getString(R.string.i18n_overlay_usage_quota_remaining, check.remainingMinutes)
+                                    }
+                                } else {
+                                    null
+                                }
                                 tagsError = validation.tagsError
                                 reasonError = validation.reasonError
-                                durationError = validation.durationError
-                                if (validation.accepted) {
+                                durationError = validation.durationError ?: quotaDurationError
+                                if (validation.accepted && quotaDurationError == null) {
                                     onSubmit(selectedTags.toList(), reasonText, requestedDurationMinutes)
                                 } else {
                                     LiquidGlassHaptics.reject(view)
@@ -873,11 +1039,142 @@ private fun UsageGuardRequestContent(
                                 .fillMaxWidth()
                                 .height(46.dp),
                         ) {
-                            Text(app.getString(R.string.i18n_overlay_cancel))
+                            if (isRuleRequest) {
+                                Text(app.getString(R.string.i18n_overlay_rule_request_cancel_keep_blocking))
+                            } else {
+                                Text(app.getString(R.string.i18n_overlay_cancel))
+                            }
                         }
+                    }
                     }
                 }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun UsageQuotaStatusPanel(
+    quotaStatus: UsageGuardQuotaPolicy.QuotaStatus,
+) {
+    val cs = MaterialTheme.colorScheme
+    val (warnBg, warnFg) = overlaySemanticWarningContainer()
+    val accentBorder = if (quotaStatus.isExhausted) overlaySemanticWarningColor().copy(alpha = 0.65f) else null
+
+    OverlayInsetPanel(
+        padding = 14.dp,
+        accentBorderColor = accentBorder,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = app.getString(R.string.i18n_overlay_usage_quota_panel_title),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                    text = app.getString(R.string.i18n_overlay_usage_quota_reset_tomorrow),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                quotaStatus.limit.maxRequests?.let { maxRequests ->
+                    val lowOrOut = quotaStatus.isCountExhausted || (quotaStatus.remainingRequests ?: 0) <= 1
+                    OverlayStatusPill(
+                        text = app.getString(
+                            R.string.i18n_overlay_usage_quota_requests_stat,
+                            quotaStatus.usage.usedRequests,
+                            maxRequests,
+                        ),
+                        containerColor = if (lowOrOut) warnBg else cs.surfaceContainerHighest,
+                        contentColor = if (lowOrOut) warnFg else cs.onSurface,
+                        leadingIcon = if (quotaStatus.isCountExhausted) PerfIcon.Lock else PerfIcon.Schedule,
+                    )
+                }
+                quotaStatus.limit.maxMinutes?.let { maxMinutes ->
+                    val lowOrOut = quotaStatus.isMinutesExhausted || (quotaStatus.remainingMinutes ?: 0) <= 5
+                    OverlayStatusPill(
+                        text = app.getString(
+                            R.string.i18n_overlay_usage_quota_minutes_stat,
+                            quotaStatus.usage.usedMinutes,
+                            maxMinutes,
+                        ),
+                        containerColor = if (lowOrOut) warnBg else cs.surfaceContainerHighest,
+                        contentColor = if (lowOrOut) warnFg else cs.onSurface,
+                        leadingIcon = if (quotaStatus.isMinutesExhausted) PerfIcon.Lock else PerfIcon.Schedule,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UsageQuotaExhaustedPanel(
+    quotaStatus: UsageGuardQuotaPolicy.QuotaStatus,
+    isRuleRequest: Boolean,
+    onDismiss: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val message = when {
+        quotaStatus.isCountExhausted && quotaStatus.isMinutesExhausted ->
+            app.getString(R.string.i18n_overlay_usage_quota_exhausted_both_desc)
+        quotaStatus.isCountExhausted ->
+            app.getString(
+                R.string.i18n_overlay_usage_quota_exhausted_count_desc,
+                quotaStatus.limit.maxRequests ?: quotaStatus.usage.usedRequests,
+            )
+        else ->
+            app.getString(
+                R.string.i18n_overlay_usage_quota_exhausted_minutes_desc,
+                quotaStatus.limit.maxMinutes ?: quotaStatus.usage.usedMinutes,
+            )
+    }
+
+    OverlayInsetPanel(
+        padding = 16.dp,
+        accentBorderColor = overlaySemanticWarningColor().copy(alpha = 0.65f),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = app.getString(R.string.i18n_overlay_usage_quota_exhausted_title),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = cs.onSurface,
+            )
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = cs.onSurfaceVariant,
+            )
+        }
+    }
+
+    LiquidGlassButton(
+        onClick = onDismiss,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(50.dp),
+    ) {
+        Text(
+            if (isRuleRequest) {
+                app.getString(R.string.i18n_overlay_rule_request_dismiss)
+            } else {
+                app.getString(R.string.i18n_overlay_return_to_home)
+            },
+        )
     }
 }

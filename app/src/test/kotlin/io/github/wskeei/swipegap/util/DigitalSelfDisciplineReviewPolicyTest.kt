@@ -268,4 +268,24 @@ class DigitalSelfDisciplineReviewPolicyTest {
         assertEquals(1, result.usageDetails!!.activeCount)
         assertEquals(1.0, result.usageDetails.endReasonBreakdown.single().share, 0.001)
     }
+
+    @Test
+    fun ruleAndAppShareTotalsButRemainSeparateTargets() {
+        val bounds = DigitalSelfDisciplineReviewPolicy.rangeBounds(
+            DigitalSelfDisciplineReviewPolicy.Range.Today, LocalDate.of(2026, 8, 4), shanghai,
+        )
+        val app = UsageReviewRow(1, "example", "Chat", listOf("Study"), 5, bounds.startAt + 1, 1, null)
+        val rule = app.copy(id = 2, targetKey = "rule:1:example:3", appName = "Chat · Feed")
+        val cancel = SelfControlAttemptEvent(1, "cancel:rule", SelfControlAttempt.KIND_USAGE_GUARD_CANCELLED,
+            rule.targetKey, rule.appName, bounds.startAt + 2, null)
+        val result = DigitalSelfDisciplineReviewPolicy.summarize(
+            usageRows = listOf(app, rule), events = listOf(cancel), bounds = bounds,
+            reviewType = DigitalSelfDisciplineReviewPolicy.ReviewType.UsageRequest,
+            interceptFilter = DigitalSelfDisciplineReviewPolicy.InterceptKindFilter.All, zoneId = shanghai,
+        )
+        assertEquals(2, result.coverage.eventCount)
+        assertEquals(10L, result.usageDetails!!.totalRequestedMinutes)
+        assertEquals(mapOf("example" to "Chat", rule.targetKey to rule.appName),
+            result.rankedTargets.associate { it.key to it.label })
+    }
 }

@@ -147,4 +147,19 @@ class UsageGuardConfigurationReconcilerTest {
         usageGuardScopeMode = usageGuardScopeMode,
         usageGuardDefaultGrantMode = usageGuardDefaultGrantMode,
     )
+
+    @Test
+    fun quotaChangesReconcileOncePerEffectiveSnapshot() {
+        var calls = 0
+        val reconciler = UsageGuardConfigurationReconciler { calls++ }
+        val original = settings(usageGuardEnabled = true)
+        val profile = UsageGuardAppProfile("example")
+        for (s in listOf(original, original.copy(usageGuardDefaultDailyMaxMinutes = 5),
+                original.copy(usageGuardDefaultDailyMaxRequests = 2))) {
+            for (p in listOf(profile, profile.copy(dailyMaxMinutes = 4), profile.copy(dailyMaxRequests = 1))) {
+                repeat(2) { reconciler.accept(UsageGuardRuntimeConfiguration.from(s, listOf(p))) }
+            }
+        }
+        assertEquals(9, calls)
+    }
 }

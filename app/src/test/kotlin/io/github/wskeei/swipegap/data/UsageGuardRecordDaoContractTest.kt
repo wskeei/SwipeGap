@@ -70,4 +70,18 @@ class UsageGuardRecordDaoContractTest {
         assertTrue(sql.contains("requested_at >= :startAt"))
         assertTrue(sql.contains("requested_at < :endAt"))
     }
+
+    @Test
+    fun targetAndDailyQuotaContracts() {
+        val methods = UsageGuardRecord.UsageGuardRecordDao::class.java.methods.map { it.name }
+        assertTrue(methods.containsAll(listOf("getActiveRecordsForApp", "countRequestsForTarget",
+            "sumRequestedMinutesForTarget", "queryDailyUsageByTarget")))
+        assertTrue(UsageGuardRecord.UsageGuardRecordDao.REVIEW_ROWS_QUERY_SQL.contains("target_key"))
+        val row = UsageReviewRow(1, "example", "Example", emptyList(), 5, 1, 0, null)
+        assertTrue(row.effectiveTargetKey == "example")
+        assertTrue(row.copy(targetKey = "rule:1::2").effectiveTargetKey == "rule:1::2")
+        assertTrue(UsageGuardRecord.TargetDailyUsage::class.java.declaredFields
+            .filterNot { java.lang.reflect.Modifier.isStatic(it.modifiers) }.map { it.name }.toSet() ==
+            setOf("targetKey", "requestCount", "totalMinutes"))
+    }
 }

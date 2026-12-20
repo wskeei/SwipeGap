@@ -96,4 +96,33 @@ class UsageGuardBlockingOverlayStateTest {
         assertNull(state.requestAppId)
         assertEquals("com.example.video", state.timeoutAppId)
     }
+
+    @Test
+    fun ruleDebounceIsPerTargetAndStartsAgainAtCancellation() {
+        val state = UsageGuardBlockingOverlayState()
+        val key = "rule:1:example:2"
+        val other = "rule:1:example:3"
+        assertTrue(state.canLaunchRule(key, 100))
+        state.markRuleRequestStarted(key, 100)
+        assertFalse(state.canLaunchRule(other, 3000))
+        assertTrue(state.clearRequest(key))
+        state.markRuleCancelled(key, 3000)
+        assertTrue(state.canLaunchRule(other, 3100))
+        assertFalse(state.canLaunchRule(key, 4499))
+        assertTrue(state.canLaunchRule(key, 4500))
+    }
+
+    @Test
+    fun failedMountDisconnectAndClockRollbackAllowRetry() {
+        val state = UsageGuardBlockingOverlayState()
+        val key = "rule:1::2"
+        state.markRuleRequestStarted(key, 100)
+        state.requestMountFailed(key)
+        assertTrue(state.canLaunchRule(key, 101))
+        state.markRuleRequestStarted(key, 200)
+        state.clearAll()
+        assertTrue(state.canLaunchRule(key, 201))
+        state.markRuleCancelled(key, 300)
+        assertTrue(state.canLaunchRule(key, 250))
+    }
 }

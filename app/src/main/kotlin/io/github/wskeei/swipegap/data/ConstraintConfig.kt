@@ -41,6 +41,9 @@ data class ConstraintConfig(
         @Query("SELECT * FROM constraint_config")
         fun queryAll(): Flow<List<ConstraintConfig>>
 
+        @Query("SELECT * FROM constraint_config")
+        suspend fun getAllNow(): List<ConstraintConfig>
+
         @Query("DELETE FROM constraint_config WHERE lock_end_time <= :currentTime AND enable_intercept = 0")
         suspend fun deleteExpired(currentTime: Long = System.currentTimeMillis())
         

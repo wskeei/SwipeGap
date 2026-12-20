@@ -9,11 +9,35 @@ object UsageGuardPolicy {
     const val GRANT_MODE_STRICT = 0
     const val GRANT_MODE_RESUMABLE = 1
 
+    const val GRANT_MODE_FOLLOW_DEFAULT = -1
+    const val REQUEST_SOURCE_APP = 0
+    const val REQUEST_SOURCE_RULE = 1
+    const val RULE_TARGET_PREFIX = "rule:"
+
+    fun ruleTargetKey(subsId: Long, appId: String?, groupKey: Int) =
+        "$RULE_TARGET_PREFIX$subsId:${appId.orEmpty()}:$groupKey"
+
+    fun isRuleTargetKey(targetKey: String) = targetKey.startsWith(RULE_TARGET_PREFIX)
+
+    fun resolveGrantMode(mode: Int, defaultGrantMode: Int) = when (mode) {
+        GRANT_MODE_STRICT, GRANT_MODE_RESUMABLE -> mode
+        else -> defaultGrantMode
+    }
+
+    fun formatRuleDisplayName(appName: String?, groupName: String): String = when {
+        groupName.isBlank() -> appName.orEmpty()
+        !appName.isNullOrBlank() && !groupName.startsWith(appName) -> "$appName · $groupName"
+        else -> groupName
+    }
+
     data class AppProfileSnapshot(
         val appId: String,
         val selectedTarget: Boolean,
         val globalWhitelist: Boolean,
         val grantMode: Int,
+        val dailyMaxRequests: Int? = null,
+        val dailyMaxMinutes: Int? = null,
+        val lockEndTime: Long = 0L,
     )
 
     data class RequestValidationResult(

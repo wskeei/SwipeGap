@@ -33,15 +33,13 @@ import io.github.wskeei.swipegap.data.GkdAction
 import io.github.wskeei.swipegap.data.ResolvedRule
 import io.github.wskeei.swipegap.data.RpcError
 import io.github.wskeei.swipegap.data.RuleStatus
-import io.github.wskeei.swipegap.data.SelfControlAttempt
 import io.github.wskeei.swipegap.data.WECHAT_APP_ID
 import io.github.wskeei.swipegap.data.AppRulePreset
-import io.github.wskeei.swipegap.data.toSelectorRuleSnapshot
 import io.github.wskeei.swipegap.db.DbSet
 import io.github.wskeei.swipegap.isActivityVisible
 import io.github.wskeei.swipegap.service.A11yService
 import io.github.wskeei.swipegap.service.EventService
-import io.github.wskeei.swipegap.service.InterceptOverlayService
+import io.github.wskeei.swipegap.ui.localizedName
 import io.github.wskeei.swipegap.service.topAppIdFlow
 import io.github.wskeei.swipegap.shizuku.shizukuContextFlow
 import io.github.wskeei.swipegap.shizuku.uiAutomationFlow
@@ -49,7 +47,6 @@ import io.github.wskeei.swipegap.store.actualBlockA11yAppList
 import io.github.wskeei.swipegap.store.storeFlow
 import io.github.wskeei.swipegap.util.AndroidTarget
 import io.github.wskeei.swipegap.util.AutomatorModeOption
-import io.github.wskeei.swipegap.util.InterceptUtils
 import io.github.wskeei.swipegap.util.LOCAL_SUBS_ID
 import io.github.wskeei.swipegap.util.LogUtils
 import io.github.wskeei.swipegap.util.RuleSummary
@@ -579,63 +576,18 @@ class A11yRuleEngine(val service: A11yCommonImpl) {
             }
             if (rule.status != RuleStatus.StatusOk) break
             if (checkOutDate(activityRule, tempStateEvent)) break
-            val interceptConfig = DbSet.interceptConfigDao.get(
-                rule.subsItem.id,
-                rule.g.appId ?: "",
-                rule.g.group.key,
+            val ruleRequestConfig = DbSet.ruleUsageRequestConfigDao.get(
+                rule.subsItem.id, rule.g.appId.orEmpty(), rule.g.group.key,
             )
-            if (interceptConfig?.enabled == true &&
-                !InterceptUtils.isAllowed(interceptConfig.subsId, interceptConfig.groupKey)
-            ) {
-                if (!effective || runtimeOwner !== queryOwner) return
-                val matchedAt = System.currentTimeMillis()
-                val snapshot = rule.toSelectorRuleSnapshot(
-                    appId = rightAppId,
-                    activityId = topActivityFlow.value.activityId,
-                    matchedAt = matchedAt,
-                )
-                val intent = android.content.Intent(app, InterceptOverlayService::class.java).apply {
-                    putExtra(InterceptOverlayService.EXTRA_SUBS_ID, interceptConfig.subsId)
-                    putExtra(InterceptOverlayService.EXTRA_GROUP_KEY, interceptConfig.groupKey)
-                    putExtra(InterceptOverlayService.EXTRA_MESSAGE, interceptConfig.message)
-                    putExtra(InterceptOverlayService.EXTRA_COOLDOWN, interceptConfig.cooldownSeconds)
-                    putExtra(
-                        InterceptOverlayService.EXTRA_EVENT_KEY,
-                        snapshot.eventKey(),
-                    )
-                    putExtra(
-                        InterceptOverlayService.EXTRA_EVENT_KIND,
-                        SelfControlAttempt.KIND_SELECTOR_INTERCEPT,
-                    )
-                    putExtra(InterceptOverlayService.EXTRA_SUBJECT_ID, rightAppId)
-                    putExtra(
-                        InterceptOverlayService.EXTRA_SUBJECT_LABEL,
-                        snapshot.displayRuleIdentity(),
-                    )
-                    putExtra(InterceptOverlayService.EXTRA_RECORD_TOKEN, "${snapshot.eventKey()}:$matchedAt")
-                    putExtra(InterceptOverlayService.EXTRA_MATCHED_AT, matchedAt)
-                    putExtra(InterceptOverlayService.EXTRA_SELECTOR_SUBS_VERSION, snapshot.subsVersion)
-                    putExtra(InterceptOverlayService.EXTRA_SELECTOR_APP_ID, snapshot.appId)
-                    putExtra(InterceptOverlayService.EXTRA_SELECTOR_ACTIVITY_ID, snapshot.activityId)
-                    putExtra(InterceptOverlayService.EXTRA_SELECTOR_GROUP_TYPE, snapshot.groupType)
-                    putExtra(InterceptOverlayService.EXTRA_SELECTOR_GROUP_KEY, snapshot.groupKey)
-                    putExtra(InterceptOverlayService.EXTRA_SELECTOR_RULE_INDEX, snapshot.ruleIndex)
-                    putExtra(InterceptOverlayService.EXTRA_SELECTOR_RULE_KEY_PRESENT, snapshot.ruleKey != null)
-                    snapshot.ruleKey?.let { putExtra(InterceptOverlayService.EXTRA_SELECTOR_RULE_KEY, it) }
-                    putExtra(InterceptOverlayService.EXTRA_SELECTOR_RULE_NAME, snapshot.ruleName)
-                    putExtra(InterceptOverlayService.EXTRA_SELECTOR_GROUP_NAME, snapshot.groupName)
-                    putExtra(InterceptOverlayService.EXTRA_SELECTOR_SUBS_NAME, snapshot.subscriptionName)
-                }
-                val launchResult = selfControlOverlayLauncher.launch(intent)
-                LogUtils.d(
-                    "selector intercept overlay",
-                    "package=$rightAppId",
-                    "result=$launchResult",
-                )
-                if (launchResult != OverlayLaunchResult.Accepted) return
-                return
-            }
             if (!effective || runtimeOwner !== queryOwner) return
+            if (ruleRequestConfig?.enabled == true && UsageGuardEngine.isRuleTemporarilyAllowed(
+                    rule.subsItem.id, rule.g.appId, rule.g.group.key, rightAppId, queryOwner,
+                )
+            ) {
+                // A grant only suppresses this group; unrelated rules must still be matched.
+                continue
+            }
+            if (!effective || runtimeOwner !== queryOwner || checkOutDate(activityRule, tempStateEvent)) return
             val actionResult = rule.performAction(target)
             if (actionResult.result && effective && runtimeOwner === queryOwner) {
                 val topActivity = topActivityFlow.value
@@ -648,6 +600,12 @@ class A11yRuleEngine(val service: A11yCommonImpl) {
                     showActionToast(rule)
                 }
                 addActionLog(rule, topActivity, target, actionResult)
+                if (ruleRequestConfig?.enabled == true && effective && runtimeOwner === queryOwner) {
+                    UsageGuardEngine.onRuleTriggeredForUsageRequest(
+                        rule.subsItem.id, rule.g.appId, rule.g.group.key, rightAppId,
+                        rule.g.localizedName, ruleRequestConfig, queryOwner,
+                    )
+                }
             }
         }
     }

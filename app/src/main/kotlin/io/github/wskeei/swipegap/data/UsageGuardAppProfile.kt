@@ -18,7 +18,12 @@ data class UsageGuardAppProfile(
     @ColumnInfo(name = "global_whitelist") val globalWhitelist: Boolean = false,
     @ColumnInfo(name = "grant_mode") val grantMode: Int = UsageGuardPolicy.GRANT_MODE_RESUMABLE,
     @ColumnInfo(name = "updated_at") val updatedAt: Long = System.currentTimeMillis(),
+    @ColumnInfo(name = "daily_max_requests", defaultValue = "NULL") val dailyMaxRequests: Int? = null,
+    @ColumnInfo(name = "daily_max_minutes", defaultValue = "NULL") val dailyMaxMinutes: Int? = null,
+    @ColumnInfo(name = "lock_end_time", defaultValue = "0") val lockEndTime: Long = 0L,
 ) {
+    fun isCurrentlyLocked(now: Long = System.currentTimeMillis()) = lockEndTime > now
+
     @Dao
     interface UsageGuardAppProfileDao {
         @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -26,6 +31,9 @@ data class UsageGuardAppProfile(
 
         @Query("SELECT * FROM usage_guard_app_profile ORDER BY updated_at DESC")
         fun queryAll(): Flow<List<UsageGuardAppProfile>>
+
+        @Query("SELECT * FROM usage_guard_app_profile")
+        suspend fun getAllNow(): List<UsageGuardAppProfile>
 
         @Query("SELECT * FROM usage_guard_app_profile WHERE app_id = :appId LIMIT 1")
         suspend fun getByAppId(appId: String): UsageGuardAppProfile?
@@ -36,6 +44,7 @@ data class UsageGuardAppProfile(
             WHERE selected_target = 0
               AND global_whitelist = 0
               AND grant_mode = :defaultGrantMode
+              AND daily_max_requests IS NULL AND daily_max_minutes IS NULL AND lock_end_time <= 0
             """
         )
         suspend fun deleteUnusedProfiles(defaultGrantMode: Int): Int

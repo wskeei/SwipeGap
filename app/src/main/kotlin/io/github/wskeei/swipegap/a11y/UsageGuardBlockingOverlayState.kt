@@ -9,6 +9,27 @@ package io.github.wskeei.swipegap.a11y
  * requiring a live owner.
  */
 internal class UsageGuardBlockingOverlayState {
+    private val recentRuleRequests = mutableMapOf<String, Long>()
+
+    fun canLaunchRule(targetKey: String, elapsedMs: Long): Boolean {
+        recentRuleRequests.entries.removeAll { elapsedMs - it.value !in 0L until 1_500L }
+        return !hasBlockingOverlay && targetKey !in recentRuleRequests
+    }
+
+    fun markRuleRequestStarted(targetKey: String, elapsedMs: Long) {
+        markRequestStarted(targetKey)
+        recentRuleRequests[targetKey] = elapsedMs
+    }
+
+    fun markRuleCancelled(targetKey: String, elapsedMs: Long) {
+        recentRuleRequests[targetKey] = elapsedMs
+    }
+
+    fun requestMountFailed(targetKey: String?) {
+        clearRequest(targetKey)
+        recentRuleRequests.remove(targetKey)
+    }
+
     var requestAppId: String? = null
         private set
 
@@ -50,6 +71,7 @@ internal class UsageGuardBlockingOverlayState {
     }
 
     fun clearAll() {
+        recentRuleRequests.clear()
         requestAppId = null
         timeoutAppId = null
     }

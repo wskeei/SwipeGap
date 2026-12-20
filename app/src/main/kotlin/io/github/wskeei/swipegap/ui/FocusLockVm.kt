@@ -1,6 +1,10 @@
 package io.github.wskeei.swipegap.ui
 
 import io.github.wskeei.swipegap.R
+import io.github.wskeei.swipegap.data.RuleUsageRequestConfig
+import io.github.wskeei.swipegap.util.UsageGuardPolicy
+import io.github.wskeei.swipegap.util.UsageGuardLockPolicy
+import io.github.wskeei.swipegap.util.UsageGuardQuotaPolicy
 
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
@@ -27,10 +31,11 @@ import kotlinx.coroutines.flow.update
 
 data class RuleState(
     val group: ResolvedGroup,
-    val interceptConfig: InterceptConfig?,
+    val interceptConfig: InterceptConfig? = null,
     val isLocked: Boolean,
     val lockEndTime: Long,
-    val lockedBy: Int // 0=None, 1=Self, 2=Parent(App), 3=Parent(Subs)
+    val lockedBy: Int, // 0=None, 1=Self, 2=Parent(App), 3=Parent(Subs)
+    val ruleUsageRequestConfig: RuleUsageRequestConfig? = null,
 )
 
 data class AppState(
@@ -39,7 +44,8 @@ data class AppState(
     val rules: List<RuleState>,
     val isLocked: Boolean,
     val lockEndTime: Long,
-    val allInterceptEnabled: Boolean
+    val allInterceptEnabled: Boolean,
+    val allUsageRequestEnabled: Boolean = false,
 )
 
 data class SubscriptionState(
@@ -49,7 +55,8 @@ data class SubscriptionState(
     val globalRules: List<RuleState>,
     val isLocked: Boolean,
     val lockEndTime: Long,
-    val allInterceptEnabled: Boolean
+    val allInterceptEnabled: Boolean,
+    val allUsageRequestEnabled: Boolean = false,
 )
 
 data class AutoReenableIntervalUpdateResult(
@@ -79,8 +86,10 @@ class FocusLockVm : BaseViewModel() {
     val subStatesFlow: StateFlow<List<SubscriptionState>> = combine(
         ruleSummaryFlow,
         DbSet.interceptConfigDao.queryAll(),
-        FocusLockUtils.allConstraintsFlow
-    ) { summary, interceptConfigs, constraints ->
+        FocusLockUtils.allConstraintsFlow,
+        DbSet.ruleUsageRequestConfigDao.queryAll(),
+    ) { summary, interceptConfigs, constraints, requests ->
+        val requestsByKey = requests.associateBy { Triple(it.subsId, it.appId, it.groupKey) }
         val now = System.currentTimeMillis()
         val latestConfigByKey = latestInterceptConfigByKey(interceptConfigs)
 
@@ -117,6 +126,7 @@ class FocusLockVm : BaseViewModel() {
                     
                     RuleState(
                         group = group,
+                        ruleUsageRequestConfig = requestsByKey[Triple(subs.id, app.id, group.group.key)],
                         interceptConfig = config,
                         isLocked = effectiveRuleLocked,
                         lockEndTime = effectiveRuleEndTime,
@@ -130,6 +140,7 @@ class FocusLockVm : BaseViewModel() {
                     rules = ruleStates,
                     isLocked = effectiveAppLocked,
                     lockEndTime = effectiveAppEndTime,
+                    allUsageRequestEnabled = ruleStates.isNotEmpty() && ruleStates.all { it.ruleUsageRequestConfig?.enabled == true },
                     allInterceptEnabled = allEnabled
                 )
             }.filter { it.rules.isNotEmpty() }
@@ -149,6 +160,7 @@ class FocusLockVm : BaseViewModel() {
 
                 RuleState(
                     group = group,
+                    ruleUsageRequestConfig = requestsByKey[Triple(subs.id, "", group.group.key)],
                     interceptConfig = config,
                     isLocked = effectiveRuleLocked,
                     lockEndTime = effectiveRuleEndTime,
@@ -167,6 +179,8 @@ class FocusLockVm : BaseViewModel() {
                 globalRules = gRuleStates,
                 isLocked = subsLocked,
                 lockEndTime = subsEndTime,
+                allUsageRequestEnabled = (gRuleStates.isNotEmpty() || apps.isNotEmpty()) &&
+                    apps.all { it.allUsageRequestEnabled } && gRuleStates.all { it.ruleUsageRequestConfig?.enabled == true },
                 allInterceptEnabled = allSubsEnabled
             )
         }
@@ -216,6 +230,58 @@ class FocusLockVm : BaseViewModel() {
         
         DbSet.constraintConfigDao.insert(config)
         toast(pagesText(R.string.i18n_pages_lock_settings_updated))
+    }
+
+    fun updateRuleUsageRequestConfig(
+        subsId: Long, appId: String?, groupKey: Int, enabled: Boolean, grantMode: Int,
+        dailyMaxRequests: Int?, dailyMaxMinutes: Int?,
+    ) = updateRequests(subsId, listOf(appId.orEmpty() to groupKey), enabled, grantMode, dailyMaxRequests, dailyMaxMinutes)
+
+    fun batchUpdateRuleUsageRequestConfig(
+        subsId: Long, appId: String?, enabled: Boolean, grantMode: Int,
+        dailyMaxRequests: Int?, dailyMaxMinutes: Int?,
+    ) = updateRequests(subsId, buildList {
+        val summary = ruleSummaryFlow.value
+        if (appId == null) {
+            summary.globalGroups.filter { it.subscription.id == subsId }.forEach { add("" to it.group.key) }
+        }
+        summary.appIdToAllGroups.forEach { (id, groups) ->
+            if (appId == null || appId == id) {
+                groups.filter { it.subscription.id == subsId }.forEach { add(id to it.group.key) }
+            }
+        }
+    }, enabled, grantMode, dailyMaxRequests, dailyMaxMinutes)
+
+    private fun updateRequests(
+        subsId: Long, targets: List<Pair<String, Int>>, enabled: Boolean, grantMode: Int,
+        dailyMaxRequests: Int?, dailyMaxMinutes: Int?,
+    ) = viewModelScope.launch(Dispatchers.IO) {
+        val dao = DbSet.ruleUsageRequestConfigDao
+        val skipped = DbSet.withTransaction {
+            val now = System.currentTimeMillis()
+            val globalEnd = DbSet.usageGuardLockDao.getLockNow()?.takeIf { it.isLocked }?.lockEndTime ?: 0L
+            val constraints = DbSet.constraintConfigDao.getAllNow()
+            targets.distinct().count { (id, key) ->
+                val current = dao.get(subsId, id, key) ?: RuleUsageRequestConfig(subsId = subsId, appId = id, groupKey = key)
+                val next = current.copy(
+                    enabled = enabled,
+                    grantMode = grantMode,
+                    dailyMaxRequests = UsageGuardQuotaPolicy.normalizePositiveOrNull(dailyMaxRequests),
+                    dailyMaxMinutes = UsageGuardQuotaPolicy.normalizePositiveOrNull(dailyMaxMinutes),
+                    updatedAt = now,
+                )
+                val allowed = canSaveRequest(
+                    current, next, globalEnd, constraints, now, storeFlow.value.usageGuardDefaultGrantMode,
+                )
+                if (allowed) dao.upsertByKey(next)
+                !allowed
+            }
+        }
+        if (skipped > 0) {
+            toast(pagesText(R.string.i18n_pages_usage_rules_skipped, skipped))
+        } else if (targets.isNotEmpty()) {
+            toast(pagesText(R.string.i18n_pages_rule_request_saved))
+        }
     }
 
     fun updateInterceptConfig(subsId: Long, appId: String?, groupKey: Int, enabled: Boolean, cooldown: Int, message: String) = viewModelScope.launch(Dispatchers.IO) {
@@ -360,6 +426,24 @@ class FocusLockVm : BaseViewModel() {
     }
 
     companion object {
+        internal fun canSaveRequest(
+            current: RuleUsageRequestConfig,
+            next: RuleUsageRequestConfig,
+            globalEnd: Long,
+            constraints: List<ConstraintConfig>,
+            now: Long,
+            defaultGrantMode: Int = UsageGuardPolicy.GRANT_MODE_RESUMABLE,
+        ): Boolean {
+            val end = FocusLockUtils.ruleLockEndTime(current.subsId, current.appId, current.groupKey, constraints)
+            val currentMode = UsageGuardPolicy.resolveGrantMode(current.grantMode, defaultGrantMode)
+            val requestedMode = if (current.grantMode == next.grantMode) currentMode else next.grantMode
+            return UsageGuardLockPolicy.canUpdateRuleUsageRequest(
+                globalEnd, now, end > now, current.enabled, next.enabled,
+                current.dailyMaxRequests, next.dailyMaxRequests, current.dailyMaxMinutes, next.dailyMaxMinutes,
+                currentMode, requestedMode, end,
+            ) == UsageGuardLockPolicy.LockCheckResult.Allowed
+        }
+
         fun shouldConsumeDisableQuota(currentEnabled: Boolean, requestedEnabled: Boolean): Boolean {
             return currentEnabled && !requestedEnabled
         }

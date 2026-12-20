@@ -13,12 +13,16 @@ internal data class UsageGuardRuntimeConfiguration(
     val scopeMode: Int,
     val defaultGrantMode: Int,
     val profiles: List<AppProfile>,
+    val defaultDailyMaxRequests: Int? = null,
+    val defaultDailyMaxMinutes: Int? = null,
 ) {
     data class AppProfile(
         val appId: String,
         val selectedTarget: Boolean,
         val globalWhitelist: Boolean,
         val grantMode: Int,
+        val dailyMaxRequests: Int? = null,
+        val dailyMaxMinutes: Int? = null,
     )
 
     companion object {
@@ -30,6 +34,8 @@ internal data class UsageGuardRuntimeConfiguration(
                 enabled = settings.usageGuardEnabled,
                 scopeMode = settings.usageGuardScopeMode,
                 defaultGrantMode = settings.usageGuardDefaultGrantMode,
+                defaultDailyMaxRequests = settings.usageGuardDefaultDailyMaxRequests,
+                defaultDailyMaxMinutes = settings.usageGuardDefaultDailyMaxMinutes,
                 profiles = profiles
                     .map { profile ->
                         AppProfile(
@@ -37,6 +43,8 @@ internal data class UsageGuardRuntimeConfiguration(
                             selectedTarget = profile.selectedTarget,
                             globalWhitelist = profile.globalWhitelist,
                             grantMode = profile.grantMode,
+                            dailyMaxRequests = profile.dailyMaxRequests,
+                            dailyMaxMinutes = profile.dailyMaxMinutes,
                         )
                     }
                     .sortedBy(AppProfile::appId),

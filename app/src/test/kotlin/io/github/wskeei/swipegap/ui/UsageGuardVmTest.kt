@@ -84,4 +84,24 @@ class UsageGuardVmTest {
             UsageGuardVm.oppositeGrantMode(UsageGuardPolicy.GRANT_MODE_STRICT),
         )
     }
+
+    @Test
+    fun modePickerUpdatesOnlyChangedSelectionsInBothDirections() {
+        val strict = UsageGuardPolicy.GRANT_MODE_STRICT
+        val standard = UsageGuardPolicy.GRANT_MODE_RESUMABLE
+        assertEquals(mapOf("add" to strict, "remove" to standard),
+            UsageGuardVm.modeOverrideChanges(listOf("keep", "remove"), listOf("keep", "add"), standard))
+        assertEquals(emptyMap<String, Int>(),
+            UsageGuardVm.modeOverrideChanges(listOf("locked"), listOf("locked"), strict))
+    }
+
+    @Test
+    fun quotaOrLockRetainsOtherwiseUnusedProfile() {
+        val profile = UsageGuardAppProfile("example")
+        assertFalse(UsageGuardVm.shouldRetainProfile(profile, profile.grantMode))
+        listOf(profile.copy(dailyMaxRequests = 1), profile.copy(dailyMaxMinutes = 5),
+            profile.copy(lockEndTime = 1)).forEach {
+            assertTrue(UsageGuardVm.shouldRetainProfile(it, profile.grantMode))
+        }
+    }
 }

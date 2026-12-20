@@ -20,11 +20,16 @@ data class UsageReviewRow(
     @ColumnInfo(name = "requested_at") val requestedAt: Long,
     @ColumnInfo(name = "end_reason") val endReason: Int,
     @ColumnInfo(name = "request_gap_ms") val requestGapMs: Long?,
-)
+    @ColumnInfo(name = "target_key") val targetKey: String = "",
+) {
+    val effectiveTargetKey: String get() = targetKey.ifBlank { appId }
+}
 
 @Entity(
     tableName = "usage_guard_record",
     indices = [
+        Index(value = ["target_key", "ended_at"]),
+        Index(value = ["target_key", "requested_at"]),
         Index(value = ["app_id", "ended_at"]),
         Index(value = ["app_id", "requested_at"]),
     ],
@@ -45,7 +50,17 @@ data class UsageGuardRecord(
     @ColumnInfo(name = "end_reason") val endReason: Int = END_REASON_ACTIVE,
     @ColumnInfo(name = "last_usage_ended_at", defaultValue = "NULL") val lastUsageEndedAt: Long? = null,
     @ColumnInfo(name = "request_gap_ms", defaultValue = "NULL") val requestGapMs: Long? = null,
+    @ColumnInfo(name = "target_key", defaultValue = "''") val targetKey: String = "",
 ) {
+    val effectiveTargetKey: String get() = targetKey.ifBlank { appId }
+    val isRuleTarget: Boolean get() = UsageGuardPolicy.isRuleTargetKey(effectiveTargetKey)
+
+    data class TargetDailyUsage(
+        @ColumnInfo(name = "target_key") val targetKey: String,
+        @ColumnInfo(name = "request_count") val requestCount: Int,
+        @ColumnInfo(name = "total_minutes") val totalMinutes: Int,
+    )
+
     companion object {
         const val END_REASON_ACTIVE = 0
         const val END_REASON_EXPIRED = 1
@@ -60,7 +75,7 @@ data class UsageGuardRecord(
         companion object {
             const val REVIEW_ROWS_QUERY_SQL = """
                 SELECT id, app_id, app_name, tag_names, requested_duration_minutes,
-                       requested_at, end_reason, request_gap_ms
+                       requested_at, end_reason, request_gap_ms, target_key
                 FROM usage_guard_record
                 WHERE requested_at >= :startAt AND requested_at < :endAt
                 ORDER BY requested_at ASC, id ASC
@@ -70,13 +85,13 @@ data class UsageGuardRecord(
         @Insert(onConflict = OnConflictStrategy.REPLACE)
         suspend fun insert(record: UsageGuardRecord): Long
 
-        @Query("SELECT * FROM usage_guard_record WHERE app_id = :appId AND ended_at = 0 ORDER BY id DESC LIMIT 1")
+        @Query("SELECT * FROM usage_guard_record WHERE (target_key = :appId OR (target_key = '' AND app_id = :appId)) AND ended_at = 0 ORDER BY id DESC LIMIT 1")
         suspend fun getActiveRecord(appId: String): UsageGuardRecord?
 
         @Query(
             """
             SELECT * FROM usage_guard_record
-            WHERE app_id = :appId
+            WHERE (target_key = :appId OR (target_key = '' AND app_id = :appId))
             ORDER BY requested_at DESC, id DESC
             LIMIT 1
             """
@@ -86,7 +101,7 @@ data class UsageGuardRecord(
         @Query(
             """
             SELECT * FROM usage_guard_record
-            WHERE app_id = :appId
+            WHERE (target_key = :appId OR (target_key = '' AND app_id = :appId))
             ORDER BY requested_at DESC, id DESC
             LIMIT :limit
             """
@@ -96,7 +111,7 @@ data class UsageGuardRecord(
         @Query(
             """
             SELECT * FROM usage_guard_record
-            WHERE app_id = :appId
+            WHERE (target_key = :appId OR (target_key = '' AND app_id = :appId))
               AND (
                 requested_at < :requestedAt
                 OR (requested_at = :requestedAt AND id < :id)
@@ -115,7 +130,7 @@ data class UsageGuardRecord(
             """
             SELECT id, requested_at, requested_duration_minutes, last_usage_ended_at, request_gap_ms
             FROM usage_guard_record
-            WHERE app_id = :appId
+            WHERE (target_key = :appId OR (target_key = '' AND app_id = :appId))
               AND requested_at >= :startAt
               AND requested_at <= :endAt
             ORDER BY requested_at ASC, id ASC
@@ -131,12 +146,33 @@ data class UsageGuardRecord(
             """
             SELECT id, requested_at, requested_duration_minutes, last_usage_ended_at, request_gap_ms
             FROM usage_guard_record
-            WHERE app_id = :appId
+            WHERE (target_key = :appId OR (target_key = '' AND app_id = :appId))
             ORDER BY requested_at DESC, id DESC
             LIMIT 1
             """
         )
         suspend fun getLatestInsightRow(appId: String): UsageRequestInsightRow?
+
+        @Query("SELECT * FROM usage_guard_record WHERE app_id = :appId AND ended_at = 0 ORDER BY expires_at ASC, id DESC")
+        suspend fun getActiveRecordsForApp(appId: String): List<UsageGuardRecord>
+
+        @Query("SELECT COUNT(*) FROM usage_guard_record " +
+            "WHERE (target_key = :targetKey OR (target_key = '' AND app_id = :targetKey)) " +
+            "AND requested_at >= :startAt AND requested_at < :endAt")
+        suspend fun countRequestsForTarget(targetKey: String, startAt: Long, endAt: Long): Int
+
+        @Query("SELECT MIN(2147483647, COALESCE(SUM(requested_duration_minutes), 0)) FROM usage_guard_record " +
+            "WHERE (target_key = :targetKey OR (target_key = '' AND app_id = :targetKey)) " +
+            "AND requested_at >= :startAt AND requested_at < :endAt")
+        suspend fun sumRequestedMinutesForTarget(targetKey: String, startAt: Long, endAt: Long): Int
+
+        @Query("""
+            SELECT CASE WHEN target_key != '' THEN target_key ELSE app_id END AS target_key,
+                   COUNT(*) AS request_count, MIN(2147483647, SUM(requested_duration_minutes)) AS total_minutes
+            FROM usage_guard_record WHERE requested_at >= :startAt AND requested_at < :endAt
+            GROUP BY CASE WHEN target_key != '' THEN target_key ELSE app_id END
+        """)
+        fun queryDailyUsageByTarget(startAt: Long, endAt: Long): Flow<List<TargetDailyUsage>>
 
         @Query(REVIEW_ROWS_QUERY_SQL)
         fun queryReviewRowsByRequestedAtRange(
@@ -207,6 +243,9 @@ data class UsageGuardRecord(
             """
         )
         suspend fun markUsageStarted(id: Long): Int
+
+        @Query("UPDATE usage_guard_record SET app_id = :appId, last_usage_ended_at = NULL WHERE id = :id AND ended_at = 0")
+        suspend fun resumeGlobalRule(id: Long, appId: String): Int
 
         @Query("UPDATE usage_guard_record SET end_reason = :endReason WHERE id = :id")
         suspend fun updateEndReason(id: Long, endReason: Int): Int

@@ -1,5 +1,6 @@
 package io.github.wskeei.swipegap.util
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -74,5 +75,19 @@ class UsageGuardPolicyTest {
         )
 
         assertTrue(valid.accepted)
+    }
+
+    @Test
+    fun ruleIdentityAndDisplayAreIndependentOfPackageLabel() {
+        val p = UsageGuardPolicy
+        assertEquals("rule:-2::7", p.ruleTargetKey(-2, null, 7))
+        assertEquals("rule:1:example:3", p.ruleTargetKey(1, "example", 3))
+        assertEquals(true, p.isRuleTargetKey("rule:1::3"))
+        assertEquals(false, p.isRuleTargetKey("example"))
+        assertEquals("Chat · Feed", p.formatRuleDisplayName("Chat", "Feed"))
+        assertEquals("Chat Feed", p.formatRuleDisplayName("Chat", "Chat Feed"))
+        assertEquals("Chat", p.formatRuleDisplayName("Chat", ""))
+        assertEquals(0, p.resolveGrantMode(-1, 0))
+        assertEquals(1, p.resolveGrantMode(1, 0))
     }
 }

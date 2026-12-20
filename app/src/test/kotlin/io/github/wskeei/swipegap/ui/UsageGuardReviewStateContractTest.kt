@@ -97,6 +97,38 @@ class UsageGuardReviewStateContractTest {
     }
 
     @Test
+    fun usageRankingTargetsAndRemainderUseTheSameIdentityAsCounts() {
+        val date = java.time.LocalDate.ofEpochDay(2)
+        val zone = java.time.ZoneOffset.UTC
+        val bounds = DigitalSelfDisciplineReviewPolicy.rangeBounds(ReviewRange.Today, date, zone)
+        val appId = "example.app"
+        val ruleA = io.github.wskeei.swipegap.util.UsageGuardPolicy.ruleTargetKey(7L, appId, 1)
+        val ruleB = io.github.wskeei.swipegap.util.UsageGuardPolicy.ruleTargetKey(7L, appId, 2)
+        val keys = listOf("", appId, ruleA, ruleB, "app.c", "app.d", "app.e", "app.f")
+        val rows = keys.mapIndexed { i, key ->
+            UsageReviewRow(i.toLong(), if (i < 4) appId else key, "Same", emptyList(), 1,
+                bounds.startAt + i, 1, null, targetKey = key)
+        }
+        val source = ReviewSource(rows, emptyList())
+        fun idsFor(key: String) = UsageGuardReviewRoute(target = key).filter(source, bounds).usageRows.map { it.id }
+        assertEquals(listOf(0L, 1L), idsFor(appId))
+        assertEquals(listOf(2L), idsFor(ruleA))
+        assertEquals(listOf(3L), idsFor(ruleB))
+        val snapshot = HomeDashboardPolicy.summarize(ReviewRange.Today, date, zone, rows, emptyList(),
+            emptyList(), emptyList(), emptyList(), bounds.endAt)
+        val tab = HomeDashboardPolicy.BreakdownTab.TopApps
+        val slices = snapshot.slicesFor(tab)
+        assertTrue(slices.last().isRemainder)
+        val allMatched = slices.flatMap { slice ->
+            val route = rankingRoute(ReviewRange.Today, tab, slices, slice)
+            val matched = route.filter(source, bounds).usageRows
+            assertEquals(slice.count, matched.size)
+            matched.map { it.id }
+        }
+        assertEquals(rows.map { it.id }.sorted(), allMatched.sorted())
+    }
+
+    @Test
     fun rankingAndPeriodRoutesMatchStableKeysWithoutRawTagsOrSelectors() {
         val date = java.time.LocalDate.ofEpochDay(2)
         val zone = java.time.ZoneOffset.UTC
