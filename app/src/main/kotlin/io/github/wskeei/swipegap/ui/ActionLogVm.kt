@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -107,7 +108,9 @@ class ActionLogVm(val route: ActionLogRoute) : ViewModel() {
         }
     }
 
+    // Scoped drill-down has no unrelated rolling 14-day chart.
     val statsUiStateFlow: StateFlow<StatsUiState> = statsNowFlow
+        .filter { route.executedScope == null }
         .flatMapLatest { statsNow ->
             DbSet.actionLogDao.queryDailyStats(
                 startTime = ActionLogStatsPolicy.windowStartEpochMs(
@@ -128,7 +131,13 @@ class ActionLogVm(val route: ActionLogRoute) : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.Eagerly, StatsUiState())
 
     val pagingDataFlow = Pager(PagingConfig(pageSize = 100)) {
-        if (route.subsId != null) {
+        val scope = route.executedScope
+        if (scope != null) {
+            val group = scope.group
+            DbSet.actionLogDao.pagingExecutedSource(
+                scope.startAt, scope.endAt, group?.subsId, group?.appId, group?.groupType, group?.groupKey,
+            )
+        } else if (route.subsId != null) {
             DbSet.actionLogDao.pagingSubsSource(subsId = route.subsId)
         } else if (route.appId != null) {
             DbSet.actionLogDao.pagingAppSource(appId = route.appId)

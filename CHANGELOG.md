@@ -6,6 +6,16 @@ All notable SwipeGap changes are documented here. The format follows
 
 ## [Unreleased]
 
+### 中文
+
+- 重构分析页与数字自律复盘：将订阅与内置规则自动执行纳入统计、时段分布与按规则组拆分的横向排行，仅存在自动执行记录时不再显示空态；默认自动选中当前范围有数据的榜单与趋势维度。
+- 分析页收束为守护大盘、高频排行、时段分布与节律变化四块主卡片；重做「与上期平均值对比」为全宽对比行与变化徽章，将统计口径与隐私说明收纳至弹窗，复盘页置顶明细记录并增加取消与自动执行快捷入口。
+
+### English
+
+- Redesigned Analytics and Self-Discipline Review: included subscription and built-in rule automatic actions in totals, period bars, and per-rule-group horizontal rankings, fixed empty-state handling when only automatic actions exist, and auto-selected populated ranking tabs and trend metrics.
+- Streamlined Analytics into four core cards (Guarded overview, Top activity, Activity by period, and Rhythm & comparison), replaced dense comparison tiles with full-width rows and delta badges, moved metric definitions into an info dialog, and prioritized recent records with cancellation and auto-action shortcuts in Review.
+
 ## [3.6.0] - 2026-12-20
 
 ### 中文

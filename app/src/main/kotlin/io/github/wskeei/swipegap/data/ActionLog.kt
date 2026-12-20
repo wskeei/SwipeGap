@@ -16,6 +16,28 @@ import io.github.wskeei.swipegap.util.format
 import io.github.wskeei.swipegap.util.getShowActivityId
 
 @Serializable
+data class ActionLogGroup(
+    val subsId: Long,
+    val appId: String,
+    val groupType: Int,
+    val groupKey: Int,
+) {
+    constructor(log: ActionLog) : this(log.subsId, log.appId, log.groupType, log.groupKey)
+}
+
+/** Read-only drill-down of executed actions. Bounds use the analytics range's local time zone. */
+@Serializable
+data class ExecutedActionScope(
+    val startAt: Long,
+    val endAt: Long,
+    val group: ActionLogGroup? = null,
+) {
+    fun includes(log: ActionLog): Boolean =
+        log.ctime in startAt until endAt && log.outcome == ActionLog.OUTCOME_ACTION_EXECUTED &&
+            (group == null || group == ActionLogGroup(log))
+}
+
+@Serializable
 data class DailyStat(
     val date: String,
     val count: Int
@@ -101,6 +123,27 @@ data class ActionLog(
             """
         )
         fun queryByCtimeRange(startAt: Long, endAt: Long): Flow<List<ActionLog>>
+
+        @Query(
+            """
+            SELECT * FROM action_log
+            WHERE ctime >= :startAt AND ctime < :endAt
+              AND outcome = ${ActionLog.OUTCOME_ACTION_EXECUTED}
+              AND (:subsId IS NULL OR subs_id = :subsId)
+              AND (:appId IS NULL OR app_id = :appId)
+              AND (:groupType IS NULL OR group_type = :groupType)
+              AND (:groupKey IS NULL OR group_key = :groupKey)
+            ORDER BY ctime DESC, id DESC
+            """
+        )
+        fun pagingExecutedSource(
+            startAt: Long,
+            endAt: Long,
+            subsId: Long?,
+            appId: String?,
+            groupType: Int?,
+            groupKey: Int?,
+        ): PagingSource<Int, ActionLog>
 
         @Query("SELECT * FROM action_log ORDER BY id DESC ")
         fun pagingSource(): PagingSource<Int, ActionLog>

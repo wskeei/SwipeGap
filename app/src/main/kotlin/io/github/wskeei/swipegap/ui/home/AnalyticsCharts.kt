@@ -130,6 +130,8 @@ internal fun RhythmGroupedBarChart(
     palette: AnalyticsPalette,
     modifier: Modifier = Modifier,
     scopeKey: String = "",
+    autoActionsAvailable: Boolean = true,
+    openAutoActions: ((HomeDashboardPolicy.BarColumn) -> Unit)? = null,
 ) {
     val homeResources = LocalResources.current
     val saveKey = remember(scopeKey, columns) {
@@ -158,7 +160,10 @@ internal fun RhythmGroupedBarChart(
     }
 
     val hasAnyData = columns.any { it.totalCount > 0 }
-    val maxSingle = columns.maxOfOrNull { max(it.interceptCount, it.requestCount) }?.coerceAtLeast(1) ?: 1
+    val showAutoBar = columns.any { it.autoActionCount > 0 }
+    val maxSingle = columns.maxOfOrNull {
+        max(max(it.interceptCount, it.requestCount), it.autoActionCount)
+    }?.coerceAtLeast(1) ?: 1
     val yTickTop = niceAxisMax(maxSingle)
     val yTickMid = yTickTop / 2
 
@@ -174,6 +179,9 @@ internal fun RhythmGroupedBarChart(
         ) {
             ChartLegendDot(color = palette.intercept, label = homeResources.getString(R.string.i18n_home_blocks))
             ChartLegendDot(color = palette.request, label = homeResources.getString(R.string.i18n_home_requests))
+            if (showAutoBar) {
+                ChartLegendDot(color = palette.warning, label = homeResources.getString(R.string.i18n_home_auto_actions_legend))
+            }
             val selectedCol = columns.getOrNull(selectedIndex)
             if (selectedCol != null && hasAnyData) {
                 LiquidGlassContainer(
@@ -183,12 +191,22 @@ internal fun RhythmGroupedBarChart(
                     borderWidth = 0.75.dp,
                 ) {
                     Text(
-                        text = homeResources.getString(
-                            R.string.i18n_home_blocks_requests,
-                            selectedCol.label,
-                            selectedCol.interceptCount.toString(),
-                            selectedCol.requestCount.toString(),
-                        ),
+                        text = if (showAutoBar) {
+                            homeResources.getString(
+                                R.string.i18n_home_blocks_requests_auto,
+                                selectedCol.label,
+                                selectedCol.interceptCount.toString(),
+                                selectedCol.requestCount.toString(),
+                                selectedCol.autoActionCount.toString(),
+                            )
+                        } else {
+                            homeResources.getString(
+                                R.string.i18n_home_blocks_requests,
+                                selectedCol.label,
+                                selectedCol.interceptCount.toString(),
+                                selectedCol.requestCount.toString(),
+                            )
+                        },
                         style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary,
@@ -200,7 +218,10 @@ internal fun RhythmGroupedBarChart(
 
         if (!hasAnyData) {
             EmptyChartBox(
-                text = homeResources.getString(R.string.i18n_home_no_local_records_for_this_range_yet),
+                text = homeResources.getString(
+                    if (autoActionsAvailable) R.string.i18n_home_no_local_records_for_this_range_yet
+                    else R.string.i18n_home_no_requests_or_blocks_for_this_range,
+                ),
                 semantic = semanticSummary,
             )
             return@Column
@@ -309,8 +330,14 @@ internal fun RhythmGroupedBarChart(
                     if (columns.isEmpty()) return@Canvas
 
                     val slotW = size.width / columns.size
-                    val barW = (slotW * 0.28f).coerceIn(7.dp.toPx(), 16.dp.toPx())
+                    val barCount = if (showAutoBar) 3 else 2
+                    val barW = if (showAutoBar) {
+                        (slotW * 0.21f).coerceIn(5.dp.toPx(), 12.dp.toPx())
+                    } else {
+                        (slotW * 0.28f).coerceIn(7.dp.toPx(), 16.dp.toPx())
+                    }
                     val gap = (barW * 0.25f).coerceAtLeast(2.dp.toPx())
+                    val groupW = barW * barCount + gap * (barCount - 1)
                     val corner = CornerRadius(4.dp.toPx(), 4.dp.toPx())
                     val anim = progress.value
 
@@ -321,40 +348,41 @@ internal fun RhythmGroupedBarChart(
                         if (isSelected) {
                             drawRoundRect(
                                 color = highlightTrack,
-                                topLeft = Offset(cx - slotW * 0.42f, topY),
-                                size = Size(slotW * 0.84f, chartH),
+                                topLeft = Offset(cx - slotW * 0.44f, topY),
+                                size = Size(slotW * 0.88f, chartH),
                                 cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx()),
                             )
                         }
 
-                        val leftX = cx - gap * 0.5f - barW
-                        val rightX = cx + gap * 0.5f
-
-                        val intH = if (col.interceptCount == 0) {
-                            2.dp.toPx()
+                        val startX = cx - groupW * 0.5f
+                        val barSpecs = if (showAutoBar) {
+                            listOf(
+                                col.interceptCount to palette.intercept,
+                                col.requestCount to palette.request,
+                                col.autoActionCount to palette.warning,
+                            )
                         } else {
-                            ((col.interceptCount.toFloat() / yTickTop.toFloat()) * chartH * anim)
-                                .coerceAtLeast(4.dp.toPx())
+                            listOf(
+                                col.interceptCount to palette.intercept,
+                                col.requestCount to palette.request,
+                            )
                         }
-                        drawRoundRect(
-                            color = if (col.interceptCount == 0) mutedBar else palette.intercept,
-                            topLeft = Offset(leftX, bottomY - intH),
-                            size = Size(barW, intH),
-                            cornerRadius = corner,
-                        )
 
-                        val reqH = if (col.requestCount == 0) {
-                            2.dp.toPx()
-                        } else {
-                            ((col.requestCount.toFloat() / yTickTop.toFloat()) * chartH * anim)
-                                .coerceAtLeast(4.dp.toPx())
+                        barSpecs.forEachIndexed { barIndex, (count, color) ->
+                            val x = startX + barIndex * (barW + gap)
+                            val h = if (count == 0) {
+                                2.dp.toPx()
+                            } else {
+                                ((count.toFloat() / yTickTop.toFloat()) * chartH * anim)
+                                    .coerceAtLeast(4.dp.toPx())
+                            }
+                            drawRoundRect(
+                                color = if (count == 0) mutedBar else color,
+                                topLeft = Offset(x, bottomY - h),
+                                size = Size(barW, h),
+                                cornerRadius = corner,
+                            )
                         }
-                        drawRoundRect(
-                            color = if (col.requestCount == 0) mutedBar else palette.request,
-                            topLeft = Offset(rightX, bottomY - reqH),
-                            size = Size(barW, reqH),
-                            cornerRadius = corner,
-                        )
                     }
                 }
 
@@ -400,17 +428,8 @@ internal fun RhythmGroupedBarChart(
 
         val selectedCol = columns.getOrNull(selectedIndex)
         if (selectedCol != null) {
-            Text(
-                text = homeResources.getString(
-                    R.string.i18n_home_blocks_usage_requests,
-                    selectedCol.fullLabel,
-                    selectedCol.interceptCount.toString(),
-                    selectedCol.requestCount.toString(),
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (selectedCol.requestCount > 0 || selectedCol.interceptCount > 0) {
+            val hasAutoShortcut = selectedCol.autoActionCount > 0 && openAutoActions != null
+            if (selectedCol.requestCount > 0 || selectedCol.interceptCount > 0 || hasAutoShortcut) {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -442,6 +461,24 @@ internal fun RhythmGroupedBarChart(
                                 text = homeResources.getString(
                                     R.string.i18n_home_view_period_blocks,
                                     selectedCol.interceptCount.toString(),
+                                ),
+                            )
+                            PerfIcon(
+                                imageVector = PerfIcon.KeyboardArrowRight,
+                                modifier = Modifier.size(16.dp),
+                                contentDescription = null,
+                            )
+                        }
+                    }
+                    if (hasAutoShortcut) {
+                        LiquidGlassTonalButton(
+                            onClick = { openAutoActions?.invoke(selectedCol) },
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        ) {
+                            Text(
+                                text = homeResources.getString(
+                                    R.string.i18n_home_view_period_auto_actions,
+                                    selectedCol.autoActionCount.toString(),
                                 ),
                             )
                             PerfIcon(
@@ -1197,4 +1234,125 @@ private fun niceAxisMax(rawMax: Int): Int {
         else -> 50
     }
     return ((rawMax + step - 1) / step) * step
+}
+
+/**
+ * Apple Screen Time–style scannable horizontal ranking bars with proportional fill tracks
+ * and direct row-tap drill-down.
+ */
+@Composable
+internal fun RankedHorizontalList(
+    slices: List<HomeDashboardPolicy.RingSlice>,
+    openSlice: (HomeDashboardPolicy.RingSlice) -> Unit,
+    canOpenSlice: (HomeDashboardPolicy.RingSlice) -> Boolean = { true },
+    semanticSummary: String,
+    emptyText: String,
+    palette: AnalyticsPalette,
+    modifier: Modifier = Modifier,
+) {
+    val homeResources = LocalResources.current
+    if (slices.isEmpty()) {
+        EmptyChartBox(
+            text = emptyText,
+            semantic = semanticSummary,
+        )
+        return
+    }
+
+    val maxCount = slices.maxOf { it.count }.coerceAtLeast(1).toFloat()
+    val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics { contentDescription = semanticSummary },
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        slices.forEach { slice ->
+            val accent = palette.sliceColors[slice.accent] ?: palette.request
+            val barRatio by animateFloatAsState(
+                targetValue = (slice.count / maxCount).coerceIn(0.06f, 1f),
+                animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+                label = "rank_bar_${slice.key}",
+            )
+            val canOpen = canOpenSlice(slice)
+            val shareDescription = "${slice.label} ${slice.count} (${slice.shareText})"
+            val rowDescription = if (canOpen) {
+                homeResources.getString(R.string.i18n_home_open_matching_records_for, shareDescription)
+            } else shareDescription
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .then(if (canOpen) Modifier.clickable(role = Role.Button, onClick = { openSlice(slice) }) else Modifier)
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = rowDescription
+                    }
+                    .padding(horizontal = 4.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(9.dp)
+                        .clip(CircleShape)
+                        .background(accent),
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = slice.label,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = homeResources.getString(
+                                R.string.i18n_home_share_value_short,
+                                slice.count.toString(),
+                                slice.shareText,
+                            ),
+                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(CircleShape),
+                    ) {
+                        drawRoundRect(
+                            color = trackColor,
+                            size = size,
+                            cornerRadius = CornerRadius(size.height / 2f, size.height / 2f),
+                        )
+                        drawRoundRect(
+                            color = accent,
+                            size = Size(size.width * barRatio, size.height),
+                            cornerRadius = CornerRadius(size.height / 2f, size.height / 2f),
+                        )
+                    }
+                }
+                if (canOpen) PerfIcon(
+                    imageVector = PerfIcon.KeyboardArrowRight,
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    contentDescription = null,
+                )
+            }
+        }
+    }
 }
