@@ -17,7 +17,7 @@ class BilingualSmokeNavigationTest(unittest.TestCase):
                   <hierarchy>
                     <node package="{PKG}" text="{label}" clickable="true"
                           bounds="[0,10][90,90]" />
-                    <node package="{PKG}" resource-id="{TAB_IDS[SETTINGS]}" clickable="true"
+                    <node package="{PKG}" resource-id="{TAB_IDS[SETTINGS]}" clickable="false"
                           selected="true" bounds="[300,810][400,890]">
                         <node package="{PKG}" text="{label}" bounds="[315,850][385,880]" />
                     </node>
@@ -28,15 +28,16 @@ class BilingualSmokeNavigationTest(unittest.TestCase):
                 )
 
     def test_wrong_label_missing_tag_and_inactive_tab_do_not_pass(self):
-        for text, resource, selected in (
-            ("Settings", "", "true"),
-            ("设置", TAB_IDS[SETTINGS], "true"),
-            ("Settings", TAB_IDS[SETTINGS], "false"),
+        for text, resource, selected, clickable in (
+            ("Settings", "", "true", "false"),
+            ("设置", TAB_IDS[SETTINGS], "true", "false"),
+            ("Settings", TAB_IDS[SETTINGS], "false", "true"),
+            ("Settings", TAB_IDS[SETTINGS], "false", "false"),
         ):
-            with self.subTest(text=text, resource=resource, selected=selected):
+            with self.subTest(text=text, resource=resource, selected=selected, clickable=clickable):
                 root = ET.fromstring(f"""
                   <hierarchy>
-                    <node package="{PKG}" text="{text}" resource-id="{resource}" clickable="true"
+                    <node package="{PKG}" text="{text}" resource-id="{resource}" clickable="{clickable}"
                           selected="{selected}" bounds="[300,810][400,890]" />
                   </hierarchy>""")
                 self.assertEqual(

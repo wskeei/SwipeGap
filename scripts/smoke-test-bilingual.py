@@ -77,7 +77,10 @@ def ui_matches(root, expected, *, selected=None, tab_ids=None):
                     # Unmerged trees may report the label on a child of the tab.
                     while target is not None and target.get("resource-id") != tab_ids[key]:
                         target = parents.get(target)
-                    if target is None or target.get("clickable") != "true":
+                    if target is None:
+                        continue
+                    # Compose does not expose an already selected Role.Tab as clickable.
+                    if target.get("clickable") != "true" and target.get("selected") != "true":
                         continue
                 if key == selected and not selected_control(target, parents):
                     continue
@@ -116,7 +119,7 @@ def device(args):
     def locate(expected, *, english=False, selected=None, scroll_to_brief=False, tab_ids=None):
         swipes = 0
         limit = time.monotonic() + 35
-        observed = []
+        hits, observed = {}, []
         while time.monotonic() < limit:
             adb("shell", "rm", "-f", dump)
             try:
@@ -144,7 +147,8 @@ def device(args):
             except (ET.ParseError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
                 pass
             time.sleep(.35)
-        raise RuntimeError(f"Missing expected app UI {list(expected)}. Visible app labels: {observed[:20]}")
+        missing = [key for key in expected if key not in hits]
+        raise RuntimeError(f"Missing expected app UI {missing}. Visible app labels: {observed[:20]}")
 
     def zh(*labels):
         return {label: {label} for label in labels}
