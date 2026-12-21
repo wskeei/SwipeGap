@@ -6,6 +6,8 @@ All notable SwipeGap changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [4.1.0] - 2026-12-21
+
 ### 中文
 
 - 首页以「今日简报」为主，保留正在专注时的状态和权限异常时的修复入口。
