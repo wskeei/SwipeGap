@@ -22,8 +22,8 @@ class UsageGuardMigration33To34ContractTest {
     @Test
     fun generatedSchemaDeltaMatchesExecutedSql() {
         val source = dbDir.resolve("AppDb.kt").readText()
-        assertTrue(source.contains("version = 34,"))
-        assertTrue(source.contains(".addMigrations(MIGRATION_32_33, MIGRATION_33_34)"))
+        assertTrue(source.contains("version = 35,"))
+        assertTrue(source.contains(".addMigrations(MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35)"))
         assertFalse(source.contains("fallbackToDestructiveMigration"))
         val executed = mutableListOf<String>()
         val type = SupportSQLiteDatabase::class.java

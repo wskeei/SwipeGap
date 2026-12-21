@@ -1,5 +1,6 @@
 package io.github.wskeei.swipegap.ui
 
+import io.github.wskeei.swipegap.util.UsageGuardRequestWindowPolicy
 import io.github.wskeei.swipegap.data.UsageGuardAppProfile
 import io.github.wskeei.swipegap.data.UsageGuardRecord
 import io.github.wskeei.swipegap.store.SettingsStore
@@ -11,6 +12,21 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class UsageGuardVmTest {
+    @Test
+    fun windowOverridesSurviveProfileCleanup() {
+        val profile = UsageGuardAppProfile("example")
+        fun retain(value: UsageGuardAppProfile) = UsageGuardVm.shouldRetainProfile(value, profile.grantMode)
+        assertFalse(retain(profile))
+        assertTrue(retain(profile.copy(allowedRequestWindowsJson = "[]")))
+        for (mode in 1..3) assertTrue(retain(profile.copy(requestWindowMode = mode)))
+        with(UsageGuardVm) {
+            assertTrue(profile.followsWindowDefault())
+            assertTrue(profile.copy(requestWindowMode = -1).followsWindowDefault())
+            assertFalse(profile.copy(requestWindowMode = UsageGuardRequestWindowPolicy.WINDOW_MODE_CUSTOM)
+                .followsWindowDefault())
+        }
+    }
+
     @Test
     fun settingsStoreDefaultsIncludeFourDurationOptions() {
         assertEquals(

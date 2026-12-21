@@ -49,7 +49,7 @@ import io.github.wskeei.swipegap.util.dbFolder
 import io.github.wskeei.swipegap.util.json
 
 @Database(
-    version = 34,
+    version = 35,
     entities = [
         SubsItem::class,
         Snapshot::class,
@@ -230,13 +230,20 @@ val MIGRATION_33_34 = object : Migration(33, 34) {
     }
 }
 
+val MIGRATION_34_35 = object : Migration(34, 35) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE usage_guard_app_profile ADD COLUMN request_window_mode INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE usage_guard_app_profile ADD COLUMN allowed_request_windows TEXT NOT NULL DEFAULT ''")
+    }
+}
+
 object DbSet {
     private val db by lazy {
         Room.databaseBuilder(
             app,
             AppDb::class.java,
             dbFolder.resolve("gkd.db").absolutePath
-        ).addMigrations(MIGRATION_32_33, MIGRATION_33_34)
+        ).addMigrations(MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35)
             .build()
     }
     val subsItemDao get() = db.subsItemDao()

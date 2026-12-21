@@ -712,6 +712,8 @@ object UsageGuardEngine {
             dailyMaxRequests = dailyMaxRequests,
             dailyMaxMinutes = dailyMaxMinutes,
             lockEndTime = lockEndTime,
+            requestWindowMode = requestWindowMode,
+            allowedRequestWindowsJson = allowedRequestWindowsJson,
         )
     }
 }

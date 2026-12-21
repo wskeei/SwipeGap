@@ -44,6 +44,7 @@ import io.github.wskeei.swipegap.shizuku.uiAutomationFlow
 import io.github.wskeei.swipegap.store.actualA11yScopeAppList
 import io.github.wskeei.swipegap.store.storeFlow
 import io.github.wskeei.swipegap.ui.AppOpsAllowRoute
+import io.github.wskeei.swipegap.ui.BlockA11yAppListRoute
 import io.github.wskeei.swipegap.ui.AuthA11yRoute
 import io.github.wskeei.swipegap.ui.FocusModeRoute
 import io.github.wskeei.swipegap.ui.component.LiquidGlassAlertDialog
@@ -124,6 +125,8 @@ fun useControlPage(): ScaffoldExt {
         val topAppId by topAppIdFlow.collectAsState()
 
         val focusModeActive by FocusModeEngine.isActiveFlow.collectAsState()
+        val activeFocusSummary by vm.activeFocusSummaryFlow.collectAsState()
+        val configuration by vm.configurationFlow.collectAsState()
         val subsLoadErrors by subsLoadErrorsFlow.collectAsState()
         val subsRefreshErrors by subsRefreshErrorsFlow.collectAsState()
 
@@ -148,11 +151,6 @@ fun useControlPage(): ScaffoldExt {
         val notificationRequired = store.enableStatusService || store.accessibilityGuardEnabled
         val notificationFailed = notificationRequired && (!manageRunning || !notificationGranted)
         val subscriptionFailed = subsLoadErrors.isNotEmpty() || subsRefreshErrors.isNotEmpty()
-        val configuration = if (store.usageGuardEnabled || focusModeActive) {
-            HomeOverviewPolicy.Configuration.Configured
-        } else {
-            HomeOverviewPolicy.Configuration.Unknown
-        }
 
         val facts = HomeOverviewPolicy.Facts(
             issue = runtimeReadiness.issue,
@@ -177,6 +175,7 @@ fun useControlPage(): ScaffoldExt {
             facts = facts,
             decision = decision,
             brief = brief,
+            focusSummary = activeFocusSummary,
         )
 
         val onServiceCheckedChange: (Boolean) -> Unit = if (useA11yBranch) {
@@ -225,15 +224,33 @@ fun useControlPage(): ScaffoldExt {
             }
         }
 
+        val openOtherProblemOrDetails: () -> Unit = {
+            when (decision.directOtherProblem) {
+                HomeOverviewPolicy.Problem.AppOps -> mainVm.navigatePage(AppOpsAllowRoute)
+                HomeOverviewPolicy.Problem.Overlay -> openOverlayPermissionSettings()
+                HomeOverviewPolicy.Problem.NotificationPermission -> openNotificationPermissionSettings(localContext)
+                HomeOverviewPolicy.Problem.Notification -> mainVm.handleClickTab(BottomNavItem.Settings)
+                HomeOverviewPolicy.Problem.Subscription -> mainVm.openPauseTab()
+                null -> showRuntimeDetailsDialog = true
+            }
+        }
+
         val overviewActions = HomeOverviewActions(
             onOpenRuntimeDetails = throttle {
                 showRuntimeDetailsDialog = true
+            },
+            onCompactStatusClick = throttle {
+                openOtherProblemOrDetails()
             },
             onPrimaryActionClick = throttle {
                 when (decision.action) {
                     HomeOverviewPolicy.Action.Wait -> Unit
                     HomeOverviewPolicy.Action.Details -> {
                         showRuntimeDetailsDialog = true
+                    }
+
+                    HomeOverviewPolicy.Action.PauseAllowlist -> {
+                        mainVm.navigatePage(BlockA11yAppListRoute)
                     }
 
                     HomeOverviewPolicy.Action.AppOps -> {
@@ -263,14 +280,12 @@ fun useControlPage(): ScaffoldExt {
                         mainVm.navigatePage(FocusModeRoute)
                     }
 
-                    HomeOverviewUiMapper.SECONDARY_ACTION_OTHER_ISSUES,
-                    HomeOverviewUiMapper.SECONDARY_ACTION_RUNTIME_DETAILS,
-                    -> {
-                        showRuntimeDetailsDialog = true
+                    HomeOverviewUiMapper.SECONDARY_ACTION_OTHER_ISSUES -> {
+                        openOtherProblemOrDetails()
                     }
 
-                    HomeOverviewUiMapper.SECONDARY_ACTION_MANAGE_RULES -> {
-                        mainVm.openPauseTab()
+                    HomeOverviewUiMapper.SECONDARY_ACTION_RUNTIME_DETAILS -> {
+                        showRuntimeDetailsDialog = true
                     }
                 }
             },

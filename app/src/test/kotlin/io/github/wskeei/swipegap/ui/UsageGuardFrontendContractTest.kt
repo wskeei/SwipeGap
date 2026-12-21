@@ -15,6 +15,8 @@ class UsageGuardFrontendContractTest {
         assertTrue(src.contains("UsageGuardLockPolicy.LockPreset.CUSTOM"))
         assertTrue(src.contains("vm.updateDefaultDailyLimits("))
         assertTrue(src.contains("vm.saveAppQuota("))
+        assertTrue(src.contains("vm.updateDefaultAllowedRequestWindows("))
+        assertTrue(src.contains("vm.saveAppRequestWindows("))
         assertTrue(src.contains("vm.lockGlobal("))
         assertTrue(src.contains("vm.lockApp("))
         assertTrue(src.contains("enabledRuleUsageConfigsFlow"))
@@ -23,12 +25,13 @@ class UsageGuardFrontendContractTest {
 
     @Test
     fun focusLockPageReplacesBulkFullScreenInterceptWithRuleUsageRequestConfig() {
-        val src = sourceFile("app/src/main/kotlin/io/github/wskeei/swipegap/ui/FocusLockPage.kt").readText()
-        assertTrue(src.contains("fun RuleUsageRequestSheet("))
-        assertTrue(src.contains("vm.updateRuleUsageRequestConfig("))
-        assertTrue(src.contains("vm.batchUpdateRuleUsageRequestConfig("))
-        assertFalse(src.contains("fun MindfulPauseSheet("))
-        assertFalse(src.contains("vm.batchUpdateInterceptConfig("))
+        val focusLockSrc = sourceFile("app/src/main/kotlin/io/github/wskeei/swipegap/ui/FocusLockPage.kt").readText()
+        val detailSrc = sourceFile("app/src/main/kotlin/io/github/wskeei/swipegap/ui/SubscriptionDetailPage.kt").readText()
+        assertTrue(focusLockSrc.contains("fun RuleUsageRequestSheet("))
+        assertTrue(detailSrc.contains("vm.updateRuleUsageRequestConfig("))
+        assertTrue(detailSrc.contains("vm.batchUpdateRuleUsageRequestConfig("))
+        assertFalse(focusLockSrc.contains("fun MindfulPauseSheet("))
+        assertFalse(focusLockSrc.contains("vm.batchUpdateInterceptConfig("))
     }
 
     @Test
@@ -38,6 +41,13 @@ class UsageGuardFrontendContractTest {
         ).readText()
         assertTrue(src.contains("UsageQuotaStatusPanel("))
         assertTrue(src.contains("UsageQuotaExhaustedPanel("))
+        assertTrue(src.contains("UsageWindowBlockedPanel("))
+        assertTrue(src.contains("SubmitRequestResult.OutsideAllowedWindow"))
+        assertTrue(src.contains("UsageGuardRequestWindowPolicy.evaluate("))
+        // A submit-time denial must not mask subsequent window openings or rule edits.
+        assertFalse(src.contains("submitBlockedWindowStatus"))
+        assertTrue(src.contains("UsageGuardEngine.appProfilesFlow.collectAsState()"))
+        assertTrue(src.contains("windowStatus = liveWindowStatus"))
         assertTrue(src.contains("UsageGuardQuotaPolicy.availableQuickDurations("))
         assertTrue(src.contains("UsageGuardQuotaPolicy.checkRequestedDuration("))
         assertTrue(src.contains("if (!isRuleRequest)"))

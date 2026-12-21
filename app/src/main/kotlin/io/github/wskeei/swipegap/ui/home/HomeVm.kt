@@ -1,6 +1,11 @@
 package io.github.wskeei.swipegap.ui.home
 
 import androidx.lifecycle.viewModelScope
+import io.github.wskeei.swipegap.a11y.FocusModeEngine
+import io.github.wskeei.swipegap.a11y.scheduleClock
+import io.github.wskeei.swipegap.store.storeFlow
+import io.github.wskeei.swipegap.util.enabledSubscriptionRules
+import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -62,6 +67,21 @@ internal fun dashboardStates(range: Range, source: () -> Flow<Snapshot>) = flow<
 
 private fun <T> Flow<T>.optional(): Flow<T?> = map<T, T?> { it }.catch { emit(null) }
 
+internal fun homeConfigurations(
+    usageGuard: Flow<Boolean?>,
+    activeFocus: Flow<Boolean?>,
+    focusRules: Flow<Boolean?>,
+    appRules: Flow<Boolean?>,
+    urlRules: Flow<Boolean?>,
+    subscriptions: Flow<Boolean?>,
+) = combine(
+    usageGuard.catch { emit(null) }, activeFocus.catch { emit(null) },
+    focusRules.catch { emit(null) }, appRules.catch { emit(null) },
+    urlRules.catch { emit(null) }, subscriptions.catch { emit(null) },
+) { flags ->
+    HomeConfigurationPolicy.resolve(flags[0], flags[1], flags[2], flags[3], flags[4], flags[5])
+}.catch { emit(HomeOverviewPolicy.Configuration.Unknown) }
+
 class HomeVm : BaseViewModel() {
 
     // Configuration changes can retain this ViewModel and its cached, formatted snapshot.
@@ -113,6 +133,32 @@ class HomeVm : BaseViewModel() {
     // Only the selected tab composes its content. Drop cached results on exit so
     // a new collector never starts with an old date, time zone or range.
     private val whileVisible = SharingStarted.WhileSubscribed(replayExpirationMillis = 0)
+
+    internal val activeFocusSummaryFlow by lazy {
+        combine(FocusModeEngine.focusFlow, scheduleClock) { focus, _ ->
+            val now = Instant.now()
+            val zone = ZoneId.systemDefault()
+            HomeFocusSummaryPolicy.summarize(
+                focus, now.atZone(zone).toLocalDateTime(), now.toEpochMilli(), zone,
+            )
+        }.flowOn(Dispatchers.Default).stateIn(viewModelScope, whileVisible, null)
+    }
+
+    internal val configurationFlow = flow {
+        // Query Room directly so the engine's initial null / empty caches cannot imply setup.
+        emitAll(homeConfigurations(
+            usageGuard = storeFlow.map { it.usageGuardEnabled },
+            activeFocus = combine(DbSet.focusSessionDao.getSession(), scheduleClock) { session, _ ->
+                session?.isValidAt(System.currentTimeMillis()) == true
+            },
+            focusRules = DbSet.focusRuleDao.countEnabled().map { it > 0 },
+            appRules = DbSet.blockTimeRuleDao.queryEnabled().map { it.isNotEmpty() },
+            urlRules = DbSet.urlBlockRuleDao.countEnabled().map { it > 0 },
+            subscriptions = enabledSubscriptionRules(),
+        ))
+    }.catch { emit(HomeOverviewPolicy.Configuration.Unknown) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, whileVisible, HomeOverviewPolicy.Configuration.Unknown)
 
     internal val briefFlow = homeBriefs(
         days = todayDashboardRefreshes(todayFlow, dashboardRangeFlow),

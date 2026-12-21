@@ -1,5 +1,11 @@
 package io.github.wskeei.swipegap.ui
 
+import io.github.wskeei.swipegap.util.UsageGuardRequestWindowPolicy
+import io.github.wskeei.swipegap.util.UsageGuardRequestWindowPolicy.AllowedRequestWindow
+import io.github.wskeei.swipegap.util.UsageGuardRequestWindowPolicy.WINDOW_MODE_ALWAYS_BLOCK
+import io.github.wskeei.swipegap.util.UsageGuardRequestWindowPolicy.WINDOW_MODE_CUSTOM
+import io.github.wskeei.swipegap.util.UsageGuardRequestWindowPolicy.WINDOW_MODE_FOLLOW_DEFAULT
+import io.github.wskeei.swipegap.util.UsageGuardRequestWindowPolicy.resolveEffectiveConfig
 import io.github.wskeei.swipegap.R
 import io.github.wskeei.swipegap.a11y.scheduleClock
 import io.github.wskeei.swipegap.data.UsageGuardLock
@@ -206,6 +212,40 @@ class UsageGuardVm : BaseViewModel() {
         toast(pagesText(R.string.i18n_pages_app_mode_saved))
     }
 
+    fun updateDefaultAllowedRequestWindows(windows: List<AllowedRequestWindow>) = mutate { now ->
+        val normalized = UsageGuardRequestWindowPolicy.normalizeWindows(windows)
+        val old = storeFlow.value.usageGuardDefaultAllowedRequestWindows
+        if (profiles.getAllNow().any { it.isCurrentlyLocked(now) && it.followsWindowDefault() } &&
+            UsageGuardRequestWindowPolicy.isWindowRelaxation(
+                resolveEffectiveConfig(WINDOW_MODE_FOLLOW_DEFAULT, emptyList(), old),
+                resolveEffectiveConfig(WINDOW_MODE_FOLLOW_DEFAULT, emptyList(), normalized),
+            )
+        ) return@mutate blocked()
+        storeFlow.update { it.copy(usageGuardDefaultAllowedRequestWindows = normalized) }
+        toast(pagesText(R.string.i18n_pages_usage_window_saved))
+    }
+
+    fun saveAppRequestWindows(appId: String, mode: Int, windows: List<AllowedRequestWindow>) = mutate { now ->
+        val current = profiles.getByAppId(appId) ?: newProfile(appId)
+        val next = current.copy(
+            requestWindowMode = mode.takeIf { it in WINDOW_MODE_CUSTOM..WINDOW_MODE_ALWAYS_BLOCK }
+                ?: WINDOW_MODE_FOLLOW_DEFAULT,
+            allowedRequestWindowsJson = if (mode == WINDOW_MODE_CUSTOM) {
+                UsageGuardRequestWindowPolicy.encodeWindows(windows)
+            } else "",
+            updatedAt = now,
+        )
+        val defaults = storeFlow.value.usageGuardDefaultAllowedRequestWindows
+        if (current.isCurrentlyLocked(now) && UsageGuardRequestWindowPolicy.isWindowRelaxation(
+                resolveEffectiveConfig(current.requestWindowMode, current.allowedRequestWindows, defaults),
+                resolveEffectiveConfig(next.requestWindowMode, next.allowedRequestWindows, defaults),
+            )
+        ) return@mutate blocked()
+        profiles.insert(next)
+        profiles.deleteUnusedProfiles(storeFlow.value.usageGuardDefaultGrantMode)
+        toast(pagesText(R.string.i18n_pages_usage_window_saved))
+    }
+
     fun saveAppQuota(appId: String, dailyMaxRequests: Int?, dailyMaxMinutes: Int?) = mutate { now ->
         val current = profiles.getByAppId(appId) ?: newProfile(appId)
         val next = current.copy(
@@ -291,9 +331,15 @@ class UsageGuardVm : BaseViewModel() {
     companion object {
         val presetTags = listOf("联系工作", "回复消息", "查资料", "支付", "其他")
 
+        // Unknown persisted modes inherit defaults just like FOLLOW_DEFAULT.
+        internal fun UsageGuardAppProfile.followsWindowDefault() =
+            requestWindowMode !in WINDOW_MODE_CUSTOM..WINDOW_MODE_ALWAYS_BLOCK
+
         fun shouldRetainProfile(profile: UsageGuardAppProfile, defaultGrantMode: Int): Boolean {
             return profile.selectedTarget ||
                 profile.globalWhitelist ||
+                profile.requestWindowMode != WINDOW_MODE_FOLLOW_DEFAULT ||
+                profile.allowedRequestWindowsJson.isNotBlank() ||
                 profile.grantMode != defaultGrantMode ||
                 profile.dailyMaxRequests != null || profile.dailyMaxMinutes != null || profile.lockEndTime > 0L
         }

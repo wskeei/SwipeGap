@@ -10,7 +10,8 @@ internal object HomeOverviewPolicy {
         OverlayMissing, Focusing, FirstRule, Ready,
     }
 
-    enum class Action { Details, Wait, AppOps, EnableService, OverlaySettings, Focus, PauseTab }
+    enum class Action { Details, Wait, AppOps, EnableService, OverlaySettings, Focus, PauseTab, PauseAllowlist }
+    enum class LayoutPriority { BriefingHero, FocusHero, SetupHero, RecoveryHero }
     enum class Problem { AppOps, Notification, NotificationPermission, Subscription, Overlay }
 
     data class Facts(
@@ -36,7 +37,15 @@ internal object HomeOverviewPolicy {
         val action: Action,
         val showCurrentFocus: Boolean,
         val otherProblems: List<Problem>,
-    )
+    ) {
+        val directOtherProblem: Problem? get() = otherProblems.singleOrNull()
+        val layoutPriority: LayoutPriority = when (status) {
+            Status.Ready -> LayoutPriority.BriefingHero
+            Status.Focusing -> LayoutPriority.FocusHero
+            Status.FirstRule -> LayoutPriority.SetupHero
+            else -> LayoutPriority.RecoveryHero
+        }
+    }
 
     fun evaluate(facts: Facts): Decision = with(facts) {
         val status = when (issue) {
@@ -61,7 +70,8 @@ internal object HomeOverviewPolicy {
         }
         val action = when (status) {
             Status.Switching -> Action.Wait
-            Status.Checking, Status.Paused, Status.Disconnected -> Action.Details
+            Status.Paused -> Action.PauseAllowlist
+            Status.Checking, Status.Disconnected -> Action.Details
             Status.Restricted -> Action.AppOps
             Status.AuthorizeAccessibility, Status.RepairAccessibility, Status.StartAccessibility,
             Status.AuthorizeAutomation, Status.StartAutomation -> Action.EnableService

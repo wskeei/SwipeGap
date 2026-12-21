@@ -1,5 +1,6 @@
 package io.github.wskeei.swipegap.data
 
+import io.github.wskeei.swipegap.util.UsageGuardRequestWindowPolicy
 import io.github.wskeei.swipegap.data.UsageGuardRecordRepository.SubmitRequestResult
 import io.github.wskeei.swipegap.util.UsageGuardQuotaPolicy.QuotaLimit
 import kotlinx.coroutines.runBlocking
@@ -17,7 +18,29 @@ class UsageGuardRecordRepositoryTest {
     private val calls = mutableListOf<String>()
     private var inserted: UsageGuardRecord? = null
 
-    private fun submit(limit: QuotaLimit, active: Boolean, request: UsageGuardRecord = record) = runBlocking {
+    @Test
+    fun windowRejectionPrecedesQuotaAndLeavesActiveGrantUntouched() {
+        val app = record.copy(targetKey = record.appId)
+        val blocked = UsageGuardRequestWindowPolicy.evaluate(
+            UsageGuardRequestWindowPolicy.WINDOW_MODE_ALWAYS_BLOCK, emptyList(), emptyList(), 1000, ZoneOffset.UTC,
+        )
+        assertEquals(SubmitRequestResult.OutsideAllowedWindow(blocked), submit(QuotaLimit(1), true, app, blocked))
+        assertTrue(calls.isEmpty())
+        assertNull(inserted)
+        val allowed = UsageGuardRequestWindowPolicy.evaluate(
+            UsageGuardRequestWindowPolicy.WINDOW_MODE_FOLLOW_DEFAULT, emptyList(), emptyList(), 1000, ZoneOffset.UTC,
+        )
+        assertTrue(submit(QuotaLimit(1), true, app, allowed) is SubmitRequestResult.QuotaExceeded)
+        assertEquals(SubmitRequestResult.Accepted(8), submit(QuotaLimit(2), true, app, allowed))
+        assertEquals(app.appId, inserted!!.targetKey)
+    }
+
+    private fun submit(
+        limit: QuotaLimit,
+        active: Boolean,
+        request: UsageGuardRecord = record,
+        windowStatus: UsageGuardRequestWindowPolicy.WindowStatus? = null,
+    ) = runBlocking {
         val type = UsageGuardRecord.UsageGuardRecordDao::class.java
         val dao = Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { _, method, args ->
             calls += method.name
@@ -45,7 +68,7 @@ class UsageGuardRecordRepositoryTest {
                 else -> error(method.name)
             }
         } as UsageGuardRecord.UsageGuardRecordDao
-        UsageGuardRecordRepository.submitInTransaction(dao, request, 1000, limit, 1000, ZoneOffset.UTC)
+        UsageGuardRecordRepository.submitInTransaction(dao, request, 1000, limit, 1000, ZoneOffset.UTC, windowStatus)
     }
 
     @Test

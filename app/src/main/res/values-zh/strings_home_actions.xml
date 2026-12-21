@@ -50,9 +50,9 @@
     <string name="home_actions_focusing_description_automation">"自动化已连接，悬浮窗已允许，当前专注时段正在进行。"</string>
     <string name="home_actions_view_focus_primary">"查看当前专注"</string>
 
-    <string name="home_actions_first_rule_title">"运行条件已就绪，可设置第一条规则"</string>
-    <string name="home_actions_first_rule_description_a11y">"无障碍已连接，悬浮窗已允许，可前往「知止」配置使用申请、专注或拦截规则。"</string>
-    <string name="home_actions_first_rule_description_automation">"自动化已连接，悬浮窗已允许，可前往「知止」配置使用申请、专注或拦截规则。"</string>
+    <string name="home_actions_first_rule_title">"设置第一条规则"</string>
+    <string name="home_actions_first_rule_description_a11y">"尚未启用使用申请、应用/网址拦截、专注或订阅规则。前往「知止」开启需要的保护。"</string>
+    <string name="home_actions_first_rule_description_automation">"尚未启用使用申请、应用/网址拦截、专注或订阅规则。前往「知止」开启需要的保护。"</string>
     <string name="home_actions_go_pause_primary">"前往「知止」设置规则"</string>
 
     <string name="home_actions_ready_description_automation">"自动化已连接，悬浮窗已允许"</string>

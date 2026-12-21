@@ -75,14 +75,31 @@ class RoomSchema33Test(unittest.TestCase):
 
     def test_schema_33_has_a_non_destructive_upgrade_path(self):
         source = APP_DB.read_text(encoding="utf-8")
-        self.assertIn("version = 34", source)
+        self.assertIn("version = 35", source)
         self.assertIn("val MIGRATION_32_33", source)
         self.assertIn("Migration(32, 33)", source)
         self.assertIn("val MIGRATION_33_34 = object : Migration(33, 34)", source)
-        self.assertIn(".addMigrations(MIGRATION_32_33, MIGRATION_33_34)", source)
+        self.assertIn("val MIGRATION_34_35 = object : Migration(34, 35)", source)
+        self.assertIn(".addMigrations(MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35)", source)
         self.assertNotIn("fallbackToDestructiveMigration", source)
         self.assertIn("last_usage_ended_at INTEGER DEFAULT NULL", source)
         self.assertIn("request_gap_ms INTEGER DEFAULT NULL", source)
+
+    def test_cleanup_preserves_window_only_profiles(self):
+        profile = APP_DB.parent.parent / "data" / "UsageGuardAppProfile.kt"
+        query = profile.read_text(encoding="utf-8").split("suspend fun deleteUnusedProfiles")[0].split('"""')[-2]
+        table = "usage_guard_app_profile"
+        with closing(sqlite3.connect(":memory:")) as db:
+            db.execute(self.table(self.load(35), table)["createSql"].replace("${TABLE_NAME}", table))
+            db.executemany(
+                "INSERT INTO usage_guard_app_profile "
+                "(app_id, selected_target, global_whitelist, grant_mode, updated_at, "
+                "request_window_mode, allowed_request_windows) VALUES (?, 0, 0, 1, 0, ?, ?)",
+                [("unused", 0, ""), ("custom", 1, ""), ("allow", 2, ""), ("block", 3, ""), ("json", 0, "[]")],
+            )
+            db.execute(query, {"defaultGrantMode": 1})
+            remaining = db.execute("SELECT app_id FROM usage_guard_app_profile ORDER BY app_id").fetchall()
+            self.assertEqual([("allow",), ("block",), ("custom",), ("json",)], remaining)
 
     def test_upgrade_matches_fresh_database_and_preserves_records(self):
         def create(db, version):
@@ -104,19 +121,30 @@ class RoomSchema33Test(unittest.TestCase):
                 )
             return tables
 
-        with closing(sqlite3.connect(":memory:")) as old, closing(sqlite3.connect(":memory:")) as fresh:
-            create(old, 33)
-            create(fresh, 34)
+        with closing(sqlite3.connect(":memory:")) as old:
+            create(old, 32)
             for table in ("usage_guard_record", "usage_guard_app_profile", "intercept_config"):
                 columns = old.execute(f"PRAGMA table_info({table})").fetchall()
                 values = ["example" if c[1] == "app_id" else "[]" if c[2] == "TEXT" else 1 for c in columns]
                 old.execute(f"INSERT INTO {table} VALUES ({','.join('?' for _ in values)})", values)
-            source = APP_DB.read_text(encoding="utf-8").split("val MIGRATION_33_34")[1].split("object DbSet")[0]
-            for statement in re.findall(r'db.execSQL\("(.+?)"\)', source):
-                old.execute(statement)
-            self.assertEqual(describe(fresh), describe(old))
+            source = APP_DB.read_text(encoding="utf-8")
+            for version in (32, 33, 34):
+                migration = source.split(f"val MIGRATION_{version}_{version + 1} =")[1].split("\n}")[0]
+                for statement in re.findall(r'db.execSQL\("(.+?)"\)', migration):
+                    old.execute(statement)
+                with closing(sqlite3.connect(":memory:")) as expected:
+                    create(expected, version + 1)
+                    self.assertEqual(describe(expected), describe(old))
+                if version == 33:
+                    self.assertEqual((None, None, 0), old.execute(
+                        "SELECT daily_max_requests, daily_max_minutes, lock_end_time FROM usage_guard_app_profile"
+                    ).fetchone())
+                    old.execute("UPDATE usage_guard_app_profile SET lock_end_time=123, daily_max_requests=4")
+            self.assertEqual((0, ""), old.execute(
+                "SELECT request_window_mode, allowed_request_windows FROM usage_guard_app_profile"
+            ).fetchone())
             self.assertEqual(("example",), old.execute("SELECT target_key FROM usage_guard_record").fetchone())
-            self.assertEqual((None, None, 0), old.execute(
+            self.assertEqual((4, None, 123), old.execute(
                 "SELECT daily_max_requests, daily_max_minutes, lock_end_time FROM usage_guard_app_profile"
             ).fetchone())
             self.assertEqual((1,), old.execute("SELECT count(*) FROM intercept_config").fetchone())
