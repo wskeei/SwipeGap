@@ -44,6 +44,7 @@ import io.github.wskeei.swipegap.ui.home.AppListRoute
 import io.github.wskeei.swipegap.ui.home.BottomNavItem
 import io.github.wskeei.swipegap.ui.home.HomeRoute
 import io.github.wskeei.swipegap.ui.share.BaseViewModel
+import io.github.wskeei.swipegap.util.AccessibilityGuardControlPolicy
 import io.github.wskeei.swipegap.util.AutomatorModeOption
 import io.github.wskeei.swipegap.util.BackupUtils
 import io.github.wskeei.swipegap.util.DefaultSimpleLifeImpl
@@ -331,8 +332,22 @@ class MainViewModel : BaseViewModel(), OnSimpleLife by DefaultSimpleLifeImpl() {
     }
 
     fun updateAutomatorMode(option: AutomatorModeOption) {
-        if (automatorModeFlow.value == option) return
-        storeFlow.update { it.copy(automatorMode = option.value, enableAutomator = false) }
+        // Guard decision and mode write must refer to the same settings revision.
+        while (true) {
+            val settings = storeFlow.value
+            if (settings.automatorMode == option.value) return
+            if (!AccessibilityGuardControlPolicy.canSwitchAutomatorMode(
+                    strictChannelAvailable = META.isGkdChannel,
+                    targetUseA11yMode = option == AutomatorModeOption.A11yMode,
+                    guardLockEndTime = settings.accessibilityGuardLockEndTime,
+                    nowEpochMs = System.currentTimeMillis(),
+                )
+            ) {
+                toast(localizedCoreText(R.string.i18n_core_accessibility_guard_lock_blocks_mode_switch))
+                return
+            }
+            if (storeFlow.compareAndSet(settings, settings.copy(automatorMode = option.value, enableAutomator = false))) break
+        }
         A11yService.instance?.shutdown()
         uiAutomationFlow.value?.shutdown()
     }

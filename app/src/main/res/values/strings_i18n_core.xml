@@ -84,6 +84,7 @@
     <string name="i18n_core_focus_session_start_and_end_notifications">Focus session start and end notifications</string>
     <string name="i18n_core_accessibility_guard">Accessibility guard</string>
     <string name="i18n_core_staged_reminders_when_accessibility_is_off">Staged reminders when accessibility is off</string>
+    <string name="i18n_core_accessibility_guard_lock_blocks_mode_switch">Accessibility guard is locked. Operating mode cannot be changed before the deadline.</string>
     <string name="i18n_core_permission_request">Permission request</string>
     <string name="i18n_core_confirm">Confirm</string>
     <string name="i18n_core_cancel">Cancel</string>

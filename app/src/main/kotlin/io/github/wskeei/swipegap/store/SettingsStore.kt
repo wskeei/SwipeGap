@@ -80,6 +80,7 @@ data class SettingsStore(
     val usageGuardDurationOptionsMinutes: List<Int> = UsageGuardUiStatePolicy.defaultDurationOptions,
     val accessibilityGuardEnabled: Boolean = false,
     val accessibilityGuardAutoReenableArmed: Boolean = false,
+    val accessibilityGuardLockEndTime: Long = 0L,
 ) {
     val useA11y get() = automatorMode == AutomatorModeOption.A11yMode.value
     val useAutomation get() = automatorMode == AutomatorModeOption.AutomationMode.value
