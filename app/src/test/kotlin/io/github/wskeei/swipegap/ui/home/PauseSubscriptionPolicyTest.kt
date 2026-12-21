@@ -114,23 +114,35 @@ class PauseSubscriptionPolicyTest {
 
     @Test
     fun groupBuiltInPresets_preservesOrderAndCountsInstalledPresets() {
+        val social = AppRulePreset.Channels.appId
+        val payments = AppRulePreset.AlipayGold.appId
         val installed = setOf(
-            AppRulePreset.Channels.appId to AppRulePreset.Channels.key,
-            AppRulePreset.AlipayGold.appId to AppRulePreset.AlipayGold.key,
-            AppRulePreset.AlipayStock.appId to AppRulePreset.AlipayStock.key,
+            social to AppRulePreset.Channels.key,
+            payments to AppRulePreset.AlipayGold.key,
+            // Same numeric key, different app: must not mark the social feed preset installed.
+            payments to AppRulePreset.Moments.key,
         )
-        val groups = PauseSubscriptionPolicy.groupBuiltInPresets(installed)
+        val catalog = listOf(
+            AppRulePreset.AlipayStock, AppRulePreset.Moments, AppRulePreset.AlipayGold,
+            AppRulePreset.Channels, AppRulePreset.Zhihu,
+        )
+        val groups = PauseSubscriptionPolicy.groupBuiltInPresets(installed, catalog)
 
-        assertEquals(AppRulePreset.entries.size, groups.sumOf { it.totalCount })
-        assertEquals(3, groups.sumOf { it.installedCount })
+        assertEquals(listOf(payments, social), groups.map { it.appId })
+        assertEquals(listOf(AppRulePreset.AlipayStock, AppRulePreset.AlipayGold), groups[0].presets)
+        assertEquals(listOf(AppRulePreset.Moments, AppRulePreset.Channels, AppRulePreset.Zhihu), groups[1].presets)
+        assertEquals(listOf(2, 3), groups.map { it.totalCount })
+        assertEquals(listOf(1, 1), groups.map { it.installedCount })
+    }
 
-        val wechatGroup = groups.first { it.appId == AppRulePreset.Channels.appId }
-        assertEquals(2, wechatGroup.totalCount)
-        assertEquals(1, wechatGroup.installedCount)
-
-        val alipayGroup = groups.first { it.appId == AppRulePreset.AlipayGold.appId }
-        assertEquals(5, alipayGroup.totalCount)
-        assertEquals(2, alipayGroup.installedCount)
+    @Test
+    fun defaultCatalog_includesEveryPresetInCatalogOrderWithinItsApp() {
+        val groups = PauseSubscriptionPolicy.groupBuiltInPresets(emptySet())
+        assertEquals(AppRulePreset.entries.map { it.appId }.distinct(), groups.map { it.appId })
+        for (group in groups) {
+            assertEquals(AppRulePreset.entries.filter { it.appId == group.appId }, group.presets)
+            assertEquals(0, group.installedCount)
+        }
     }
 
     @Test
