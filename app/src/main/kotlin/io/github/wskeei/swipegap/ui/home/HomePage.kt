@@ -51,9 +51,11 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -341,7 +343,7 @@ private fun LiquidGlassFloatingTabBar(
                 )
 
                 Row(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().semantics { testTagsAsResourceId = true },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     pages.forEachIndexed { index, itemPage ->
@@ -378,6 +380,7 @@ private fun LiquidGlassFloatingTabBar(
                                     scaleY = itemScale / (1f - (10f / 62f) * minimizedFraction)
                                 }
                                 .clip(CircleShape)
+                                .testTag("swipegap_tab_${itemPage.navItem.key}")
                                 .semantics {
                                     selected = index == selectedIndex
                                 }
