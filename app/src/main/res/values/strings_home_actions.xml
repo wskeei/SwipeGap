@@ -50,9 +50,9 @@
     <string name="home_actions_focusing_description_automation">"Automation and overlay permissions are ready. Your focus session is active."</string>
     <string name="home_actions_view_focus_primary">"View current focus"</string>
 
-    <string name="home_actions_first_rule_title">"Runtime ready — set up your first rule"</string>
-    <string name="home_actions_first_rule_description_a11y">"Accessibility and overlay are allowed. Open Pause to configure usage requests, focus, or blocking rules."</string>
-    <string name="home_actions_first_rule_description_automation">"Automation and overlay are allowed. Open Pause to configure usage requests, focus, or blocking rules."</string>
+    <string name="home_actions_first_rule_title">"Set up your first rule"</string>
+    <string name="home_actions_first_rule_description_a11y">"No usage request, blocking, focus, or subscription rules are active yet. Open Pause to enable the protections you need."</string>
+    <string name="home_actions_first_rule_description_automation">"No usage request, blocking, focus, or subscription rules are active yet. Open Pause to enable the protections you need."</string>
     <string name="home_actions_go_pause_primary">"Set up rules in Pause"</string>
 
     <string name="home_actions_ready_description_automation">"Automation is connected and overlay permission is allowed."</string>

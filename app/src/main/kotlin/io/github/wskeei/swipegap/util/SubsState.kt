@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.withLock
@@ -271,6 +273,36 @@ data class RuleSummary(
     val slowGroupCount = slowGlobalGroups.size + slowAppGroups.size
 }
 
+// RuleSummary() is also the initial value. Track which inputs actually completed
+// resolution without changing summary equality or waking selector collectors.
+internal data class ResolvedSubscriptions(val entries: List<UsedSubsEntry>, val hasRules: Boolean)
+
+private val resolvedSubscriptions = MutableStateFlow<ResolvedSubscriptions?>(null)
+
+internal fun enabledSubscriptionRules() = combine(
+    DbSet.subsItemDao.query(),
+    subsMapFlow,
+    resolvedSubscriptions.onStart { ruleSummaryFlow.value },
+    subsLoadErrorsFlow,
+) { items, raw, resolved, errors ->
+    subscriptionRulesEnabled(items, raw, resolved, errors.keys)
+}
+
+internal fun subscriptionRulesEnabled(
+    items: List<SubsItem>,
+    raw: Map<Long, RawSubscription>,
+    resolved: ResolvedSubscriptions?,
+    errors: Set<Long>,
+): Boolean? {
+    val enabled = items.filter { it.enable }
+    if (enabled.any { it.id in errors || it.id !in raw }) return null
+    val expected = enabled.mapNotNull { item ->
+        raw[item.id]?.takeIf { it.hasRule }?.let { UsedSubsEntry(item, it) }
+    }
+    if (expected.isEmpty()) return false
+    return resolved?.takeIf { it.entries == expected }?.hasRules
+}
+
 val ruleSummaryFlow by lazy {
     combine(
         usedSubsEntriesFlow,
@@ -388,8 +420,18 @@ val ruleSummaryFlow by lazy {
             appIdToRules = appRules,
             appIdToGroups = appGroups,
             appIdToAllGroups = appAllGroups
-        )
-    }.flowOn(Dispatchers.Default).stateIn(appScope, SharingStarted.Eagerly, RuleSummary())
+        ).also { summary ->
+            val hasRules = summary.globalRules.isNotEmpty() ||
+                summary.appIdToRules.values.any { it.isNotEmpty() }
+            val waitingForApps = !hasRules && appInfoCache.isEmpty() &&
+                subsEntries.any { it.subscription.apps.isNotEmpty() }
+            resolvedSubscriptions.value = if (waitingForApps) null else {
+                ResolvedSubscriptions(subsEntries, hasRules)
+            }
+        }
+    }.onCompletion { resolvedSubscriptions.value = null }
+        .flowOn(Dispatchers.Default)
+        .stateIn(appScope, SharingStarted.Eagerly, RuleSummary())
 }
 
 fun getSubsStatus(ruleSummary: RuleSummary, count: Long): String {

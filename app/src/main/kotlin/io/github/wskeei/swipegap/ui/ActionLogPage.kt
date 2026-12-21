@@ -486,7 +486,7 @@ private fun ActionLogCard(
                         Row(
                             modifier = Modifier.clickable(onClick = throttle {
                                 if (subsItemsFlow.value.any { it.id == actionLog.subsId }) {
-                                    mainVm.sheetSubsIdFlow.value = actionLog.subsId
+                                    mainVm.navigatePage(SubscriptionDetailRoute(actionLog.subsId))
                                 } else {
                                     toast(pageResources.getString(R.string.i18n_pages_subscription_not_found))
                                 }

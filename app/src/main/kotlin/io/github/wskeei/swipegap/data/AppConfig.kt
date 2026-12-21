@@ -23,6 +23,9 @@ data class AppConfig(
 ) {
     @Dao
     interface AppConfigDao {
+        @Query("SELECT * FROM app_config WHERE subs_id=:subsId AND app_id=:appId ORDER BY id LIMIT 1")
+        suspend fun getNow(subsId: Long, appId: String): AppConfig?
+
         @Query("SELECT * FROM app_config")
         suspend fun queryAll(): List<AppConfig>
 

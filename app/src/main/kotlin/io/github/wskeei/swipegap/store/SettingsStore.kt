@@ -1,5 +1,6 @@
 package io.github.wskeei.swipegap.store
 
+import io.github.wskeei.swipegap.util.UsageGuardRequestWindowPolicy
 import io.github.wskeei.swipegap.R
 import io.github.wskeei.swipegap.util.localizedCoreText
 import kotlinx.serialization.Serializable
@@ -69,6 +70,7 @@ data class SettingsStore(
     val autoReenableDailyDisableLimit: Int = 1,
     val autoReenableDailyDisableUsed: Int = 0,
     val autoReenableDailyDisableDayStartAt: Long = 0L,
+    val usageGuardDefaultAllowedRequestWindows: List<UsageGuardRequestWindowPolicy.AllowedRequestWindow> = emptyList(),
     val usageGuardDefaultDailyMaxRequests: Int? = null,
     val usageGuardDefaultDailyMaxMinutes: Int? = null,
     val usageGuardEnabled: Boolean = false,

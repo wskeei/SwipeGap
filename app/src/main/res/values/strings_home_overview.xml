@@ -11,15 +11,26 @@
     <string name="home_overview_status_action_disabled">"Unavailable while switching"</string>
 
     <string name="home_overview_auth_title">"Accessibility service not connected"</string>
-    <string name="home_overview_auth_description">"Allow the service to connect before continuing setup."</string>
+    <string name="home_overview_auth_description">"App blocking, usage requests, and focus prompts cannot trigger until accessibility is connected."</string>
     <string name="home_overview_auth_primary_action">"View authorization steps"</string>
     <string name="home_overview_auth_primary_action_label">"Open authorization steps"</string>
     <string name="home_overview_auth_rules_preserved_notice">"Existing rules are kept and will resume once the service reconnects."</string>
 
-    <string name="home_overview_ready_title">"Runtime conditions ready"</string>
+    <string name="home_overview_ready_title">"Protection active"</string>
     <string name="home_overview_ready_description_a11y">"Accessibility is connected and overlay permission is allowed."</string>
-    <string name="home_overview_ready_primary_action_focus">"Open focus mode"</string>
-    <string name="home_overview_ready_primary_action_focus_label">"Open focus mode settings"</string>
+    <string name="home_overview_ready_compact_a11y">"Protection active · Accessibility &amp; overlay ready"</string>
+    <string name="home_overview_ready_compact_automation">"Protection active · Automation &amp; overlay ready"</string>
+    <string name="home_overview_ready_compact_with_issues">"Core protection active · Needs attention: %1$s"</string>
+    <string name="home_overview_ready_primary_action_focus">"Start focus"</string>
+    <string name="home_overview_ready_primary_action_focus_label">"Open focus mode to start a focus session"</string>
+
+    <string name="home_overview_focus_header_manual">"Focusing"</string>
+    <string name="home_overview_focus_header_locked">"%1$s · Locked"</string>
+    <string name="home_overview_focus_ends_at">"Ends around %1$s"</string>
+    <string name="home_overview_focus_allowed_apps">"%1$d allowed apps"</string>
+    <string name="home_overview_focus_meta_separator">" · "</string>
+    <string name="home_overview_focus_remaining_fallback">"Focus session active"</string>
+    <string name="home_overview_focus_a11y_remaining">"Focus session active, %1$s remaining."</string>
 
     <string name="home_overview_missing_overlay_title">"Overlay permission missing"</string>
     <string name="home_overview_missing_overlay_focus_description">"Your focus session is still active, but blocking prompts may not appear."</string>
@@ -46,13 +57,18 @@
     <string name="home_overview_secondary_runtime_progress_supporting">"Inspect current mode and connection status"</string>
 
     <string name="home_overview_briefing_title">"Today's summary"</string>
+    <string name="home_overview_briefing_view_details">"Details"</string>
+    <string name="home_overview_briefing_metric_blocks">"Blocks shown"</string>
+    <string name="home_overview_briefing_metric_requests">"Requests"</string>
+    <string name="home_overview_briefing_metric_cancelled">"Cancelled"</string>
     <string name="home_overview_briefing_counts">"%1$d requests · %2$d cancelled · %3$d blocks shown"</string>
     <string name="home_overview_briefing_a11y_summary">"Today's summary: %1$d requests, %2$d cancelled, %3$d blocks shown."</string>
     <string name="home_overview_briefing_open_today_analytics">"Open today's analytics"</string>
-    <string name="home_overview_briefing_empty_hint">"No local records today. Covers only requests and blocks recorded on this device."</string>
+    <string name="home_overview_briefing_empty_title">"No local records today"</string>
+    <string name="home_overview_briefing_empty_hint">"Covers only requests and blocks recorded on this device."</string>
     <string name="home_overview_briefing_loading">"Loading today's summary…"</string>
     <string name="home_overview_briefing_error_title">"Today's summary unavailable"</string>
-    <string name="home_overview_briefing_error_body">"Could not read today's records. Rules and the actions above remain available."</string>
+    <string name="home_overview_briefing_error_body">"Could not read today's records. Protection and the actions on this screen remain available."</string>
     <string name="home_overview_briefing_retry">"Retry"</string>
     <string name="home_overview_briefing_retry_label">"Retry loading today's summary"</string>
 </resources>

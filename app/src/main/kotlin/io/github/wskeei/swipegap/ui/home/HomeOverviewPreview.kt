@@ -52,19 +52,19 @@ import io.github.wskeei.swipegap.ui.style.LiquidGlassScrollEdge
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassAccessibility
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassPalette
 
-private const val PREVIEW_ACTION_MANAGE_RULES = "manage_rules"
 private const val PREVIEW_ACTION_VIEW_FOCUS = "view_focus"
 private const val PREVIEW_ACTION_OTHER_ISSUES = "other_issues"
 private const val PREVIEW_ACTION_RUNTIME_PROGRESS = "runtime_progress"
 
 /**
- * Synthetic Step 0 prototype states for Home redesign review.
+ * Synthetic preview fixtures for Plan B ("Today's Briefing First") Home screen review.
  * No real engine, store, or database records are read here.
  */
 internal object HomeOverviewPreviewFixtures {
 
     @Composable
     fun needsAuthorization(): HomeOverviewUiState = HomeOverviewUiState(
+        layoutMode = HomeOverviewLayoutMode.RecoveryHero,
         statusTone = HomeOverviewStatusTone.ActionRequired,
         statusBadge = stringResource(R.string.home_overview_status_badge_action_required),
         statusTitle = stringResource(R.string.home_overview_auth_title),
@@ -81,33 +81,83 @@ internal object HomeOverviewPreviewFixtures {
 
     @Composable
     fun dailyUse(): HomeOverviewUiState = HomeOverviewUiState(
+        layoutMode = HomeOverviewLayoutMode.BriefingHero,
         statusTone = HomeOverviewStatusTone.Ready,
         statusBadge = stringResource(R.string.home_overview_status_badge_ready),
         statusTitle = stringResource(R.string.home_overview_ready_title),
         statusDescription = stringResource(R.string.home_overview_ready_description_a11y),
+        compactStatusText = stringResource(R.string.home_overview_ready_compact_a11y),
+        compactStatusClickLabel = stringResource(R.string.home_overview_open_runtime_details),
         primaryAction = HomeOverviewPrimaryAction(
             label = stringResource(R.string.home_overview_ready_primary_action_focus),
             enabled = true,
             onClickLabel = stringResource(R.string.home_overview_ready_primary_action_focus_label),
         ),
-        secondaryActions = listOf(
-            HomeOverviewSecondaryAction(
-                id = PREVIEW_ACTION_MANAGE_RULES,
-                label = stringResource(R.string.home_overview_secondary_manage_rules),
-                supportingText = stringResource(R.string.home_overview_secondary_manage_rules_supporting),
-                icon = PerfIcon.Mindful,
-                onClickLabel = stringResource(R.string.home_overview_secondary_manage_rules_label),
+        todayBriefing = HomeTodayBriefingUiState.Ready(
+            requestCount = 2,
+            cancelledCount = 1,
+            shownBlockCount = 6,
+        ),
+    )
+
+    @Composable
+    fun focusActive(): HomeOverviewUiState = HomeOverviewUiState(
+        layoutMode = HomeOverviewLayoutMode.FocusHero,
+        statusTone = HomeOverviewStatusTone.Ready,
+        statusBadge = stringResource(R.string.home_actions_badge_focusing),
+        statusTitle = stringResource(R.string.home_actions_focusing_title),
+        statusDescription = stringResource(R.string.home_actions_focusing_description_a11y),
+        compactStatusText = stringResource(R.string.home_overview_ready_compact_a11y),
+        compactStatusClickLabel = stringResource(R.string.home_overview_open_runtime_details),
+        primaryAction = HomeOverviewPrimaryAction(
+            label = stringResource(R.string.home_actions_view_focus_primary),
+            enabled = true,
+            onClickLabel = stringResource(R.string.home_overview_secondary_view_focus_label),
+        ),
+        focusHero = HomeFocusHeroUiState(
+            headerLabel = stringResource(
+                R.string.home_overview_focus_header_locked,
+                stringResource(R.string.home_overview_focus_header_manual),
             ),
+            isLocked = true,
+            endEpochMs = null,
+            metaText = stringResource(R.string.home_overview_focus_ends_at, "16:00") +
+                stringResource(R.string.home_overview_focus_meta_separator) +
+                stringResource(R.string.home_overview_focus_allowed_apps, 4),
+            fallbackRemainingText = stringResource(R.string.home_overview_focus_remaining_fallback),
+            staticCountdownPreview = "28:15",
         ),
         todayBriefing = HomeTodayBriefingUiState.Ready(
             requestCount = 2,
             cancelledCount = 1,
-            shownBlockCount = 3,
+            shownBlockCount = 6,
+        ),
+    )
+
+    @Composable
+    fun firstRuleSetup(): HomeOverviewUiState = HomeOverviewUiState(
+        layoutMode = HomeOverviewLayoutMode.SetupHero,
+        statusTone = HomeOverviewStatusTone.Ready,
+        statusBadge = stringResource(R.string.home_overview_status_badge_ready),
+        statusTitle = stringResource(R.string.home_actions_first_rule_title),
+        statusDescription = stringResource(R.string.home_actions_first_rule_description_a11y),
+        compactStatusText = stringResource(R.string.home_overview_ready_compact_a11y),
+        compactStatusClickLabel = stringResource(R.string.home_overview_open_runtime_details),
+        primaryAction = HomeOverviewPrimaryAction(
+            label = stringResource(R.string.home_actions_go_pause_primary),
+            enabled = true,
+            onClickLabel = stringResource(R.string.home_overview_secondary_manage_rules_label),
+        ),
+        todayBriefing = HomeTodayBriefingUiState.Ready(
+            requestCount = 0,
+            cancelledCount = 0,
+            shownBlockCount = 0,
         ),
     )
 
     @Composable
     fun focusMissingOverlay(): HomeOverviewUiState = HomeOverviewUiState(
+        layoutMode = HomeOverviewLayoutMode.RecoveryHero,
         statusTone = HomeOverviewStatusTone.Attention,
         statusBadge = stringResource(R.string.home_overview_status_badge_attention),
         statusTitle = stringResource(R.string.home_overview_missing_overlay_title),
@@ -122,14 +172,14 @@ internal object HomeOverviewPreviewFixtures {
                 id = PREVIEW_ACTION_VIEW_FOCUS,
                 label = stringResource(R.string.home_overview_secondary_view_focus),
                 supportingText = stringResource(R.string.home_overview_secondary_view_focus_supporting),
-                icon = PerfIcon.Mindful,
+                icon = PerfIcon.RocketLaunch,
                 onClickLabel = stringResource(R.string.home_overview_secondary_view_focus_label),
             ),
             HomeOverviewSecondaryAction(
                 id = PREVIEW_ACTION_OTHER_ISSUES,
                 label = stringResource(R.string.home_overview_secondary_other_issues),
                 supportingText = stringResource(R.string.home_overview_secondary_other_issues_supporting),
-                icon = PerfIcon.Info,
+                icon = PerfIcon.WarningAmber,
                 onClickLabel = stringResource(R.string.home_overview_secondary_other_issues_label),
             ),
         ),
@@ -142,6 +192,7 @@ internal object HomeOverviewPreviewFixtures {
 
     @Composable
     fun modeSwitching(): HomeOverviewUiState = HomeOverviewUiState(
+        layoutMode = HomeOverviewLayoutMode.RecoveryHero,
         statusTone = HomeOverviewStatusTone.Switching,
         statusBadge = stringResource(R.string.home_overview_status_badge_switching),
         statusTitle = stringResource(R.string.home_overview_switching_title),
@@ -156,14 +207,14 @@ internal object HomeOverviewPreviewFixtures {
                 id = PREVIEW_ACTION_VIEW_FOCUS,
                 label = stringResource(R.string.home_overview_secondary_view_focus),
                 supportingText = stringResource(R.string.home_overview_secondary_view_focus_supporting),
-                icon = PerfIcon.Mindful,
+                icon = PerfIcon.RocketLaunch,
                 onClickLabel = stringResource(R.string.home_overview_secondary_view_focus_label),
             ),
             HomeOverviewSecondaryAction(
                 id = PREVIEW_ACTION_RUNTIME_PROGRESS,
                 label = stringResource(R.string.home_overview_secondary_runtime_progress),
                 supportingText = stringResource(R.string.home_overview_secondary_runtime_progress_supporting),
-                icon = PerfIcon.RocketLaunch,
+                icon = PerfIcon.Memory,
                 onClickLabel = stringResource(R.string.home_overview_open_runtime_details),
             ),
         ),
@@ -176,23 +227,17 @@ internal object HomeOverviewPreviewFixtures {
 
     @Composable
     fun emptyTodayData(): HomeOverviewUiState = HomeOverviewUiState(
+        layoutMode = HomeOverviewLayoutMode.BriefingHero,
         statusTone = HomeOverviewStatusTone.Ready,
         statusBadge = stringResource(R.string.home_overview_status_badge_ready),
         statusTitle = stringResource(R.string.home_overview_ready_title),
         statusDescription = stringResource(R.string.home_overview_ready_description_a11y),
+        compactStatusText = stringResource(R.string.home_overview_ready_compact_a11y),
+        compactStatusClickLabel = stringResource(R.string.home_overview_open_runtime_details),
         primaryAction = HomeOverviewPrimaryAction(
             label = stringResource(R.string.home_overview_ready_primary_action_focus),
             enabled = true,
             onClickLabel = stringResource(R.string.home_overview_ready_primary_action_focus_label),
-        ),
-        secondaryActions = listOf(
-            HomeOverviewSecondaryAction(
-                id = PREVIEW_ACTION_MANAGE_RULES,
-                label = stringResource(R.string.home_overview_secondary_manage_rules),
-                supportingText = stringResource(R.string.home_overview_secondary_manage_rules_supporting),
-                icon = PerfIcon.Mindful,
-                onClickLabel = stringResource(R.string.home_overview_secondary_manage_rules_label),
-            ),
         ),
         todayBriefing = HomeTodayBriefingUiState.Ready(
             requestCount = 0,
@@ -203,23 +248,17 @@ internal object HomeOverviewPreviewFixtures {
 
     @Composable
     fun statsQueryFailed(): HomeOverviewUiState = HomeOverviewUiState(
+        layoutMode = HomeOverviewLayoutMode.BriefingHero,
         statusTone = HomeOverviewStatusTone.Ready,
         statusBadge = stringResource(R.string.home_overview_status_badge_ready),
         statusTitle = stringResource(R.string.home_overview_ready_title),
         statusDescription = stringResource(R.string.home_overview_ready_description_a11y),
+        compactStatusText = stringResource(R.string.home_overview_ready_compact_a11y),
+        compactStatusClickLabel = stringResource(R.string.home_overview_open_runtime_details),
         primaryAction = HomeOverviewPrimaryAction(
             label = stringResource(R.string.home_overview_ready_primary_action_focus),
             enabled = true,
             onClickLabel = stringResource(R.string.home_overview_ready_primary_action_focus_label),
-        ),
-        secondaryActions = listOf(
-            HomeOverviewSecondaryAction(
-                id = PREVIEW_ACTION_MANAGE_RULES,
-                label = stringResource(R.string.home_overview_secondary_manage_rules),
-                supportingText = stringResource(R.string.home_overview_secondary_manage_rules_supporting),
-                icon = PerfIcon.Mindful,
-                onClickLabel = stringResource(R.string.home_overview_secondary_manage_rules_label),
-            ),
         ),
         todayBriefing = HomeTodayBriefingUiState.Error,
     )
@@ -486,7 +525,7 @@ private fun HomeOverviewEmptyDataPreview() {
 
 @Preview(
     name = "6. 统计查询失败",
-    group = "Home Overview Step 0",
+    group = "Home Overview Plan B",
     widthDp = 360,
     heightDp = 800,
     locale = "zh",
@@ -495,4 +534,30 @@ private fun HomeOverviewEmptyDataPreview() {
 @Composable
 private fun HomeOverviewQueryFailedPreview() {
     HomeOverviewPreviewFrame(state = HomeOverviewPreviewFixtures.statsQueryFailed())
+}
+
+@Preview(
+    name = "7. 专注进行中",
+    group = "Home Overview Plan B",
+    widthDp = 360,
+    heightDp = 800,
+    locale = "zh",
+    showBackground = true,
+)
+@Composable
+private fun HomeOverviewFocusActivePreview() {
+    HomeOverviewPreviewFrame(state = HomeOverviewPreviewFixtures.focusActive())
+}
+
+@Preview(
+    name = "8. 首次未配置",
+    group = "Home Overview Plan B",
+    widthDp = 360,
+    heightDp = 800,
+    locale = "zh",
+    showBackground = true,
+)
+@Composable
+private fun HomeOverviewFirstRuleSetupPreview() {
+    HomeOverviewPreviewFrame(state = HomeOverviewPreviewFixtures.firstRuleSetup())
 }

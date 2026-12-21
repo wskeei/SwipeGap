@@ -88,7 +88,6 @@ data object FocusLockRoute : NavKey
 internal class PauseControls(
     val primary: LazyListScope.() -> Unit,
     val other: LazyListScope.() -> Unit,
-    val ruleProtection: @Composable (Long) -> Unit,
 )
 
 @Composable
@@ -96,119 +95,14 @@ internal fun rememberPauseControls(): PauseControls {
     val pageResources = androidx.compose.ui.platform.LocalResources.current
     val mainVm = LocalMainViewModel.current
     val vm = viewModel<FocusLockVm>()
-    val subStates by vm.subStatesFlow.collectAsState()
-    val expandedSubs by vm.expandedSubs.collectAsState()
-    val expandedApps by vm.expandedApps.collectAsState()
-    val context = LocalContext.current
     val activity = LocalActivity.current as MainActivity
     val settings by storeFlow.collectAsState()
 
-    val lockSheetState = rememberModalBottomSheetState()
-    val ruleRequestSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    
-    var showLockSheet by remember { mutableStateOf(false) }
-    var showRuleRequestSheet by remember { mutableStateOf(false) }
-    var showPermissionDialog by remember { mutableStateOf(false) }
     var showAccessibilityGuardDialog by remember { mutableStateOf(false) }
     var showAccessibilityGuardDisableDialog by remember { mutableStateOf(false) }
     var showAutoReenableDialog by remember { mutableStateOf(false) }
-    
-    var currentLockTarget by remember { mutableStateOf<LockTarget?>(null) }
-    var currentRuleRequestTarget by remember { mutableStateOf<RuleUsageRequestTarget?>(null) }
-    
+
     val scope = rememberCoroutineScope()
-
-    val protectionById = remember(subStates) { subStates.associateBy { it.subsId } }
-
-    // Lock Duration Sheet
-    if (showLockSheet && currentLockTarget != null) {
-        LiquidGlassModalBottomSheet(
-            onDismissRequest = { showLockSheet = false },
-            sheetState = lockSheetState
-        ) {
-            LockDurationSheet(
-                targetName = currentLockTarget!!.name,
-                currentEndTime = currentLockTarget!!.currentEndTime,
-                vm = vm,
-                onConfirm = {
-                    vm.lockTarget(
-                        currentLockTarget!!.type,
-                        currentLockTarget!!.subsId,
-                        currentLockTarget!!.appId,
-                        currentLockTarget!!.groupKey
-                    )
-                    scope.launch { lockSheetState.hide() }.invokeOnCompletion {
-                        if (!lockSheetState.isVisible) showLockSheet = false
-                    }
-                }
-            )
-        }
-    }
-
-    // Rule Usage Request Config Sheet
-    if (showRuleRequestSheet && currentRuleRequestTarget != null) {
-        LiquidGlassModalBottomSheet(
-            onDismissRequest = { showRuleRequestSheet = false },
-            sheetState = ruleRequestSheetState,
-        ) {
-            RuleUsageRequestSheet(
-                target = currentRuleRequestTarget!!,
-                onConfirm = { enabled, grantMode, dailyMaxRequests, dailyMaxMinutes ->
-                    val target = currentRuleRequestTarget!!
-                    if (target.groupKey != null) {
-                        vm.updateRuleUsageRequestConfig(
-                            subsId = target.subsId,
-                            appId = target.appId,
-                            groupKey = target.groupKey,
-                            enabled = enabled,
-                            grantMode = grantMode,
-                            dailyMaxRequests = dailyMaxRequests,
-                            dailyMaxMinutes = dailyMaxMinutes,
-                        )
-                    } else {
-                        vm.batchUpdateRuleUsageRequestConfig(
-                            subsId = target.subsId,
-                            appId = target.appId,
-                            enabled = enabled,
-                            grantMode = grantMode,
-                            dailyMaxRequests = dailyMaxRequests,
-                            dailyMaxMinutes = dailyMaxMinutes,
-                        )
-                    }
-                    scope.launch { ruleRequestSheetState.hide() }.invokeOnCompletion {
-                        if (!ruleRequestSheetState.isVisible) showRuleRequestSheet = false
-                    }
-                },
-            )
-        }
-    }
-
-    if (showPermissionDialog) {
-        LiquidGlassAlertDialog(
-            onDismissRequest = { showPermissionDialog = false },
-            title = { Text(pageResources.getString(R.string.i18n_pages_display_over_other_apps_required)) },
-            text = { Text(pageResources.getString(R.string.i18n_pages_full_screen_blocking_needs_permission_to)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showPermissionDialog = false
-                        val intent = android.content.Intent(
-                            android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                            android.net.Uri.parse("package:${context.packageName}")
-                        )
-                        context.startActivity(intent)
-                    }
-                ) {
-                    Text(pageResources.getString(R.string.i18n_pages_open_settings))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showPermissionDialog = false }) {
-                    Text(pageResources.getString(R.string.i18n_pages_cancel))
-                }
-            }
-        )
-    }
 
     if (showAccessibilityGuardDialog) {
         LiquidGlassAlertDialog(
@@ -499,29 +393,6 @@ internal fun rememberPauseControls(): PauseControls {
                 Spacer(modifier = Modifier.height(12.dp))
             }
         },
-        ruleProtection = { subsId ->
-            protectionById[subsId]?.let { subState ->
-                SubscriptionProtection(
-                    subState = subState,
-                    isExpanded = expandedSubs.contains(subState.subsId),
-                    expandedApps = expandedApps,
-                    onExpandSubs = { vm.toggleExpandSubs(subState.subsId) },
-                    onExpandApp = { appId -> vm.toggleExpandApp("${subState.subsId}_$appId") },
-                    onLockClick = { target ->
-                        currentLockTarget = target
-                        showLockSheet = true
-                    },
-                    onRuleRequestClick = { target ->
-                        if (!android.provider.Settings.canDrawOverlays(context)) {
-                            showPermissionDialog = true
-                        } else {
-                            currentRuleRequestTarget = target
-                            showRuleRequestSheet = true
-                        }
-                    }
-                )
-            }
-        },
     )
 }
 
@@ -617,321 +488,6 @@ data class RuleUsageRequestTarget(
 )
 
 // --- Composable Components ---
-
-@Composable
-private fun SubscriptionProtection(
-    subState: SubscriptionState,
-    isExpanded: Boolean,
-    expandedApps: Set<String>,
-    onExpandSubs: () -> Unit,
-    onExpandApp: (String) -> Unit,
-    onLockClick: (LockTarget) -> Unit,
-    onRuleRequestClick: (RuleUsageRequestTarget) -> Unit,
-) {
-    val pageResources = androidx.compose.ui.platform.LocalResources.current
-    Column(modifier = Modifier.fillMaxWidth()) {
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
-        // Subscription Header
-        Row(
-            modifier = Modifier
-                .clickable { onExpandSubs() }
-                .padding(16.dp)
-                .fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            PerfIcon(
-                imageVector = if (isExpanded) PerfIcon.ArrowDownward else PerfIcon.KeyboardArrowRight,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.width(16.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = pageResources.getString(R.string.pause_rule_protection),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                if (subState.isLocked) {
-                    Text(
-                        text = pageResources.getString(R.string.i18n_pages_locked_remaining, formatRemainingTime(subState.lockEndTime - System.currentTimeMillis())),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
-
-            // Batch Usage Request Button (Subs)
-            IconButton(
-                onClick = {
-                    onRuleRequestClick(
-                        RuleUsageRequestTarget(
-                            subsId = subState.subsId,
-                            appId = null,
-                            groupKey = null,
-                            groupName = subState.subsName,
-                            config = null,
-                            isLocked = subState.isLocked,
-                            initialEnabled = subState.allUsageRequestEnabled,
-                        ),
-                    )
-                }
-            ) {
-                PerfIcon(
-                    imageVector = PerfIcon.Mindful,
-                    contentDescription = pageResources.getString(R.string.i18n_pages_rule_request_configure_for, subState.subsName),
-                    tint = if (subState.allUsageRequestEnabled) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                )
-            }
-
-            // Lock Button for Subscription
-            IconButton(
-                onClick = { 
-                    onLockClick(LockTarget(ConstraintConfig.TYPE_SUBSCRIPTION, subState.subsId, null, null, subState.subsName, currentEndTime = subState.lockEndTime)) 
-                }
-            ) {
-                PerfIcon(
-                    imageVector = if (subState.isLocked) PerfIcon.Lock else PerfIcon.History,
-                    contentDescription = pageResources.getString(R.string.pause_configure_lock_for, subState.subsName),
-                    tint = if (subState.isLocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                )
-            }
-        }
-
-        // Expanded Content
-        AnimatedVisibility(
-            visible = isExpanded,
-            enter = expandVertically(),
-            exit = shrinkVertically()
-        ) {
-            Column {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
-                
-                // Global Rules
-                if (subState.globalRules.isNotEmpty()) {
-                    Text(
-                        text = pageResources.getString(R.string.i18n_pages_global_rules),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(start = 56.dp, top = 8.dp, bottom = 4.dp)
-                    )
-                    subState.globalRules.forEach { rule ->
-                        RuleItem(
-                            state = rule,
-                            paddingStart = 40.dp, // Indented
-                            onLockClick = { onLockClick(LockTarget(ConstraintConfig.TYPE_RULE_GROUP, subState.subsId, null, rule.group.group.key, rule.group.localizedName, currentEndTime = rule.lockEndTime)) },
-                            onRuleRequestClick = {
-                                onRuleRequestClick(
-                                    RuleUsageRequestTarget(
-                                        subsId = subState.subsId,
-                                        appId = "",
-                                        groupKey = rule.group.group.key,
-                                        groupName = rule.group.localizedName,
-                                        config = rule.ruleUsageRequestConfig,
-                                        isLocked = rule.isLocked,
-                                    ),
-                                )
-                            }
-                        )
-                    }
-                }
-
-                // App Rules
-                subState.apps.forEach { appState ->
-                    val isAppExpanded = expandedApps.contains("${subState.subsId}_${appState.appId}")
-                    
-                    // App Header
-                    Row(
-                        modifier = Modifier
-                            .clickable { onExpandApp(appState.appId) }
-                            .padding(vertical = 8.dp, horizontal = 16.dp)
-                            .fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Spacer(modifier = Modifier.width(24.dp)) // Indent
-                        PerfIcon(
-                            imageVector = if (isAppExpanded) PerfIcon.ArrowDownward else PerfIcon.KeyboardArrowRight,
-                            modifier = Modifier.size(20.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = appState.appName,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium
-                            )
-                            if (appState.isLocked) {
-                                Text(
-                                    text = pageResources.getString(R.string.i18n_pages_remaining, formatRemainingTime(appState.lockEndTime - System.currentTimeMillis())),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        }
-                        
-                        // Batch Usage Request Button (App)
-                        IconButton(
-                            onClick = {
-                                onRuleRequestClick(
-                                    RuleUsageRequestTarget(
-                                        subsId = subState.subsId,
-                                        appId = appState.appId,
-                                        groupKey = null,
-                                        groupName = appState.appName,
-                                        config = null,
-                                        isLocked = appState.isLocked,
-                                        initialEnabled = appState.allUsageRequestEnabled,
-                                    ),
-                                )
-                            },
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            PerfIcon(
-                                imageVector = PerfIcon.Mindful,
-                                contentDescription = pageResources.getString(R.string.i18n_pages_rule_request_configure_for, appState.appName),
-                                tint = if (appState.allUsageRequestEnabled) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-
-                        IconButton(
-                            onClick = { 
-                                onLockClick(LockTarget(ConstraintConfig.TYPE_APP, subState.subsId, appState.appId, null, appState.appName, currentEndTime = appState.lockEndTime))
-                            },
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            PerfIcon(
-                                imageVector = if (appState.isLocked) PerfIcon.Lock else PerfIcon.History,
-                                contentDescription = pageResources.getString(R.string.pause_configure_lock_for, appState.appName),
-                                tint = if (appState.isLocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-
-                    // App Rules List
-                    AnimatedVisibility(
-                        visible = isAppExpanded,
-                        enter = expandVertically(),
-                        exit = shrinkVertically()
-                    ) {
-                        Column {
-                            appState.rules.forEach { rule ->
-                                RuleItem(
-                                    state = rule,
-                                    paddingStart = 64.dp, // More indented
-                                    onLockClick = { onLockClick(LockTarget(ConstraintConfig.TYPE_RULE_GROUP, subState.subsId, appState.appId, rule.group.group.key, rule.group.localizedName, currentEndTime = rule.lockEndTime)) },
-                                    onRuleRequestClick = {
-                                        onRuleRequestClick(
-                                            RuleUsageRequestTarget(
-                                                subsId = subState.subsId,
-                                                appId = appState.appId,
-                                                groupKey = rule.group.group.key,
-                                                groupName = rule.group.localizedName,
-                                                config = rule.ruleUsageRequestConfig,
-                                                isLocked = rule.isLocked,
-                                            ),
-                                        )
-                                    }
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(8.dp))
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-            }
-        }
-    }
-}
-
-@Composable
-fun RuleItem(
-    state: RuleState,
-    paddingStart: androidx.compose.ui.unit.Dp,
-    onLockClick: () -> Unit,
-    onRuleRequestClick: () -> Unit,
-) {
-    val pageResources = androidx.compose.ui.platform.LocalResources.current
-    val requestConfig = state.ruleUsageRequestConfig
-    val requestEnabled = requestConfig?.enabled == true
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = paddingStart, end = 16.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = state.group.localizedName,
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            val statusParts = buildList {
-                if (state.isLocked) {
-                    val lockSource = when (state.lockedBy) {
-                        2 -> pageResources.getString(R.string.i18n_pages_app)
-                        3 -> pageResources.getString(R.string.i18n_pages_subscription)
-                        else -> ""
-                    }
-                    add(pageResources.getString(R.string.i18n_pages_locked_cc1633, lockSource).trim())
-                }
-                if (requestEnabled) {
-                    val quotaParts = buildList {
-                        requestConfig.dailyMaxRequests?.let {
-                            add(pageResources.getString(R.string.i18n_pages_usage_quota_count_unit, it))
-                        }
-                        requestConfig.dailyMaxMinutes?.let {
-                            add(pageResources.getString(R.string.i18n_pages_usage_quota_minutes_unit, it))
-                        }
-                    }
-                    val requestLabel = if (quotaParts.isEmpty()) {
-                        pageResources.getString(R.string.i18n_pages_rule_request_status_enabled)
-                    } else {
-                        "${pageResources.getString(R.string.i18n_pages_rule_request_status_enabled)} (${quotaParts.joinToString(" · ")})"
-                    }
-                    add(requestLabel)
-                }
-            }
-            if (statusParts.isNotEmpty()) {
-                Text(
-                    text = statusParts.joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.secondary
-                )
-            }
-        }
-        
-        // Action Buttons Row
-        Row(horizontalArrangement = Arrangement.spacedBy(0.dp)) {
-            // Usage Request Button
-            IconButton(
-                onClick = onRuleRequestClick,
-                modifier = Modifier.size(36.dp)
-            ) {
-                PerfIcon(
-                    imageVector = PerfIcon.Mindful,
-                    contentDescription = pageResources.getString(R.string.i18n_pages_rule_request_configure_for, state.group.localizedName),
-                    tint = if (requestEnabled) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            
-            // Lock Button
-            IconButton(
-                onClick = onLockClick,
-                modifier = Modifier.size(36.dp)
-            ) {
-                PerfIcon(
-                    imageVector = if (state.isLocked) PerfIcon.Lock else PerfIcon.History,
-                    contentDescription = pageResources.getString(R.string.pause_configure_lock_for, state.group.localizedName),
-                    tint = if (state.isLocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-        }
-    }
-}
 
 @Composable
 fun RuleUsageRequestSheet(
@@ -1115,10 +671,10 @@ fun RuleUsageRequestSheet(
 
 @Composable
 @android.annotation.SuppressLint("NonObservableLocale")
-fun LockDurationSheet(
+internal fun LockDurationSheet(
     targetName: String,
     currentEndTime: Long,
-    vm: FocusLockVm,
+    lockState: BlockerLockState,
     onConfirm: () -> Unit
 ) {
     val pageResources = androidx.compose.ui.platform.LocalResources.current
@@ -1168,17 +724,17 @@ fun LockDurationSheet(
                 options.forEach { (duration, label) ->
                     TextButton(
                         onClick = {
-                            vm.lockState.selectedLockDuration = duration
-                            vm.lockState.isCustomLockDuration = false
+                            lockState.selectedLockDuration = duration
+                            lockState.isCustomLockDuration = false
                         },
                         modifier = Modifier.weight(1f),
-                        border = if (!vm.lockState.isCustomLockDuration && vm.lockState.selectedLockDuration == duration)
+                        border = if (!lockState.isCustomLockDuration && lockState.selectedLockDuration == duration)
                             androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary) 
                             else null
                     ) {
                         Text(
                             text = label,
-                            color = if (!vm.lockState.isCustomLockDuration && vm.lockState.selectedLockDuration == duration)
+                            color = if (!lockState.isCustomLockDuration && lockState.selectedLockDuration == duration)
                                 MaterialTheme.colorScheme.primary
                             else
                                 MaterialTheme.colorScheme.onSurface
@@ -1192,31 +748,31 @@ fun LockDurationSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 TextButton(
-                    onClick = { vm.lockState.isCustomLockDuration = true },
+                    onClick = { lockState.isCustomLockDuration = true },
                     modifier = Modifier.width(100.dp),
-                     border = if (vm.lockState.isCustomLockDuration)
+                     border = if (lockState.isCustomLockDuration)
                             androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary) 
                             else null
                 ) {
                     Text(
                         text = pageResources.getString(R.string.i18n_pages_custom),
-                        color = if (vm.lockState.isCustomLockDuration)
+                        color = if (lockState.isCustomLockDuration)
                             MaterialTheme.colorScheme.primary
                         else
                             MaterialTheme.colorScheme.onSurface
                     )
                 }
                 Spacer(modifier = Modifier.width(16.dp))
-                if (vm.lockState.isCustomLockDuration) {
+                if (lockState.isCustomLockDuration) {
                     Row(
                         modifier = Modifier.weight(1f),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         LiquidGlassTextField(
-                            value = vm.lockState.customLockDaysText,
+                            value = lockState.customLockDaysText,
                             onValueChange = { newValue ->
                                 if (newValue.all { it.isDigit() }) {
-                                    vm.lockState.customLockDaysText = newValue
+                                    lockState.customLockDaysText = newValue
                                 }
                             },
                             label = { Text(pageResources.getString(R.string.i18n_pages_days)) },
@@ -1225,10 +781,10 @@ fun LockDurationSheet(
                             modifier = Modifier.weight(1f)
                         )
                         LiquidGlassTextField(
-                            value = vm.lockState.customLockHoursText,
+                            value = lockState.customLockHoursText,
                             onValueChange = { newValue ->
                                 if (newValue.all { it.isDigit() }) {
-                                    vm.lockState.customLockHoursText = newValue
+                                    lockState.customLockHoursText = newValue
                                 }
                             },
                             label = { Text(pageResources.getString(R.string.i18n_pages_hours)) },
@@ -1242,7 +798,7 @@ fun LockDurationSheet(
         }
 
         Spacer(modifier = Modifier.height(32.dp))
-        Button(
+        LiquidGlassButton(
             onClick = onConfirm,
             modifier = Modifier.fillMaxWidth()
         ) {

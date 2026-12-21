@@ -1,5 +1,6 @@
 package io.github.wskeei.swipegap.data
 
+import io.github.wskeei.swipegap.util.UsageGuardRequestWindowPolicy
 import io.github.wskeei.swipegap.db.DbSet
 import io.github.wskeei.swipegap.store.storeFlow
 import io.github.wskeei.swipegap.util.UsageGuardPolicy
@@ -24,7 +25,25 @@ object UsageGuardRecordRepository {
     sealed interface SubmitRequestResult {
         data class Accepted(val recordId: Long) : SubmitRequestResult
         data class QuotaExceeded(val status: UsageGuardQuotaPolicy.QuotaStatus) : SubmitRequestResult
+        data class OutsideAllowedWindow(val status: UsageGuardRequestWindowPolicy.WindowStatus) : SubmitRequestResult
     }
+
+    suspend fun loadWindowStatus(
+        appId: String,
+        nowEpochMs: Long = System.currentTimeMillis(),
+        zoneId: ZoneId = ZoneId.systemDefault(),
+    ): UsageGuardRequestWindowPolicy.WindowStatus = DbSet.withTransaction {
+        evaluateWindow(DbSet.usageGuardAppProfileDao.getByAppId(appId), nowEpochMs, zoneId)
+    }
+
+    private fun evaluateWindow(profile: UsageGuardAppProfile?, nowEpochMs: Long, zoneId: ZoneId) =
+        UsageGuardRequestWindowPolicy.evaluate(
+            profile?.requestWindowMode ?: UsageGuardRequestWindowPolicy.WINDOW_MODE_FOLLOW_DEFAULT,
+            profile?.allowedRequestWindows.orEmpty(),
+            storeFlow.value.usageGuardDefaultAllowedRequestWindows,
+            nowEpochMs,
+            zoneId,
+        )
 
     suspend fun loadQuotaStatus(
         targetKey: String,
@@ -59,8 +78,11 @@ object UsageGuardRecordRepository {
         val settings = storeFlow.value
         val rule = ruleKey
         val defaultMode = settings.usageGuardDefaultGrantMode
+        val zoneId = ZoneId.systemDefault()
         val mode: Int
+        val windowStatus: UsageGuardRequestWindowPolicy.WindowStatus?
         val limit = if (rule != null) {
+            windowStatus = null
             val config = DbSet.ruleUsageRequestConfigDao.get(rule.first, rule.second, rule.third)
             check(config?.enabled == true)
             check(record.effectiveTargetKey == UsageGuardPolicy.ruleTargetKey(rule.first, rule.second, rule.third))
@@ -70,6 +92,7 @@ object UsageGuardRecordRepository {
         } else {
             check(record.effectiveTargetKey == record.appId)
             val profile = DbSet.usageGuardAppProfileDao.getByAppId(record.appId)
+            windowStatus = evaluateWindow(profile, System.currentTimeMillis(), zoneId)
             mode = profile?.grantMode ?: defaultMode
             UsageGuardQuotaPolicy.effectiveLimit(
                 profile?.dailyMaxRequests, profile?.dailyMaxMinutes,
@@ -78,7 +101,7 @@ object UsageGuardRecordRepository {
         }
         check(record.reasonText.length >= settings.usageGuardMinReasonLength)
         submitInTransaction(DbSet.usageGuardRecordDao, record.copy(grantMode = mode), replacedAt, limit,
-            record.requestedAt, ZoneId.systemDefault())
+            record.requestedAt, zoneId, windowStatus)
     }
 
     suspend fun submitRequestWithinQuota(
@@ -98,7 +121,11 @@ object UsageGuardRecordRepository {
         quotaLimit: UsageGuardQuotaPolicy.QuotaLimit,
         nowEpochMs: Long,
         zoneId: ZoneId,
+        windowStatus: UsageGuardRequestWindowPolicy.WindowStatus? = null,
     ): SubmitRequestResult {
+        if (windowStatus != null && !windowStatus.isAllowed) {
+            return SubmitRequestResult.OutsideAllowedWindow(windowStatus)
+        }
         require(record.requestedDurationMinutes > 0)
         val status = readQuota(dao, record.effectiveTargetKey, quotaLimit, nowEpochMs, zoneId)
         val check = UsageGuardQuotaPolicy.checkRequestedDuration(record.requestedDurationMinutes, status)

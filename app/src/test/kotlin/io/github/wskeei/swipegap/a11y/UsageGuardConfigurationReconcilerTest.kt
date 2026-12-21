@@ -1,5 +1,6 @@
 package io.github.wskeei.swipegap.a11y
 
+import io.github.wskeei.swipegap.util.UsageGuardRequestWindowPolicy
 import io.github.wskeei.swipegap.data.UsageGuardAppProfile
 import io.github.wskeei.swipegap.store.SettingsStore
 import io.github.wskeei.swipegap.util.UsageGuardPolicy
@@ -8,6 +9,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class UsageGuardConfigurationReconcilerTest {
+    @Test
+    fun windowChangesTriggerReconciliationOncePerSnapshot() {
+        var calls = 0
+        val reconciler = UsageGuardConfigurationReconciler { calls++ }
+        val window = UsageGuardRequestWindowPolicy.AllowedRequestWindow("12:00", "13:00")
+        val settings = settings(true)
+        val defaults = settings.copy(usageGuardDefaultAllowedRequestWindows = listOf(window))
+        val app = UsageGuardAppProfile("example")
+        val custom = app.copy(requestWindowMode = UsageGuardRequestWindowPolicy.WINDOW_MODE_CUSTOM)
+        val configured = custom.copy(allowedRequestWindowsJson = UsageGuardRequestWindowPolicy.encodeWindows(listOf(window)))
+        reconciler.accept(UsageGuardRuntimeConfiguration.from(settings, listOf(app)))
+        for (profile in listOf(app, custom, configured, configured.copy(updatedAt = 0))) {
+            reconciler.accept(UsageGuardRuntimeConfiguration.from(defaults, listOf(profile)))
+        }
+        assertEquals(4, calls)
+        assertEquals(listOf(window), configured.allowedRequestWindows)
+    }
+
     @Test
     fun firstPersistedSnapshotTriggersCurrentAppReconciliation() {
         val reasons = mutableListOf<String>()

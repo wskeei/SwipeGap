@@ -57,7 +57,7 @@ object FocusModeEngine {
         return focus.active && packageName !in focus.whitelist
     }
 
-    private val focusFlow = combine(activeSessionFlow, enabledRulesFlow, scheduleClock) { session, rules, _ ->
+    internal val focusFlow = combine(activeSessionFlow, enabledRulesFlow, scheduleClock) { session, rules, _ ->
         effectiveFocus(session, rules, LocalDateTime.now(), System.currentTimeMillis())
     }.stateIn(appScope, SharingStarted.Eagerly, EffectiveFocus())
 

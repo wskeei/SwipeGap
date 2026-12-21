@@ -1,5 +1,6 @@
 package io.github.wskeei.swipegap.a11y
 
+import io.github.wskeei.swipegap.util.UsageGuardRequestWindowPolicy
 import io.github.wskeei.swipegap.data.UsageGuardAppProfile
 import io.github.wskeei.swipegap.store.SettingsStore
 
@@ -15,6 +16,7 @@ internal data class UsageGuardRuntimeConfiguration(
     val profiles: List<AppProfile>,
     val defaultDailyMaxRequests: Int? = null,
     val defaultDailyMaxMinutes: Int? = null,
+    val defaultAllowedRequestWindows: List<UsageGuardRequestWindowPolicy.AllowedRequestWindow> = emptyList(),
 ) {
     data class AppProfile(
         val appId: String,
@@ -23,6 +25,8 @@ internal data class UsageGuardRuntimeConfiguration(
         val grantMode: Int,
         val dailyMaxRequests: Int? = null,
         val dailyMaxMinutes: Int? = null,
+        val requestWindowMode: Int = UsageGuardRequestWindowPolicy.WINDOW_MODE_FOLLOW_DEFAULT,
+        val allowedRequestWindowsJson: String = "",
     )
 
     companion object {
@@ -36,6 +40,7 @@ internal data class UsageGuardRuntimeConfiguration(
                 defaultGrantMode = settings.usageGuardDefaultGrantMode,
                 defaultDailyMaxRequests = settings.usageGuardDefaultDailyMaxRequests,
                 defaultDailyMaxMinutes = settings.usageGuardDefaultDailyMaxMinutes,
+                defaultAllowedRequestWindows = settings.usageGuardDefaultAllowedRequestWindows,
                 profiles = profiles
                     .map { profile ->
                         AppProfile(
@@ -43,6 +48,8 @@ internal data class UsageGuardRuntimeConfiguration(
                             selectedTarget = profile.selectedTarget,
                             globalWhitelist = profile.globalWhitelist,
                             grantMode = profile.grantMode,
+                            requestWindowMode = profile.requestWindowMode,
+                            allowedRequestWindowsJson = profile.allowedRequestWindowsJson,
                             dailyMaxRequests = profile.dailyMaxRequests,
                             dailyMaxMinutes = profile.dailyMaxMinutes,
                         )

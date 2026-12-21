@@ -33,7 +33,7 @@ class HomeOverviewPolicyTest {
         listOf(
             Triple(off.copy(issue = null), Status.Checking, Action.Details),
             Triple(off.copy(issue = Issue.Switching, paused = true), Status.Switching, Action.Wait),
-            Triple(off.copy(paused = true), Status.Paused, Action.Details),
+            Triple(off.copy(paused = true), Status.Paused, Action.PauseAllowlist),
             Triple(off.copy(a11yAccessBlocked = true), Status.Restricted, Action.AppOps),
             Triple(off, Status.AuthorizeAccessibility, Action.EnableService),
             Triple(off.copy(a11yEnabled = true), Status.RepairAccessibility, Action.EnableService),
@@ -51,7 +51,22 @@ class HomeOverviewPolicyTest {
             val result = HomeOverviewPolicy.evaluate(input)
             assertEquals(status, result.status)
             assertEquals(action, result.action)
+            val expected = when (status) {
+                Status.Ready -> HomeOverviewPolicy.LayoutPriority.BriefingHero
+                Status.Focusing -> HomeOverviewPolicy.LayoutPriority.FocusHero
+                Status.FirstRule -> HomeOverviewPolicy.LayoutPriority.SetupHero
+                else -> HomeOverviewPolicy.LayoutPriority.RecoveryHero
+            }
+            assertEquals(expected, result.layoutPriority)
         }
+    }
+
+    @Test
+    fun directProblemRequiresExactlyOneSecondaryIssue() {
+        val single = off.copy(subscriptionFailed = true)
+        assertEquals(null, HomeOverviewPolicy.evaluate(off).directOtherProblem)
+        assertEquals(Problem.Subscription, HomeOverviewPolicy.evaluate(single).directOtherProblem)
+        assertEquals(null, HomeOverviewPolicy.evaluate(single.copy(notificationFailed = true)).directOtherProblem)
     }
 
     @Test

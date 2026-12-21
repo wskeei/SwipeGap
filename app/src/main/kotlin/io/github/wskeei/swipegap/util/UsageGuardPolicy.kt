@@ -38,6 +38,8 @@ object UsageGuardPolicy {
         val dailyMaxRequests: Int? = null,
         val dailyMaxMinutes: Int? = null,
         val lockEndTime: Long = 0L,
+        val requestWindowMode: Int = UsageGuardRequestWindowPolicy.WINDOW_MODE_FOLLOW_DEFAULT,
+        val allowedRequestWindowsJson: String = "",
     )
 
     data class RequestValidationResult(

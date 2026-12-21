@@ -97,7 +97,8 @@ fun RawSubscription.RawGroupProps.toGroupState(
 
 suspend fun batchUpdateGroupEnable(
     groups: Collection<ShowGroupState>,
-    enable: Boolean?
+    enable: Boolean?,
+    allowLockedEnable: Boolean = false
 ): List<Pair<ShowGroupState, SubsConfig>> {
     val diffDataList = groups.map { g ->
         if (g.groupKey == null) return@map null
@@ -116,7 +117,7 @@ suspend fun batchUpdateGroupEnable(
         val categoryConfig = g.queryCategoryConfig()
 
         // Disable modifying locked rules in batch operations
-        if (io.github.wskeei.swipegap.util.FocusLockUtils.isRuleLocked(g.subsId, g.appId, g.groupKey)) {
+        if (!(allowLockedEnable && enable == true) && io.github.wskeei.swipegap.util.FocusLockUtils.isRuleLocked(g.subsId, g.appId, g.groupKey)) {
             return@map null
         }
 

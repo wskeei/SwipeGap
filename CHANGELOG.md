@@ -6,6 +6,18 @@ All notable SwipeGap changes are documented here. The format follows
 
 ## [Unreleased]
 
+### 中文
+
+- 首页以「今日简报」为主，保留正在专注时的状态和权限异常时的修复入口。
+- 重做「知止」的订阅中心与统一详情，集中查看和管理订阅、应用与规则。
+- 重做使用申请配置页，支持按星期和时间设置允许申请的时段；已有配置升级后默认沿用原行为，打开时段限制需主动设置。
+
+### English
+
+- The home screen leads with Today’s Brief while keeping active focus status and permission recovery easy to find.
+- Redesigned the subscription hub and unified detail view in Pause, bringing subscription, app, and rule controls together.
+- Redesigned Usage Guard settings and added allowed request hours by weekday and time. Existing settings keep their behavior on upgrade; configure a schedule to opt in.
+
 ## [4.0.0] - 2026-12-20
 
 ### 中文

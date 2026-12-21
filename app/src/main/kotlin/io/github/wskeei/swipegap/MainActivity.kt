@@ -123,6 +123,8 @@ import io.github.wskeei.swipegap.ui.SubsAppGroupListPage
 import io.github.wskeei.swipegap.ui.SubsAppGroupListRoute
 import io.github.wskeei.swipegap.ui.SubsAppListPage
 import io.github.wskeei.swipegap.ui.SubsAppListRoute
+import io.github.wskeei.swipegap.ui.SubscriptionDetailPage
+import io.github.wskeei.swipegap.ui.SubscriptionDetailRoute
 import io.github.wskeei.swipegap.ui.SubsCategoryGroupPage
 import io.github.wskeei.swipegap.ui.SubsCategoryGroupRoute
 import io.github.wskeei.swipegap.ui.SubsCategoryPage
@@ -313,6 +315,7 @@ class MainActivity : ComponentActivity() {
                             entry<EditBlockAppListRoute> { EditBlockAppListPage() }
                             entry<SlowGroupRoute> { SlowGroupPage() }
                             entry<SubsAppListRoute> { SubsAppListPage(it) }
+                            entry<SubscriptionDetailRoute> { SubscriptionDetailPage(it) }
                             entry<SubsCategoryRoute> { SubsCategoryPage(it) }
                             entry<SubsGlobalGroupListRoute> { SubsGlobalGroupListPage(it) }
                             entry<SubsGlobalGroupExcludeRoute> { SubsGlobalGroupExcludePage(it) }

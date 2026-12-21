@@ -109,7 +109,13 @@ import io.github.wskeei.swipegap.util.SelfControlElapsedPolicy
 import io.github.wskeei.swipegap.util.SelfControlInsightWindowPolicy
 import io.github.wskeei.swipegap.util.UsageGuardPolicy
 import io.github.wskeei.swipegap.util.UsageGuardQuotaPolicy
+import io.github.wskeei.swipegap.util.UsageGuardRequestWindowPolicy
 import io.github.wskeei.swipegap.util.UsageGuardUiStatePolicy
+import io.github.wskeei.swipegap.data.formatWeekdays
+import io.github.wskeei.swipegap.data.parseTimeOrNull
+import io.github.wskeei.swipegap.data.parseWeekdays
+import java.time.Instant
+import java.time.format.DateTimeFormatter
 import io.github.wskeei.swipegap.widget.UsageGuardReviewWidget
 import java.time.ZoneId
 
@@ -324,11 +330,28 @@ class UsageGuardRequestOverlayService : LifecycleService(), SavedStateRegistryOw
                         .collectAsState(initial = emptyList())
                     val settings by storeFlow.collectAsState()
                     val isWindowBlurActive by blurController.isWindowBlurActiveFlow.collectAsState()
+                    val profiles by UsageGuardEngine.appProfilesFlow.collectAsState()
+                    val profile = remember(profiles, appId) { profiles.firstOrNull { it.appId == appId } }
+                    val windows = remember(profile?.allowedRequestWindowsJson) { profile?.allowedRequestWindows.orEmpty() }
+                    val zone = ZoneId.systemDefault()
+                    val liveWindowStatus = remember(
+                        isRuleRequest, profile?.requestWindowMode, windows,
+                        settings.usageGuardDefaultAllowedRequestWindows, nowEpochMs / 60_000L, zone,
+                    ) {
+                        if (isRuleRequest) null else UsageGuardRequestWindowPolicy.evaluate(
+                            appMode = profile?.requestWindowMode ?: UsageGuardRequestWindowPolicy.WINDOW_MODE_FOLLOW_DEFAULT,
+                            appWindows = windows,
+                            defaultWindows = settings.usageGuardDefaultAllowedRequestWindows,
+                            nowEpochMs = nowEpochMs,
+                            zoneId = zone,
+                        )
+                    }
                     UsageGuardRequestContent(
                         appId = appId,
                         appName = appName,
                         isRuleRequest = isRuleRequest,
                         quotaStatus = quotaStatus,
+                        windowStatus = liveWindowStatus,
                         tags = tags,
                         grantMode = grantMode,
                         minReasonLength = settings.usageGuardMinReasonLength,
@@ -381,22 +404,33 @@ class UsageGuardRequestOverlayService : LifecycleService(), SavedStateRegistryOw
                                     }
                                     withContext(Dispatchers.Main) {
                                         result.onSuccess { submission ->
-                                            if (submission is SubmitRequestResult.QuotaExceeded) {
-                                                isSubmitting = false
-                                                quotaStatus = submission.status
-                                                submitError = if (submission.status.isExhausted) {
-                                                    null
-                                                } else {
-                                                    app.getString(
-                                                        R.string.i18n_overlay_usage_quota_remaining,
-                                                        submission.status.remainingMinutes ?: 0,
-                                                    )
+                                            when (submission) {
+                                                is SubmitRequestResult.OutsideAllowedWindow -> {
+                                                    isSubmitting = false
+                                                    // Use the live clock and configuration; a denial is not permanent.
+                                                    nowEpochMs = System.currentTimeMillis()
+                                                    submitError = null
+                                                    return@onSuccess
                                                 }
-                                                return@onSuccess
+                                                is SubmitRequestResult.QuotaExceeded -> {
+                                                    isSubmitting = false
+                                                    quotaStatus = submission.status
+                                                    submitError = if (submission.status.isExhausted) {
+                                                        null
+                                                    } else {
+                                                        app.getString(
+                                                            R.string.i18n_overlay_usage_quota_remaining,
+                                                            submission.status.remainingMinutes ?: 0,
+                                                        )
+                                                    }
+                                                    return@onSuccess
+                                                }
+                                                is SubmitRequestResult.Accepted -> {
+                                                    UsageGuardReviewWidget.refreshAll(applicationContext)
+                                                    UsageGuardEngine.onRequestGranted(targetKey, appId)
+                                                    stopSelf()
+                                                }
                                             }
-                                            UsageGuardReviewWidget.refreshAll(applicationContext)
-                                            UsageGuardEngine.onRequestGranted(targetKey, appId)
-                                            stopSelf()
                                         }.onFailure {
                                             isSubmitting = false
                                             submitError = app.getString(R.string.i18n_overlay_could_not_save_this_request_try_again_later)
@@ -507,6 +541,7 @@ private fun UsageGuardRequestContent(
     appName: String,
     isRuleRequest: Boolean = false,
     quotaStatus: UsageGuardQuotaPolicy.QuotaStatus? = null,
+    windowStatus: UsageGuardRequestWindowPolicy.WindowStatus? = null,
     tags: List<UsageGuardTag>,
     grantMode: Int,
     minReasonLength: Int,
@@ -591,19 +626,32 @@ private fun UsageGuardRequestContent(
     )
 
     val isStrictMode = grantMode == UsageGuardPolicy.GRANT_MODE_STRICT
+    val isWindowBlocked = windowStatus != null && !windowStatus.isAllowed
     val isQuotaExhausted = quotaStatus?.isExhausted == true
     val (modeBadgeBg, modeBadgeFg) = when {
+        isWindowBlocked -> overlaySemanticWarningContainer()
         isQuotaExhausted -> overlaySemanticWarningContainer()
         isStrictMode -> overlaySemanticWarningContainer()
         else -> cs.primaryContainer to cs.onPrimaryContainer
     }
     val headerBadgeText = when {
+        isWindowBlocked -> app.getString(R.string.i18n_overlay_usage_window_blocked_badge)
         isQuotaExhausted -> app.getString(R.string.i18n_overlay_usage_quota_exhausted)
         isRuleRequest -> app.getString(R.string.i18n_overlay_rule_request_badge)
         isStrictMode -> app.getString(R.string.i18n_overlay_strict_mode)
         else -> app.getString(R.string.i18n_overlay_normal_mode)
     }
     val headerSubtitle = when {
+        isWindowBlocked -> {
+            val next = windowStatus?.nextAllowedAtEpochMs?.let {
+                formatOverlayNextAllowedTime(it, nowEpochMs)
+            }
+            if (next != null) {
+                app.getString(R.string.i18n_overlay_usage_window_next_open, next)
+            } else {
+                app.getString(R.string.i18n_overlay_usage_window_always_blocked_title)
+            }
+        }
         isQuotaExhausted -> app.getString(R.string.i18n_overlay_usage_quota_reset_tomorrow)
         isRuleRequest -> app.getString(R.string.i18n_overlay_rule_request_subtitle)
         isStrictMode -> app.getString(R.string.i18n_overlay_usage_request_request_again_after_leaving)
@@ -614,6 +662,7 @@ private fun UsageGuardRequestContent(
     LiquidGlassOverlayBackdrop(
         isWindowBlurActive = isWindowBlurActive,
         accentColor = when {
+            isWindowBlocked -> overlaySemanticWarningColor()
             isQuotaExhausted -> overlaySemanticWarningColor()
             isStrictMode -> cs.secondary
             else -> cs.primary
@@ -670,12 +719,34 @@ private fun UsageGuardRequestContent(
                         defaultInsightExpanded = false,
                     )
 
+                    // Allowed Window Status Strip (when restricted but currently open)
+                    if (windowStatus != null && windowStatus.isRestricted && windowStatus.isAllowed) {
+                        windowStatus.activeWindow?.let { active ->
+                            val (posBg, posFg) = overlaySemanticPositiveContainer()
+                            OverlayStatusPill(
+                                text = app.getString(
+                                    R.string.i18n_overlay_usage_window_open_pill,
+                                    "${active.startTime}-${active.endTime}",
+                                ),
+                                containerColor = posBg,
+                                contentColor = posFg,
+                                leadingIcon = PerfIcon.Schedule,
+                            )
+                        }
+                    }
+
                     // Daily Quota Status Strip (when count or total-minute cap is configured)
-                    if (quotaStatus != null && quotaStatus.limit.hasAnyLimit) {
+                    if (!isWindowBlocked && quotaStatus != null && quotaStatus.limit.hasAnyLimit) {
                         UsageQuotaStatusPanel(quotaStatus = quotaStatus)
                     }
 
-                    if (quotaStatus != null && quotaStatus.isExhausted) {
+                    if (isWindowBlocked && windowStatus != null) {
+                        UsageWindowBlockedPanel(
+                            windowStatus = windowStatus,
+                            nowEpochMs = nowEpochMs,
+                            onDismiss = onCancel,
+                        )
+                    } else if (quotaStatus != null && quotaStatus.isExhausted) {
                         UsageQuotaExhaustedPanel(
                             quotaStatus = quotaStatus,
                             isRuleRequest = isRuleRequest,
@@ -1176,5 +1247,108 @@ private fun UsageQuotaExhaustedPanel(
                 app.getString(R.string.i18n_overlay_return_to_home)
             },
         )
+    }
+}
+
+private val overlayWindowTimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+private val overlayWindowDateTimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("MM-dd HH:mm")
+
+private fun formatOverlayNextAllowedTime(
+    nextEpochMs: Long,
+    nowEpochMs: Long,
+    zoneId: ZoneId = ZoneId.systemDefault(),
+): String {
+    val target = Instant.ofEpochMilli(nextEpochMs).atZone(zoneId)
+    val now = Instant.ofEpochMilli(nowEpochMs).atZone(zoneId)
+    val timeText = target.format(overlayWindowTimeFormatter)
+    return when (target.toLocalDate()) {
+        now.toLocalDate() -> app.getString(R.string.i18n_overlay_today, timeText)
+        now.toLocalDate().plusDays(1) -> app.getString(R.string.i18n_overlay_usage_window_tomorrow, timeText)
+        else -> target.format(overlayWindowDateTimeFormatter)
+    }
+}
+
+@Composable
+private fun UsageWindowBlockedPanel(
+    windowStatus: UsageGuardRequestWindowPolicy.WindowStatus,
+    nowEpochMs: Long,
+    onDismiss: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val title = if (windowStatus.isAlwaysBlocked) {
+        app.getString(R.string.i18n_overlay_usage_window_always_blocked_title)
+    } else {
+        app.getString(R.string.i18n_overlay_usage_window_blocked_title)
+    }
+    val description = if (windowStatus.isAlwaysBlocked) {
+        app.getString(R.string.i18n_overlay_usage_window_always_blocked_desc)
+    } else {
+        app.getString(R.string.i18n_overlay_usage_window_blocked_desc)
+    }
+
+    OverlayInsetPanel(
+        padding = 16.dp,
+        accentBorderColor = overlaySemanticWarningColor().copy(alpha = 0.65f),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = cs.onSurface,
+            )
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodyMedium,
+                color = cs.onSurfaceVariant,
+            )
+            windowStatus.nextAllowedAtEpochMs?.let { nextMs ->
+                val (warnBg, warnFg) = overlaySemanticWarningContainer()
+                OverlayStatusPill(
+                    text = app.getString(
+                        R.string.i18n_overlay_usage_window_next_open,
+                        formatOverlayNextAllowedTime(nextMs, nowEpochMs),
+                    ),
+                    containerColor = warnBg,
+                    contentColor = warnFg,
+                    leadingIcon = PerfIcon.Schedule,
+                )
+            }
+            if (windowStatus.configuredWindows.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = app.getString(R.string.i18n_overlay_usage_window_allowed_list_title),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = cs.onSurfaceVariant,
+                    )
+                    windowStatus.configuredWindows.forEach { window ->
+                        val start = parseTimeOrNull(window.startTime)
+                        val end = parseTimeOrNull(window.endTime)
+                        val range = if (start != null && end != null && start > end) {
+                            "${window.startTime} - ${app.getString(R.string.i18n_overlay_usage_window_tomorrow, window.endTime)}"
+                        } else {
+                            "${window.startTime} - ${window.endTime}"
+                        }
+                        val days = formatWeekdays(parseWeekdays(window.daysOfWeek))
+                        Text(
+                            text = "$range · $days",
+                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                            color = cs.onSurface,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    LiquidGlassButton(
+        onClick = onDismiss,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(50.dp),
+    ) {
+        Text(app.getString(R.string.i18n_overlay_return_to_home))
     }
 }

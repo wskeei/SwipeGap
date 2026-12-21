@@ -7,23 +7,36 @@ import io.github.wskeei.swipegap.ui.home.HomeOverviewPolicy.Action
 import io.github.wskeei.swipegap.ui.home.HomeOverviewPolicy.Configuration
 import io.github.wskeei.swipegap.ui.home.HomeOverviewPolicy.Decision
 import io.github.wskeei.swipegap.ui.home.HomeOverviewPolicy.Facts
+import io.github.wskeei.swipegap.ui.home.HomeOverviewPolicy.LayoutPriority
 import io.github.wskeei.swipegap.ui.home.HomeOverviewPolicy.Problem
 import io.github.wskeei.swipegap.ui.home.HomeOverviewPolicy.Status
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 
 internal object HomeOverviewUiMapper {
     const val SECONDARY_ACTION_VIEW_FOCUS = "view_focus"
     const val SECONDARY_ACTION_OTHER_ISSUES = "other_issues"
     const val SECONDARY_ACTION_RUNTIME_DETAILS = "runtime_details"
-    const val SECONDARY_ACTION_MANAGE_RULES = "manage_rules"
 
     fun map(
         resources: Resources,
         facts: Facts,
         decision: Decision,
         brief: HomeBrief,
+        focusSummary: HomeFocusSummary? = null,
+        zoneId: ZoneId = ZoneId.systemDefault(),
     ): HomeOverviewUiState {
         val hasOtherProblems = decision.otherProblems.isNotEmpty()
         val hasConfiguredRules = facts.configuration == Configuration.Configured
+
+        val layoutMode = when (decision.layoutPriority) {
+            LayoutPriority.BriefingHero -> HomeOverviewLayoutMode.BriefingHero
+            LayoutPriority.FocusHero -> HomeOverviewLayoutMode.FocusHero
+            LayoutPriority.SetupHero -> HomeOverviewLayoutMode.SetupHero
+            LayoutPriority.RecoveryHero -> HomeOverviewLayoutMode.RecoveryHero
+        }
 
         val statusTone = when (decision.status) {
             Status.Checking -> HomeOverviewStatusTone.Checking
@@ -160,11 +173,43 @@ internal object HomeOverviewUiMapper {
             }
         }
 
+        val compactStatusText = if (hasOtherProblems) {
+            resources.getString(
+                R.string.home_overview_ready_compact_with_issues,
+                formatProblemNames(resources, decision.otherProblems),
+            )
+        } else {
+            resources.getString(
+                if (facts.useA11yBranch) {
+                    R.string.home_overview_ready_compact_a11y
+                } else {
+                    R.string.home_overview_ready_compact_automation
+                },
+            )
+        }
+
+        val compactStatusClickLabel = if (decision.directOtherProblem != null) {
+            problemActionLabel(resources, decision.directOtherProblem!!)
+        } else {
+            resources.getString(R.string.home_overview_open_runtime_details)
+        }
+
         val primaryAction = mapPrimaryAction(
             resources = resources,
             facts = facts,
             decision = decision,
         )
+
+        val focusHero = if (layoutMode == HomeOverviewLayoutMode.FocusHero) {
+            mapFocusHero(
+                resources = resources,
+                focusSummary = focusSummary,
+                fallbackMeta = statusDescription,
+                zoneId = zoneId,
+            )
+        } else {
+            null
+        }
 
         val statusNotice = when (decision.status) {
             Status.Restricted,
@@ -181,17 +226,11 @@ internal object HomeOverviewUiMapper {
                 null
             }
 
-            Status.Focusing,
-            Status.FirstRule,
-            -> if (hasOtherProblems) {
-                resources.getString(R.string.home_actions_other_issues_notice)
-            } else {
-                null
-            }
-
             Status.Checking,
             Status.Switching,
             Status.OverlayMissing,
+            Status.Focusing,
+            Status.FirstRule,
             Status.Ready,
             -> null
         }
@@ -199,17 +238,60 @@ internal object HomeOverviewUiMapper {
         val secondaryActions = buildSecondaryActions(
             resources = resources,
             decision = decision,
+            layoutMode = layoutMode,
         )
 
         return HomeOverviewUiState(
+            layoutMode = layoutMode,
             statusTone = statusTone,
             statusBadge = statusBadge,
             statusTitle = statusTitle,
             statusDescription = statusDescription,
+            compactStatusText = compactStatusText,
+            compactStatusClickLabel = compactStatusClickLabel,
             primaryAction = primaryAction,
+            focusHero = focusHero,
             statusNotice = statusNotice,
             secondaryActions = secondaryActions,
             todayBriefing = brief.toTodayBriefingUiState(),
+        )
+    }
+
+    private fun mapFocusHero(
+        resources: Resources,
+        focusSummary: HomeFocusSummary?,
+        fallbackMeta: String,
+        zoneId: ZoneId,
+    ): HomeFocusHeroUiState {
+        val baseLabel = focusSummary?.ruleName?.takeIf { it.isNotBlank() }
+            ?: resources.getString(R.string.home_overview_focus_header_manual)
+        val isLocked = focusSummary?.isLocked == true
+        val headerLabel = if (isLocked) {
+            resources.getString(R.string.home_overview_focus_header_locked, baseLabel)
+        } else {
+            baseLabel
+        }
+
+        val metaParts = buildList {
+            focusSummary?.endEpochMs?.let { endMs ->
+                val formatter = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
+                    .withLocale(resources.configuration.locales.get(0))
+                val formattedEnd = Instant.ofEpochMilli(endMs).atZone(zoneId).format(formatter)
+                add(resources.getString(R.string.home_overview_focus_ends_at, formattedEnd))
+            }
+            if (focusSummary != null) {
+                add(resources.getString(R.string.home_overview_focus_allowed_apps, focusSummary.whitelistCount))
+            }
+        }
+        val metaSeparator = resources.getString(R.string.home_overview_focus_meta_separator)
+        val metaText = metaParts.takeIf { it.isNotEmpty() }?.joinToString(metaSeparator) ?: fallbackMeta
+
+        return HomeFocusHeroUiState(
+            headerLabel = headerLabel,
+            isLocked = isLocked,
+            endEpochMs = focusSummary?.endEpochMs,
+            metaText = metaText,
+            fallbackRemainingText = resources.getString(R.string.home_overview_focus_remaining_fallback),
         )
     }
 
@@ -227,6 +309,11 @@ internal object HomeOverviewUiMapper {
         Action.Details -> HomeOverviewPrimaryAction(
             label = resources.getString(R.string.home_actions_open_details),
             onClickLabel = resources.getString(R.string.home_overview_open_runtime_details),
+        )
+
+        Action.PauseAllowlist -> HomeOverviewPrimaryAction(
+            label = resources.getString(R.string.home_details_manage_pause_allowlist),
+            onClickLabel = resources.getString(R.string.i18n_home_open_the_accessibility_allowlist),
         )
 
         Action.AppOps -> HomeOverviewPrimaryAction(
@@ -294,6 +381,7 @@ internal object HomeOverviewUiMapper {
     private fun buildSecondaryActions(
         resources: Resources,
         decision: Decision,
+        layoutMode: HomeOverviewLayoutMode,
     ): List<HomeOverviewSecondaryAction> = buildList {
         if (decision.showCurrentFocus) {
             add(
@@ -307,14 +395,22 @@ internal object HomeOverviewUiMapper {
             )
         }
 
-        if (decision.otherProblems.isNotEmpty()) {
+        // In compact-status modes (BriefingHero / FocusHero / SetupHero), secondary issues are
+        // already surfaced in the 1-line top status strip; in RecoveryHero there is no compact
+        // strip so render them inline right below the recovery card.
+        if (layoutMode == HomeOverviewLayoutMode.RecoveryHero && decision.otherProblems.isNotEmpty()) {
+            val single = decision.directOtherProblem
             add(
                 HomeOverviewSecondaryAction(
                     id = SECONDARY_ACTION_OTHER_ISSUES,
                     label = resources.getString(R.string.home_overview_secondary_other_issues),
                     supportingText = formatOtherProblems(resources, decision.otherProblems),
                     icon = PerfIcon.WarningAmber,
-                    onClickLabel = resources.getString(R.string.home_overview_secondary_other_issues_label),
+                    onClickLabel = if (single != null) {
+                        problemActionLabel(resources, single)
+                    } else {
+                        resources.getString(R.string.home_overview_secondary_other_issues_label)
+                    },
                 ),
             )
         } else if (decision.status == Status.Switching) {
@@ -328,26 +424,14 @@ internal object HomeOverviewUiMapper {
                 ),
             )
         }
-
-        if (decision.status == Status.Ready || decision.status == Status.Focusing) {
-            add(
-                HomeOverviewSecondaryAction(
-                    id = SECONDARY_ACTION_MANAGE_RULES,
-                    label = resources.getString(R.string.home_overview_secondary_manage_rules),
-                    supportingText = resources.getString(R.string.home_overview_secondary_manage_rules_supporting),
-                    icon = PerfIcon.Lock,
-                    onClickLabel = resources.getString(R.string.home_overview_secondary_manage_rules_label),
-                ),
-            )
-        }
     }
 
-    private fun formatOtherProblems(
+    private fun formatProblemNames(
         resources: Resources,
         problems: List<Problem>,
     ): String {
         val separator = resources.getString(R.string.home_actions_problem_separator)
-        val names = problems.joinToString(separator) { problem ->
+        return problems.joinToString(separator) { problem ->
             when (problem) {
                 Problem.AppOps -> resources.getString(R.string.home_actions_problem_app_ops)
                 Problem.Overlay -> resources.getString(R.string.home_actions_problem_overlay)
@@ -356,7 +440,25 @@ internal object HomeOverviewUiMapper {
                 Problem.Subscription -> resources.getString(R.string.home_actions_problem_subscription)
             }
         }
-        return resources.getString(R.string.home_actions_other_issues_supporting_format, names)
+    }
+
+    private fun formatOtherProblems(
+        resources: Resources,
+        problems: List<Problem>,
+    ): String = resources.getString(
+        R.string.home_actions_other_issues_supporting_format,
+        formatProblemNames(resources, problems),
+    )
+
+    private fun problemActionLabel(
+        resources: Resources,
+        problem: Problem,
+    ): String = when (problem) {
+        Problem.AppOps -> resources.getString(R.string.i18n_home_open_restricted_settings_help)
+        Problem.Overlay -> resources.getString(R.string.i18n_home_open_overlay_permission_settings)
+        Problem.NotificationPermission -> resources.getString(R.string.home_details_notification_permission_action)
+        Problem.Notification -> resources.getString(R.string.home_details_open_notification_settings)
+        Problem.Subscription -> resources.getString(R.string.home_details_open_pause_subscriptions)
     }
 
     fun HomeBrief.toTodayBriefingUiState(): HomeTodayBriefingUiState = when (this) {

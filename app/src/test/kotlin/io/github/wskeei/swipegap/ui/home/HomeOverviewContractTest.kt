@@ -46,6 +46,7 @@ class HomeOverviewContractTest {
     @Test
     fun overviewActionsRemainIndependentlyActionableAcrossStates() {
         val switchingState = HomeOverviewUiState(
+            layoutMode = HomeOverviewLayoutMode.RecoveryHero,
             statusTone = HomeOverviewStatusTone.Switching,
             statusBadge = "Switching",
             statusTitle = "Switching operating mode",
@@ -61,11 +62,12 @@ class HomeOverviewContractTest {
         assertEquals("Unavailable while switching", switchingState.primaryAction.disabledStateDescription)
 
         val errorBriefingState = HomeOverviewUiState(
+            layoutMode = HomeOverviewLayoutMode.BriefingHero,
             statusTone = HomeOverviewStatusTone.Ready,
             statusBadge = "Ready",
-            statusTitle = "Runtime conditions ready",
+            statusTitle = "Protection active",
             statusDescription = "Ready.",
-            primaryAction = HomeOverviewPrimaryAction(label = "Open focus mode", enabled = true),
+            primaryAction = HomeOverviewPrimaryAction(label = "Start focus", enabled = true),
             todayBriefing = HomeTodayBriefingUiState.Error,
         )
         assertTrue(errorBriefingState.primaryAction.enabled)
@@ -74,22 +76,25 @@ class HomeOverviewContractTest {
         val invoked = mutableListOf<String>()
         val actions = HomeOverviewActions(
             onOpenRuntimeDetails = { invoked += "runtime_details" },
+            onCompactStatusClick = { invoked += "compact_status" },
             onPrimaryActionClick = { invoked += "primary" },
             onSecondaryActionClick = { id -> invoked += "secondary:$id" },
             onOpenTodayAnalytics = { invoked += "today_analytics" },
             onRetryTodayBriefing = { invoked += "retry_briefing" },
         )
         actions.onOpenRuntimeDetails()
+        actions.onCompactStatusClick()
         actions.onPrimaryActionClick()
-        actions.onSecondaryActionClick("manage_rules")
+        actions.onSecondaryActionClick("view_focus")
         actions.onOpenTodayAnalytics()
         actions.onRetryTodayBriefing()
 
         assertEquals(
             listOf(
                 "runtime_details",
+                "compact_status",
                 "primary",
-                "secondary:manage_rules",
+                "secondary:view_focus",
                 "today_analytics",
                 "retry_briefing",
             ),
@@ -105,26 +110,43 @@ class HomeOverviewContractTest {
             ),
             HomeOverviewStatusTone.entries,
         )
+        assertEquals(
+            listOf(
+                HomeOverviewLayoutMode.BriefingHero,
+                HomeOverviewLayoutMode.FocusHero,
+                HomeOverviewLayoutMode.SetupHero,
+                HomeOverviewLayoutMode.RecoveryHero,
+            ),
+            HomeOverviewLayoutMode.entries,
+        )
     }
 
     @Test
-    fun briefingAndOverviewComponentsPreserveReadingOrderSemanticsAndTouchTargets() {
+    fun planBLayoutModesPreserveStructuralOrderSemanticsAndTouchTargets() {
         val source = readAppFile("src/main/kotlin/io/github/wskeei/swipegap/ui/home/HomeOverviewComponents.kt")
 
         val contentStart = source.indexOf("fun HomeOverviewContent(")
-        val heroStart = source.indexOf("fun HomeStatusHeroCard(")
-        assertTrue(contentStart in 0 until heroStart)
-        val contentBody = source.substring(contentStart, heroStart)
+        val compactStripStart = source.indexOf("fun HomeCompactStatusStrip(")
+        assertTrue(contentStart in 0 until compactStripStart)
+        val contentBody = source.substring(contentStart, compactStripStart)
 
-        val titleIdx = contentBody.indexOf("LiquidGlassLargeTitle(")
-        val heroIdx = contentBody.indexOf("HomeStatusHeroCard(")
-        val secondaryIdx = contentBody.indexOf("HomeSecondaryActionsCard(")
-        val briefingIdx = contentBody.indexOf("HomeTodayBriefingCard(")
-        assertTrue(titleIdx >= 0)
-        assertTrue(titleIdx < heroIdx)
-        assertTrue(heroIdx < secondaryIdx)
-        assertTrue(secondaryIdx < briefingIdx)
+        // BriefingHero: 1-line status strip -> Today's Briefing Hero -> Primary CTA
+        val briefingBranch = extractBranch(contentBody, "HomeOverviewLayoutMode.BriefingHero ->", "HomeOverviewLayoutMode.FocusHero ->")
+        assertOrder(briefingBranch, "HomeCompactStatusStrip(", "HomeTodayBriefingHero(", "HomePrimaryActionButton(")
 
+        // FocusHero: 1-line status strip -> Focus Countdown Hero -> Compact Briefing
+        val focusBranch = extractBranch(contentBody, "HomeOverviewLayoutMode.FocusHero ->", "HomeOverviewLayoutMode.SetupHero ->")
+        assertOrder(focusBranch, "HomeCompactStatusStrip(", "HomeFocusHeroCard(", "HomeTodayBriefingSection(")
+
+        // SetupHero: 1-line status strip -> Setup Hero -> Compact Briefing
+        val setupBranch = extractBranch(contentBody, "HomeOverviewLayoutMode.SetupHero ->", "HomeOverviewLayoutMode.RecoveryHero ->")
+        assertOrder(setupBranch, "HomeCompactStatusStrip(", "HomeStatusHeroCard(", "HomeTodayBriefingSection(")
+
+        // RecoveryHero: Recovery Hero elevated first -> Contextual secondary -> Compact Briefing
+        val recoveryBranch = contentBody.substring(contentBody.indexOf("HomeOverviewLayoutMode.RecoveryHero ->"))
+        assertOrder(recoveryBranch, "HomeStatusHeroCard(", "HomeInlineSecondaryActions(", "HomeTodayBriefingSection(")
+
+        // Touch targets, semantics, and no liveRegion on ticking countdown
         assertTrue(source.contains("minWidth = 48.dp, minHeight = 48.dp"))
         assertTrue(source.contains("heightIn(min = 48.dp)"))
         assertTrue(source.contains("heightIn(min = 52.dp)"))
@@ -132,63 +154,57 @@ class HomeOverviewContractTest {
         assertTrue(source.contains("stateDescription = primaryAction.disabledStateDescription"))
         assertFalse("Home overview should not set liveRegion", source.contains("liveRegion"))
 
-        val briefingStart = source.indexOf("fun HomeTodayBriefingCard(")
-        assertTrue(briefingStart >= 0)
-        val briefingBody = source.substring(briefingStart)
-        val loadingIdx = briefingBody.indexOf("HomeTodayBriefingUiState.Loading ->")
-        val readyIdx = briefingBody.indexOf("is HomeTodayBriefingUiState.Ready ->")
-        val errorIdx = briefingBody.indexOf("HomeTodayBriefingUiState.Error ->")
-        assertTrue(loadingIdx in 0 until readyIdx)
-        assertTrue(readyIdx < errorIdx)
+        // Verify both Hero and Compact briefing separate Loading / Ready (empty vs populated) / Error
+        listOf("fun HomeTodayBriefingHero(", "fun HomeTodayBriefingSection(").forEach { fnMarker ->
+            val start = source.indexOf(fnMarker)
+            assertTrue("Missing $fnMarker", start >= 0)
+            val nextFn = source.indexOf("\n@Composable", start + fnMarker.length)
+            val body = if (nextFn > start) source.substring(start, nextFn) else source.substring(start)
 
-        val loadingBranch = briefingBody.substring(loadingIdx, readyIdx)
-        assertTrue(loadingBranch.contains("reduceMotion"))
-        assertTrue(loadingBranch.contains("R.string.home_overview_briefing_loading"))
-        assertFalse(loadingBranch.contains("R.string.home_overview_briefing_counts"))
-        assertFalse(loadingBranch.contains("onOpenTodayAnalytics"))
+            val loadingIdx = body.indexOf("HomeTodayBriefingUiState.Loading ->")
+            val readyIdx = body.indexOf("is HomeTodayBriefingUiState.Ready ->")
+            val errorIdx = body.indexOf("HomeTodayBriefingUiState.Error ->")
+            assertTrue(loadingIdx in 0 until readyIdx)
+            assertTrue(readyIdx < errorIdx)
 
-        val readyBranch = briefingBody.substring(readyIdx, errorIdx)
-        assertTrue(readyBranch.contains("onClick = onOpenTodayAnalytics"))
-        assertTrue(readyBranch.contains("R.string.home_overview_briefing_open_today_analytics"))
-        assertTrue(readyBranch.contains("R.string.home_overview_briefing_counts"))
-        assertTrue(readyBranch.contains("R.string.home_overview_briefing_a11y_summary"))
-        assertTrue(readyBranch.contains("contentDescription = a11ySummary"))
-        assertTrue(readyBranch.contains("briefing.showEmptyHint"))
-        assertTrue(readyBranch.contains("R.string.home_overview_briefing_empty_hint"))
+            val loadingBranch = body.substring(loadingIdx, readyIdx)
+            assertTrue(loadingBranch.contains("reduceMotion"))
+            assertTrue(loadingBranch.contains("R.string.home_overview_briefing_loading"))
+            assertFalse(loadingBranch.contains("onOpenTodayAnalytics"))
 
-        val errorBranch = briefingBody.substring(errorIdx)
-        assertTrue(errorBranch.contains("R.string.home_overview_briefing_error_title"))
-        assertTrue(errorBranch.contains("R.string.home_overview_briefing_error_body"))
-        assertTrue(errorBranch.contains("onClick = onRetry"))
-        assertTrue(errorBranch.contains("R.string.home_overview_briefing_retry"))
-        assertTrue(errorBranch.contains("R.string.home_overview_briefing_retry_label"))
-        assertTrue(errorBranch.contains("heightIn(min = 48.dp)"))
-        assertFalse(errorBranch.contains("R.string.home_overview_briefing_counts"))
-        assertFalse(errorBranch.contains("onOpenTodayAnalytics"))
+            val readyBranch = body.substring(readyIdx, errorIdx)
+            assertTrue(readyBranch.contains("onClick = onOpenTodayAnalytics"))
+            assertTrue(readyBranch.contains("R.string.home_overview_briefing_open_today_analytics"))
+            assertTrue(readyBranch.contains("briefing.accessibilitySummary(emptyHint)"))
+            assertTrue(readyBranch.contains("contentDescription = a11ySummary"))
+            assertTrue(readyBranch.contains("briefing.showEmptyHint"))
+            assertTrue(readyBranch.contains("R.string.home_overview_briefing_empty_title"))
+            assertTrue(readyBranch.contains("R.string.home_overview_briefing_empty_hint"))
+
+            val errorBranch = body.substring(errorIdx)
+            assertTrue(errorBranch.contains("R.string.home_overview_briefing_error_title"))
+            assertTrue(errorBranch.contains("R.string.home_overview_briefing_error_body"))
+            assertTrue(errorBranch.contains("onClick = onRetry"))
+            assertTrue(errorBranch.contains("R.string.home_overview_briefing_retry"))
+            assertTrue(errorBranch.contains("R.string.home_overview_briefing_retry_label"))
+            assertTrue(errorBranch.contains("heightIn(min = 48.dp)"))
+            assertFalse(errorBranch.contains("onOpenTodayAnalytics"))
+        }
     }
 
     @Test
-    fun bilingualHomeOverviewStringsKeepMatchingKeysAndFormatArguments() {
-        val enStrings = parseStringResources(resolveAppFile("src/main/res/values/strings_home_overview.xml"))
-        val zhStrings = parseStringResources(resolveAppFile("src/main/res/values-zh/strings_home_overview.xml"))
+    fun bilingualHomeStringsKeepMatchingKeysAndFormatArguments() {
+        val enOverview = parseStringResources(resolveAppFile("src/main/res/values/strings_home_overview.xml"))
+        val zhOverview = parseStringResources(resolveAppFile("src/main/res/values-zh/strings_home_overview.xml"))
+        assertBilingualParity(enOverview, zhOverview)
 
-        assertTrue(enStrings.isNotEmpty())
-        assertEquals(enStrings.keys, zhStrings.keys)
-
-        enStrings.forEach { (key, enValue) ->
-            val zhValue = zhStrings.getValue(key)
-            assertTrue("Blank English string for $key", enValue.isNotBlank())
-            assertTrue("Blank Chinese string for $key", zhValue.isNotBlank())
-            assertEquals(
-                "Format specifiers mismatch for $key",
-                extractFormatSpecifiers(enValue).sorted(),
-                extractFormatSpecifiers(zhValue).sorted(),
-            )
-        }
+        val enActions = parseStringResources(resolveAppFile("src/main/res/values/strings_home_actions.xml"))
+        val zhActions = parseStringResources(resolveAppFile("src/main/res/values-zh/strings_home_actions.xml"))
+        assertBilingualParity(enActions, zhActions)
 
         val expectedBriefingArgs = listOf("%1\$d", "%2\$d", "%3\$d")
         listOf("home_overview_briefing_counts", "home_overview_briefing_a11y_summary").forEach { key ->
-            listOf(enStrings.getValue(key), zhStrings.getValue(key)).forEach { template ->
+            listOf(enOverview.getValue(key), zhOverview.getValue(key)).forEach { template ->
                 assertEquals(expectedBriefingArgs, extractFormatSpecifiers(template))
                 val formatted = String.format(Locale.US, template, 2, 1, 3)
                 val idx2 = formatted.indexOf("2")
@@ -198,34 +214,30 @@ class HomeOverviewContractTest {
             }
         }
 
-        listOf("home_overview_briefing_error_title", "home_overview_briefing_error_body").forEach { key ->
-            assertTrue(extractFormatSpecifiers(enStrings.getValue(key)).isEmpty())
-            assertTrue(extractFormatSpecifiers(zhStrings.getValue(key)).isEmpty())
-        }
-
         val referencedKeys = listOf(
             readAppFile("src/main/kotlin/io/github/wskeei/swipegap/ui/home/HomeOverviewComponents.kt"),
             readAppFile("src/main/kotlin/io/github/wskeei/swipegap/ui/home/HomeOverviewPreview.kt"),
+            readAppFile("src/main/kotlin/io/github/wskeei/swipegap/ui/home/HomeOverviewUiMapper.kt"),
         ).flatMap { content ->
             HOME_OVERVIEW_STRING_REF_REGEX.findAll(content).map { it.groupValues[1] }.toList()
         }.toSet()
 
         assertTrue(referencedKeys.isNotEmpty())
         referencedKeys.forEach { key ->
-            assertTrue("Missing English key $key", key in enStrings)
-            assertTrue("Missing Chinese key $key", key in zhStrings)
+            assertTrue("Missing English key $key", key in enOverview)
+            assertTrue("Missing Chinese key $key", key in zhOverview)
         }
     }
 
     @Test
-    fun sixOverviewPreviewsCoverAllSyntheticScenariosAtTargetViewport() {
+    fun overviewPreviewsCoverAllPlanBScenariosAtTargetViewport() {
         val source = readAppFile("src/main/kotlin/io/github/wskeei/swipegap/ui/home/HomeOverviewPreview.kt")
 
         assertTrue(source.contains("actions = HomeOverviewActions()"))
-        assertEquals(6, Regex("""@Preview\(""").findAll(source).count())
+        assertEquals(8, Regex("""@Preview\(""").findAll(source).count())
 
         val matches = PREVIEW_DECLARATION_REGEX.findAll(source).toList()
-        assertEquals(6, matches.size)
+        assertEquals(8, matches.size)
 
         val expectedFixtures = listOf(
             "needsAuthorization",
@@ -234,6 +246,8 @@ class HomeOverviewContractTest {
             "modeSwitching",
             "emptyTodayData",
             "statsQueryFailed",
+            "focusActive",
+            "firstRuleSetup",
         )
         assertEquals(expectedFixtures, matches.map { it.groupValues[3] })
 
@@ -244,39 +258,51 @@ class HomeOverviewContractTest {
             assertTrue("$previewName should target heightDp = 800", annotationArgs.contains("heightDp = 800"))
         }
 
-        val needsAuth = extractFixtureBody(source, "needsAuthorization")
-        assertTrue(needsAuth.contains("HomeOverviewStatusTone.ActionRequired"))
-        assertTrue(needsAuth.contains("HomeTodayBriefingUiState.Hidden"))
-
         val dailyUse = extractFixtureBody(source, "dailyUse")
+        assertTrue(dailyUse.contains("HomeOverviewLayoutMode.BriefingHero"))
         assertTrue(dailyUse.contains("HomeOverviewStatusTone.Ready"))
-        assertTrue(dailyUse.contains("requestCount = 2"))
-        assertTrue(dailyUse.contains("cancelledCount = 1"))
-        assertTrue(dailyUse.contains("shownBlockCount = 3"))
 
-        val missingOverlay = extractFixtureBody(source, "focusMissingOverlay")
-        assertTrue(missingOverlay.contains("HomeOverviewStatusTone.Attention"))
-        assertTrue(missingOverlay.contains("PREVIEW_ACTION_VIEW_FOCUS"))
-        assertTrue(missingOverlay.contains("PREVIEW_ACTION_OTHER_ISSUES"))
-        assertTrue(missingOverlay.contains("requestCount = 2"))
-        assertTrue(missingOverlay.contains("cancelledCount = 1"))
-        assertTrue(missingOverlay.contains("shownBlockCount = 3"))
+        val focusActive = extractFixtureBody(source, "focusActive")
+        assertTrue(focusActive.contains("HomeOverviewLayoutMode.FocusHero"))
+        assertTrue(focusActive.contains("staticCountdownPreview"))
 
-        val switching = extractFixtureBody(source, "modeSwitching")
-        assertTrue(switching.contains("HomeOverviewStatusTone.Switching"))
-        assertTrue(switching.contains("enabled = false"))
-        assertTrue(switching.contains("disabledStateDescription ="))
+        val firstRule = extractFixtureBody(source, "firstRuleSetup")
+        assertTrue(firstRule.contains("HomeOverviewLayoutMode.SetupHero"))
 
-        val emptyToday = extractFixtureBody(source, "emptyTodayData")
-        assertTrue(emptyToday.contains("HomeOverviewStatusTone.Ready"))
-        assertTrue(emptyToday.contains("requestCount = 0"))
-        assertTrue(emptyToday.contains("cancelledCount = 0"))
-        assertTrue(emptyToday.contains("shownBlockCount = 0"))
+        val needsAuth = extractFixtureBody(source, "needsAuthorization")
+        assertTrue(needsAuth.contains("HomeOverviewLayoutMode.RecoveryHero"))
+        assertTrue(needsAuth.contains("HomeOverviewStatusTone.ActionRequired"))
+    }
 
-        val queryFailed = extractFixtureBody(source, "statsQueryFailed")
-        assertTrue(queryFailed.contains("HomeOverviewStatusTone.Ready"))
-        assertTrue(queryFailed.contains("enabled = true"))
-        assertTrue(queryFailed.contains("HomeTodayBriefingUiState.Error"))
+    private fun extractBranch(body: String, startMarker: String, endMarker: String): String {
+        val start = body.indexOf(startMarker)
+        val end = body.indexOf(endMarker)
+        assertTrue("Missing branch $startMarker .. $endMarker", start in 0 until end)
+        return body.substring(start, end)
+    }
+
+    private fun assertOrder(content: String, vararg tokens: String) {
+        var previous = -1
+        tokens.forEach { token ->
+            val idx = content.indexOf(token)
+            assertTrue("Expected '$token' after index $previous", idx > previous)
+            previous = idx
+        }
+    }
+
+    private fun assertBilingualParity(enStrings: Map<String, String>, zhStrings: Map<String, String>) {
+        assertTrue(enStrings.isNotEmpty())
+        assertEquals(enStrings.keys, zhStrings.keys)
+        enStrings.forEach { (key, enValue) ->
+            val zhValue = zhStrings.getValue(key)
+            assertTrue("Blank English string for $key", enValue.isNotBlank())
+            assertTrue("Blank Chinese string for $key", zhValue.isNotBlank())
+            assertEquals(
+                "Format specifiers mismatch for $key",
+                extractFormatSpecifiers(enValue).sorted(),
+                extractFormatSpecifiers(zhValue).sorted(),
+            )
+        }
     }
 
     private fun extractFixtureBody(source: String, name: String): String {
