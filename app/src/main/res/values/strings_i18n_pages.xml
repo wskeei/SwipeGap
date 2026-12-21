@@ -1006,4 +1006,24 @@
     <string name="i18n_pages_usage_mode_standard_short">Standard</string>
     <string name="i18n_pages_usage_override_add">Customize</string>
     <string name="i18n_pages_usage_whitelist_skip">Skips usage requests</string>
+    <string name="i18n_pages_accessibility_guard_lock_title">Guard lock</string>
+    <string name="i18n_pages_accessibility_guard_lock_unlocked_hint">Unlocked. Set a lock duration so the guard cannot be turned off or switched away from Accessibility mode before the deadline.</string>
+    <string name="i18n_pages_accessibility_guard_lock_action">Lock guard</string>
+    <string name="i18n_pages_accessibility_guard_lock_sheet_title">Lock accessibility guard</string>
+    <string name="i18n_pages_accessibility_guard_lock_sheet_extend_title">Extend accessibility guard lock</string>
+    <string name="i18n_pages_accessibility_guard_lock_sheet_desc">While locked, accessibility guard cannot be turned off and operating mode cannot be changed. You can only extend the duration until it expires. If the guard is off, confirming will enable it first.</string>
+    <string name="i18n_pages_accessibility_guard_lock_saved">Accessibility guard lock updated</string>
+    <string name="i18n_pages_accessibility_guard_self_locked_cannot_turn_off">Accessibility guard is locked until %1$s and cannot be turned off before then</string>
+    <string name="i18n_pages_accessibility_guard_lock_enable_failed">Could not enable accessibility guard. Lock was not applied.</string>
+    <string name="guard_lock_exact">Specific date and time</string>
+    <string name="guard_lock_pick_date">Choose date</string>
+    <string name="guard_lock_pick_time">Choose time</string>
+    <string name="guard_lock_date">Date (year-month-day, e.g. 2030-12-31)</string>
+    <string name="guard_lock_time">Time (24-hour, e.g. 08:30)</string>
+    <string name="guard_lock_exact_zone">Choose or enter a deadline in the %1$s time zone.</string>
+    <string name="guard_lock_ambiguous_time">This local time occurs twice. Choose a UTC offset:</string>
+    <string name="guard_lock_gap">This local time does not exist due to a clock change. Choose another time.</string>
+    <string name="guard_lock_past">The deadline must be in the future.</string>
+    <string name="guard_lock_not_later">Choose a time later than the current lock deadline.</string>
+    <string name="guard_lock_invalid_time">Enter a valid date and time within the supported range.</string>
 </resources>

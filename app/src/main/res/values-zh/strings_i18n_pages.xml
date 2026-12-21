@@ -1003,4 +1003,24 @@
     <string name="i18n_pages_usage_mode_standard_short">普通</string>
     <string name="i18n_pages_usage_override_add">单独配置</string>
     <string name="i18n_pages_usage_whitelist_skip">跳过使用申请</string>
+    <string name="i18n_pages_accessibility_guard_lock_title">守护锁定</string>
+    <string name="i18n_pages_accessibility_guard_lock_unlocked_hint">未锁定。可设定锁定时长，锁定期间无法关闭守护或切换工作模式。</string>
+    <string name="i18n_pages_accessibility_guard_lock_action">锁定守护</string>
+    <string name="i18n_pages_accessibility_guard_lock_sheet_title">锁定无障碍权限守护</string>
+    <string name="i18n_pages_accessibility_guard_lock_sheet_extend_title">延长无障碍权限守护锁定</string>
+    <string name="i18n_pages_accessibility_guard_lock_sheet_desc">锁定期间无法关闭无障碍权限守护或切换工作模式；仅可延长锁定时长，到期后自动解除。若守护尚未开启，确认锁定将自动引导开启。</string>
+    <string name="i18n_pages_accessibility_guard_lock_saved">无障碍权限守护锁定已更新</string>
+    <string name="i18n_pages_accessibility_guard_self_locked_cannot_turn_off">无障碍权限守护已锁定至 %1$s，到期前无法关闭</string>
+    <string name="i18n_pages_accessibility_guard_lock_enable_failed">未能开启无障碍权限守护，未应用锁定</string>
+    <string name="guard_lock_exact">指定日期和时间</string>
+    <string name="guard_lock_pick_date">选择日期</string>
+    <string name="guard_lock_pick_time">选择时间</string>
+    <string name="guard_lock_date">日期（年-月-日，如 2030-12-31）</string>
+    <string name="guard_lock_time">时间（24 小时制，如 08:30）</string>
+    <string name="guard_lock_exact_zone">按 %1$s 时区选择，或直接输入截止时间。</string>
+    <string name="guard_lock_ambiguous_time">这个当地时间会出现两次。请选择时区偏移：</string>
+    <string name="guard_lock_gap">因时区调整，该当地时间不存在。请选择其他时间。</string>
+    <string name="guard_lock_past">截止时间必须晚于现在。</string>
+    <string name="guard_lock_not_later">请选择晚于当前锁定截止时间的时间。</string>
+    <string name="guard_lock_invalid_time">请输入有效且可保存的日期和时间。</string>
 </resources>

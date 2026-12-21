@@ -11,12 +11,14 @@ All notable SwipeGap changes are documented here. The format follows
 - 首页以「今日简报」为主，保留正在专注时的状态和权限异常时的修复入口。
 - 重做「知止」的订阅中心与统一详情，集中查看和管理订阅、应用与规则。
 - 重做使用申请配置页，支持按星期和时间设置允许申请的时段；已有配置升级后默认沿用原行为，打开时段限制需主动设置。
+- 无障碍权限守护新增独立配置锁定：支持选择今日内、一周、一个月或自定义天/小时，也可指定未来的日期与时间作为准确截止时间，支持延长锁定；锁定期间无法关闭无障碍权限守护或切换出无障碍工作模式，到期后自动解除。
 
 ### English
 
 - The home screen leads with Today’s Brief while keeping active focus status and permission recovery easy to find.
 - Redesigned the subscription hub and unified detail view in Pause, bringing subscription, app, and rule controls together.
 - Redesigned Usage Guard settings and added allowed request hours by weekday and time. Existing settings keep their behavior on upgrade; configure a schedule to opt in.
+- Added a standalone duration lock for Accessibility Guard with presets (rest of today, 1 week, 1 month) and custom day/hour durations, or choose the exact future local date and time. Existing locks can be extended; while active, Accessibility Guard cannot be turned off and operating mode cannot be switched away from Accessibility mode until the deadline passes.
 
 ## [4.0.0] - 2026-12-20
 

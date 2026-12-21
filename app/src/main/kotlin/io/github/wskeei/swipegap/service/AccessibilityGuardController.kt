@@ -16,6 +16,7 @@ import io.github.wskeei.swipegap.store.storeFlow
 import io.github.wskeei.swipegap.util.AccessibilityGuardControlPolicy
 import io.github.wskeei.swipegap.util.AutoReenableDisableGuard
 import io.github.wskeei.swipegap.util.LogUtils
+import io.github.wskeei.swipegap.util.GuardAbsoluteDeadline
 
 internal fun isAccessibilityGuardRequestCurrent(
     expectedRequestId: Long,
@@ -46,8 +47,17 @@ object AccessibilityGuardController {
     sealed interface DisableResult {
         data object Disabled : DisableResult
         data object NoChange : DisableResult
+        data class BlockedBySelfLock(val lockEndTime: Long) : DisableResult
         data object BlockedByLock : DisableResult
         data class BlockedByQuota(val limit: Int) : DisableResult
+    }
+
+    sealed interface LockResult {
+        data class Locked(val lockEndTime: Long) : LockResult
+        data object InvalidDuration : LockResult
+        data object UnavailableChannel : LockResult
+        data object RequiresA11yMode : LockResult
+        data object EnableFailed : LockResult
     }
 
     private val requestLock = Any()
@@ -154,6 +164,63 @@ object AccessibilityGuardController {
         return EnableResult.Enabled
     }
 
+    suspend fun lock(
+        context: MainActivity,
+        deadline: Long,
+        nowProvider: () -> Long = System::currentTimeMillis,
+    ): LockResult {
+        val initialDecision = AccessibilityGuardControlPolicy.enableDecision(
+            strictChannelAvailable = META.isGkdChannel,
+            useA11yMode = storeFlow.value.useA11y,
+            accessibilityComponentEnabled = false,
+        )
+        when (initialDecision) {
+            AccessibilityGuardControlPolicy.EnableDecision.UNAVAILABLE_CHANNEL ->
+                return LockResult.UnavailableChannel
+
+            AccessibilityGuardControlPolicy.EnableDecision.REQUIRE_A11Y_MODE ->
+                return LockResult.RequiresA11yMode
+
+            AccessibilityGuardControlPolicy.EnableDecision.ALLOW -> Unit
+        }
+
+        if (GuardAbsoluteDeadline.validate(deadline, nowProvider(), storeFlow.value.accessibilityGuardLockEndTime) != null) {
+            return LockResult.InvalidDuration
+        }
+
+        if (!storeFlow.value.accessibilityGuardEnabled) {
+            when (enable(context)) {
+                EnableResult.UnavailableChannel -> return LockResult.UnavailableChannel
+                EnableResult.RequiresA11yMode -> return LockResult.RequiresA11yMode
+                EnableResult.Superseded -> return LockResult.EnableFailed
+                EnableResult.Enabled,
+                EnableResult.AlreadyEnabled -> Unit
+            }
+        }
+
+        return disableMutex.withLock {
+            synchronized(requestLock) {
+                while (true) {
+                    val settings = storeFlow.value
+                    if (!settings.useA11y) return@withLock LockResult.RequiresA11yMode
+                    if (!settings.accessibilityGuardEnabled) return@withLock LockResult.EnableFailed
+                    if (GuardAbsoluteDeadline.validate(deadline, nowProvider(), settings.accessibilityGuardLockEndTime) != null) {
+                        return@withLock LockResult.InvalidDuration
+                    }
+                    val updated = settings.copy(
+                        accessibilityGuardAutoReenableArmed = true,
+                        accessibilityGuardLockEndTime = deadline,
+                    )
+                    if (storeFlow.compareAndSet(settings, updated)) {
+                        return@withLock LockResult.Locked(deadline)
+                    }
+                }
+                @Suppress("UNREACHABLE_CODE")
+                error("Lock update loop exited unexpectedly")
+            }
+        }
+    }
+
     suspend fun disable(nowEpochMs: Long = System.currentTimeMillis()): DisableResult =
         disableMutex.withLock {
             // A permission launcher may still be suspended in enable(). Treat a
@@ -171,14 +238,29 @@ object AccessibilityGuardController {
             if (!currentSettings.accessibilityGuardEnabled) {
                 return@withLock DisableResult.NoChange
             }
+            val selfLockActive = AccessibilityGuardControlPolicy.isSelfLocked(
+                lockEndTime = currentSettings.accessibilityGuardLockEndTime,
+                nowEpochMs = nowEpochMs,
+            )
+            if (selfLockActive) {
+                return@withLock DisableResult.BlockedBySelfLock(
+                    currentSettings.accessibilityGuardLockEndTime,
+                )
+            }
             val decision = AccessibilityGuardControlPolicy.disableDecision(
                 currentlyEnabled = currentSettings.accessibilityGuardEnabled,
                 anyActiveLock = hasAnyActiveLock(nowEpochMs),
                 quotaAllowed = true,
+                selfLockActive = false,
             )
             when (decision) {
                 AccessibilityGuardControlPolicy.DisableDecision.NO_CHANGE ->
                     return@withLock DisableResult.NoChange
+
+                AccessibilityGuardControlPolicy.DisableDecision.BLOCKED_BY_SELF_LOCK ->
+                    return@withLock DisableResult.BlockedBySelfLock(
+                        currentSettings.accessibilityGuardLockEndTime,
+                    )
 
                 AccessibilityGuardControlPolicy.DisableDecision.BLOCKED_BY_LOCK ->
                     return@withLock DisableResult.BlockedByLock
@@ -188,11 +270,21 @@ object AccessibilityGuardController {
             }
 
             val quota = AutoReenableDisableGuard.tryConsumeForDisable(nowEpochMs)
+            val latestSettings = storeFlow.value
             val finalDecision = AccessibilityGuardControlPolicy.disableDecision(
-                currentlyEnabled = storeFlow.value.accessibilityGuardEnabled,
+                currentlyEnabled = latestSettings.accessibilityGuardEnabled,
                 anyActiveLock = false,
                 quotaAllowed = quota.allowed,
+                selfLockActive = AccessibilityGuardControlPolicy.isSelfLocked(
+                    lockEndTime = latestSettings.accessibilityGuardLockEndTime,
+                    nowEpochMs = nowEpochMs,
+                ),
             )
+            if (finalDecision == AccessibilityGuardControlPolicy.DisableDecision.BLOCKED_BY_SELF_LOCK) {
+                return@withLock DisableResult.BlockedBySelfLock(
+                    latestSettings.accessibilityGuardLockEndTime,
+                )
+            }
             if (finalDecision == AccessibilityGuardControlPolicy.DisableDecision.BLOCKED_BY_QUOTA) {
                 return@withLock DisableResult.BlockedByQuota(quota.limit)
             }
@@ -221,14 +313,19 @@ object AccessibilityGuardController {
         }
 
     /** Called by AutoReenableEnforcer without a user permission dialog. */
-    fun autoReenableIfEligible(): Int {
+    fun autoReenableIfEligible(nowEpochMs: Long = System.currentTimeMillis()): Int {
         synchronized(requestLock) {
             val settings = storeFlow.value
+            val selfLockActive = AccessibilityGuardControlPolicy.isSelfLocked(
+                lockEndTime = settings.accessibilityGuardLockEndTime,
+                nowEpochMs = nowEpochMs,
+            )
             if (!AccessibilityGuardControlPolicy.shouldAutoReenable(
                     strictChannelAvailable = META.isGkdChannel,
                     useA11yMode = settings.useA11y,
                     armed = settings.accessibilityGuardAutoReenableArmed,
                     currentlyEnabled = settings.accessibilityGuardEnabled,
+                    selfLockActive = selfLockActive,
                 )
             ) {
                 if (settings.accessibilityGuardEnabled &&
@@ -242,7 +339,12 @@ object AccessibilityGuardController {
             }
             requestSequence++
             desired = true
-            storeFlow.update { it.copy(accessibilityGuardEnabled = true) }
+            storeFlow.update {
+                it.copy(
+                    accessibilityGuardEnabled = true,
+                    accessibilityGuardAutoReenableArmed = true,
+                )
+            }
         }
         AccessibilityGuardRuntime.requestReconcile()
         StatusService.autoStart()

@@ -84,6 +84,7 @@
     <string name="i18n_core_focus_session_start_and_end_notifications">专注会话开始和结束通知</string>
     <string name="i18n_core_accessibility_guard">无障碍权限守护</string>
     <string name="i18n_core_staged_reminders_when_accessibility_is_off">无障碍权限关闭后的分阶段提醒</string>
+    <string name="i18n_core_accessibility_guard_lock_blocks_mode_switch">无障碍权限守护已锁定，到期前无法切换工作模式</string>
     <string name="i18n_core_permission_request">权限请求</string>
     <string name="i18n_core_confirm">确认</string>
     <string name="i18n_core_cancel">取消</string>
