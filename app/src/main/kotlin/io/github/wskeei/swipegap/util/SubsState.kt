@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import io.github.wskeei.swipegap.app
 import io.github.wskeei.swipegap.appScope
 import io.github.wskeei.swipegap.data.AppRule
 import io.github.wskeei.swipegap.data.CategoryConfig
@@ -25,6 +26,7 @@ import io.github.wskeei.swipegap.data.RawSubscription
 import io.github.wskeei.swipegap.data.ResolvedAppGroup
 import io.github.wskeei.swipegap.data.ResolvedGlobalGroup
 import io.github.wskeei.swipegap.data.SelectorRuleSnapshot
+import io.github.wskeei.swipegap.data.upgradeWechatChannels
 import io.github.wskeei.swipegap.data.SubsConfig
 import io.github.wskeei.swipegap.data.SubsItem
 import io.github.wskeei.swipegap.data.SubsVersion
@@ -470,7 +472,14 @@ private fun loadSubs(id: Long): RawSubscription {
     if (subscription.id != id) {
         error(localizedCoreText(R.string.i18n_core_subscription_file_id_does_not_match))
     }
-    return subscription
+    return subscription.upgradeWechatChannels { asset ->
+        try {
+            app.assets.open(asset).bufferedReader().use { it.readText() }
+        } catch (e: java.io.IOException) {
+            LogUtils.d("Local preset asset unavailable", e.javaClass.simpleName)
+            null
+        }
+    }
 }
 
 private fun refreshRawSubsList(items: List<SubsItem>): Boolean {

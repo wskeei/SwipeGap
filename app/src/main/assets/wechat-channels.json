@@ -18,7 +18,8 @@
       "action": "back",
       "excludeActivityIds": [
         ".plugin.finder.feed.ui.FinderLive",
-        ".plugin.finder.live."
+        ".plugin.finder.live.",
+        ".plugin.finder.ui.FinderShareFeedRelUI"
       ]
     },
     {
@@ -45,6 +46,41 @@
         "[vid=\"fzr\"]"
       ],
       "action": "back"
+    },
+    {
+      "key": 4,
+      "name": "分享播放页内返回",
+      "activityIds": [
+        ".plugin.finder.ui.FinderShareFeedRelUI"
+      ],
+      "anyMatches": [
+        "[vid=\"g8o\"]",
+        "[vid=\"fs3\"]"
+      ],
+      "matches": [
+        "@LinearLayout[vid=\"aa9\"][clickable=true][visibleToUser=true] + FrameLayout[vid=\"g8o\"]"
+      ],
+      "action": "clickCenter",
+      "matchDelay": 900,
+      "actionCd": 1500
+    },
+    {
+      "key": 5,
+      "name": "分享播放页缺少返回按钮时返回",
+      "activityIds": [
+        ".plugin.finder.ui.FinderShareFeedRelUI"
+      ],
+      "anyMatches": [
+        "[vid=\"g8o\"]",
+        "[vid=\"fs3\"]"
+      ],
+      "excludeMatches": [
+        "@LinearLayout[vid=\"aa9\"][clickable=true][visibleToUser=true] + FrameLayout[vid=\"g8o\"]"
+      ],
+      "action": "back",
+      "matchDelay": 1800,
+      "actionCd": 1500,
+      "actionCdKey": 4
     }
   ],
   "desc": "自动退出视频号首页、播放页和作者主页，关闭直播"
