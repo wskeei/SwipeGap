@@ -6,6 +6,14 @@ All notable SwipeGap changes are documented here. The format follows
 
 ## [Unreleased]
 
+### 中文
+
+- 修复从微信朋友圈打开视频号分享后可能反复返回却仍停留在播放页的问题。加载本地订阅时自动更新未修改的旧版视频号预设，保留自定义规则。
+
+### English
+
+- Fixed repeated Back actions that could leave shared Channels videos open in WeChat Moments. Unedited Channels presets update when the local subscription loads. Custom rules are preserved.
+
 ## [4.1.0] - 2026-12-21
 
 ### 中文
