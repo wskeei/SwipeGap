@@ -2,6 +2,10 @@ package io.github.wskeei.swipegap.data
 
 import kotlinx.serialization.json.Json
 import io.github.wskeei.swipegap.util.LOCAL_SUBS_ID
+import li.songe.selector.QueryContext
+import li.songe.selector.Selector
+import li.songe.selector.Transform
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
@@ -22,7 +26,7 @@ class WechatChannelsTest {
         val group = app.groups.single()
         assertTrue(group.valid)
         assertTrue(group.matchRoot == true && group.fastQuery == true)
-        assertEquals(listOf("back", "clickNode", "back"), group.rules.map { it.action })
+        assertEquals(listOf("back", "clickNode", "back", "clickCenter", "back"), group.rules.map { it.action })
         group.rules.forEach {
             val ids = it.activityIds.orEmpty()
             assertTrue(ids.isNotEmpty() && ids.all { id -> id.startsWith(".plugin.finder.") })
@@ -31,6 +35,73 @@ class WechatChannelsTest {
         assertTrue(group.rules[0].excludeActivityIds.orEmpty().contains(".plugin.finder.live."))
         assertTrue(group.rules[1].anyMatches.orEmpty().all { "clickable=true" in it })
         assertSame(saved, AppRulePreset.Channels.install(saved, source))
+    }
+
+    @Test
+    fun sharedFeedUsesItsOwnDelayedExitAndMutuallyExclusiveFallback() {
+        val rules = AppRulePreset.Channels.install(local, source).apps.single().groups.single().rules
+        val share = ".plugin.finder.ui.FinderShareFeedRelUI"
+        assertTrue(share in rules.first().excludeActivityIds.orEmpty())
+        val click = rules.single { it.key == 4 }
+        val fallback = rules.single { it.key == 5 }
+        for (rule in listOf(click, fallback)) {
+            assertEquals(listOf(share), rule.activityIds)
+            assertEquals(rules.first().anyMatches, rule.anyMatches)
+            assertEquals(1500L, rule.actionCd)
+        }
+        assertEquals(900L, click.matchDelay)
+        assertEquals(1800L, fallback.matchDelay)
+        assertEquals(click.key, fallback.actionCdKey)
+        assertEquals(click.matches, fallback.excludeMatches)
+        val selector = Selector.parse(click.matches!!.single())
+        data class Node(val name: String, val vid: String, val visible: Boolean = true, val clickable: Boolean = true)
+        val root = Node("android.widget.LinearLayout", "")
+        val back = Node("android.widget.LinearLayout", "aa9")
+        val adjacent = Node("android.widget.FrameLayout", "g8o")
+        fun target(vararg children: Node): Node? {
+            val transform = Transform<Node>(
+                getAttr = { target, name ->
+                    val node = ((target as? QueryContext<*>)?.current ?: target) as Node
+                    when (name) {
+                        "vid" -> node.vid
+                        "visibleToUser" -> node.visible
+                        "clickable" -> node.clickable
+                        else -> null
+                    }
+                },
+                getName = { it.name },
+                getChildren = { if (it === root) children.asSequence() else emptySequence() },
+                getParent = { if (it === root) null else root },
+            )
+            return transform.querySelector(root, selector)
+        }
+        assertSame(back, target(back, adjacent))
+        assertNull(target(adjacent))
+        assertNull(target(back))
+        assertNull(target(adjacent, back))
+        assertNull(target(back.copy(visible = false), adjacent))
+        assertNull(target(back.copy(clickable = false), adjacent))
+    }
+
+    @Test
+    fun onlyUpgradesUneditedLocalChannelsAndKeepsOtherGroups() {
+        val preset = AppRulePreset.Channels
+        val old = preset.install(local, File("src/test/resources/wechat-channels-legacy.json").readText())
+        assertSame(old, old.upgradeWechatChannels { null })
+        val saved = RawSubscription.parse(Json.encodeToString(old), json5 = false)
+        val app = saved.apps.single()
+        val group = app.groups.single()
+        val other = group.copy(key = 77, name = "自定义")
+        fun withGroup(value: RawSubscription.RawAppGroup) =
+            old.copy(apps = listOf(app.copy(groups = listOf(other, value))))
+        val upgraded = withGroup(group).upgradeWechatChannels { source }
+        assertSame(other, upgraded.apps.single().groups.first())
+        assertEquals(preset.install(local, source).apps.single().groups.single(), upgraded.apps.single().groups.last())
+        val edited = withGroup(group.copy(actionCd = 999))
+        assertSame(edited, edited.upgradeWechatChannels { source })
+        for (unchanged in listOf(local, upgraded, old.copy(id = 123))) {
+            assertSame(unchanged, unchanged.upgradeWechatChannels { error("Unexpected asset read") })
+        }
     }
 
     @Test

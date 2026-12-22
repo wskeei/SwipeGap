@@ -322,6 +322,8 @@
     <string name="i18n_core_channels_rule_1">Channels home and video player</string>
     <string name="i18n_core_channels_rule_2">Close the Channels livestream</string>
     <string name="i18n_core_channels_rule_3">Channels creator page</string>
+    <string name="i18n_core_channels_rule_4">Back button on shared Channels videos</string>
+    <string name="i18n_core_channels_rule_5">Go back if the shared video has no back button</string>
     <string name="i18n_core_zhihu_desc">Close the Zhihu mini program. SwipeGap may briefly open the WeChat menu to identify it.</string>
     <string name="i18n_core_zhihu_rule_1">Close the verified Zhihu mini program</string>
     <string name="i18n_core_xvideo_desc">Exit the swipeable video feed without affecting videos embedded in the timeline.</string>

@@ -114,6 +114,10 @@ enum class AppRulePreset(
         this == Channels && rule.key == 1 && rule.name == "视频号首页和视频播放页" -> localizedCoreText(R.string.i18n_core_channels_rule_1)
         this == Channels && rule.key == 2 && rule.name == "关闭视频号直播" -> localizedCoreText(R.string.i18n_core_channels_rule_2)
         this == Channels && rule.key == 3 && rule.name == "视频号作者主页" -> localizedCoreText(R.string.i18n_core_channels_rule_3)
+        this == Channels && rule.key == 4 && rule.name == "分享播放页内返回" ->
+            localizedCoreText(R.string.i18n_core_channels_rule_4)
+        this == Channels && rule.key == 5 && rule.name == "分享播放页缺少返回按钮时返回" ->
+            localizedCoreText(R.string.i18n_core_channels_rule_5)
         this == Moments && rule.key == 1 && rule.name == "退出朋友圈动态列表" ->
             localizedCoreText(R.string.preset_social_feed_list)
         this == Moments && rule.key == 2 && rule.name == "退出个人朋友圈" ->
@@ -176,4 +180,25 @@ enum class AppRulePreset(
         }
         return local.copy(apps = apps)
     }
+}
+
+// Resolve the old bundled copy on load. Keep the stored file intact until the next normal edit.
+internal fun RawSubscription.upgradeWechatChannels(readAsset: (String) -> String?): RawSubscription {
+    if (id != LOCAL_SUBS_ID) return this
+    val preset = AppRulePreset.Channels
+    val wechat = apps.singleOrNull { it.id == preset.appId } ?: return this
+    val installed = wechat.groups.singleOrNull { it.key == preset.key } ?: return this
+    if (!preset.isPreset(installed) || installed.rules.size != 3) return this
+
+    val source = readAsset(preset.asset) ?: return this
+    val current = RawSubscription.parseAppGroup(Json.parseToJsonElement(source).jsonObject)
+    // Compare every field, including selectors and timing, before replacing a user-editable group.
+    val legacyRules = current.rules.take(3).map { rule ->
+        if (rule.key != 1) rule else rule.copy(
+            excludeActivityIds = rule.excludeActivityIds?.minus(".plugin.finder.ui.FinderShareFeedRelUI"),
+        )
+    }
+    if (installed != current.copy(rules = legacyRules) || !current.valid) return this
+    val updated = wechat.copy(groups = wechat.groups.map { if (it === installed) current else it })
+    return copy(apps = apps.map { if (it === wechat) updated else it })
 }

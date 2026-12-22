@@ -322,6 +322,8 @@
     <string name="i18n_core_channels_rule_1">视频号首页和视频播放页</string>
     <string name="i18n_core_channels_rule_2">关闭视频号直播</string>
     <string name="i18n_core_channels_rule_3">视频号作者主页</string>
+    <string name="i18n_core_channels_rule_4">分享播放页内返回</string>
+    <string name="i18n_core_channels_rule_5">分享播放页缺少返回按钮时返回</string>
     <string name="i18n_core_zhihu_desc">打开知乎小程序时自动关闭。漏拦时可能短暂打开微信菜单核实身份</string>
     <string name="i18n_core_zhihu_rule_1">关闭已确认的知乎小程序窗口</string>
     <string name="i18n_core_xvideo_desc">打开可上下滑动的沉浸式视频时自动返回，保留时间线内嵌视频</string>

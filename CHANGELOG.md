@@ -8,10 +8,12 @@ All notable SwipeGap changes are documented here. The format follows
 
 ### 中文
 
+- 修复从动态列表打开分享视频后可能反复返回、仍停留在播放页的问题。加载本地订阅时更新未编辑的旧版预设，保留自定义规则。
 - 支付宝新增两项可独立开启的预设，分别用于退出盘友圈帖子，以及在选中盘友圈时切到理财好品。
 
 ### English
 
+- Fixed repeated Back actions that could leave a shared video open after opening it from a social feed. The local subscription updates unedited copies of the preset and preserves custom rules.
 - Added separate Alipay presets to exit Panyouquan posts and switch to 理财好品 when Panyouquan is selected.
 
 ## [4.1.0] - 2026-12-21
