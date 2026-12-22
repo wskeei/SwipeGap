@@ -58,6 +58,14 @@ enum class AppRulePreset(
         ALIPAY_APP_ID, "支付宝", 88087, "股票与指数详情-打开即退出", "alipay-quote-detail.json",
         { localizedCoreText(R.string.preset_alipay_quote_detail_subtitle) },
     ),
+    AlipayPanYouPost(
+        ALIPAY_APP_ID, "支付宝", 88092, "盘友圈帖子-打开即退出", "alipay-panyou-post.json",
+        { localizedCoreText(R.string.preset_alipay_panyou_post_subtitle) },
+    ),
+    AlipayPanYouFeed(
+        ALIPAY_APP_ID, "支付宝", 88093, "盘友圈-切到理财好品", "alipay-panyou-feed.json",
+        { localizedCoreText(R.string.preset_alipay_panyou_feed_subtitle) },
+    ),
     PddVideo(
         PDD_APP_ID, "拼多多", 88088, "多多视频-打开即退出", "pdd-video.json",
         { localizedCoreText(R.string.preset_pdd_video_subtitle) },
@@ -94,6 +102,8 @@ enum class AppRulePreset(
         AlipayStock -> localizedCoreText(R.string.preset_alipay_stock)
         AlipayFund -> localizedCoreText(R.string.preset_alipay_fund)
         AlipayQuoteDetail -> localizedCoreText(R.string.preset_alipay_quote_detail)
+        AlipayPanYouPost -> localizedCoreText(R.string.preset_alipay_panyou_post)
+        AlipayPanYouFeed -> localizedCoreText(R.string.preset_alipay_panyou_feed)
         PddVideo -> localizedCoreText(R.string.preset_pdd_video)
         TaobaoVideo -> localizedCoreText(R.string.preset_taobao_video)
         JdDiscovery -> localizedCoreText(R.string.preset_jd_discovery)
@@ -124,6 +134,10 @@ enum class AppRulePreset(
             localizedCoreText(R.string.preset_alipay_fund_rule)
         this == AlipayQuoteDetail && rule.key == 1 && rule.name == "退出股票或指数行情详情" ->
             localizedCoreText(R.string.preset_alipay_quote_detail_rule)
+        this == AlipayPanYouPost && rule.key == 1 && rule.name == "退出盘友圈帖子" ->
+            localizedCoreText(R.string.preset_alipay_panyou_post_rule)
+        this == AlipayPanYouFeed && rule.key == 1 && rule.name == "点击理财好品栏目" ->
+            localizedCoreText(R.string.preset_alipay_panyou_feed_rule)
         this == PddVideo && rule.key == 1 && rule.name == "点击多多视频页内返回按钮" ->
             localizedCoreText(R.string.preset_pdd_video_rule)
         this == TaobaoVideo && rule.key == 1 && rule.name == "点击淘宝底栏首页" ->

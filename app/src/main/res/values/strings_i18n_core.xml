@@ -347,6 +347,12 @@
     <string name="preset_alipay_quote_detail">Exit stock and index details</string>
     <string name="preset_alipay_quote_detail_subtitle">Go back from stock and index quote details while keeping search results accessible.</string>
     <string name="preset_alipay_quote_detail_rule">Go back from stock and index details</string>
+    <string name="preset_alipay_panyou_post">Exit Panyouquan posts</string>
+    <string name="preset_alipay_panyou_post_subtitle">Go back when a post titled “理财盘友圈” opens.</string>
+    <string name="preset_alipay_panyou_post_rule">Go back from a Panyouquan post</string>
+    <string name="preset_alipay_panyou_feed">Switch away from Panyouquan</string>
+    <string name="preset_alipay_panyou_feed_subtitle">Switch to 理财好品 when 盘友圈 is selected on the Finance page.</string>
+    <string name="preset_alipay_panyou_feed_rule">Select 理财好品</string>
     <string name="preset_pdd_video">Exit Duoduo Video</string>
     <string name="preset_pdd_video_subtitle">Tap the in-page back button automatically when you open the Duoduo Video tab.</string>
     <string name="preset_pdd_video_rule">Tap the Duoduo Video back button</string>

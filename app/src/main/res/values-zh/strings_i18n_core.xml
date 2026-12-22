@@ -347,6 +347,12 @@
     <string name="preset_alipay_quote_detail">股票与指数详情-打开即退出</string>
     <string name="preset_alipay_quote_detail_subtitle">加入本地订阅，进入股票或指数行情详情时自动返回，保留搜索和结果列表</string>
     <string name="preset_alipay_quote_detail_rule">退出股票或指数行情详情</string>
+    <string name="preset_alipay_panyou_post">盘友圈帖子-打开即退出</string>
+    <string name="preset_alipay_panyou_post_subtitle">打开标题为「理财盘友圈」的帖子时自动返回上一页</string>
+    <string name="preset_alipay_panyou_post_rule">退出盘友圈帖子</string>
+    <string name="preset_alipay_panyou_feed">盘友圈-切到理财好品</string>
+    <string name="preset_alipay_panyou_feed_subtitle">选中理财页的「盘友圈」时，自动切换到「理财好品」</string>
+    <string name="preset_alipay_panyou_feed_rule">点击理财好品栏目</string>
     <string name="preset_pdd_video">多多视频-打开即退出</string>
     <string name="preset_pdd_video_subtitle">加入本地订阅，打开底部「多多视频」后自动点击视频页的返回按钮</string>
     <string name="preset_pdd_video_rule">点击多多视频页内返回按钮</string>
