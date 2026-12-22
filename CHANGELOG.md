@@ -6,6 +6,14 @@ All notable SwipeGap changes are documented here. The format follows
 
 ## [Unreleased]
 
+### 中文
+
+- 支付宝新增两项可独立开启的预设，分别用于退出盘友圈帖子，以及在选中盘友圈时切到理财好品。
+
+### English
+
+- Added separate Alipay presets to exit Panyouquan posts and switch to 理财好品 when Panyouquan is selected.
+
 ## [4.1.0] - 2026-12-21
 
 ### 中文

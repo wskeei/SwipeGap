@@ -1,0 +1,23 @@
+{
+  "key": 88093,
+  "name": "盘友圈-切到理财好品",
+  "matchRoot": true,
+  "fastQuery": false,
+  "actionCd": 600,
+  "rules": [
+    {
+      "key": 1,
+      "name": "点击理财好品栏目",
+      "activityIds": [
+        "com.eg.android.AlipayGphone.AlipayLogin"
+      ],
+      "matches": [
+        "ImageView[id=\"com.alipay.android.widget.fortunehome:id/service_select_img\"][visibleToUser=true] <<n LinearLayout[clickable=true][visibleToUser=true] <3 LinearLayout[childCount=3] < HorizontalScrollView[id=\"com.alipay.android.widget.fortunehome:id/fortune_service_area_tab_layout\"][visibleToUser=true]",
+        "RecyclerView[id=\"com.alipay.android.widget.fortunehome:id/sub_rv\"][visibleToUser=true]",
+        "TextView[id=\"com.alipay.android.widget.fortunehome:id/feed_tab_text\"][text=\"理财服务\"][visibleToUser=true] <<n LinearLayout[clickable=true][visibleToUser=true] <2 LinearLayout < HorizontalScrollView[id=\"com.alipay.android.widget.fortunehome:id/fortune_service_area_tab_layout\"][visibleToUser=true]",
+        "TextView[id=\"com.alipay.android.widget.fortunehome:id/feed_tab_text\"][text=\"理财好品\"][visibleToUser=true] <<n @LinearLayout[clickable=true][visibleToUser=true] < LinearLayout < HorizontalScrollView[id=\"com.alipay.android.widget.fortunehome:id/fortune_service_area_tab_layout\"][visibleToUser=true]"
+      ],
+      "action": "clickNode"
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "key": 88092,
+  "name": "盘友圈帖子-打开即退出",
+  "matchRoot": true,
+  "fastQuery": false,
+  "actionCd": 600,
+  "rules": [
+    {
+      "key": 1,
+      "name": "退出盘友圈帖子",
+      "activityIds": [
+        "com.alipay.mobile.nebulax.xriver.activity.XRiverActivity"
+      ],
+      "matches": [
+        "[id=\"com.alipay.multiplatform.phone.xriver_integration:id/textView_title\"][text=\"理财盘友圈\"][visibleToUser=true]"
+      ],
+      "action": "back"
+    }
+  ]
+}
