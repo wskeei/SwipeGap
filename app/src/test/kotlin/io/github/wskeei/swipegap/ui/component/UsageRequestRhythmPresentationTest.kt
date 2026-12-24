@@ -80,39 +80,43 @@ class UsageRequestRhythmPresentationTest {
         val unavailable = UsageRequestRhythmPresentation.from(null, now, 30)
 
         assertEquals(UsageRequestRhythmPresentation.Status.FIRST, first.status)
-        assertTrue(first.statusText.contains("此前没有"))
+        assertTrue(first.statusText.orEmpty().contains("此前没有"))
         assertEquals(UsageRequestRhythmPresentation.Status.UNAVAILABLE, unavailable.status)
-        assertTrue(unavailable.statusText.contains("暂时无法"))
+        assertTrue(unavailable.statusText.orEmpty().contains("暂时无法"))
     }
 
     @Test
-    fun formulaPresentationUsesMatchingUnitsAndShowsRatio() {
-        val presentation = UsageRequestRhythmPresentation.from(data(), now, 30)
-
-        assertEquals(
-            "公式：120 分钟 ÷ 30 分钟 = 4.0×",
-            UsageRequestRhythmPresentation.formatFormula(presentation.currentFormula),
+    fun feedbackStaysStillAcrossTicksAndRespondsToDurationAndMinuteChanges() {
+        val data = data(anchor = now - 151_000L, samples = emptyList())
+        fun preview(tick: Long, duration: Int) = UsageRequestRhythmPresentation.from(
+            data, UsageRequestRhythmPresentation.previewTime(data.insightAnchorAt, tick), duration,
         )
+        val first = preview(now, 10)
+        assertEquals("约 3 分钟 ÷ 10 分钟", first.equationText)
+        assertEquals("0.25×", first.currentRatioText)
+        assertEquals(151_000L, first.currentGapMs)
+        assertEquals(151.0 / 600, first.currentRatio!!, 0.000000001)
+        assertNull(first.statusText)
+        for (second in 1L..59L) {
+            assertEquals(first, preview(now + second * 1_000L, 10))
+        }
+        assertEquals("约 3 分钟 ÷ 5 分钟", preview(now + 10_000L, 5).equationText)
+        assertEquals("0.5×", preview(now + 10_000L, 5).currentRatioText)
+        val next = preview(now + 60_000L, 10)
+        assertEquals("约 4 分钟 ÷ 10 分钟", next.equationText)
+        assertEquals("0.35×", next.currentRatioText)
     }
 
     @Test
-    fun formulaPresentationSwitchesToSecondsForShortIntervals() {
-        val shortData = data(
-            anchor = now - 3_000L,
-            samples = listOf(
-                SelfControlInsightWindowPolicy.IntervalSample(
-                    id = 2L,
-                    occurredAtEpochMs = now - 1_000L,
-                    gapMs = 3_000L,
-                    requestedDurationMinutes = 2,
-                ),
-            ),
-        )
-        val presentation = UsageRequestRhythmPresentation.from(shortData, now, 2)
-
-        assertEquals(
-            "公式：3 秒 ÷ 120 秒 = 0.03×",
-            UsageRequestRhythmPresentation.formatFormula(presentation.currentFormula),
-        )
+    fun distinguishesSubMinuteFromZeroAndUnavailable() {
+        fun at(gap: Long, minutes: Int = 2) =
+            UsageRequestRhythmPresentation.from(data(anchor = now - gap), now, minutes)
+        assertEquals("不足 1 分钟 ÷ 2 分钟", at(3_000L).equationText)
+        assertEquals("0.03×", at(3_000L).currentRatioText)
+        assertEquals("0 分钟 ÷ 2 分钟", at(0L).equationText)
+        assertEquals("1 分钟 ÷ 2 分钟", at(60_000L).equationText)
+        assertNull(at(60_000L, 0).equationText)
+        assertNull(at(-1_000L).equationText)
+        assertEquals(now - 1, UsageRequestRhythmPresentation.previewTime(now, now - 1))
     }
 }

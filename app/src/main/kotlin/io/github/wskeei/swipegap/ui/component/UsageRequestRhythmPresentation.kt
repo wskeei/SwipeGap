@@ -24,9 +24,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.wskeei.swipegap.data.SelfControlIntervalRepository
 import io.github.wskeei.swipegap.util.SelfControlInsightWindowPolicy
-import io.github.wskeei.swipegap.util.SelfControlIntervalPolicy
 import io.github.wskeei.swipegap.util.UsageRequestRhythmPolicy
-import java.math.BigDecimal
 
 data class UsageRequestRhythmPresentation(
     val status: Status,
@@ -34,7 +32,6 @@ data class UsageRequestRhythmPresentation(
     val currentGapMs: Long?,
     val requestedDurationMinutes: Int?,
     val currentRatio: Double?,
-    val currentFormula: UsageRequestRhythmPolicy.Formula?,
     val currentRatioText: String,
     val selectedWindowAverageText: String,
     val equationText: String?,
@@ -43,7 +40,7 @@ data class UsageRequestRhythmPresentation(
     val averageRatioByWindow: Map<SelfControlInsightWindowPolicy.Window, Double?>,
     val ratioSampleCountByWindow: Map<SelfControlInsightWindowPolicy.Window, Int>,
     val comparisonText: String?,
-    val statusText: String,
+    val statusText: String?,
 ) {
     enum class Status {
         FIRST,
@@ -58,6 +55,14 @@ data class UsageRequestRhythmPresentation(
     )
 
     companion object {
+        private const val MINUTE_MS = 60_000L
+
+        /** The feedback card samples on opening and once per minute, independent of the live timer. */
+        fun previewTime(openedAt: Long?, now: Long): Long {
+            if (openedAt == null || openedAt < 0L || now < openedAt) return now
+            return now - (now - openedAt) % MINUTE_MS
+        }
+
         fun historicalStats(
             data: SelfControlIntervalRepository.UsageRequestOverlayData?,
             fallbackNowEpochMs: Long,
@@ -103,19 +108,16 @@ data class UsageRequestRhythmPresentation(
                 currentGap,
                 requestedDurationMinutes,
             )
-            val currentFormula = UsageRequestRhythmPolicy.formula(
-                currentGap,
-                requestedDurationMinutes,
-            )
             val currentRatioText = currentRatio?.let {
                 "${UsageRequestRhythmPolicy.formatRatio(it) ?: "—"}×"
             } ?: "—"
             val selectedWindowAverageText = averages[selectedWindow]?.let {
                 "${UsageRequestRhythmPolicy.formatRatio(it) ?: "—"}×"
             } ?: "—"
-            val equationText = currentFormula?.let(::formatEquation)
-            val gapText = currentGap?.let(SelfControlIntervalPolicy::formatDurationCompact) ?: "—"
+            val gapText = currentGap?.let(::displayGap) ?: "—"
             val durationText = requestedDurationMinutes.takeIf { it > 0 }?.let { coreText(R.string.i18n_overlay_min, "%1\$s 分钟", it) } ?: "—"
+            // The exact ratio is the headline, not a quotient of rounded display operands.
+            val equationText = if (currentRatio != null) "$gapText ÷ $durationText" else null
             val baseline = averages[selectedWindow]
             val comparison = if (currentRatio != null && baseline != null) {
                 val delta = currentRatio - baseline
@@ -130,7 +132,7 @@ data class UsageRequestRhythmPresentation(
             val statusText = when (status) {
                 Status.FIRST -> coreText(R.string.i18n_overlay_no_previous_successful_usage_requests, "此前没有成功的使用申请")
                 Status.AVAILABLE -> if (data?.samples.orEmpty().none { it.gapMs != null }) {
-                    coreText(R.string.i18n_overlay_gap_to_use_ratios_are_recorded_starting_with_this_version, "间用比新口径从本版本开始积累")
+                    null
                 } else {
                     coreText(R.string.i18n_overlay_the_gap_starts_at_the_end_of_the_previous_session, "未使用间隔从上次结束使用开始计算")
                 }
@@ -143,7 +145,6 @@ data class UsageRequestRhythmPresentation(
                 currentGapMs = currentGap,
                 requestedDurationMinutes = requestedDurationMinutes.takeIf { it > 0 },
                 currentRatio = currentRatio,
-                currentFormula = currentFormula,
                 currentRatioText = currentRatioText,
                 selectedWindowAverageText = selectedWindowAverageText,
                 equationText = equationText,
@@ -159,20 +160,16 @@ data class UsageRequestRhythmPresentation(
         private fun formatRatioDelta(value: Double): String =
             "${UsageRequestRhythmPolicy.formatRatio(value) ?: coreText(R.string.i18n_overlay_not_available, "暂无")}×"
 
-        fun formatFormula(formula: UsageRequestRhythmPolicy.Formula?): String {
-            return coreText(R.string.i18n_overlay_formula, "公式：%1\$s", formatEquation(formula))
+        private fun displayGap(gapMs: Long): String {
+            if (gapMs in 1L until MINUTE_MS) {
+                return coreText(R.string.i18n_overlay_under_one_minute, "不足 1 分钟")
+            }
+            val minutes = gapMs / MINUTE_MS
+            val remainder = gapMs % MINUTE_MS
+            if (remainder == 0L) return coreText(R.string.i18n_overlay_min, "%1\$s 分钟", minutes)
+            val nearest = minutes + if (remainder >= MINUTE_MS / 2) 1 else 0
+            return coreText(R.string.i18n_overlay_about_minutes, "约 %1\$s 分钟", nearest)
         }
-
-        private fun formatEquation(formula: UsageRequestRhythmPolicy.Formula?): String {
-            if (formula == null) return "—"
-            return "${formatOperand(formula.gapValue)} ${formula.unit.label} ÷ " +
-                "${formatOperand(formula.durationValue)} ${formula.unit.label} = " +
-                "${UsageRequestRhythmPolicy.formatRatio(formula.ratio) ?: "—"}×"
-        }
-
-        private fun formatOperand(value: BigDecimal): String = value
-            .stripTrailingZeros()
-            .toPlainString()
     }
 }
 
@@ -320,7 +317,7 @@ fun UsageDurationRatioFeedback(
                 }
             }
 
-            // Compact formula + footnote
+            // Keep the operand line short; the ratio is already shown above.
             presentation.equationText?.let { eq ->
                 Text(
                     text = eq,
@@ -328,11 +325,13 @@ fun UsageDurationRatioFeedback(
                     color = cs.onSurface.copy(alpha = 0.85f),
                 )
             }
-            Text(
-                text = presentation.statusText,
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-            )
+            presentation.statusText?.let { status ->
+                Text(
+                    text = status,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
         }
     }
 }
