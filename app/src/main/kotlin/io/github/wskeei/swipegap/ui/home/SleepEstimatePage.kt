@@ -1068,7 +1068,11 @@ private fun SleepChartInspectorStrip(
                         )
                     }
                     Text(
-                        text = "${row.bedtimeClockLabel ?: "--:--"} – ${row.wakeClockLabel ?: "--:--"}",
+                        text = homeResources.getString(
+                            R.string.sleep_inspector_time_range,
+                            row.bedtimeClockLabel ?: "--:--",
+                            row.wakeClockLabel ?: "--:--",
+                        ),
                         style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

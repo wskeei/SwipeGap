@@ -430,6 +430,7 @@
     <string name="sleep_chart_legend_manual">Edited</string>
     <string name="sleep_chart_legend_goal">Goal</string>
     <string name="sleep_chart_legend_avg">Average</string>
+    <string name="sleep_inspector_time_range">%1$s – %2$s</string>
     <string name="sleep_inspector_missing">%1$s · No record</string>
     <string name="sleep_inspector_add">Add</string>
     <string name="sleep_inspector_edit">Edit</string>

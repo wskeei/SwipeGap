@@ -430,6 +430,7 @@
     <string name="sleep_chart_legend_manual">手动修正</string>
     <string name="sleep_chart_legend_goal">目标线</string>
     <string name="sleep_chart_legend_avg">均值线</string>
+    <string name="sleep_inspector_time_range">%1$s – %2$s</string>
     <string name="sleep_inspector_missing">%1$s · 未记录</string>
     <string name="sleep_inspector_add">补记</string>
     <string name="sleep_inspector_edit">修正</string>
