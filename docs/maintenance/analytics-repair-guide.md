@@ -128,7 +128,7 @@ bash scripts/verify-local.sh --gradlew :app:testGkdDebugUnitTest \
 git diff --check
 ```
 
-开发迭代使用 `bash scripts/verify-local.sh --fast`，提 PR 前使用 `bash scripts/verify-local.sh --full`。本次诊断基线的定向测试为 10 个测试类、58 项通过。测试覆盖既有行为，不能据此判定以上修复已完成。
+本地调试按需运行定向测试，推送功能分支后确认 GitHub Actions 通过再提 PR。本次诊断基线的定向测试为 10 个测试类、58 项通过。测试覆盖既有行为，不能据此判定以上修复已完成。
 
 真机回归使用合成应用名和规则名。分别检查普通模式离开再返回、严格模式离开、取消与成功申请、重复启动或挂载失败、跨午夜切换日期、目标删除、字体放大与读屏。记录系统版本、flavor、运行模式、输入、预期、实测和未验证项。设备不可用时写明“未执行真机验证”。
 

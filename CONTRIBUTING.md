@@ -14,9 +14,9 @@
 
 ## 开发环境与验证
 
-主要技术栈是 Kotlin、Android/Jetpack Compose、Room、Ktor、Shizuku 和 Kotlin Multiplatform selector。项目的权威 Android 编译环境是 GitHub Actions（JDK 21）；本机没有完整 Android 环境时，不要把本地无法编译当作代码失败，提交后查看 PR 的 Actions 结果。
+主要技术栈是 Kotlin、Android/Jetpack Compose、Room、Ktor、Shizuku 和 Kotlin Multiplatform selector。默认由 GitHub Actions 使用 JDK 21 验证。推送 `codex/**`、`feat/**`、`fix/**` 或 `chore/**` 分支后，在 Actions 中确认最新提交的适用检查通过再提 PR。PR 保留模拟器冒烟、依赖审查及适用的 CodeQL 检查。详见[开发指南](README_DEV.md#build-and-test)。
 
-常用命令：
+本地调试可按需运行以下命令。
 
 ```bash
 ./gradlew :selector:jvmTest

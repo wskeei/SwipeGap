@@ -23,6 +23,23 @@ class CiQualityPolicyTest(unittest.TestCase):
         ):
             self.assertNotIn(removed_job, ci)
 
+    def test_feature_push_builds_without_emulator(self):
+        ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        triggers = ci.split("permissions:", 1)[0]
+        self.assertIn("  workflow_dispatch:", triggers)
+        self.assertIn("  pull_request:", triggers)
+        branches = triggers.split("  push:\n    branches:", 1)[1]
+        for branch in ("main", "'codex/**'", "'feat/**'", "'fix/**'", "'chore/**'"):
+            self.assertIn(f"      - {branch}\n", branches)
+        steps = ci.split("  build:\n", 1)[1].split("  dependency-review:", 1)[0]
+        guard = "if: ${{ github.event_name != 'push' || github.ref == 'refs/heads/main' }}"
+        for name in ("Enable KVM permissions", "Install release smoke emulator image",
+                     "Smoke test minified release APKs"):
+            self.assertIn(f"- name: {name}\n        {guard}", steps)
+        self.assertIn("- name: Build debug and release variants\n        run:", steps)
+        self.assertIn("  dependency-review:\n    name: dependency-review\n"
+                      "    if: ${{ github.event_name == 'pull_request' }}", ci)
+
     def test_ci_builds_all_variants_and_smoke_tests_minified_releases(self):
         ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         for variant in (

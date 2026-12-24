@@ -18,13 +18,13 @@ usage() {
 Usage: bash scripts/verify-local.sh [OPTIONS]
 
 Run local verification and builds without waiting on GitHub Actions during development.
-Use fast mode while iterating, then run full mode once before pushing a PR.
+Optional for debugging. Push a development branch to run CI on GitHub Actions.
 
 Modes:
   --mode fast       (default) git diff --check + unit tests + GKD/Play debug builds with configuration cache
   --mode quality    CI quality parity: Python/shell contract tests, security floor audit, unit tests, lint
   --mode build      Build all 4 APK variants (gkd/play x debug/release)
-  --mode full       Full pre-push gate: git diff --check + quality + build
+  --mode full       Full local check: git diff --check + quality + build
 
 Shorthand flags:
   --fast            Same as --mode fast

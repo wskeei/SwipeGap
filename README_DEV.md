@@ -393,8 +393,20 @@ pass `--no-build-cache` through `bash scripts/verify-local.sh --gradlew` with
 the affected tasks. The dependency audit collects all seven reports in one
 Gradle invocation and rejects missing or duplicate task sections.
 
-Iterate locally and run `--full` before opening a PR. The PR checks in GitHub
-Actions are the final merge gate; Nightly builds are not a substitute.
+Run `git diff --check` and `git diff --cached --check`, then inspect staged
+files for secrets. Push a `codex/**`, `feat/**`, `fix/**` or `chore/**` branch.
+GitHub Actions runs quality checks and builds all four APKs for Android changes.
+A newer push cancels the previous run on that branch. Check the latest commit
+before opening a PR and fix any failures on the same branch.
+
+```bash
+gh run list --workflow ci.yml --event push --branch "$(git branch --show-current)" --commit "$(git rev-parse HEAD)"
+gh run view RUN_ID --log-failed
+```
+
+PRs, main and manual CI runs retain the release emulator smoke test for Android.
+PRs also run dependency review and applicable CodeQL checks. Local Gradle
+builds are optional for development and troubleshooting.
 
 Use [`scripts/verify-local.sh`](scripts/verify-local.sh) as the unified local entrypoint. It auto-detects JDK 21 (including Homebrew `openjdk@21` and `JAVA_HOME`) and the Android SDK (`ANDROID_HOME`, `ANDROID_SDK_ROOT`, `local.properties`, or standard macOS/Linux SDK paths):
 
@@ -408,12 +420,11 @@ bash scripts/verify-local.sh --fast
 # Run any targeted Gradle task using the auto-detected local toolchain
 bash scripts/verify-local.sh --gradlew :app:testGkdDebugUnitTest
 
-# Full pre-push gate matching CI quality + all 4 APK variants (add --smoke if emulator + cmdline-tools are installed)
+# Optional local run matching CI quality + all 4 APK variants (add --smoke if emulator + cmdline-tools are installed)
 bash scripts/verify-local.sh --full
 ```
 
-Only if JDK 21 or the Android SDK is unavailable, or a required dependency
-cannot be downloaded, review the affected code and run these offline checks:
+For lightweight local checks without the Android toolchain, run any relevant commands below.
 
 ```bash
 git diff --check
