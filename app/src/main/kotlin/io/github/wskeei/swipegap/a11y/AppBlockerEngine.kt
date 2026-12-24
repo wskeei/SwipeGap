@@ -3,6 +3,8 @@ package io.github.wskeei.swipegap.a11y
 import io.github.wskeei.swipegap.R
 import android.os.SystemClock
 import android.util.Log
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -27,12 +29,13 @@ object AppBlockerEngine {
     private const val TAG = "AppBlockerEngine"
 
     // 缓存的规则和应用组
+    private val initialSnapshot = AppBlockerDecisionPolicy.Snapshot()
     @Volatile
-    private var cachedSnapshot = AppBlockerDecisionPolicy.Snapshot()
+    private var cachedSnapshot = initialSnapshot
     private val cachedRules: List<BlockTimeRule> get() = cachedSnapshot.rules
     private val cachedGroups: List<AppGroup> get() = cachedSnapshot.groups
 
-    private val cooldown = AppBlockerCooldown(SystemClock::elapsedRealtime)
+    private val cooldown = AppBlockerCooldown(SystemClock::elapsedRealtime, System::currentTimeMillis)
 
     // 是否启用应用拦截引擎
     val enabledFlow = MutableStateFlow(true)
@@ -117,22 +120,31 @@ object AppBlockerEngine {
 
         if (owner != null && !sdpRuntimeFeatureCoordinator.isCurrent(owner)) return
         // 即使新应用由专注模式接管或引擎暂时关闭，也已离开上一次访问。
-        val visit = cooldown.onForeground(packageName)
-        if (!enabledFlow.value) {
-            LogUtils.d("$TAG: App blocker disabled, skipping")
-            return
-        }
-        if (FocusModeEngine.blocks(packageName)) {
-            return
-        }
+        val eligible = enabledFlow.value && !FocusModeEngine.blocks(packageName)
+        val visit = cooldown.onForeground(packageName, eligibleForEntry = eligible)
+        if (!eligible) return
 
         if (visit == null) {
             LogUtils.d("$TAG: Cooldown active for $packageName")
             return
         }
 
-        // 判断是否应该拦截
+        // Wait for the first Room snapshot before consuming the visit on cold start.
+        if (cachedSnapshot === initialSnapshot) return
         val decision = evaluate(packageName)
+        if (owner != null && !sdpRuntimeFeatureCoordinator.isCurrent(owner)) return
+        cooldown.takeAllowedEntry(visit, decision)?.let { entry ->
+            // Submit the suspending Room transaction before a rapid return can be blocked.
+            appScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                try {
+                    DbSet.selfControlAttemptDao.recordAndGetPrevious(entry)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    Log.w(TAG, "Allowed entry write failed: ${error.javaClass.simpleName}")
+                }
+            }
+        }
         val shouldBlock = decision is AppBlockerDecision.Block
         val blockDecision = decision as? AppBlockerDecision.Block
         val message = blockDecision?.message
@@ -150,7 +162,7 @@ object AppBlockerEngine {
             if (owner != null && !sdpRuntimeFeatureCoordinator.isCurrent(owner)) return
             val result = showBlockerOverlay(
                 packageName = packageName,
-                visitId = visit.id,
+                visit = visit,
                 message = message ?: app.getString(R.string.i18n_overlay_does_this_really_matter_right_now),
                 rule = blockingRule,
                 owner = owner,
@@ -174,13 +186,14 @@ object AppBlockerEngine {
      */
     private fun showBlockerOverlay(
         packageName: String,
-        visitId: Long,
+        visit: AppBlockerCooldown.Visit,
         message: String,
         rule: BlockTimeRule?,
         owner: SdpRuntimeFeatureCoordinator.RuntimeOwner? = null,
     ): OverlayLaunchResult {
         val intent = android.content.Intent(app, AppBlockerOverlayService::class.java).apply {
-            putExtra(AppBlockerOverlayService.EXTRA_VISIT_ID, visitId)
+            putExtra(AppBlockerOverlayService.EXTRA_VISIT_ID, visit.id)
+            putExtra(AppBlockerOverlayService.EXTRA_CONTINUING_VISIT, visit.openedWhileAllowed)
             putExtra(AppBlockerOverlayService.EXTRA_MESSAGE, message)
             putExtra(AppBlockerOverlayService.EXTRA_BLOCKED_APP, packageName)
             putExtra(

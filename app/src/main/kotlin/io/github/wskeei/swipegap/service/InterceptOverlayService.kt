@@ -58,6 +58,7 @@ import io.github.wskeei.swipegap.ui.component.SelfControlInsightCurrentReference
 import io.github.wskeei.swipegap.ui.component.InterceptionSourceCard
 import io.github.wskeei.swipegap.ui.component.InterceptionSourcePresentation
 import io.github.wskeei.swipegap.ui.component.OverlayAppIdentityHeader
+import io.github.wskeei.swipegap.ui.component.OverlayDailyCounts
 import io.github.wskeei.swipegap.ui.component.OverlayCountdownExitButton
 import io.github.wskeei.swipegap.ui.component.PerfIcon
 import io.github.wskeei.swipegap.ui.style.AppTheme
@@ -97,6 +98,7 @@ class InterceptOverlayService : LifecycleService(), SavedStateRegistryOwner {
 
     private val windowManager by lazy { getSystemService(WINDOW_SERVICE) as WindowManager }
     private var view: ComposeView? = null
+    private var dailyCounts by mutableStateOf<SelfControlAttempt.DailyCounts?>(null)
     private var layoutParams: WindowManager.LayoutParams? = null
     private val blurController = LiquidGlassOverlayBlurController()
     private var elapsedState by mutableStateOf<SelfControlElapsedPolicy.ElapsedState>(
@@ -121,6 +123,7 @@ class InterceptOverlayService : LifecycleService(), SavedStateRegistryOwner {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
         if (view != null) return START_NOT_STICKY
+        dailyCounts = null
 
         val subsId = intent?.getLongExtra(EXTRA_SUBS_ID, -1) ?: -1
         val groupKey = intent?.getIntExtra(EXTRA_GROUP_KEY, -1) ?: -1
@@ -228,6 +231,7 @@ class InterceptOverlayService : LifecycleService(), SavedStateRegistryOwner {
             withContext(Dispatchers.Main) {
                 val insight = result.intervalInsight
                 if (result.intervalSucceeded && insight != null) {
+                    dailyCounts = insight.dailyCounts
                     insightSamples = insight.samples
                     insightAnchorAt = occurredAt
                     currentEventId = insight.currentEventId
@@ -280,6 +284,7 @@ class InterceptOverlayService : LifecycleService(), SavedStateRegistryOwner {
                         message = message,
                         cooldown = cooldown,
                         elapsedState = elapsedState,
+                        dailyCounts = dailyCounts,
                         eventKind = eventKind,
                         subjectAppId = blockedAppId.takeIf { it.isNotBlank() },
                         subjectLabel = subjectLabel.ifBlank { subjectId },
@@ -426,6 +431,7 @@ fun InterceptScreen(
     eventKind: Int = SelfControlAttempt.KIND_SELECTOR_INTERCEPT,
     subjectAppId: String? = null,
     subjectLabel: String = "",
+    dailyCounts: SelfControlAttempt.DailyCounts? = null,
     samples: List<SelfControlInsightWindowPolicy.IntervalSample> = emptyList(),
     insightAnchorAt: Long? = null,
     currentReference: SelfControlInsightCurrentReference? = null,
@@ -486,6 +492,8 @@ fun InterceptScreen(
                         badgeContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         badgeIcon = if (isUrlIntercept) PerfIcon.VerifiedUser else PerfIcon.Layers,
                     )
+
+                    OverlayDailyCounts(eventKind, dailyCounts)
 
                     Text(
                         text = message,

@@ -63,6 +63,9 @@ import io.github.wskeei.swipegap.ui.component.AppIcon
 import io.github.wskeei.swipegap.ui.component.LiquidGlassButton
 import io.github.wskeei.swipegap.ui.component.LiquidGlassTonalButton
 import io.github.wskeei.swipegap.ui.component.OverlayAppIdentityHeader
+import io.github.wskeei.swipegap.ui.component.OverlayDailyCounts
+import io.github.wskeei.swipegap.util.SelfControlElapsedPolicy
+import kotlinx.coroutines.withContext
 import io.github.wskeei.swipegap.ui.component.OverlayInsetPanel
 import io.github.wskeei.swipegap.ui.component.OverlayStatusPill
 import io.github.wskeei.swipegap.ui.component.PerfIcon
@@ -89,6 +92,7 @@ class FocusOverlayService : LifecycleService(), SavedStateRegistryOwner {
 
     private val windowManager by lazy { getSystemService(WINDOW_SERVICE) as WindowManager }
     private var view: ComposeView? = null
+    private var dailyCounts by mutableStateOf<SelfControlAttempt.DailyCounts?>(null)
     private var layoutParams: WindowManager.LayoutParams? = null
     private val blurController = LiquidGlassOverlayBlurController()
     private val launchInProgress = AtomicBoolean(false)
@@ -123,7 +127,7 @@ class FocusOverlayService : LifecycleService(), SavedStateRegistryOwner {
         launchInProgress.set(false)
         val mounted = showOverlay(message, whitelist, blockedApp, subjectLabel, isLocked, endTime)
         if (mounted &&
-            eventKey.isNotBlank() &&
+            eventKey == SelfControlElapsedPolicy.focusInterceptEventKey(blockedApp) &&
             eventKind == SelfControlAttempt.KIND_FOCUS_INTERCEPT &&
             blockedApp.isNotBlank()
         ) {
@@ -140,6 +144,10 @@ class FocusOverlayService : LifecycleService(), SavedStateRegistryOwner {
                         ),
                         occurredAt = occurredAt,
                     )
+                }.onSuccess { insight ->
+                    withContext(Dispatchers.Main.immediate) {
+                        dailyCounts = insight.dailyCounts
+                    }
                 }.onFailure { error ->
                     LogUtils.d("focus intercept record failed", error::class.java.simpleName)
                 }
@@ -179,6 +187,7 @@ class FocusOverlayService : LifecycleService(), SavedStateRegistryOwner {
                         whitelist = whitelist,
                         blockedApp = blockedApp,
                         subjectLabel = subjectLabel,
+                        dailyCounts = dailyCounts,
                         isLocked = isLocked,
                         endTime = endTime,
                         isWindowBlurActive = isWindowBlurActive,
@@ -257,6 +266,7 @@ fun FocusInterceptScreen(
     whitelist: List<String>,
     blockedApp: String,
     subjectLabel: String = "",
+    dailyCounts: SelfControlAttempt.DailyCounts? = null,
     isLocked: Boolean,
     endTime: Long,
     isWindowBlurActive: Boolean = false,
@@ -282,6 +292,7 @@ fun FocusInterceptScreen(
                 whitelist = whitelist,
                 blockedApp = blockedApp,
                 subjectLabel = subjectLabel,
+                dailyCounts = dailyCounts,
                 isLocked = isLocked,
                 endTime = endTime,
                 onSessionExpired = onSessionExpired,
@@ -298,6 +309,7 @@ private fun MainInterceptContent(
     whitelist: List<String>,
     blockedApp: String,
     subjectLabel: String,
+    dailyCounts: SelfControlAttempt.DailyCounts?,
     isLocked: Boolean,
     endTime: Long,
     onSessionExpired: () -> Unit,
@@ -350,6 +362,8 @@ private fun MainInterceptContent(
                     badgeContentColor = cs.onPrimaryContainer,
                     badgeIcon = PerfIcon.CenterFocusWeak,
                 )
+
+                OverlayDailyCounts(SelfControlAttempt.KIND_FOCUS_INTERCEPT, dailyCounts)
 
                 Text(
                     text = message,

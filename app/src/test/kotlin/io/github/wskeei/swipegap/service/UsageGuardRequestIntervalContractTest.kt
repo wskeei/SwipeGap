@@ -69,7 +69,7 @@ class UsageGuardRequestIntervalContractTest {
     )
 
     private fun unusedAttemptSource() = object : SelfControlIntervalRepository.AttemptEventSource {
-        override suspend fun recordEventAndGetInsight(event: SelfControlAttemptEvent) =
+        override suspend fun recordEventAndGetInsight(event: SelfControlAttemptEvent, continuingVisit: Boolean) =
             SelfControlAttempt.RecordedAttemptInsight(null, emptyList())
 
         override fun queryByOccurredAtRange(startAt: Long, endAt: Long): Flow<List<SelfControlAttemptEvent>> = emptyFlow()

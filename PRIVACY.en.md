@@ -18,6 +18,8 @@ Sleep estimates are off by default. When enabled on a device with a secure scree
 
 These data support local matching, display, recovery and deliberate exports. Request reasons, screen text and URLs should not be uploaded as ordinary telemetry. The manifest allows system backups (`android:allowBackup="true"`); depending on Android, your device and settings, private app data may leave the device for your backup destination. This is separate from uploads by SwipeGap.
 
+For apps covered by enabled schedules, including group schedules, an allowed foreground entry updates the latest local timestamp and daily open count keyed by package and event type. SwipeGap keeps no separate history of allowed opens.
+
 The action log trims in batches of 100 to the latest 500 rows (up to 599 between trims). Block events have a 90-day limit; exact-rule latest-state entries have a 10,000-row cap. The new insights do not extend those limits.
 
 ## Network, local HTTP and sharing

@@ -1,6 +1,7 @@
 package io.github.wskeei.swipegap.ui.component
 
 import io.github.wskeei.swipegap.app
+import io.github.wskeei.swipegap.data.SelfControlAttempt
 import io.github.wskeei.swipegap.util.coreText
 import io.github.wskeei.swipegap.R
 import androidx.compose.animation.animateColorAsState
@@ -234,6 +235,36 @@ fun OverlayStatusPill(
             overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+@Composable
+fun OverlayDailyCounts(kind: Int, counts: SelfControlAttempt.DailyCounts?) {
+    if (counts == null) return
+    val text = when (kind) {
+        SelfControlAttempt.KIND_APP_BLOCKER -> if (counts.opens != null && counts.opens > 0) {
+            app.getString(R.string.i18n_overlay_today_app_attempts, counts.opens, counts.blocks)
+        } else {
+            app.getString(R.string.i18n_overlay_today_app_blocks, counts.blocks)
+        }
+        SelfControlAttempt.KIND_URL_INTERCEPT ->
+            app.getString(R.string.i18n_overlay_today_url_blocks, counts.blocks)
+        SelfControlAttempt.KIND_SELECTOR_INTERCEPT ->
+            app.getString(R.string.i18n_overlay_today_rule_blocks, counts.blocks)
+        SelfControlAttempt.KIND_FOCUS_INTERCEPT ->
+            app.getString(R.string.i18n_overlay_today_focus_blocks, counts.blocks)
+        else -> return
+    }
+    OverlayDailyCountText(text)
+}
+
+@Composable
+fun OverlayDailyCountText(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 /**

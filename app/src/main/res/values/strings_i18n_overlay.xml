@@ -236,4 +236,10 @@
     <string name="i18n_overlay_usage_window_allowed_list_title">Allowed request windows</string>
     <string name="i18n_overlay_usage_window_open_pill">Open window · %1$s</string>
     <string name="i18n_overlay_usage_window_tomorrow">Tomorrow %1$s</string>
+    <string name="i18n_overlay_today_app_attempts">Open attempts today: %1$d · Blocks: %2$d</string>
+    <string name="i18n_overlay_today_app_blocks">Blocks for this app today: %1$d</string>
+    <string name="i18n_overlay_today_url_blocks">Blocks by this URL rule today: %1$d</string>
+    <string name="i18n_overlay_today_rule_blocks">Blocks by this rule today: %1$d</string>
+    <string name="i18n_overlay_today_focus_blocks">Focus mode blocks for this app today: %1$d</string>
+    <string name="i18n_overlay_today_group_triggers">Triggers for this rule group in this app today: %1$d</string>
 </resources>

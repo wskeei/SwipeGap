@@ -209,6 +209,17 @@ so different rules cannot share an interval. URL attempts keep
 `url_intercept:<ruleId>`; app-blocker attempts keep `app_blocker:<packageName>` while
 their immutable matched `BlockTimeRule` snapshot is used for the source card.
 
+For an enabled app or group schedule, an allowed foreground entry advances only
+the package's latest timestamp and daily open count in `self_control_attempt`. Rechecking the same visit
+does not advance it. The next mounted blocker uses that timestamp for the elapsed
+card and interval sample. Only mounted blockers add app-block events.
+
+Room 36 adds nullable `daily_open_count`. Seed it from retained same-day blocks
+on upgrade. A block during the same allowed visit adds no open. Count mounted
+blocks by exact event key, including null intervals. Rule request overlays observe
+executed actions by subscription, app, group type and group key within the same
+local day as the quota. They do not create block or grant records on display.
+
 Usage-request rhythm data has a different fact boundary. `lastUsageEndedAt` is the
 last confirmed real foreground-use end on the active `UsageGuardRecord`; resumable
 leave is mark-only and a return clears the candidate. A successful request freezes

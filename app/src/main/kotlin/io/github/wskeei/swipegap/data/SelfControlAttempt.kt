@@ -11,6 +11,8 @@ import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 import io.github.wskeei.swipegap.util.SelfControlInsightWindowPolicy
 import java.math.BigDecimal
+import io.github.wskeei.swipegap.util.UsageGuardQuotaPolicy
+import java.time.ZoneId
 
 @Entity(tableName = "self_control_attempt")
 data class SelfControlAttempt(
@@ -18,6 +20,7 @@ data class SelfControlAttempt(
     @ColumnInfo(name = "event_key") val eventKey: String,
     @ColumnInfo(name = "event_kind") val eventKind: Int,
     @ColumnInfo(name = "last_occurred_at") val lastOccurredAt: Long,
+    @ColumnInfo(name = "daily_open_count") val dailyOpenCount: Long? = null,
 ) {
     companion object {
         const val KIND_APP_BLOCKER = 1
@@ -37,16 +40,22 @@ data class SelfControlAttempt(
         const val OVERLAY_HISTORY_LIMIT = 5
         const val RETENTION_MS = RETENTION_DAYS * 24L * 60L * 60L * 1_000L
 
+        internal fun dayStart(at: Long, zone: ZoneId = ZoneId.systemDefault()): Long =
+            UsageGuardQuotaPolicy.localDayRange(at, zone).first
+
         internal fun monotonicAnchor(previousAt: Long?, currentAt: Long): Long {
             return maxOf(previousAt ?: currentAt, currentAt)
         }
     }
+
+    data class DailyCounts(val blocks: Long, val opens: Long? = null)
 
     data class RecordedAttemptInsight(
         val previousOccurredAt: Long?,
         val recentCompletedIntervalsMs: List<Long> = emptyList(),
         val samples: List<SelfControlInsightWindowPolicy.IntervalSample> = emptyList(),
         val currentEventId: Long? = null,
+        val dailyCounts: DailyCounts? = null,
     )
 
     @Dao
@@ -101,6 +110,15 @@ data class SelfControlAttempt(
         @Query("SELECT event_kind FROM self_control_attempt_event WHERE occurred_at >= :startAt AND occurred_at < :endAt")
         fun eventKinds(startAt: Long, endAt: Long): Flow<List<Int>>
 
+        // Include first-ever blocks, which have no interval and are absent from chart samples.
+        @Query(
+            """
+            SELECT COUNT(*) FROM self_control_attempt_event
+            WHERE event_key = :key AND occurred_at BETWEEN :start AND :now
+            """
+        )
+        suspend fun countBlocks(key: String, start: Long, now: Long): Long
+
         @Query("SELECT COUNT(*) FROM self_control_attempt_event")
         suspend fun countEvents(): Int
 
@@ -137,16 +155,48 @@ data class SelfControlAttempt(
         )
         suspend fun deleteOldestAttempts(limit: Int): Int
 
-        @Transaction
-        suspend fun recordAndGetPrevious(attempt: SelfControlAttempt): Long? {
-            val previous = getByKey(attempt.eventKey)?.lastOccurredAt
-            insert(attempt)
-            return previous
+        private suspend fun trimAttempts(cutoffAt: Long) {
+            deleteAttemptsBefore(cutoffAt)
+            val attemptTotal = countAttempts()
+            if (attemptTotal > MAX_EVENT_ROWS) {
+                deleteOldestAttempts(attemptTotal - MAX_EVENT_ROWS)
+            }
         }
 
         @Transaction
-        suspend fun recordEventAndGetInsight(event: SelfControlAttemptEvent): RecordedAttemptInsight {
+        suspend fun recordAndGetPrevious(attempt: SelfControlAttempt): Long? {
+            val previous = getByKey(attempt.eventKey)
+            if (previous == null || attempt.lastOccurredAt >= previous.lastOccurredAt) {
+                val start = dayStart(attempt.lastOccurredAt)
+                val opens = if (attempt.eventKind == KIND_APP_BLOCKER) {
+                    val prior = previous?.takeIf { it.lastOccurredAt >= start }?.dailyOpenCount
+                        ?: countBlocks(attempt.eventKey, start, attempt.lastOccurredAt)
+                    prior + 1
+                } else null
+                insert(attempt.copy(dailyOpenCount = opens))
+                trimAttempts((attempt.lastOccurredAt - RETENTION_MS).coerceAtLeast(0L))
+            }
+            return previous?.lastOccurredAt
+        }
+
+        @Transaction
+        suspend fun recordEventAndGetInsight(
+            event: SelfControlAttemptEvent,
+            continuingVisit: Boolean = false,
+        ): RecordedAttemptInsight {
             val previous = getByKey(event.eventKey)
+            val rollback = previous != null && previous.lastOccurredAt > event.occurredAt
+            val counts = if (!rollback && isInterceptKind(event.eventKind)) {
+                val start = dayStart(event.occurredAt)
+                val priorBlocks = countBlocks(event.eventKey, start, event.occurredAt)
+                val opens = if (event.eventKind == KIND_APP_BLOCKER) {
+                    // Upgrades can recover today's blocks but have no history of allowed entries.
+                    val prior = previous?.takeIf { it.lastOccurredAt >= start }?.dailyOpenCount ?: priorBlocks
+                    // A schedule boundary can mount a blocker without another foreground entry.
+                    if (continuingVisit) prior else prior + 1
+                } else null
+                DailyCounts(blocks = priorBlocks + 1, opens = opens)
+            } else null
             val intervalMs = previous?.lastOccurredAt?.let { previousAt ->
                 event.occurredAt.takeIf { it >= previousAt }?.minus(previousAt)
             }
@@ -158,6 +208,7 @@ data class SelfControlAttempt(
                     // A clock rollback must not move the per-key anchor backwards. The
                     // rollback event is still retained for audit/history, but the next
                     // valid event must be measured from the last monotonic anchor.
+                    dailyOpenCount = if (rollback) previous.dailyOpenCount else counts?.opens,
                     lastOccurredAt = monotonicAnchor(previous?.lastOccurredAt, event.occurredAt),
                 ),
             )
@@ -172,11 +223,7 @@ data class SelfControlAttempt(
                 deleteOldestEvents(total - MAX_EVENT_ROWS)
             }
 
-            deleteAttemptsBefore(cutoffAt)
-            val attemptTotal = countAttempts()
-            if (attemptTotal > MAX_EVENT_ROWS) {
-                deleteOldestAttempts(attemptTotal - MAX_EVENT_ROWS)
-            }
+            trimAttempts(cutoffAt)
 
             val samples = queryByEventKeyAndOccurredAtRange(
                 eventKey = event.eventKey,
@@ -197,6 +244,7 @@ data class SelfControlAttempt(
                     .takeLast(OVERLAY_HISTORY_LIMIT),
                 samples = samples,
                 currentEventId = currentEventId,
+                dailyCounts = counts,
             )
         }
     }
