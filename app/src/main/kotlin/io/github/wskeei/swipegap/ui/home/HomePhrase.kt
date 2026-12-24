@@ -93,7 +93,24 @@ internal enum class HomePhrase(private val chinese: String, private val english:
     WAKE_TIME_CANNOT_BE_IN_THE_FUTURE("醒来时间不能晚于现在。", "Wake time cannot be in the future."),
     WAKE_TIME_MUST_BE_AFTER_BEDTIME("醒来时间必须晚于入睡时间。", "Wake time must be after bedtime."),
     WEBSITE_BLOCKING("网址拦截", "Website blocking"),
-    WED("周三", "Wed");
+    WED("周三", "Wed"),
+    SLEEP_RANGE_7D("7天", "7D"),
+    SLEEP_RANGE_14D("14天", "14D"),
+    SLEEP_RANGE_30D("30天", "30D"),
+    SLEEP_RANGE_90D("90天", "90D"),
+    SLEEP_GOAL_DURATION_INVALID("目标睡眠时长需在 3 至 12 小时之间。", "Target duration must be between 3 and 12 hours."),
+    SLEEP_SPREAD_MINUTES("波动 ±%1\$s 分钟", "±%1\$s min"),
+    SLEEP_DELTA_LONGER("较上期 +%1\$s", "+%1\$s vs prev"),
+    SLEEP_DELTA_SHORTER("较上期 -%1\$s", "-%1\$s vs prev"),
+    SLEEP_DELTA_FLAT("与上期持平", "Same as prev"),
+    SLEEP_WEEKEND_DIFF_LONGER("+%1\$s", "+%1\$s"),
+    SLEEP_WEEKEND_DIFF_SHORTER("-%1\$s", "-%1\$s"),
+    SLEEP_GOAL_MET_RATIO("%1\$s/%2\$s 天达标", "%1\$s/%2\$s met"),
+    SLEEP_GOAL_STREAK("连续 %1\$s 天", "%1\$s-day streak"),
+    SLEEP_NIGHT_WAKE_AVG("均夜醒 %1\$s 次", "Avg %1\$s brief wakes"),
+    SLEEP_CHART_SCHEDULE_SEMANTICS("作息区间图，%1\$s内共记录 %2\$s/%3\$s 天，平均时长 %4\$s，平均入睡 %5\$s，平均醒来 %6\$s。", "Schedule chart over %1\$s: %2\$s of %3\$s days recorded, average %4\$s, average bedtime %5\$s, average wake %6\$s."),
+    SLEEP_CHART_DURATION_SEMANTICS("时长趋势图，%1\$s内共记录 %2\$s/%3\$s 天，平均时长 %4\$s，最短 %5\$s，最长 %6\$s。", "Duration chart over %1\$s: %2\$s of %3\$s days recorded, average %4\$s, shortest %5\$s, longest %6\$s."),
+    SLEEP_CHART_EMPTY_SEMANTICS("%1\$s内暂无完整睡眠估计记录。", "No complete sleep estimates in %1\$s.");
 
     fun text(vararg args: Any?): String {
         val locale = Locale.getDefault()

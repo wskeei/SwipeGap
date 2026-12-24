@@ -8,6 +8,7 @@ All notable SwipeGap changes are documented here. The format follows
 
 ### 中文
 
+- 睡眠估计新增多时间范围的作息与停用时长图表、作息目标和单日记录编辑。
 - 拦截提示新增当日次数，区分应用打开尝试和实际拦截。规则申请页显示该规则组今天在当前应用中的触发次数。
 - 修复应用拦截页漏算放行期间打开应用的问题。下次拦截从最近一次尝试打开算起，放行不增加拦截次数。
 - 修复从动态列表打开分享视频后可能反复返回、仍停留在播放页的问题。加载本地订阅时更新未编辑的旧版预设，保留自定义规则。
@@ -15,6 +16,7 @@ All notable SwipeGap changes are documented here. The format follows
 
 ### English
 
+- Added sleep schedule and phone inactivity charts across multiple date ranges, schedule goals and daily record editing.
 - Added daily counts to blockers and rule requests, separating opening attempts from displayed blocks.
 - Fixed the app blocker interval to include the latest opening during allowed hours without counting it as a block.
 - Fixed repeated Back actions that could leave a shared video open after opening it from a social feed. The local subscription updates unedited copies of the preset and preserves custom rules.
