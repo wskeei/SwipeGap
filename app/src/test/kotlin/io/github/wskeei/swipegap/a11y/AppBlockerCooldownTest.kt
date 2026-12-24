@@ -6,7 +6,7 @@ import org.junit.Test
 
 class AppBlockerCooldownTest {
     private var now = 0L
-    private val cooldown = AppBlockerCooldown { now }
+    private val cooldown = AppBlockerCooldown({ now }, { now })
 
     @Test
     fun confirmedLeaveAndFastReentryAreTwoVisits() {

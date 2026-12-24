@@ -49,7 +49,7 @@ import io.github.wskeei.swipegap.util.dbFolder
 import io.github.wskeei.swipegap.util.json
 
 @Database(
-    version = 35,
+    version = 36,
     entities = [
         SubsItem::class,
         Snapshot::class,
@@ -237,13 +237,19 @@ val MIGRATION_34_35 = object : Migration(34, 35) {
     }
 }
 
+val MIGRATION_35_36 = object : Migration(35, 36) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE self_control_attempt ADD COLUMN daily_open_count INTEGER")
+    }
+}
+
 object DbSet {
     private val db by lazy {
         Room.databaseBuilder(
             app,
             AppDb::class.java,
             dbFolder.resolve("gkd.db").absolutePath
-        ).addMigrations(MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35)
+        ).addMigrations(MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36)
             .build()
     }
     val subsItemDao get() = db.subsItemDao()

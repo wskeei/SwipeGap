@@ -56,6 +56,7 @@ import io.github.wskeei.swipegap.data.SelfControlIntervalRepository
 import io.github.wskeei.swipegap.ui.component.InterceptionSourceCard
 import io.github.wskeei.swipegap.ui.component.InterceptionSourcePresentation
 import io.github.wskeei.swipegap.ui.component.OverlayAppIdentityHeader
+import io.github.wskeei.swipegap.ui.component.OverlayDailyCounts
 import io.github.wskeei.swipegap.ui.component.OverlayCountdownExitButton
 import io.github.wskeei.swipegap.ui.component.PerfIcon
 import io.github.wskeei.swipegap.ui.component.SelfControlElapsedCard
@@ -69,6 +70,7 @@ class AppBlockerOverlayService : LifecycleService(), SavedStateRegistryOwner {
 
     companion object {
         const val EXTRA_MESSAGE = "message"
+        const val EXTRA_CONTINUING_VISIT = "continuingVisit"
         const val EXTRA_VISIT_ID = "visitId"
         const val EXTRA_BLOCKED_APP = "blockedApp"
         const val EXTRA_EVENT_KEY = "eventKey"
@@ -86,6 +88,7 @@ class AppBlockerOverlayService : LifecycleService(), SavedStateRegistryOwner {
 
     private val windowManager by lazy { getSystemService(WINDOW_SERVICE) as WindowManager }
     private var view: ComposeView? = null
+    private var dailyCounts by mutableStateOf<SelfControlAttempt.DailyCounts?>(null)
     private var layoutParams: WindowManager.LayoutParams? = null
     private val blurController = LiquidGlassOverlayBlurController()
     private var elapsedState by mutableStateOf<SelfControlElapsedPolicy.ElapsedState>(
@@ -109,6 +112,7 @@ class AppBlockerOverlayService : LifecycleService(), SavedStateRegistryOwner {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
         if (view != null) return START_NOT_STICKY
+        dailyCounts = null
 
         val message = intent?.getStringExtra(EXTRA_MESSAGE) ?: app.getString(R.string.i18n_overlay_does_this_really_matter_right_now)
         val blockedApp = intent?.getStringExtra(EXTRA_BLOCKED_APP).orEmpty()
@@ -144,6 +148,7 @@ class AppBlockerOverlayService : LifecycleService(), SavedStateRegistryOwner {
                 subjectId = subjectId,
                 subjectLabel = subjectLabel,
                 occurredAt = System.currentTimeMillis(),
+                continuingVisit = intent?.getBooleanExtra(EXTRA_CONTINUING_VISIT, false) == true,
             )
         }
         return START_NOT_STICKY
@@ -155,6 +160,7 @@ class AppBlockerOverlayService : LifecycleService(), SavedStateRegistryOwner {
         subjectId: String,
         subjectLabel: String,
         occurredAt: Long,
+        continuingVisit: Boolean,
     ) {
         if (eventKey.isBlank() || eventKind != SelfControlAttempt.KIND_APP_BLOCKER) {
             elapsedState = SelfControlElapsedPolicy.ElapsedState.Unavailable
@@ -173,11 +179,13 @@ class AppBlockerOverlayService : LifecycleService(), SavedStateRegistryOwner {
                             subjectLabel = subjectLabel,
                         ),
                         occurredAt = occurredAt,
+                        continuingVisit = continuingVisit,
                     )
                 }
                 insight
             }
             result.onSuccess { insight ->
+                dailyCounts = insight.dailyCounts
                 insightSamples = insight.samples
                 insightAnchorAt = occurredAt
                 currentEventId = insight.currentEventId
@@ -234,6 +242,7 @@ class AppBlockerOverlayService : LifecycleService(), SavedStateRegistryOwner {
                     AppBlockerInterceptScreen(
                         message = message,
                         elapsedState = elapsedState,
+                        dailyCounts = dailyCounts,
                         blockedApp = blockedApp,
                         subjectLabel = subjectLabel,
                         samples = insightSamples,
@@ -328,6 +337,7 @@ fun AppBlockerInterceptScreen(
     elapsedState: SelfControlElapsedPolicy.ElapsedState,
     blockedApp: String = "",
     subjectLabel: String = "",
+    dailyCounts: SelfControlAttempt.DailyCounts? = null,
     samples: List<SelfControlInsightWindowPolicy.IntervalSample> = emptyList(),
     insightAnchorAt: Long? = null,
     currentReference: SelfControlInsightCurrentReference? = null,
@@ -387,6 +397,8 @@ fun AppBlockerInterceptScreen(
                         badgeContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         badgeIcon = PerfIcon.Block,
                     )
+
+                    OverlayDailyCounts(SelfControlAttempt.KIND_APP_BLOCKER, dailyCounts)
 
                     Text(
                         text = message,

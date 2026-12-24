@@ -20,6 +20,7 @@ class SelfControlAttemptRecordingContractTest {
             attemptEvents = object : SelfControlIntervalRepository.AttemptEventSource {
                 override suspend fun recordEventAndGetInsight(
                     event: SelfControlAttemptEvent,
+                    continuingVisit: Boolean,
                 ): SelfControlAttempt.RecordedAttemptInsight {
                     captured = event
                     return SelfControlAttempt.RecordedAttemptInsight(null, emptyList())

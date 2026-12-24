@@ -62,7 +62,7 @@ SwipeGap 是基于上游 GKD 的非官方 Android fork。项目保留选择器�
   严格无障碍能力可能只在 `gkd` 生效，不能用 `gkd` 的假设破坏 `play`。
 - 依赖版本集中在 `gradle/libs.versions.toml`。不要在源码、workflow 或文档中再硬编码
   一套版本；新增或升级依赖前说明必要性、许可证、APK/构建影响和安全影响。
-- 开发与自测优先使用本地 JDK 21 + Android SDK，不要把 GitHub Actions 当作日常迭代的编译器。
+- 默认由 GitHub Actions 执行编译、测试与 Lint。本地 JDK 21 + Android SDK 用于按需调试。
   不修改 Gradle wrapper、仓库或依赖来迁就本机。
 
 统一本地验证入口（自动识别本机 JDK 21 与 Android SDK，含 Homebrew/macOS 与 `local.properties`）：
@@ -77,7 +77,7 @@ bash scripts/verify-local.sh --fast
 # 运行任意定向 Gradle 任务（可附加 --offline）
 bash scripts/verify-local.sh --gradlew :app:testGkdDebugUnitTest
 
-# 推送 / 提 PR 前执行与 CI quality + build 等价的完整本地验证
+# 可选：本地复现 CI quality 和四种 APK 构建
 bash scripts/verify-local.sh --full
 # 若本机已安装 Android emulator 与 cmdline-tools，可附加 --smoke 运行 API 35 release 冒烟测试
 ```
@@ -103,10 +103,9 @@ python3 scripts/verify-security-dependency-report.py \
   :app:assemblePlayRelease
 ```
 
-任何任务结束前至少运行 `git diff --check` 和所有可用的本地针对性测试。提交 PR 前运行
-`bash scripts/verify-local.sh --full`。仅当 JDK 21、Android SDK 缺失或网络阻断必要的依赖下载时，
-改用 [README_DEV 的离线检查](README_DEV.md#build-and-test)，在 PR 中列出未执行项和原因。
-本地回退不能替代合并前的 CI，也不能将测试失败当成环境缺失。
+本地执行 `git diff --check`，提交前执行 `git diff --cached --check` 并检查暂存文件和敏感信息。
+默认无需本地 Gradle 构建或全量测试。按需执行轻量测试或[本地复现](README_DEV.md#build-and-test)。
+没有推送授权时，说明云端验证尚未执行。不得将失败或待完成的检查记为通过。
 
 ## 编码与设计约定
 
@@ -212,8 +211,9 @@ python3 scripts/verify-security-dependency-report.py \
   `refactor:`、`build:`、`ci:`、`chore:`。提交只包含本任务文件。
 - 除非用户或任务明确授权远端操作，不自行 push、创建 PR、合并或发布。远端流程在范围内
   时，禁止直接推送或强推 `main`；通过 PR 合并。
-- 本地用 `bash scripts/verify-local.sh --fast`（或 `--gradlew`）迭代，按上面的本地验证要求
-  完成完整检查或明确记录受限环境的回退结果后，再统一推送并提 PR。
+- 使用 `codex/**`、`feat/**`、`fix/**` 或 `chore/**` 分支。获授权后直接推送，按最新 SHA
+  跟踪 CI。功能分支按变更范围运行 quality 和四种 APK 构建，PR、main 和手动运行保留模拟器冒烟。
+  可异步交接运行链接和状态。失败时读日志、修复并重新推送，最新提交的适用检查通过后再提 PR。
 - PR 描述要写明目的、影响范围、明确未改内容、验证命令、Actions 链接、真机证据和未验证项。
 - PR 必须等待 `quality`、`build`、`dependency-review` 以及 CodeQL 的适用检查完成。失败
   就读取日志、修复并重新验证，不能在 pending/failing 状态下宣称完成。

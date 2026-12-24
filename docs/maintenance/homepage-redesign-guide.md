@@ -150,7 +150,7 @@ bash scripts/verify-local.sh --gradlew :app:testGkdDebugUnitTest \
 git diff --check
 ```
 
-新增状态测试后将其加入过滤条件。开发迭代运行 `bash scripts/verify-local.sh --fast`，提 PR 前运行 `bash scripts/verify-local.sh --full`。JVM 测试不能替代真机服务、权限、系统导航与辅助功能验证。
+新增状态测试后将其加入过滤条件。本地调试按需运行定向测试，推送功能分支后确认 GitHub Actions 通过再提 PR。JVM 测试不能替代真机服务、权限、系统导航与辅助功能验证。
 
 ### 如何判断改版值得保留
 

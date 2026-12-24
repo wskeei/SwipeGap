@@ -6,6 +6,10 @@ on:
   push:
     branches:
       - main
+      - 'codex/**'
+      - 'feat/**'
+      - 'fix/**'
+      - 'chore/**'
 
 permissions:
   contents: read
@@ -95,6 +99,7 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Enable KVM permissions
+        if: ${{ github.event_name != 'push' || github.ref == 'refs/heads/main' }}
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
@@ -122,6 +127,7 @@ jobs:
             :app:assemblePlayRelease
 
       - name: Install release smoke emulator image
+        if: ${{ github.event_name != 'push' || github.ref == 'refs/heads/main' }}
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
             "platform-tools" \
@@ -129,6 +135,7 @@ jobs:
             "system-images;android-35;google_apis;x86_64"
 
       - name: Smoke test minified release APKs
+        if: ${{ github.event_name != 'push' || github.ref == 'refs/heads/main' }}
         env:
           SWIPEGAP_BILINGUAL_SMOKE: "1"
         run: |

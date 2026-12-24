@@ -145,6 +145,24 @@ data class ActionLog(
             groupKey: Int?,
         ): PagingSource<Int, ActionLog>
 
+        @Query(
+            """
+            SELECT COUNT(*) FROM action_log
+            WHERE ctime >= :startAt AND ctime < :endAt
+              AND outcome = ${ActionLog.OUTCOME_ACTION_EXECUTED}
+              AND subs_id = :subsId AND app_id = :appId
+              AND group_type = :groupType AND group_key = :groupKey
+            """
+        )
+        fun observeExecutedGroupCount(
+            startAt: Long,
+            endAt: Long,
+            subsId: Long,
+            appId: String,
+            groupType: Int,
+            groupKey: Int,
+        ): Flow<Long>
+
         @Query("SELECT * FROM action_log ORDER BY id DESC ")
         fun pagingSource(): PagingSource<Int, ActionLog>
 

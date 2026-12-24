@@ -70,6 +70,7 @@ class SelfControlIntervalRepository(
     interface AttemptEventSource {
         suspend fun recordEventAndGetInsight(
             event: SelfControlAttemptEvent,
+            continuingVisit: Boolean,
         ): SelfControlAttempt.RecordedAttemptInsight
 
         fun queryByOccurredAtRange(startAt: Long, endAt: Long): Flow<List<SelfControlAttemptEvent>>
@@ -162,6 +163,7 @@ class SelfControlIntervalRepository(
     suspend fun recordIntercept(
         descriptor: AttemptDescriptor,
         occurredAt: Long,
+        continuingVisit: Boolean = false,
     ): SelfControlAttempt.RecordedAttemptInsight {
         val subjectId = normalizeLabel(descriptor.subjectId, "unknown")
         return attemptEvents.recordEventAndGetInsight(
@@ -173,6 +175,7 @@ class SelfControlIntervalRepository(
                 occurredAt = occurredAt,
                 intervalMs = null,
             ),
+            continuingVisit = continuingVisit,
         )
     }
 
@@ -234,8 +237,9 @@ class SelfControlIntervalRepository(
                 attemptEvents = object : AttemptEventSource {
                     override suspend fun recordEventAndGetInsight(
                         event: SelfControlAttemptEvent,
+                        continuingVisit: Boolean,
                     ): SelfControlAttempt.RecordedAttemptInsight =
-                        attemptDao.recordEventAndGetInsight(event)
+                        attemptDao.recordEventAndGetInsight(event, continuingVisit)
 
                     override fun queryByOccurredAtRange(
                         startAt: Long,

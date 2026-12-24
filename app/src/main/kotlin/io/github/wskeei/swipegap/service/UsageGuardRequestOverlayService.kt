@@ -68,6 +68,7 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -89,6 +90,8 @@ import io.github.wskeei.swipegap.ui.component.LiquidGlassButton
 import io.github.wskeei.swipegap.ui.component.LiquidGlassChip
 import io.github.wskeei.swipegap.ui.component.LiquidGlassTextField
 import io.github.wskeei.swipegap.ui.component.LiquidGlassTonalButton
+import io.github.wskeei.swipegap.data.SubsConfig
+import io.github.wskeei.swipegap.ui.component.OverlayDailyCountText
 import io.github.wskeei.swipegap.ui.component.OverlayAppIdentityHeader
 import io.github.wskeei.swipegap.ui.component.OverlayDesignPolicy
 import io.github.wskeei.swipegap.ui.component.OverlayInsetPanel
@@ -168,6 +171,8 @@ class UsageGuardRequestOverlayService : LifecycleService(), SavedStateRegistryOw
     private var submitError by mutableStateOf<String?>(null)
     private val cancelHandled = AtomicBoolean(false)
     private var tickerJob: Job? = null
+    private var triggerCountJob: Job? = null
+    private var ruleTriggerCount by mutableStateOf<Long?>(null)
 
     override fun onCreate() {
         super.onCreate()
@@ -223,6 +228,23 @@ class UsageGuardRequestOverlayService : LifecycleService(), SavedStateRegistryOw
         val key = targetKey
         val activeRule = ruleKey
         val activeAppId = appId
+        triggerCountJob?.cancel()
+        ruleTriggerCount = null
+        if (activeRule != null) {
+            // Action logging is asynchronous. Observe the committed count, never add a speculative hit.
+            triggerCountJob = lifecycleScope.launch {
+                DbSet.actionLogDao.observeExecutedGroupCount(
+                    startAt = window.start,
+                    endAt = window.end,
+                    subsId = activeRule.first,
+                    appId = activeAppId,
+                    groupType = if (activeRule.second.isEmpty()) SubsConfig.GlobalGroupType else SubsConfig.AppGroupType,
+                    groupKey = activeRule.third,
+                ).catch { ruleTriggerCount = null }.collect { count ->
+                    ruleTriggerCount = count.takeIf { it > 0 }
+                }
+            }
+        }
         lifecycleScope.launch {
             val status = runCatching {
                 withContext(Dispatchers.IO) {
@@ -350,6 +372,7 @@ class UsageGuardRequestOverlayService : LifecycleService(), SavedStateRegistryOw
                         appId = appId,
                         appName = appName,
                         isRuleRequest = isRuleRequest,
+                        ruleTriggerCount = ruleTriggerCount,
                         quotaStatus = quotaStatus,
                         windowStatus = liveWindowStatus,
                         tags = tags,
@@ -540,6 +563,7 @@ private fun UsageGuardRequestContent(
     appId: String,
     appName: String,
     isRuleRequest: Boolean = false,
+    ruleTriggerCount: Long? = null,
     quotaStatus: UsageGuardQuotaPolicy.QuotaStatus? = null,
     windowStatus: UsageGuardRequestWindowPolicy.WindowStatus? = null,
     tags: List<UsageGuardTag>,
@@ -702,6 +726,10 @@ private fun UsageGuardRequestContent(
                             else -> PerfIcon.Schedule
                         },
                     )
+
+                    if (isRuleRequest && ruleTriggerCount != null) {
+                        OverlayDailyCountText(app.getString(R.string.i18n_overlay_today_group_triggers, ruleTriggerCount))
+                    }
 
                     // Compact Elapsed Hero + Expandable 30-day Trend Card
                     SelfControlElapsedCard(

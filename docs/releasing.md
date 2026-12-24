@@ -1,7 +1,6 @@
 # SwipeGap Release Guide
 
-发布 PR 前运行 `bash scripts/verify-local.sh --full`。仅在缺少 JDK 21、Android SDK 或网络阻断必要依赖下载时，
-按 [开发指南](../README_DEV.md#build-and-test) 执行离线检查，并在 PR 中说明未执行项和原因。
+发布 PR 前完成版本元数据检查，推送至 `chore/**` 分支并确认最新提交的 CI 通过。可按需[本地复现](../README_DEV.md#build-and-test)。
 无论本地环境如何，合并前的 GitHub Actions 检查和打标签前的 main CI 都必须通过。
 
 ## Version policy

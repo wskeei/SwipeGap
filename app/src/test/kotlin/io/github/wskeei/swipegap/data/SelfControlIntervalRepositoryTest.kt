@@ -48,6 +48,7 @@ class SelfControlIntervalRepositoryTest {
 
         override suspend fun recordEventAndGetInsight(
             event: SelfControlAttemptEvent,
+            continuingVisit: Boolean,
         ): SelfControlAttempt.RecordedAttemptInsight {
             recorded = event
             return result

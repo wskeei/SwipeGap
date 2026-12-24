@@ -75,15 +75,33 @@ class RoomSchema33Test(unittest.TestCase):
 
     def test_schema_33_has_a_non_destructive_upgrade_path(self):
         source = APP_DB.read_text(encoding="utf-8")
-        self.assertIn("version = 35", source)
+        self.assertIn("version = 36", source)
         self.assertIn("val MIGRATION_32_33", source)
         self.assertIn("Migration(32, 33)", source)
         self.assertIn("val MIGRATION_33_34 = object : Migration(33, 34)", source)
         self.assertIn("val MIGRATION_34_35 = object : Migration(34, 35)", source)
-        self.assertIn(".addMigrations(MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35)", source)
+        self.assertIn(".addMigrations(MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36)", source)
         self.assertNotIn("fallbackToDestructiveMigration", source)
         self.assertIn("last_usage_ended_at INTEGER DEFAULT NULL", source)
         self.assertIn("request_gap_ms INTEGER DEFAULT NULL", source)
+
+    def test_daily_group_count_scopes_successful_actions_to_app_and_local_day(self):
+        source = (APP_DB.parent.parent / "data" / "ActionLog.kt").read_text(encoding="utf-8")
+        query = source.split("fun observeExecutedGroupCount")[0].split('"""')[-2]
+        query = query.replace("${ActionLog.OUTCOME_ACTION_EXECUTED}", "1")
+        with closing(sqlite3.connect(":memory:")) as db:
+            db.execute(self.table(self.load(36), "action_log")["createSql"].replace("${TABLE_NAME}", "action_log"))
+            db.executemany(
+                "INSERT INTO action_log (ctime, subs_id, app_id, group_type, group_key, outcome, rule_index) "
+                "VALUES (?, ?, ?, ?, ?, ?, 0)",
+                [(time, 1, "example", 2, 4, 1) for time in (9, 10, 19, 20)] + [
+                    (15, 1, "example", 2, 4, 2), (15, 2, "example", 2, 4, 1),
+                    (15, 1, "other", 2, 4, 1), (15, 1, "example", 3, 4, 1),
+                    (15, 1, "example", 2, 5, 1),
+                ],
+            )
+            args = dict(startAt=10, endAt=20, subsId=1, appId="example", groupType=2, groupKey=4)
+            self.assertEqual((2,), db.execute(query, args).fetchone())
 
     def test_cleanup_preserves_window_only_profiles(self):
         profile = APP_DB.parent.parent / "data" / "UsageGuardAppProfile.kt"
@@ -128,7 +146,8 @@ class RoomSchema33Test(unittest.TestCase):
                 values = ["example" if c[1] == "app_id" else "[]" if c[2] == "TEXT" else 1 for c in columns]
                 old.execute(f"INSERT INTO {table} VALUES ({','.join('?' for _ in values)})", values)
             source = APP_DB.read_text(encoding="utf-8")
-            for version in (32, 33, 34):
+            old.execute("INSERT INTO self_control_attempt VALUES ('app_blocker:example', 1, 123)")
+            for version in (32, 33, 34, 35):
                 migration = source.split(f"val MIGRATION_{version}_{version + 1} =")[1].split("\n}")[0]
                 for statement in re.findall(r'db.execSQL\("(.+?)"\)', migration):
                     old.execute(statement)
@@ -140,6 +159,9 @@ class RoomSchema33Test(unittest.TestCase):
                         "SELECT daily_max_requests, daily_max_minutes, lock_end_time FROM usage_guard_app_profile"
                     ).fetchone())
                     old.execute("UPDATE usage_guard_app_profile SET lock_end_time=123, daily_max_requests=4")
+            self.assertEqual(("app_blocker:example", 1, 123, None), old.execute(
+                "SELECT event_key, event_kind, last_occurred_at, daily_open_count FROM self_control_attempt"
+            ).fetchone())
             self.assertEqual((0, ""), old.execute(
                 "SELECT request_window_mode, allowed_request_windows FROM usage_guard_app_profile"
             ).fetchone())

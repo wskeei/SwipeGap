@@ -1,9 +1,13 @@
 package io.github.wskeei.swipegap.ui.home
 
-import io.github.wskeei.swipegap.R
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.wskeei.swipegap.R
+import io.github.wskeei.swipegap.data.SleepEstimateDay
+import io.github.wskeei.swipegap.data.SleepEstimateRange
 import io.github.wskeei.swipegap.data.SleepEstimateRepository
+import io.github.wskeei.swipegap.data.SleepGoalConfig
+import io.github.wskeei.swipegap.data.summarizeSleepEstimates
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -29,13 +33,23 @@ internal class SleepEstimateVm(private val repository: SleepEstimateRepository) 
 
     private suspend fun load() {
         try {
-            val data = withContext(Dispatchers.IO) {
+            val loaded = withContext(Dispatchers.IO) {
                 val supported = repository.supportsAutomatic
                 val tracking = repository.isTrackingEnabled()
-                val rows = repository.loadRecent(days = 14).map { SleepDayPresentation.from(it) }
-                SleepScreenData(supported, tracking, rows, SleepTrendPresentation.from(rows))
+                val goal = repository.getGoalConfig()
+                val rawDays = repository.loadRecent(days = MAX_LOADED_DAYS)
+                LoadedSleepBundle(supported, tracking, goal, rawDays)
             }
-            mutableState.update { it.copy(data = data, loading = false, loadError = false) }
+            mutableState.update { current ->
+                current.copy(
+                    data = buildScreenData(
+                        bundle = loaded,
+                        range = current.selectedRange,
+                    ),
+                    loading = false,
+                    loadError = false,
+                )
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -43,9 +57,41 @@ internal class SleepEstimateVm(private val repository: SleepEstimateRepository) 
         }
     }
 
+    fun selectRange(range: SleepEstimateRange) {
+        if (state.value.selectedRange == range) return
+        mutableState.update { current ->
+            val bundle = current.data?.bundle
+            current.copy(
+                selectedRange = range,
+                recordsExpanded = false,
+                data = bundle?.let { buildScreenData(it, range) } ?: current.data,
+            )
+        }
+    }
+
+    fun selectChartMode(mode: SleepChartMode) {
+        if (state.value.chartMode == mode) return
+        mutableState.update { it.copy(chartMode = mode) }
+    }
+
+    fun expandRecords() {
+        mutableState.update { it.copy(recordsExpanded = true) }
+    }
+
     fun edit(row: SleepDayPresentation) {
         if (state.value.saving) return
-        mutableState.update { it.copy(draft = SleepCorrectionDraft.from(row.day), editError = null) }
+        mutableState.update {
+            it.copy(
+                draft = SleepCorrectionDraft.from(row.day),
+                editError = null,
+            )
+        }
+    }
+
+    fun editMostRecentMissingOrToday() {
+        val rows = state.value.data?.visibleRows ?: return
+        val target = rows.firstOrNull() ?: return
+        edit(target)
     }
 
     fun changeDraft(update: (SleepCorrectionDraft) -> SleepCorrectionDraft) {
@@ -61,61 +107,160 @@ internal class SleepEstimateVm(private val repository: SleepEstimateRepository) 
     fun save() {
         val draft = state.value.draft ?: return
         when (val resolution = draft.resolve(Instant.now())) {
-            is SleepCorrectionResolution.Valid -> persist {
+            is SleepCorrectionResolution.Valid -> persist(PersistKind.RECORD) {
                 repository.setCorrection(draft.wakeDate, resolution.bedtime, resolution.wakeTime)
             }
-            is SleepCorrectionResolution.Invalid -> mutableState.update { it.copy(editError = resolution.message) }
+            is SleepCorrectionResolution.Invalid -> mutableState.update {
+                it.copy(editError = resolution.message)
+            }
         }
     }
 
-    fun reset(date: LocalDate) = persist { repository.clearCorrection(date) }
+    fun reset(date: LocalDate) = persist(PersistKind.RECORD) {
+        repository.clearCorrection(date)
+    }
 
-    fun setTracking(enabled: Boolean) = persist(trackingChange = true) {
+    fun delete(date: LocalDate) = persist(PersistKind.RECORD) {
+        repository.deleteRecord(date)
+    }
+
+    fun setTracking(enabled: Boolean) = persist(PersistKind.TRACKING) {
         repository.setTrackingEnabled(enabled)
     }
 
-    private fun persist(trackingChange: Boolean = false, action: suspend () -> Unit) {
+    fun openGoalEditor() {
+        if (state.value.saving) return
+        val goal = state.value.data?.goal ?: SleepGoalConfig()
+        mutableState.update {
+            it.copy(
+                goalDraft = SleepGoalDraft.from(goal),
+                goalError = null,
+            )
+        }
+    }
+
+    fun changeGoalDraft(update: (SleepGoalDraft) -> SleepGoalDraft) {
+        if (state.value.saving) return
+        mutableState.update { it.copy(goalDraft = it.goalDraft?.let(update), goalError = null) }
+    }
+
+    fun closeGoalEditor() {
+        if (state.value.saving) return
+        mutableState.update { it.copy(goalDraft = null, goalError = null) }
+    }
+
+    fun saveGoal() {
+        val draft = state.value.goalDraft ?: return
+        val error = draft.validate()
+        if (error != null) {
+            mutableState.update { it.copy(goalError = error) }
+            return
+        }
+        persist(PersistKind.GOAL) {
+            repository.setGoalConfig(draft.toConfig())
+        }
+    }
+
+    private fun persist(kind: PersistKind, action: suspend () -> Unit) {
         if (state.value.saving) return
         refreshJob?.cancel()
-        mutableState.update { it.copy(saving = true, editError = null, trackingError = false) }
+        mutableState.update {
+            it.copy(
+                saving = true,
+                editError = if (kind == PersistKind.RECORD) null else it.editError,
+                goalError = if (kind == PersistKind.GOAL) null else it.goalError,
+                trackingError = if (kind == PersistKind.TRACKING) false else it.trackingError,
+            )
+        }
         viewModelScope.launch {
             try {
                 action()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
+                val genericError = io.github.wskeei.swipegap.app.getString(
+                    R.string.i18n_home_could_not_update_the_record_try_again,
+                )
                 mutableState.update {
                     it.copy(
                         saving = false,
                         loading = false,
-                        editError = if (trackingChange) null else io.github.wskeei.swipegap.app.getString(R.string.i18n_home_could_not_update_the_record_try_again),
-                        trackingError = trackingChange,
+                        editError = if (kind == PersistKind.RECORD) genericError else it.editError,
+                        goalError = if (kind == PersistKind.GOAL) genericError else it.goalError,
+                        trackingError = kind == PersistKind.TRACKING,
                     )
                 }
                 return@launch
             }
             mutableState.update {
-                it.copy(draft = it.draft.takeIf { trackingChange }, loading = true, loadError = false)
+                it.copy(
+                    draft = if (kind == PersistKind.RECORD) null else it.draft,
+                    goalDraft = if (kind == PersistKind.GOAL) null else it.goalDraft,
+                    loading = true,
+                    loadError = false,
+                )
             }
             load()
             mutableState.update { it.copy(saving = false) }
         }
     }
+
+    private fun buildScreenData(
+        bundle: LoadedSleepBundle,
+        range: SleepEstimateRange,
+    ): SleepScreenData {
+        val summary = summarizeSleepEstimates(bundle.allDaysNewestFirst, range, bundle.goal)
+        val summaryPresentation = SleepSummaryPresentation.from(summary, bundle.goal)
+        val chartPresentation = SleepChartPresentation.from(summary, bundle.goal)
+        val visibleRows = bundle.allDaysNewestFirst
+            .take(range.days)
+            .map { SleepDayPresentation.from(it, bundle.goal) }
+        return SleepScreenData(
+            bundle = bundle,
+            supportsAutomatic = bundle.supportsAutomatic,
+            trackingEnabled = bundle.trackingEnabled,
+            goal = bundle.goal,
+            summary = summaryPresentation,
+            chart = chartPresentation,
+            visibleRows = visibleRows,
+        )
+    }
+
+    private enum class PersistKind { RECORD, GOAL, TRACKING }
+
+    private companion object {
+        const val MAX_LOADED_DAYS = 90
+    }
 }
+
+internal data class LoadedSleepBundle(
+    val supportsAutomatic: Boolean,
+    val trackingEnabled: Boolean,
+    val goal: SleepGoalConfig,
+    val allDaysNewestFirst: List<SleepEstimateDay>,
+)
 
 internal data class SleepEstimateUiState(
     val data: SleepScreenData? = null,
+    val selectedRange: SleepEstimateRange = SleepEstimateRange.WEEK,
+    val chartMode: SleepChartMode = SleepChartMode.SCHEDULE,
+    val recordsExpanded: Boolean = false,
     val loading: Boolean = true,
     val loadError: Boolean = false,
     val saving: Boolean = false,
     val draft: SleepCorrectionDraft? = null,
     val editError: String? = null,
+    val goalDraft: SleepGoalDraft? = null,
+    val goalError: String? = null,
     val trackingError: Boolean = false,
 )
 
 internal data class SleepScreenData(
+    val bundle: LoadedSleepBundle,
     val supportsAutomatic: Boolean,
     val trackingEnabled: Boolean,
-    val rows: List<SleepDayPresentation>,
-    val trend: SleepTrendPresentation,
+    val goal: SleepGoalConfig,
+    val summary: SleepSummaryPresentation,
+    val chart: SleepChartPresentation,
+    val visibleRows: List<SleepDayPresentation>,
 )
