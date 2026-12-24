@@ -41,7 +41,12 @@ class SwipeGapBrandTest(unittest.TestCase):
         adaptive = drawable(app.get(ANDROID + "icon"))
         foreground = adaptive.find("foreground").get(ANDROID + "drawable")
         self.assertEqual(foreground, adaptive.find("monochrome").get(ANDROID + "drawable"))
-        for resource in (foreground, "@drawable/ic_status", "@drawable/ic_anim_logo",
+        # Xiaomi Home needs literal pathData when rendering adaptive icons.
+        mark = ET.parse(RES / "values/swipegap_mark.xml").find("string[@name='swipegap_sweep_path']").text
+        self.assertTrue(mark.startswith("M"))
+        launcher_paths = [p.get(ANDROID + "pathData") for p in drawable(foreground).iter("path")]
+        self.assertEqual([mark, mark], launcher_paths)
+        for resource in ("@drawable/ic_status", "@drawable/ic_anim_logo",
                          "@drawable/ic_swipegap_splash"):
             with self.subTest(resource=resource):
                 paths = [p.get(ANDROID + "pathData") for p in drawable(resource).iter("path")]
