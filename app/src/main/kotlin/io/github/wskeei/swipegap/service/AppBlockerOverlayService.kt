@@ -62,6 +62,7 @@ import io.github.wskeei.swipegap.ui.component.PerfIcon
 import io.github.wskeei.swipegap.ui.component.SelfControlElapsedCard
 import io.github.wskeei.swipegap.ui.component.SelfControlInsightCurrentReference
 import io.github.wskeei.swipegap.ui.style.AppTheme
+import io.github.wskeei.swipegap.util.AppBlockerBlockReason
 import io.github.wskeei.swipegap.util.SelfControlElapsedPolicy
 import io.github.wskeei.swipegap.util.SelfControlInsightWindowPolicy
 import io.github.wskeei.swipegap.util.AppBlockerDecisionPolicy
@@ -69,6 +70,7 @@ import io.github.wskeei.swipegap.util.AppBlockerDecisionPolicy
 class AppBlockerOverlayService : LifecycleService(), SavedStateRegistryOwner {
 
     companion object {
+        const val EXTRA_BLOCK_REASON = "blockReason"
         const val EXTRA_MESSAGE = "message"
         const val EXTRA_CONTINUING_VISIT = "continuingVisit"
         const val EXTRA_VISIT_ID = "visitId"
@@ -123,6 +125,9 @@ class AppBlockerOverlayService : LifecycleService(), SavedStateRegistryOwner {
         ) ?: SelfControlAttempt.KIND_APP_BLOCKER
         val subjectId = intent?.getStringExtra(EXTRA_SUBJECT_ID).orEmpty().ifBlank { blockedApp }
         val subjectLabel = intent?.getStringExtra(EXTRA_SUBJECT_LABEL).orEmpty().ifBlank { blockedApp }
+        val blockReason = intent?.getStringExtra(EXTRA_BLOCK_REASON)
+            ?.let { raw -> AppBlockerBlockReason.entries.firstOrNull { it.name == raw } }
+            ?: AppBlockerBlockReason.SCHEDULE
         val source = intent?.blockerSource() ?: InterceptionSourcePresentation.unknown()
         if (eventKind != SelfControlAttempt.KIND_APP_BLOCKER ||
             blockedApp.isBlank() ||
@@ -141,7 +146,7 @@ class AppBlockerOverlayService : LifecycleService(), SavedStateRegistryOwner {
         currentGapMs = null
         selectedWindow = SelfControlInsightWindowPolicy.Window.LAST_24_HOURS
         val visitId = intent?.getLongExtra(EXTRA_VISIT_ID, -1L) ?: -1L
-        if (showOverlay(message, blockedApp, subjectLabel, source, visitId)) {
+        if (showOverlay(message, blockedApp, subjectLabel, source, visitId, blockReason)) {
             recordElapsedAttempt(
                 eventKey = eventKey,
                 eventKind = eventKind,
@@ -211,6 +216,7 @@ class AppBlockerOverlayService : LifecycleService(), SavedStateRegistryOwner {
         subjectLabel: String,
         source: InterceptionSourcePresentation,
         visitId: Long,
+        blockReason: AppBlockerBlockReason = AppBlockerBlockReason.SCHEDULE,
     ): Boolean {
         if (view != null) return false
 
@@ -254,6 +260,7 @@ class AppBlockerOverlayService : LifecycleService(), SavedStateRegistryOwner {
                         selectedWindow = selectedWindow,
                         onWindowSelected = { selectedWindow = it },
                         source = source,
+                        blockReason = blockReason,
                         isWindowBlurActive = isWindowBlurActive,
                         homeAccepted = homeAccepted,
                         onExit = exit::request,
@@ -346,6 +353,7 @@ fun AppBlockerInterceptScreen(
         SelfControlInsightWindowPolicy.Window.LAST_24_HOURS,
     onWindowSelected: (SelfControlInsightWindowPolicy.Window) -> Unit = {},
     source: InterceptionSourcePresentation = InterceptionSourcePresentation.unknown(),
+    blockReason: AppBlockerBlockReason = AppBlockerBlockReason.SCHEDULE,
     isWindowBlurActive: Boolean = false,
     homeAccepted: Boolean = false,
     onExit: () -> Boolean,
@@ -387,14 +395,38 @@ fun AppBlockerInterceptScreen(
                         .padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
+                    val badgeText = when (blockReason) {
+                        AppBlockerBlockReason.QUOTA_EXHAUSTED ->
+                            app.getString(R.string.app_blocker_reason_quota_exhausted_badge)
+                        AppBlockerBlockReason.WINDOW_ENDED_EARLY ->
+                            app.getString(R.string.app_blocker_reason_window_ended_early_badge)
+                        AppBlockerBlockReason.SCHEDULE ->
+                            app.getString(R.string.i18n_overlay_app_blocked)
+                    }
+                    val subtitleText = when (blockReason) {
+                        AppBlockerBlockReason.QUOTA_EXHAUSTED ->
+                            app.getString(R.string.app_blocker_reason_quota_exhausted_subtitle)
+                        AppBlockerBlockReason.WINDOW_ENDED_EARLY ->
+                            app.getString(R.string.app_blocker_reason_window_ended_early_subtitle)
+                        AppBlockerBlockReason.SCHEDULE ->
+                            app.getString(R.string.i18n_overlay_a_time_restriction_is_active)
+                    }
                     OverlayAppIdentityHeader(
                         title = displayName,
-                        badgeText = app.getString(R.string.i18n_overlay_app_blocked),
+                        badgeText = badgeText,
                         appId = blockedApp.takeIf { it.isNotBlank() },
                         fallbackIcon = PerfIcon.Block,
-                        subtitle = app.getString(R.string.i18n_overlay_a_time_restriction_is_active),
-                        badgeContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        badgeContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        subtitle = subtitleText,
+                        badgeContainerColor = if (blockReason == AppBlockerBlockReason.SCHEDULE) {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.errorContainer
+                        },
+                        badgeContentColor = if (blockReason == AppBlockerBlockReason.SCHEDULE) {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onErrorContainer
+                        },
                         badgeIcon = PerfIcon.Block,
                     )
 

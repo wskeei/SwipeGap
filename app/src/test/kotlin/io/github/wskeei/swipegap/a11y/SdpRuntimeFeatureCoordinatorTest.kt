@@ -18,6 +18,29 @@ import java.util.concurrent.atomic.AtomicInteger
 class SdpRuntimeFeatureCoordinatorTest {
     private val jobs = mutableListOf<Job>()
 
+    @Test
+    fun foregroundLossAndDisconnectReachOnlyTheCurrentOwner() {
+        val foreground = MutableStateFlow("example")
+        val stopped = mutableListOf<Long>()
+        val coordinator = SdpRuntimeFeatureCoordinator(
+            foregroundApps = foreground,
+            scope = CoroutineScope(Job().also { jobs += it }),
+            handlers = listOf(SdpRuntimeFeatureCoordinator.Handler(
+                name = "app-blocker",
+                onForegroundLost = { stopped += it.generation },
+                onDetached = { stopped += it.generation },
+            )),
+            foregroundDispatcher = Dispatchers.Unconfined,
+        )
+        val first = coordinator.attach("a11y", AutomatorModeOption.A11yMode)
+        foreground.value = ""
+        foreground.value = "example"
+        val second = coordinator.attach("automation", AutomatorModeOption.AutomationMode)
+        coordinator.detach(first)
+        coordinator.detach(second)
+        assertEquals(listOf(first.generation, second.generation), stopped)
+    }
+
     @After
     fun tearDown() {
         jobs.forEach(Job::cancel)

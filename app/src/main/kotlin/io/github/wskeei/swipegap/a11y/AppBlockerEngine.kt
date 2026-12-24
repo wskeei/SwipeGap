@@ -1,39 +1,76 @@
 package io.github.wskeei.swipegap.a11y
 
-import io.github.wskeei.swipegap.R
+import android.content.Intent
 import android.os.SystemClock
 import android.util.Log
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
-import io.github.wskeei.swipegap.META
+import io.github.wskeei.swipegap.R
 import io.github.wskeei.swipegap.app
 import io.github.wskeei.swipegap.appScope
-import io.github.wskeei.swipegap.data.AppGroup
 import io.github.wskeei.swipegap.data.BlockTimeRule
 import io.github.wskeei.swipegap.db.DbSet
 import io.github.wskeei.swipegap.service.AppBlockerOverlayService
+import io.github.wskeei.swipegap.service.AppBlockerUsageOverlayContract.OverlayPayload
+import io.github.wskeei.swipegap.service.AppBlockerUsageOverlayService
+import io.github.wskeei.swipegap.util.AppBlockerBlockReason
 import io.github.wskeei.swipegap.util.AppBlockerDecision
 import io.github.wskeei.swipegap.util.AppBlockerDecisionPolicy
 import io.github.wskeei.swipegap.util.LogUtils
 import io.github.wskeei.swipegap.util.SelfControlElapsedPolicy
 import io.github.wskeei.swipegap.util.appInfoMapFlow
 import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 object AppBlockerEngine {
     private const val TAG = "AppBlockerEngine"
 
-    // 缓存的规则和应用组
-    private val initialSnapshot = AppBlockerDecisionPolicy.Snapshot()
+    private val tracker = AppBlockerUsageSessionTracker(
+        SystemClock::elapsedRealtime, System::currentTimeMillis, ZoneId::systemDefault,
+    ) { logs, overrides ->
+        // Submit in transition order; service destruction must not cancel a flush.
+        appScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                DbSet.withTransaction {
+                    if (logs.isNotEmpty()) DbSet.appBlockerUsageLogDao.insertAll(logs)
+                    val valid = overrides.filter { row ->
+                        val rule = DbSet.blockTimeRuleDao.getById(row.ruleId)
+                        rule?.targetType == row.targetType && rule.targetId == row.targetId
+                    }
+                    if (valid.isNotEmpty()) DbSet.appBlockerWindowOverrideDao.upsertAll(valid)
+                    pruneUsage()
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w(TAG, "Usage write failed: ${error.javaClass.simpleName}")
+            }
+        }
+    }
+    val activeUsageSessionFlow = tracker.activeSessionFlow
     @Volatile
-    private var cachedSnapshot = initialSnapshot
-    private val cachedRules: List<BlockTimeRule> get() = cachedSnapshot.rules
-    private val cachedGroups: List<AppGroup> get() = cachedSnapshot.groups
+    private var overlayToken: Long? = null
+    private var interactive = isInteractive
+    @Volatile
+    private var cachedSnapshot = tracker.snapshot
+    private val initialSnapshot = cachedSnapshot
+
+    private suspend fun pruneUsage() {
+        val now = System.currentTimeMillis()
+        DbSet.appBlockerUsageLogDao.prune(now)
+        DbSet.appBlockerWindowOverrideDao.deleteExpired(now)
+    }
 
     private val cooldown = AppBlockerCooldown(SystemClock::elapsedRealtime, System::currentTimeMillis)
 
@@ -65,28 +102,171 @@ object AppBlockerEngine {
             scheduleClock.collectScheduleChanges { before, now ->
                 if (enabledFlow.value) {
                     sdpRuntimeFeatureCoordinator.reconcileSchedule { pkg ->
-                        cachedSnapshot.blockingChanged(pkg, before, now)
+                        val session = activeUsageSessionFlow.value
+                        cachedSnapshot.blockingChanged(pkg, before, now) ||
+                            (session != null && session.packageName == pkg &&
+                                (session.zoneId != ZoneId.systemDefault() || overlayToken == null ||
+                                    kotlin.math.abs(System.currentTimeMillis() - session.startedAtEpochMs -
+                                        (SystemClock.elapsedRealtime() - session.segmentStartedElapsedMs)) >= 1_000))
                     }
                 }
             }
         }
-        // 监听规则和应用组变化
+        appScope.launch(Dispatchers.Default) {
+            activeUsageSessionFlow.collectLatest { session ->
+                if (session == null) return@collectLatest
+                scheduleClock.awaitDeadline(session.deadlineEpochMs) {
+                    session.deadlineEpochMs - session.remainingUntilDeadlineMs(
+                        System.currentTimeMillis(), SystemClock.elapsedRealtime(),
+                    )
+                }
+                sdpRuntimeFeatureCoordinator.reconcileSchedule {
+                    it == session.packageName && activeUsageSessionFlow.value === session
+                }
+            }
+        }
         appScope.launch(Dispatchers.IO) {
+            scheduleClock.map { it.toLocalDate() }.distinctUntilChanged().collect { pruneUsage() }
+        }
+        appScope.launch(Dispatchers.IO) {
+            var lastEnabled = enabledFlow.value
+            val totals = scheduleClock.map { it.toLocalDate() }.distinctUntilChanged().flatMapLatest {
+                DbSet.appBlockerUsageLogDao.queryWindowTotalsSince(System.currentTimeMillis() - 48L * 3_600_000)
+            }
             combine(
                 DbSet.blockTimeRuleDao.queryAll(),
-                DbSet.appGroupDao.queryAll()
-            ) { rules, groups ->
-                rules to groups
-            }.collect { (rules, groups) ->
-                cachedSnapshot = AppBlockerDecisionPolicy.Snapshot(
-                    rules = rules.toList(),
-                    groups = groups.toList(),
-                )
-                if (META.debuggable) {
-                    Log.d(TAG, "Rules updated: ${rules.size}, Groups: ${groups.size}")
+                DbSet.appGroupDao.queryAll(),
+                totals,
+                DbSet.appBlockerWindowOverrideDao.queryAll(),
+                enabledFlow,
+            ) { rules, groups, usage, overrides, enabled ->
+                AppBlockerDecisionPolicy.Snapshot(
+                    rules, groups, usage.associate {
+                        AppBlockerDecisionPolicy.usageKey(it.targetType, it.targetId, it.windowKey) to it.totalMs
+                    }, overrides,
+                ) to enabled
+            }.distinctUntilChanged().collect { (snapshot, enabled) ->
+                val enabledChanged = lastEnabled != enabled
+                lastEnabled = enabled
+                val configChanged = synchronized(this@AppBlockerEngine) {
+                    val old = cachedSnapshot
+                    tracker.acceptRoom(snapshot)
+                    cachedSnapshot = tracker.snapshot
+                    if (!enabled) stopTracking()
+                    when {
+                        old === initialSnapshot || old.rules != snapshot.rules || old.groups != snapshot.groups -> true
+                        !enabledChanged && old == cachedSnapshot -> return@collect
+                        else -> false
+                    }
                 }
-                sdpRuntimeFeatureCoordinator.reconcileCurrentApp("app-blocker-rules-updated")
+                if (configChanged) {
+                    sdpRuntimeFeatureCoordinator.reconcileCurrentApp("app-blocker-rules-updated")
+                } else if (enabled) {
+                    // Room acknowledgements must never revive a dismissed visit.
+                    sdpRuntimeFeatureCoordinator.reconcileSchedule { pkg ->
+                        enabledChanged || activeUsageSessionFlow.value?.packageName == pkg ||
+                            evaluate(pkg) is AppBlockerDecision.Block
+                    }
+                }
             }
+        }
+    }
+
+    private fun stopTracking() {
+        tracker.stop()
+        cachedSnapshot = tracker.snapshot
+        stopUsageOverlay()
+    }
+
+    private fun stopUsageOverlay() {
+        if (overlayToken == null) return
+        overlayToken = null
+        selfControlOverlayLauncher.stop(Intent(app, AppBlockerUsageOverlayService::class.java))
+    }
+
+    @Synchronized
+    fun onRuntimeDisconnected(generation: Long? = null) {
+        if (generation != null && activeUsageSessionFlow.value?.runtimeGeneration != generation) return
+        stopTracking()
+    }
+
+    @Synchronized
+    internal fun onForegroundLost(owner: SdpRuntimeFeatureCoordinator.RuntimeOwner) {
+        if (sdpRuntimeFeatureCoordinator.isCurrent(owner) &&
+            sdpRuntimeFeatureCoordinator.statusFlow.value.packageName.isEmpty()
+        ) stopTracking()
+    }
+
+    fun onScreenInteractiveChanged(interactive: Boolean) {
+        synchronized(this) {
+            this.interactive = interactive
+            if (!interactive) stopTracking()
+        }
+        if (interactive) sdpRuntimeFeatureCoordinator.reconcileSchedule { true }
+    }
+
+    fun endAllowedWindowEarly(sessionToken: Long) {
+        val endedPackage = synchronized(this) {
+            val session = activeUsageSessionFlow.value ?: return
+            if (sdpRuntimeFeatureCoordinator.currentOwner()?.generation != session.runtimeGeneration ||
+                sdpRuntimeFeatureCoordinator.statusFlow.value.packageName != session.packageName ||
+                !tracker.endCurrentAllowedWindowEarly(sessionToken)
+            ) return
+            cachedSnapshot = tracker.snapshot
+            stopUsageOverlay()
+            session.packageName
+        }
+        if (A11yRuleEngine.performActionHome()) {
+            sdpRuntimeFeatureCoordinator.invalidateCurrentApp("app-blocker-early-end", endedPackage)
+        } else {
+            sdpRuntimeFeatureCoordinator.reconcileSchedule { it == endedPackage }
+        }
+    }
+
+    @Synchronized
+    fun onUsageOverlayStopped(sessionToken: Long) {
+        if (overlayToken == sessionToken) overlayToken = null
+    }
+
+    fun onUsageOverlayMountFailed(sessionToken: Long) {
+        onUsageOverlayStopped(sessionToken)
+        appScope.launch {
+            kotlinx.coroutines.delay(2_000)
+            sdpRuntimeFeatureCoordinator.reconcileSchedule {
+                activeUsageSessionFlow.value?.sessionToken == sessionToken
+            }
+        }
+    }
+
+    private fun showUsageOverlay(session: ActiveUsageSessionSnapshot) {
+        if (overlayToken == session.sessionToken) return
+        val target = session.primary
+        val format = DateTimeFormatter.ofPattern("HH:mm")
+        val payload = OverlayPayload(
+            sessionToken = session.sessionToken,
+            packageName = session.packageName,
+            targetType = target.targetType,
+            targetId = target.targetId,
+            targetLabel = target.targetLabel,
+            baseUsedMs = session.baseUsedMs,
+            segmentStartedElapsedMs = session.segmentStartedElapsedMs,
+            allowedDurationMs = target.allowedDurationMs,
+            windowStartTime = target.window.windowStart.format(format),
+            windowEndTime = target.window.windowEnd.format(format),
+            windowEndEpochMs = target.window.windowEndEpochMs,
+            isAllowMode = target.rule.isAllowMode,
+            groupMemberCount = if (target.targetType == BlockTimeRule.TARGET_TYPE_GROUP) {
+                cachedSnapshot.groups
+                    .firstOrNull { it.id.toString() == target.targetId }
+                    ?.getAppList()?.distinct()?.size ?: 0
+            } else 0,
+            activeRuleCount = session.targets.size,
+            runtimeGeneration = session.runtimeGeneration,
+        )
+        if (selfControlOverlayLauncher.launch(payload.toIntent(app)) == OverlayLaunchResult.Accepted) {
+            overlayToken = session.sessionToken
+        } else {
+            stopUsageOverlay()
         }
     }
 
@@ -101,10 +281,11 @@ object AppBlockerEngine {
         }
     }
 
+    @Synchronized
     fun evaluate(packageName: String, now: LocalDateTime = LocalDateTime.now()): AppBlockerDecision =
         AppBlockerDecisionPolicy.decide(
             packageName = packageName,
-            snapshot = cachedSnapshot,
+            snapshot = tracker.liveSnapshot(),
             now = now,
             enabled = enabledFlow.value,
         )
@@ -112,25 +293,39 @@ object AppBlockerEngine {
     /**
      * 处理应用切换事件
      */
+    @Synchronized
     fun onAppChanged(
         packageName: String,
         owner: SdpRuntimeFeatureCoordinator.RuntimeOwner? = null,
     ) {
         LogUtils.d("$TAG: onAppChanged called for $packageName, enabled=${enabledFlow.value}")
 
-        if (owner != null && !sdpRuntimeFeatureCoordinator.isCurrent(owner)) return
+        if (owner != null && (!sdpRuntimeFeatureCoordinator.isCurrent(owner) ||
+                sdpRuntimeFeatureCoordinator.statusFlow.value.packageName != packageName)
+        ) return
         // 即使新应用由专注模式接管或引擎暂时关闭，也已离开上一次访问。
         val eligible = enabledFlow.value && !FocusModeEngine.blocks(packageName)
         val visit = cooldown.onForeground(packageName, eligibleForEntry = eligible)
-        if (!eligible) return
+        if (!eligible || !interactive) {
+            stopTracking()
+            return
+        }
+        if (cachedSnapshot === initialSnapshot) return
+        val session = tracker.reconcile(packageName, owner?.generation ?: 0) {
+            appInfoMapFlow.value[it]?.name?.takeIf(String::isNotBlank)
+        }
+        cachedSnapshot = tracker.snapshot
+        if (session == null) {
+            stopUsageOverlay()
+        } else if (owner != null && sdpRuntimeFeatureCoordinator.isCurrent(owner)) {
+            showUsageOverlay(session)
+        }
 
         if (visit == null) {
             LogUtils.d("$TAG: Cooldown active for $packageName")
             return
         }
 
-        // Wait for the first Room snapshot before consuming the visit on cold start.
-        if (cachedSnapshot === initialSnapshot) return
         val decision = evaluate(packageName)
         if (owner != null && !sdpRuntimeFeatureCoordinator.isCurrent(owner)) return
         cooldown.takeAllowedEntry(visit, decision)?.let { entry ->
@@ -145,26 +340,25 @@ object AppBlockerEngine {
                 }
             }
         }
-        val shouldBlock = decision is AppBlockerDecision.Block
-        val blockDecision = decision as? AppBlockerDecision.Block
-        val message = blockDecision?.message
-        val blockingRule = blockDecision?.ruleSnapshot
         sdpRuntimeFeatureCoordinator.recordDecision(
             owner = owner,
             feature = "app-blocker",
             packageName = packageName,
             decision = decision::class.simpleName ?: "unknown",
         )
-        LogUtils.d("$TAG: decision=${decision::class.simpleName} for $packageName, rules=${cachedRules.size}, groups=${cachedGroups.size}")
+        LogUtils.d("$TAG: decision=${decision::class.simpleName} for $packageName, rules=${cachedSnapshot.rules.size}, groups=${cachedSnapshot.groups.size}")
         
-        if (shouldBlock) {
+        if (decision is AppBlockerDecision.Block) {
             LogUtils.d("App blocker blocking: $packageName")
             if (owner != null && !sdpRuntimeFeatureCoordinator.isCurrent(owner)) return
             val result = showBlockerOverlay(
                 packageName = packageName,
                 visit = visit,
-                message = message ?: app.getString(R.string.i18n_overlay_does_this_really_matter_right_now),
-                rule = blockingRule,
+                message = decision.message.ifBlank {
+                    app.getString(R.string.i18n_overlay_does_this_really_matter_right_now)
+                },
+                rule = decision.ruleSnapshot,
+                reason = decision.reason,
                 owner = owner,
             )
             sdpRuntimeFeatureCoordinator.recordDecision(
@@ -189,9 +383,11 @@ object AppBlockerEngine {
         visit: AppBlockerCooldown.Visit,
         message: String,
         rule: BlockTimeRule?,
+        reason: AppBlockerBlockReason,
         owner: SdpRuntimeFeatureCoordinator.RuntimeOwner? = null,
     ): OverlayLaunchResult {
         val intent = android.content.Intent(app, AppBlockerOverlayService::class.java).apply {
+            putExtra(AppBlockerOverlayService.EXTRA_BLOCK_REASON, reason.name)
             putExtra(AppBlockerOverlayService.EXTRA_VISIT_ID, visit.id)
             putExtra(AppBlockerOverlayService.EXTRA_CONTINUING_VISIT, visit.openedWhileAllowed)
             putExtra(AppBlockerOverlayService.EXTRA_MESSAGE, message)

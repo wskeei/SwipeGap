@@ -20,6 +20,8 @@ These data support local matching, display, recovery and deliberate exports. Req
 
 For apps covered by enabled schedules, including group schedules, an allowed foreground entry updates the latest local timestamp and daily open count keyed by package and event type. SwipeGap keeps no separate history of allowed opens.
 
+App Blocker allowed-window usage is stored locally with package name, target type, app or group label snapshot, target and rule IDs, window key, local date, start/end timestamps and duration, pruned at 180 days and 20,000 rows. Deleting a rule or group keeps historical usage for analytics. Early-end overrides store only the target, rule, window key and expiry timestamp and are pruned after expiry. The top-left usage pill window uses `FLAG_SECURE`.
+
 The action log trims in batches of 100 to the latest 500 rows (up to 599 between trims). Block events have a 90-day limit; exact-rule latest-state entries have a 10,000-row cap. The new insights do not extend those limits.
 
 ## Network, local HTTP and sharing

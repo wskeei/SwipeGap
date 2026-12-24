@@ -1,26 +1,31 @@
 package io.github.wskeei.swipegap.ui
 
-import io.github.wskeei.swipegap.R
-
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
+import io.github.wskeei.swipegap.R
 import io.github.wskeei.swipegap.a11y.AppBlockerEngine
+import io.github.wskeei.swipegap.a11y.scheduleClock
+import io.github.wskeei.swipegap.data.AppBlockerAnalyticsRepository
 import io.github.wskeei.swipegap.data.AppBlockerLock
 import io.github.wskeei.swipegap.data.AppGroup
 import io.github.wskeei.swipegap.data.BlockTimeRule
 import io.github.wskeei.swipegap.db.DbSet
 import io.github.wskeei.swipegap.ui.share.BaseViewModel
-import io.github.wskeei.swipegap.util.AutoReenableDisableGuard
 import io.github.wskeei.swipegap.util.AppBlockerDecisionPolicy
+import io.github.wskeei.swipegap.util.AutoReenableDisableGuard
+import io.github.wskeei.swipegap.util.DigitalSelfDisciplineReviewPolicy.Range
 import io.github.wskeei.swipegap.util.json
 import io.github.wskeei.swipegap.util.toast
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 class AppBlockerVm : BaseViewModel() {
     enum class GroupEditorMode {
@@ -37,6 +42,20 @@ class AppBlockerVm : BaseViewModel() {
     val allGroupsFlow = AppBlockerEngine.allGroupsFlow
     val allRulesFlow = AppBlockerEngine.allRulesFlow
     val globalLockFlow = AppBlockerEngine.globalLockFlow
+
+    private val whileVisible = SharingStarted.WhileSubscribed(replayExpirationMillis = 0)
+    val activeOverridesFlow = combine(
+        DbSet.appBlockerWindowOverrideDao.queryAll(), scheduleClock,
+    ) { rows, _ ->
+        val now = System.currentTimeMillis()
+        rows.filter { it.suppressedUntil > now }
+    }.stateIn(viewModelScope, whileVisible, emptyList())
+
+    val todayUsageByTargetFlow = localDayState(viewModelScope).flatMapLatest { day ->
+        AppBlockerAnalyticsRepository.observeSnapshot(Range.Today, day.date, day.zoneId)
+    }.map { snapshot ->
+        snapshot.allItems.associate { (it.targetType to it.targetId) to it.currentMs }
+    }.stateIn(viewModelScope, whileVisible, emptyMap())
 
     // 编辑状态
     var editingGroup by mutableStateOf<AppGroup?>(null)
@@ -56,6 +75,8 @@ class AppBlockerVm : BaseViewModel() {
     var ruleEndTime by mutableStateOf("08:00")
     var ruleDaysOfWeek by mutableStateOf(listOf(1, 2, 3, 4, 5, 6, 7))
     var ruleInterceptMessage by mutableStateOf(pagesText(R.string.i18n_pages_does_this_really_matter))
+    var ruleAllowedDurationMinutes by mutableIntStateOf(60)
+    val editingRuleHadNoDurationLimit get() = editingRule?.allowedDurationMinutes == 0
     var ruleIsAllowMode by mutableStateOf(false)  // 是否为允许模式（反选）
 
     // 锁定时长选择
@@ -95,7 +116,7 @@ class AppBlockerVm : BaseViewModel() {
             toast(pagesText(R.string.i18n_pages_cannot_edit_while_the_global_lock))
             return@launch
         }
-        if (editingGroup?.isCurrentlyLocked == true) {
+        if (editingGroup?.let { groupProtected(it.id) } == true) {
             toast(pagesText(R.string.i18n_pages_this_group_is_locked_and_cannot))
             return@launch
         }
@@ -110,7 +131,18 @@ class AppBlockerVm : BaseViewModel() {
             orderIndex = editingGroup?.orderIndex ?: 0
         )
 
-        DbSet.appGroupDao.insert(group)
+        val saved = DbSet.withTransaction {
+            if (DbSet.appBlockerLockDao.getLockNow()?.isCurrentlyLocked == true) return@withTransaction false
+            if (group.id != 0L && (groupProtected(group.id) ||
+                    DbSet.appGroupDao.getById(group.id) != editingGroup)
+            ) return@withTransaction false
+            DbSet.appGroupDao.insert(group)
+            true
+        }
+        if (!saved) {
+            toast(pagesText(R.string.i18n_pages_this_group_is_locked_and_cannot))
+            return@launch
+        }
         toast(if (editingGroup != null) pagesText(R.string.i18n_pages_app_group_updated) else pagesText(R.string.i18n_pages_app_group_added))
         resetGroupForm()
     }
@@ -125,26 +157,37 @@ class AppBlockerVm : BaseViewModel() {
             toast(pagesText(R.string.i18n_pages_this_app_group_is_locked_and))
             return@launch
         }
-        DbSet.appGroupDao.delete(group)
-        // 同时删除该应用组的所有规则
-        DbSet.blockTimeRuleDao.deleteByTarget(BlockTimeRule.TARGET_TYPE_GROUP, group.id.toString())
+        val deleted = DbSet.withTransaction {
+            if (groupProtected(group.id)) return@withTransaction false
+            DbSet.appGroupDao.delete(group)
+            DbSet.blockTimeRuleDao.deleteByTarget(BlockTimeRule.TARGET_TYPE_GROUP, group.id.toString())
+            DbSet.appBlockerWindowOverrideDao.deleteByTarget(BlockTimeRule.TARGET_TYPE_GROUP, group.id.toString())
+            true
+        }
+        if (!deleted) {
+            toast(pagesText(R.string.i18n_pages_this_app_group_is_locked_and))
+            return@launch
+        }
         toast(pagesText(R.string.i18n_pages_app_group_deleted))
     }
 
     fun toggleGroupEnabled(group: AppGroup) = viewModelScope.launch(Dispatchers.IO) {
-        if (group.enabled && (group.isCurrentlyLocked || globalLockFlow.value?.isCurrentlyLocked == true)) {
-            toast(pagesText(R.string.i18n_pages_this_app_group_is_locked_and_19c7b9))
-            return@launch
-        }
-        val requestedEnabled = !group.enabled
-        if (shouldConsumeDisableQuota(currentEnabled = group.enabled, requestedEnabled = requestedEnabled)) {
-            val attempt = AutoReenableDisableGuard.tryConsumeForDisable()
-            if (!attempt.allowed) {
-                toast(quotaBlockedToast(attempt.limit))
-                return@launch
+        DbSet.withTransaction {
+            val current = DbSet.appGroupDao.getById(group.id) ?: return@withTransaction
+            if (current.enabled != group.enabled) return@withTransaction
+            if (current.enabled && (groupProtected(group.id) || globalLockFlow.value?.isCurrentlyLocked == true)) {
+                toast(pagesText(R.string.i18n_pages_this_app_group_is_locked_and_19c7b9))
+                return@withTransaction
             }
+            if (shouldConsumeDisableQuota(current.enabled, !current.enabled)) {
+                val attempt = AutoReenableDisableGuard.tryConsumeForDisable()
+                if (!attempt.allowed) {
+                    toast(quotaBlockedToast(attempt.limit))
+                    return@withTransaction
+                }
+            }
+            DbSet.appGroupDao.update(current.copy(enabled = !current.enabled))
         }
-        DbSet.appGroupDao.update(group.copy(enabled = requestedEnabled))
     }
 
     fun applyPickedApps(pickedApps: List<String>) {
@@ -167,6 +210,7 @@ class AppBlockerVm : BaseViewModel() {
         ruleEndTime = "08:00"
         ruleDaysOfWeek = listOf(1, 2, 3, 4, 5, 6, 7)
         ruleInterceptMessage = pagesText(R.string.i18n_pages_does_this_really_matter)
+        ruleAllowedDurationMinutes = 60
         ruleIsAllowMode = false
         showRuleEditor = false
     }
@@ -179,6 +223,7 @@ class AppBlockerVm : BaseViewModel() {
         ruleEndTime = rule.endTime
         ruleDaysOfWeek = rule.getDaysOfWeekList()
         ruleInterceptMessage = rule.interceptMessage
+        ruleAllowedDurationMinutes = rule.allowedDurationMinutes.takeIf { it > 0 } ?: 60
         ruleIsAllowMode = rule.isAllowMode
         showRuleEditor = true
     }
@@ -190,6 +235,11 @@ class AppBlockerVm : BaseViewModel() {
     }
 
     fun saveRule() = viewModelScope.launch(Dispatchers.IO) {
+        val duration = ruleAllowedDurationMinutes
+        if (duration !in 1..1440) {
+            toast(pagesText(R.string.i18n_pages_choose_duration))
+            return@launch
+        }
         if (ruleTargetId.isBlank()) {
             toast(pagesText(R.string.i18n_pages_choose_what_to_block))
             return@launch
@@ -216,7 +266,7 @@ class AppBlockerVm : BaseViewModel() {
             toast(pagesText(R.string.i18n_pages_cannot_edit_while_the_global_lock))
             return@launch
         }
-        if (editingRule?.isCurrentlyLocked == true) {
+        if (editingRule?.let { ruleProtected(it) } == true) {
             toast(pagesText(R.string.i18n_pages_this_rule_is_locked_and_cannot))
             return@launch
         }
@@ -251,10 +301,23 @@ class AppBlockerVm : BaseViewModel() {
             lockEndTime = editingRule?.lockEndTime ?: 0,
             createdAt = editingRule?.createdAt ?: System.currentTimeMillis(),
             interceptMessage = ruleInterceptMessage.ifBlank { pagesText(R.string.i18n_pages_does_this_really_matter) },
-            isAllowMode = ruleIsAllowMode
+            allowedDurationMinutes = duration,
+            isAllowMode = ruleIsAllowMode,
         )
 
-        DbSet.blockTimeRuleDao.insert(rule)
+        val saved = DbSet.withTransaction {
+            if (ruleProtected(rule)) return@withTransaction false
+            if (rule.id != 0L) {
+                val original = DbSet.blockTimeRuleDao.getById(rule.id) ?: return@withTransaction false
+                if (original != editingRule || ruleProtected(original)) return@withTransaction false
+            }
+            DbSet.blockTimeRuleDao.insert(rule)
+            true
+        }
+        if (!saved) {
+            toast(pagesText(R.string.i18n_pages_this_rule_is_locked_and_cannot))
+            return@launch
+        }
         toast(if (editingRule != null) pagesText(R.string.i18n_pages_rule_updated) else pagesText(R.string.i18n_pages_rule_added))
         resetRuleForm()
     }
@@ -269,20 +332,53 @@ class AppBlockerVm : BaseViewModel() {
             toast(pagesText(R.string.i18n_pages_this_rule_is_locked_and_cannot_7e2a34))
             return@launch
         }
-        DbSet.blockTimeRuleDao.delete(rule)
+        val deleted = DbSet.withTransaction {
+            val current = DbSet.blockTimeRuleDao.getById(rule.id) ?: return@withTransaction false
+            if (ruleProtected(current)) return@withTransaction false
+            DbSet.blockTimeRuleDao.delete(current)
+            DbSet.appBlockerWindowOverrideDao.deleteByRuleId(rule.id)
+            true
+        }
+        if (!deleted) {
+            toast(pagesText(R.string.i18n_pages_this_rule_is_locked_and_cannot_7e2a34))
+            return@launch
+        }
         toast(pagesText(R.string.i18n_pages_rule_deleted))
     }
 
+    private suspend fun ruleProtected(rule: BlockTimeRule): Boolean {
+        if (rule.isCurrentlyLocked || globalLockFlow.value?.isCurrentlyLocked == true ||
+            DbSet.appBlockerLockDao.getLockNow()?.isCurrentlyLocked == true
+        ) return true
+        if (rule.targetType != BlockTimeRule.TARGET_TYPE_GROUP) return false
+        val id = rule.targetId.toLongOrNull() ?: return false
+        return DbSet.appGroupDao.getById(id)?.isCurrentlyLocked == true
+    }
+
+    private suspend fun groupProtected(id: Long) =
+        DbSet.appBlockerLockDao.getLockNow()?.isCurrentlyLocked == true ||
+            DbSet.appGroupDao.getById(id)?.isCurrentlyLocked == true ||
+            DbSet.blockTimeRuleDao.hasLockedGroupRule(id.toString(), System.currentTimeMillis())
+
+    fun toggleGroupRuleEnabled(rule: BlockTimeRule) = toggleRuleEnabled(rule)
+
     fun toggleRuleEnabled(rule: BlockTimeRule) = viewModelScope.launch(Dispatchers.IO) {
-        val requestedEnabled = !rule.enabled
-        if (shouldConsumeDisableQuota(currentEnabled = rule.enabled, requestedEnabled = requestedEnabled)) {
-            val attempt = AutoReenableDisableGuard.tryConsumeForDisable()
-            if (!attempt.allowed) {
-                toast(quotaBlockedToast(attempt.limit))
-                return@launch
+        DbSet.withTransaction {
+            val current = DbSet.blockTimeRuleDao.getById(rule.id) ?: return@withTransaction
+            if (current.enabled != rule.enabled) return@withTransaction
+            if (current.enabled && ruleProtected(current)) {
+                toast(pagesText(R.string.i18n_pages_this_rule_is_locked_and_cannot))
+                return@withTransaction
             }
+            if (shouldConsumeDisableQuota(current.enabled, !current.enabled)) {
+                val attempt = AutoReenableDisableGuard.tryConsumeForDisable()
+                if (!attempt.allowed) {
+                    toast(quotaBlockedToast(attempt.limit))
+                    return@withTransaction
+                }
+            }
+            DbSet.blockTimeRuleDao.update(current.copy(enabled = !current.enabled))
         }
-        DbSet.blockTimeRuleDao.update(rule.copy(enabled = requestedEnabled))
     }
 
     fun lockGlobal() = viewModelScope.launch(Dispatchers.IO) {

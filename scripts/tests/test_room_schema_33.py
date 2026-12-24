@@ -75,12 +75,12 @@ class RoomSchema33Test(unittest.TestCase):
 
     def test_schema_33_has_a_non_destructive_upgrade_path(self):
         source = APP_DB.read_text(encoding="utf-8")
-        self.assertIn("version = 36", source)
+        self.assertIn("version = 37", source)
         self.assertIn("val MIGRATION_32_33", source)
         self.assertIn("Migration(32, 33)", source)
         self.assertIn("val MIGRATION_33_34 = object : Migration(33, 34)", source)
         self.assertIn("val MIGRATION_34_35 = object : Migration(34, 35)", source)
-        self.assertIn(".addMigrations(MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36)", source)
+        self.assertIn(".addMigrations(MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37)", source)
         self.assertNotIn("fallbackToDestructiveMigration", source)
         self.assertIn("last_usage_ended_at INTEGER DEFAULT NULL", source)
         self.assertIn("request_gap_ms INTEGER DEFAULT NULL", source)
@@ -119,6 +119,43 @@ class RoomSchema33Test(unittest.TestCase):
             remaining = db.execute("SELECT app_id FROM usage_guard_app_profile ORDER BY app_id").fetchall()
             self.assertEqual([("allow",), ("block",), ("custom",), ("json",)], remaining)
 
+    def test_app_blocker_window_totals_retention_and_overrides(self):
+        def queries(name):
+            source = (APP_DB.parent.parent / "data" / name).read_text(encoding="utf-8")
+            return {method: sql for sql, method in re.findall(
+                r'@Query\("(.*?)"\)\s+(?:suspend )?fun (\w+)', source.replace('"""', '"'), re.S
+            )}
+
+        usage = queries("AppBlockerUsageLog.kt")
+        overrides = queries("AppBlockerWindowOverride.kt")
+        with closing(sqlite3.connect(":memory:")) as db:
+            for table in ("app_blocker_usage_log", "app_blocker_window_override"):
+                entity = self.table(self.load(37), table)
+                for item in [entity, *entity["indices"]]:
+                    db.execute(item["createSql"].replace("${TABLE_NAME}", table))
+            key = dict(targetType=1, targetId="7", windowKey="9:0")
+            self.assertEqual((0,), db.execute(usage["sumDurationForWindow"], key).fetchone())
+            db.executemany(
+                "INSERT INTO app_blocker_usage_log VALUES "
+                "(NULL, 1, '7', 'G', ?, 9, '2026-12-24', '9:0', ?, ?, 5)",
+                (("a" if i % 2 else "b", i // 2, i // 2 + 5) for i in range(20004)),
+            )
+            self.assertEqual((100020,), db.execute(usage["sumDurationForWindow"], key).fetchone())
+            self.assertEqual([(1, "7", "9:0", 10)], db.execute(
+                usage["queryWindowTotalsSince"], {"sinceEpochMs": 10001}
+            ).fetchall())
+            self.assertEqual(2, db.execute(usage["deleteOlderThan"], {"cutoffEpochMs": 1}).rowcount)
+            count, = db.execute(usage["countAll"]).fetchone()
+            db.execute(usage["deleteOldest"], {"limit": count - 20000})
+            self.assertEqual((5, 20000), db.execute("SELECT MIN(id), COUNT(*) FROM app_blocker_usage_log").fetchone())
+            db.executemany("INSERT OR REPLACE INTO app_blocker_window_override VALUES (1, '7', ?, 'k', 1, ?)",
+                           [(9, 2), (9, 3), (10, 4)])
+            now = {"nowEpochMs": 3}
+            self.assertEqual([10], [r[2] for r in db.execute(overrides["queryActive"], now)])
+            self.assertEqual(1, db.execute(overrides["deleteExpired"], now).rowcount)
+            self.assertEqual(1, db.execute(overrides["deleteByTarget"], key).rowcount)
+            self.assertEqual((20000,), db.execute(usage["countAll"]).fetchone())
+
     def test_upgrade_matches_fresh_database_and_preserves_records(self):
         def create(db, version):
             for table in self.load(version)["database"]["entities"]:
@@ -141,13 +178,13 @@ class RoomSchema33Test(unittest.TestCase):
 
         with closing(sqlite3.connect(":memory:")) as old:
             create(old, 32)
-            for table in ("usage_guard_record", "usage_guard_app_profile", "intercept_config"):
+            for table in ("usage_guard_record", "usage_guard_app_profile", "intercept_config", "block_time_rule"):
                 columns = old.execute(f"PRAGMA table_info({table})").fetchall()
                 values = ["example" if c[1] == "app_id" else "[]" if c[2] == "TEXT" else 1 for c in columns]
                 old.execute(f"INSERT INTO {table} VALUES ({','.join('?' for _ in values)})", values)
             source = APP_DB.read_text(encoding="utf-8")
             old.execute("INSERT INTO self_control_attempt VALUES ('app_blocker:example', 1, 123)")
-            for version in (32, 33, 34, 35):
+            for version in (32, 33, 34, 35, 36):
                 migration = source.split(f"val MIGRATION_{version}_{version + 1} =")[1].split("\n}")[0]
                 for statement in re.findall(r'db.execSQL\("(.+?)"\)', migration):
                     old.execute(statement)
@@ -159,6 +196,9 @@ class RoomSchema33Test(unittest.TestCase):
                         "SELECT daily_max_requests, daily_max_minutes, lock_end_time FROM usage_guard_app_profile"
                     ).fetchone())
                     old.execute("UPDATE usage_guard_app_profile SET lock_end_time=123, daily_max_requests=4")
+            self.assertEqual((1, 1, 0), old.execute(
+                "SELECT id, is_locked, allowed_duration_minutes FROM block_time_rule"
+            ).fetchone())
             self.assertEqual(("app_blocker:example", 1, 123, None), old.execute(
                 "SELECT event_key, event_kind, last_occurred_at, daily_open_count FROM self_control_attempt"
             ).fetchone())

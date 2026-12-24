@@ -242,4 +242,22 @@
     <string name="i18n_overlay_today_rule_blocks">今天第 %1$d 次触发这条拦截规则</string>
     <string name="i18n_overlay_today_focus_blocks">该应用今天第 %1$d 次被专注模式拦截</string>
     <string name="i18n_overlay_today_group_triggers">今天在此应用触发该规则组 %1$d 次</string>
+    <string name="app_blocker_pill_click_label">查看本次允许使用时间段并管理计时</string>
+    <string name="app_blocker_pill_used_prefix">已用 %1$s</string>
+    <string name="app_blocker_pill_group_badge">应用组 · 累计计时</string>
+    <string name="app_blocker_pill_app_badge">单独应用 · 允许时段</string>
+    <string name="app_blocker_end_window_title">结束当前允许使用时间段？</string>
+    <string name="app_blocker_end_window_elapsed_label">本次累计已用</string>
+    <string name="app_blocker_end_window_cap_label">允许上限 %1$s</string>
+    <string name="app_blocker_end_window_no_cap_label">未设时长上限</string>
+    <string name="app_blocker_end_window_range_label">当前允许时段：%1$s – %2$s</string>
+    <string name="app_blocker_end_window_group_shared_hint">该应用组包含 %1$d 个应用并共享累计使用时间。提前结束后，在当前时段结束（%2$s）前，组内所有应用都将立即恢复拦截。</string>
+    <string name="app_blocker_end_window_app_hint">提前结束后，在当前允许时段结束（%1$s）前，该应用将立即恢复拦截。</string>
+    <string name="app_blocker_end_window_multi_rule_hint">当前应用同时命中 %1$d 条允许规则，确认后将一并结束这些当前允许时间段。</string>
+    <string name="app_blocker_end_window_continue">继续使用</string>
+    <string name="app_blocker_end_window_confirm">结束本时段</string>
+    <string name="app_blocker_reason_quota_exhausted_badge">允许时长已用完</string>
+    <string name="app_blocker_reason_quota_exhausted_subtitle">本允许时间段内累计使用时长已达上限</string>
+    <string name="app_blocker_reason_window_ended_early_badge">已提前结束本时段</string>
+    <string name="app_blocker_reason_window_ended_early_subtitle">你已主动结束本次允许使用时间段，将在下一允许时段恢复</string>
 </resources>

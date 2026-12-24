@@ -25,6 +25,10 @@ import io.github.wskeei.swipegap.data.UsageGuardLock
 import io.github.wskeei.swipegap.data.RuleUsageRequestConfig
 import io.github.wskeei.swipegap.data.UsageGuardTag
 import io.github.wskeei.swipegap.data.AppVisitLog
+import io.github.wskeei.swipegap.data.AppBlockerUsageLog
+import io.github.wskeei.swipegap.data.AppBlockerUsageLogDao
+import io.github.wskeei.swipegap.data.AppBlockerWindowOverride
+import io.github.wskeei.swipegap.data.AppBlockerWindowOverrideDao
 import io.github.wskeei.swipegap.data.BlockTimeRule
 import io.github.wskeei.swipegap.data.BrowserConfig
 import io.github.wskeei.swipegap.data.CategoryConfig
@@ -49,7 +53,7 @@ import io.github.wskeei.swipegap.util.dbFolder
 import io.github.wskeei.swipegap.util.json
 
 @Database(
-    version = 36,
+    version = 37,
     entities = [
         SubsItem::class,
         Snapshot::class,
@@ -68,6 +72,8 @@ import io.github.wskeei.swipegap.util.json
         FocusRule::class,
         FocusSession::class,
         AppGroup::class,
+        AppBlockerUsageLog::class,
+        AppBlockerWindowOverride::class,
         BlockTimeRule::class,
         AppBlockerLock::class,
         WechatContact::class,
@@ -137,6 +143,8 @@ abstract class AppDb : RoomDatabase() {
     abstract fun focusRuleDao(): FocusRule.FocusRuleDao
     abstract fun focusSessionDao(): FocusSession.FocusSessionDao
     abstract fun appGroupDao(): AppGroup.AppGroupDao
+    abstract fun appBlockerUsageLogDao(): AppBlockerUsageLogDao
+    abstract fun appBlockerWindowOverrideDao(): AppBlockerWindowOverrideDao
     abstract fun blockTimeRuleDao(): BlockTimeRule.BlockTimeRuleDao
     abstract fun appBlockerLockDao(): AppBlockerLock.AppBlockerLockDao
     abstract fun appInstallLogDao(): AppInstallLog.AppInstallLogDao
@@ -243,13 +251,25 @@ val MIGRATION_35_36 = object : Migration(35, 36) {
     }
 }
 
+val MIGRATION_36_37 = object : Migration(36, 37) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE block_time_rule ADD COLUMN allowed_duration_minutes INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("CREATE TABLE IF NOT EXISTS `app_blocker_usage_log` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `target_type` INTEGER NOT NULL, `target_id` TEXT NOT NULL, `target_label` TEXT NOT NULL, `package_name` TEXT NOT NULL, `rule_id` INTEGER NOT NULL, `local_date` TEXT NOT NULL, `window_key` TEXT NOT NULL, `started_at` INTEGER NOT NULL, `ended_at` INTEGER NOT NULL, `duration_ms` INTEGER NOT NULL)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_app_blocker_usage_log_local_date_target_type_target_id` ON `app_blocker_usage_log` (`local_date`, `target_type`, `target_id`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_app_blocker_usage_log_target_type_target_id_window_key` ON `app_blocker_usage_log` (`target_type`, `target_id`, `window_key`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_app_blocker_usage_log_started_at` ON `app_blocker_usage_log` (`started_at`)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS `app_blocker_window_override` (`target_type` INTEGER NOT NULL, `target_id` TEXT NOT NULL, `rule_id` INTEGER NOT NULL, `window_key` TEXT NOT NULL, `ended_at` INTEGER NOT NULL, `suppressed_until` INTEGER NOT NULL, PRIMARY KEY(`target_type`, `target_id`, `rule_id`))")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_app_blocker_window_override_suppressed_until` ON `app_blocker_window_override` (`suppressed_until`)")
+    }
+}
+
 object DbSet {
     private val db by lazy {
         Room.databaseBuilder(
             app,
             AppDb::class.java,
             dbFolder.resolve("gkd.db").absolutePath
-        ).addMigrations(MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36)
+        ).addMigrations(MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37)
             .build()
     }
     val subsItemDao get() = db.subsItemDao()
@@ -269,6 +289,8 @@ object DbSet {
     val focusRuleDao get() = db.focusRuleDao()
     val focusSessionDao get() = db.focusSessionDao()
     val appGroupDao get() = db.appGroupDao()
+    val appBlockerUsageLogDao get() = db.appBlockerUsageLogDao()
+    val appBlockerWindowOverrideDao get() = db.appBlockerWindowOverrideDao()
     val blockTimeRuleDao get() = db.blockTimeRuleDao()
     val appBlockerLockDao get() = db.appBlockerLockDao()
     val appInstallLogDao get() = db.appInstallLogDao()

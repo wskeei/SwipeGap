@@ -152,6 +152,8 @@ import io.github.wskeei.swipegap.ui.home.AppListPage
 import io.github.wskeei.swipegap.ui.home.AppListRoute
 import io.github.wskeei.swipegap.ui.home.HomePage
 import io.github.wskeei.swipegap.ui.home.HomeRoute
+import io.github.wskeei.swipegap.ui.home.AppBlockerAnalyticsPage
+import io.github.wskeei.swipegap.ui.home.AppBlockerAnalyticsRoute
 import io.github.wskeei.swipegap.ui.home.SleepEstimatePage
 import io.github.wskeei.swipegap.ui.home.SleepEstimateRoute
 import io.github.wskeei.swipegap.ui.share.FixedWindowInsets
@@ -330,6 +332,7 @@ class MainActivity : ComponentActivity() {
                             entry<FocusModeRoute> { FocusModePage() }
                             entry<UrlBlockRoute> { UrlBlockPage() }
                             entry<AppBlockerRoute> { AppBlockerPage() }
+                            entry<AppBlockerAnalyticsRoute> { AppBlockerAnalyticsPage(it) }
                             entry<UsageGuardRoute> { UsageGuardPage() }
                             entry<UsageGuardReviewRoute> { UsageGuardReviewPage(it) }
                             entry<SleepEstimateRoute> { SleepEstimatePage() }

@@ -205,6 +205,10 @@
             android:exported="false" />
 
         <service
+            android:name=".service.AppBlockerUsageOverlayService"
+            android:exported="false" />
+
+        <service
             android:name=".service.AppBlockerOverlayService"
             android:exported="false" />
 
