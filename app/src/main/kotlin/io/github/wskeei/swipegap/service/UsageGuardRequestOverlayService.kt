@@ -632,13 +632,21 @@ private fun UsageGuardRequestContent(
             fallbackNowEpochMs = nowEpochMs,
         )
     }
-    val rhythmPresentation = UsageRequestRhythmPresentation.from(
-        data = rhythmData,
-        nowEpochMs = nowEpochMs,
-        requestedDurationMinutes = effectiveRequestedDurationMinutes ?: 0,
-        selectedWindow = selectedWindow,
-        cachedHistory = rhythmHistory,
-    )
+    // Only the elapsed timer needs second-level updates. The feedback card uses a
+    // stable sample but responds immediately when the duration or chart window changes.
+    val previewTime = UsageRequestRhythmPresentation.previewTime(rhythmData?.insightAnchorAt, nowEpochMs)
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val rhythmPresentation = remember(
+        rhythmData, previewTime, effectiveRequestedDurationMinutes, selectedWindow, rhythmHistory, configuration,
+    ) {
+        UsageRequestRhythmPresentation.from(
+            data = rhythmData,
+            nowEpochMs = previewTime,
+            requestedDurationMinutes = effectiveRequestedDurationMinutes ?: 0,
+            selectedWindow = selectedWindow,
+            cachedHistory = rhythmHistory,
+        )
+    }
     val reasonProgress = OverlayDesignPolicy.reasonProgress(
         reasonText = reasonText,
         minLength = minReasonLength,
