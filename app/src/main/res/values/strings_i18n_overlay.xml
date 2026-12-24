@@ -242,4 +242,22 @@
     <string name="i18n_overlay_today_rule_blocks">Blocks by this rule today: %1$d</string>
     <string name="i18n_overlay_today_focus_blocks">Focus mode blocks for this app today: %1$d</string>
     <string name="i18n_overlay_today_group_triggers">Triggers for this rule group in this app today: %1$d</string>
+    <string name="app_blocker_pill_click_label">Inspect allowed time window and manage timer</string>
+    <string name="app_blocker_pill_used_prefix">Used %1$s</string>
+    <string name="app_blocker_pill_group_badge">App Group · Cumulative</string>
+    <string name="app_blocker_pill_app_badge">Single App · Allowed</string>
+    <string name="app_blocker_end_window_title">End this allowed window now?</string>
+    <string name="app_blocker_end_window_elapsed_label">Elapsed in this window</string>
+    <string name="app_blocker_end_window_cap_label">Allowance %1$s</string>
+    <string name="app_blocker_end_window_no_cap_label">No duration limit</string>
+    <string name="app_blocker_end_window_range_label">Active window: %1$s – %2$s</string>
+    <string name="app_blocker_end_window_group_shared_hint">All %1$d apps in this group share cumulative usage. Ending early immediately blocks the entire group until %2$s.</string>
+    <string name="app_blocker_end_window_app_hint">Ending early immediately blocks this app until the current allowed window ends at %1$s.</string>
+    <string name="app_blocker_end_window_multi_rule_hint">This app currently matches %1$d active rules. Ending early closes all active allowed windows for it.</string>
+    <string name="app_blocker_end_window_continue">Keep using</string>
+    <string name="app_blocker_end_window_confirm">End window</string>
+    <string name="app_blocker_reason_quota_exhausted_badge">Allowance reached</string>
+    <string name="app_blocker_reason_quota_exhausted_subtitle">Cumulative allowed time for this window has been reached</string>
+    <string name="app_blocker_reason_window_ended_early_badge">Ended early</string>
+    <string name="app_blocker_reason_window_ended_early_subtitle">You ended this allowed window early; access resumes in the next allowed window</string>
 </resources>

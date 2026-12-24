@@ -43,6 +43,7 @@ class SdpRuntimeFeatureCoordinator<T>(
         val onAppChanged: (packageName: String, owner: RuntimeOwner) -> Unit = { _, _ -> },
         val onAccessibilityEvent: (event: AccessibilityEvent, owner: RuntimeOwner) -> Unit = { _, _ -> },
         val onDetached: (owner: RuntimeOwner) -> Unit = {},
+        val onForegroundLost: (owner: RuntimeOwner) -> Unit = {},
     )
 
     data class RuntimeStatus(
@@ -170,6 +171,10 @@ class SdpRuntimeFeatureCoordinator<T>(
         }
         if (owner != null && appId.isNotEmpty()) {
             dispatchAppIfNeeded(owner, appId)
+        } else if (owner != null) {
+            handlers.forEach { handler ->
+                runHandler(handler.name, owner) { handler.onForegroundLost(owner) }
+            }
         }
     }
 
@@ -315,6 +320,8 @@ private val selfControlRuntimeHandlers: List<SdpRuntimeFeatureCoordinator.Handle
         SdpRuntimeFeatureCoordinator.Handler(
             name = "app-blocker",
             onAppChanged = { packageName, owner -> AppBlockerEngine.onAppChanged(packageName, owner) },
+            onDetached = { owner -> AppBlockerEngine.onRuntimeDisconnected(owner.generation) },
+            onForegroundLost = { owner -> AppBlockerEngine.onForegroundLost(owner) },
         ),
         SdpRuntimeFeatureCoordinator.Handler(
             name = "url-blocker",

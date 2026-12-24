@@ -226,6 +226,7 @@ private val screenStateReceiver = object : BroadcastReceiver() {
             Intent.ACTION_USER_PRESENT -> true
             else -> isInteractive
         }
+        AppBlockerEngine.onScreenInteractiveChanged(isInteractive)
         if (isInteractive) {
             val t = System.currentTimeMillis()
             if (t - appChangeTime > 500) { // 37.872(a11y) -> 38.228(onReceive)

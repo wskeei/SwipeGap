@@ -8,6 +8,7 @@ All notable SwipeGap changes are documented here. The format follows
 
 ### 中文
 
+- 应用拦截支持为应用组与单独应用的允许/禁止规则设置允许使用时长；允许时段内显示左上角正计时悬浮胶囊（应用组共享累计用时），支持点击提前结束当前允许时段，并在数据分析中提供每日使用时长与上期对比。旧规则在重新保存前不设额度。
 - 使用申请页的间用比按分钟刷新，间隔不再显示长小数；移除旧版统计口径提示。
 - 修复部分小米桌面上 SwipeGap 图标只显示背景色的问题。
 - 开发分支推送后由 GitHub Actions 执行质量检查与四种 APK 构建，PR 保留模拟器冒烟测试。
@@ -19,6 +20,7 @@ All notable SwipeGap changes are documented here. The format follows
 
 ### English
 
+- App Blocker now requires an allowed-use duration for both allow and block schedules on app groups and single apps, shows a top-left ascending usage pill during allowed windows (shared across group members) with tap-to-end-window-early support, and adds daily usage comparison charts in Analytics. Existing rules stay uncapped until saved again.
 - The usage-request ratio now refreshes once a minute, with compact interval labels and no legacy statistics notice.
 - Fixed an issue where Xiaomi Home could show only the background of the SwipeGap icon.
 - Run quality checks and all four APK builds on development branch pushes, keeping emulator smoke tests on PRs.

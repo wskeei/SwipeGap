@@ -44,6 +44,8 @@ data class BlockTimeRule(
 
     // 是否为允许模式（反选）：true = 时间段内允许，其他时间拦截
     @ColumnInfo(name = "is_allow_mode", defaultValue = "0") val isAllowMode: Boolean = false,
+    @ColumnInfo(name = "allowed_duration_minutes", defaultValue = "0")
+    val allowedDurationMinutes: Int = 0,
 ) {
     companion object {
         const val TARGET_TYPE_APP = 0
@@ -119,6 +121,10 @@ data class BlockTimeRule(
 
         @Query("DELETE FROM block_time_rule WHERE target_type = :type AND target_id = :id")
         suspend fun deleteByTarget(type: Int, id: String)
+
+        @Query("""SELECT EXISTS(SELECT 1 FROM block_time_rule WHERE target_type = 1
+            AND target_id = :id AND is_locked = 1 AND lock_end_time > :now)""")
+        suspend fun hasLockedGroupRule(id: String, now: Long): Boolean
 
         @Query("UPDATE block_time_rule SET enabled = 1 WHERE enabled = 0")
         suspend fun enableAllDisabled(): Int

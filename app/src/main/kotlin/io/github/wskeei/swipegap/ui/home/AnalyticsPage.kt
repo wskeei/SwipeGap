@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.wskeei.swipegap.R
 import io.github.wskeei.swipegap.ui.ActionLogRoute
+import io.github.wskeei.swipegap.ui.AppBlockerRoute
 import io.github.wskeei.swipegap.ui.ReviewMetric
 import io.github.wskeei.swipegap.ui.UsageGuardReviewRoute
 import io.github.wskeei.swipegap.ui.component.LiquidGlassChip
@@ -101,6 +102,7 @@ fun useAnalyticsPage(): ScaffoldExt {
     val userTrendMetric by vm.userSelectedTrendMetricFlow.collectAsState()
     val userBreakdownTab by vm.userSelectedBreakdownTabFlow.collectAsState()
     val state by vm.dashboardSnapshotFlow.collectAsState()
+    val appBlockerAnalyticsState by vm.appBlockerAnalyticsFlow.collectAsState()
     val readySnapshot = (state.forRange(selectedRange) as? DashboardState.Ready)?.snapshot
 
     if (showMethodologyDialog) {
@@ -413,6 +415,25 @@ fun useAnalyticsPage(): ScaffoldExt {
                         }
                     }
                 }
+
+                // App Blocker allowed-window usage & comparison card (always synced with global range)
+                AppBlockerUsageAnalyticsCard(
+                    state = appBlockerAnalyticsState,
+                    range = selectedRange,
+                    palette = palette,
+                    onRetry = { vm.retryDashboard(selectedRange) },
+                    onConfigureAppBlocker = { mainVm.navigatePage(AppBlockerRoute) },
+                    onOpenDetails = { filter, targetType, targetId ->
+                        mainVm.navigatePage(
+                            AppBlockerAnalyticsRoute(
+                                initialRange = selectedRange,
+                                initialFilter = filter,
+                                initialTargetType = targetType,
+                                initialTargetId = targetId,
+                            ),
+                        )
+                    },
+                )
 
                 // Compact single-row Sleep Estimates entry (always accessible)
                 CompactEntryCard(

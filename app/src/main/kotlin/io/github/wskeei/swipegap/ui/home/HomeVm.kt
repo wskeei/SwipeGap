@@ -3,37 +3,40 @@ package io.github.wskeei.swipegap.ui.home
 import androidx.lifecycle.viewModelScope
 import io.github.wskeei.swipegap.a11y.FocusModeEngine
 import io.github.wskeei.swipegap.a11y.scheduleClock
-import io.github.wskeei.swipegap.store.storeFlow
-import io.github.wskeei.swipegap.util.enabledSubscriptionRules
-import java.time.Instant
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.merge
-import io.github.wskeei.swipegap.db.DbSet
+import io.github.wskeei.swipegap.data.AppBlockerAnalyticsRepository
 import io.github.wskeei.swipegap.data.SelfControlIntervalRepository
+import io.github.wskeei.swipegap.db.DbSet
 import io.github.wskeei.swipegap.store.actionCountFlow
+import io.github.wskeei.swipegap.store.storeFlow
 import io.github.wskeei.swipegap.ui.LocalDay
 import io.github.wskeei.swipegap.ui.localDayState
 import io.github.wskeei.swipegap.ui.share.BaseViewModel
+import io.github.wskeei.swipegap.util.AppBlockerAnalyticsPolicy.AppBlockerAnalyticsSnapshot
 import io.github.wskeei.swipegap.util.DigitalSelfDisciplineReviewPolicy
 import io.github.wskeei.swipegap.util.EMPTY_RULE_TIP
 import io.github.wskeei.swipegap.util.appInfoMapFlow
+import io.github.wskeei.swipegap.util.enabledSubscriptionRules
 import io.github.wskeei.swipegap.util.getSubsStatus
 import io.github.wskeei.swipegap.util.ruleSummaryFlow
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.stateIn
 
 // Day changes drive both pages. Re-entering Today must also refresh ongoing usage and retry
 // a previously failed query, but switching to or between historical ranges needs no Today restart.
@@ -47,6 +50,12 @@ internal fun todayDashboardRefreshes(
 
 private typealias Range = DigitalSelfDisciplineReviewPolicy.Range
 private typealias Snapshot = HomeDashboardPolicy.HomeDashboardSnapshot
+
+sealed interface AppBlockerAnalyticsState {
+    data object Loading : AppBlockerAnalyticsState
+    data object Error : AppBlockerAnalyticsState
+    data class Ready(val snapshot: AppBlockerAnalyticsSnapshot) : AppBlockerAnalyticsState
+}
 
 sealed interface DashboardState {
     data object Loading : DashboardState
@@ -166,6 +175,17 @@ class HomeVm : BaseViewModel() {
         requests = { start, end -> DbSet.usageGuardRecordDao.countRequests(start, end) },
         eventKinds = { start, end -> DbSet.selfControlAttemptDao.eventKinds(start, end) },
     ).flowOn(Dispatchers.Default).stateIn(viewModelScope, whileVisible, HomeBrief.Loading)
+
+    val appBlockerAnalyticsFlow = combine(todayFlow, dashboardRangeFlow, analyticsRetry) { day, range, _ ->
+        day to range
+    }.flatMapLatest { (day, range) ->
+        flow<AppBlockerAnalyticsState> {
+            emit(AppBlockerAnalyticsState.Loading)
+            AppBlockerAnalyticsRepository.observeSnapshot(range, day.date) {
+                appInfoMapFlow.value[it]?.name
+            }.collect { emit(AppBlockerAnalyticsState.Ready(it)) }
+        }.catch { emit(AppBlockerAnalyticsState.Error) }
+    }.stateIn(viewModelScope, whileVisible, AppBlockerAnalyticsState.Loading)
 
     val dashboardSnapshotFlow = analyticsStates(todayFlow, dashboardRangeFlow, analyticsRetry) { range, day ->
         observeDashboardSnapshot(range, day.date, day.zoneId)

@@ -310,7 +310,7 @@ High-level table groups:
 
 - Upstream GKD-style data: subscriptions, snapshots, action/activity/a11y logs, app config
 - Focus mode: `focus_rule`, `focus_session`
-- App blocker: `app_group`, `block_time_rule`, `app_blocker_lock`
+- App blocker: `app_group`, `block_time_rule`, `app_blocker_lock`, `app_blocker_usage_log`, `app_blocker_window_override`
 - URL blocker: `browser_config`, `url_block_rule`, `url_rule_group`, `url_time_rule`, `url_blocker_lock`
 - Usage Guard: `usage_guard_record`, `usage_guard_app_profile`, `usage_guard_tag`, `usage_guard_lock`, `rule_usage_request_config`
 - Constraint/intercept state: `intercept_config`, `constraint_config`
