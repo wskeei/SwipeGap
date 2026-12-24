@@ -8,6 +8,7 @@ All notable SwipeGap changes are documented here. The format follows
 
 ### 中文
 
+- 修复部分小米桌面上 SwipeGap 图标只显示背景色的问题。
 - 开发分支推送后由 GitHub Actions 执行质量检查与四种 APK 构建，PR 保留模拟器冒烟测试。
 - 睡眠估计新增多时间范围的作息与停用时长图表、作息目标和单日记录编辑。
 - 拦截提示新增当日次数，区分应用打开尝试和实际拦截。规则申请页显示该规则组今天在当前应用中的触发次数。
@@ -17,6 +18,7 @@ All notable SwipeGap changes are documented here. The format follows
 
 ### English
 
+- Fixed an issue where Xiaomi Home could show only the background of the SwipeGap icon.
 - Run quality checks and all four APK builds on development branch pushes, keeping emulator smoke tests on PRs.
 - Added sleep schedule and phone inactivity charts across multiple date ranges, schedule goals and daily record editing.
 - Added daily counts to blockers and rule requests, separating opening attempts from displayed blocks.
