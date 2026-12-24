@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -104,7 +103,6 @@ import io.github.wskeei.swipegap.ui.component.liquidGlassContentWidth
 import io.github.wskeei.swipegap.ui.share.LocalMainViewModel
 import io.github.wskeei.swipegap.ui.style.LiquidGlassColors
 import io.github.wskeei.swipegap.ui.style.LiquidGlassHaptics
-import io.github.wskeei.swipegap.ui.style.LiquidGlassShapes
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassPalette
 import io.github.wskeei.swipegap.ui.style.itemHorizontalPadding
 import kotlinx.serialization.Serializable

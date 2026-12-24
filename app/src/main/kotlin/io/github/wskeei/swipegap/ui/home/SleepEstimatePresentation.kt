@@ -16,7 +16,6 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
-import kotlin.math.min
 
 private val dayFormat get() = DateTimeFormatter.ofPattern(HomePhrase.MMM_D.text(), Locale.getDefault())
 private val clockFormat = DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault())
