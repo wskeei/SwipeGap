@@ -499,7 +499,7 @@
     <string name="app_blocker_analytics_target_daily_avg">日均 %1$s</string>
     <string name="app_blocker_analytics_target_cap">限 %1$s</string>
     <string name="app_blocker_analytics_group_members">%1$d 个应用</string>
-    <string name="app_blocker_analytics_ended_early_count">提前结束 %1$d 次</string>
+    <string name="app_blocker_analytics_active_early_end_rules">当前提前结束的规则：%1$d</string>
     <string name="app_blocker_analytics_duration_zero">0 分钟</string>
     <string name="app_blocker_analytics_duration_under_min">&lt;1 分钟</string>
     <string name="app_blocker_analytics_duration_min">%1$d 分钟</string>

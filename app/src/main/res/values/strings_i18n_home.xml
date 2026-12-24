@@ -499,7 +499,7 @@
     <string name="app_blocker_analytics_target_daily_avg">%1$s/day</string>
     <string name="app_blocker_analytics_target_cap">Limit %1$s</string>
     <string name="app_blocker_analytics_group_members">%1$d apps</string>
-    <string name="app_blocker_analytics_ended_early_count">Ended early %1$d×</string>
+    <string name="app_blocker_analytics_active_early_end_rules">Rules ended early in the current window: %1$d</string>
     <string name="app_blocker_analytics_duration_zero">0 min</string>
     <string name="app_blocker_analytics_duration_under_min">&lt;1 min</string>
     <string name="app_blocker_analytics_duration_min">%1$d min</string>
