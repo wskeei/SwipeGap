@@ -98,11 +98,14 @@ fun isActivity(
 class ActivityRule(
     val topActivity: TopActivity = TopActivity(),
     val ruleSummary: RuleSummary = RuleSummary(),
+    // topActivity may reuse the previous component when only the package is known.
+    val observedActivityId: String? = null,
 ) {
     val blockMatch = checkAppBlockMatch(topActivity.appId)
     val appRules = ruleSummary.appIdToRules[topActivity.appId] ?: emptyList()
     val activityRules = if (blockMatch) emptyList() else appRules.filter { rule ->
-        rule.matchActivity(topActivity.appId, topActivity.activityId)
+        rule.matchActivity(topActivity.appId, topActivity.activityId) &&
+            rule.emptyRootPage?.accepts(topActivity.appId, observedActivityId) != false
     }
     val globalRules = if (blockMatch) emptyList() else ruleSummary.globalRules.filter { r ->
         r.matchActivity(topActivity.appId, topActivity.activityId)
@@ -201,6 +204,7 @@ fun updateTopActivity(
     if (topChanged || ruleChanged) {
         val newActivityRule = ActivityRule(
             ruleSummary = ruleSummary,
+            observedActivityId = activityId.takeUnless { scene == ActivityScene.ScreenOn },
             topActivity = topActivity,
         )
         if (idChanged) {

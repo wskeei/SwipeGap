@@ -6,6 +6,9 @@ All notable SwipeGap changes are documented here. The format follows
 
 ## [Unreleased]
 
+- 适配微信 8.0.81 的空控件树场景。朋友圈动态列表、视频号首页、作者主页、作品、分享播放页和直播观看页支持按页面返回。个人相册额外核对朋友圈入口事件。仅自动更新未编辑的本地旧预设。
+- Updated Moments and Channels presets for empty accessibility trees on WeChat 8.0.81. Only unmodified local presets upgrade automatically.
+
 ## [4.2.1] - 2026-12-25
 
 ### 中文

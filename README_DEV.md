@@ -469,6 +469,8 @@ Signing is optional for local debug work. Release/play signing configs are loade
 
 ## Compare Android pages for a local preset
 
+For WeChat 8.0.81, test each local preset separately and together on both runtime owners, with and without task-stack correction where available. On an empty root, verify Back from the Moments timeline, Channels home, creator profile, creator feed, shared video and live viewer, then leave and re-enter. Open a creator panel over home and a shared video. Check that at most two Back actions occur per visit and never after leaving. Check both Me and contact profile album entries, including missing clicks, different windows and stale clicks beyond two seconds. Check whether Back minimizes or closes live playback and whether a shared video stays open. Check Discover, chats, shared Flutter screens and unknown activities for unintended Back. Verify ordinary controls, rule pauses and temporary grants, and upgrade both stock and edited local groups. ADB replay cannot validate service events or the actual Back destination.
+
 In Codex, use [`$analyze-app-page`](.agents/skills/analyze-app-page/SKILL.md)
 to inspect the current page or compare it with nearby screens before choosing selectors.
 

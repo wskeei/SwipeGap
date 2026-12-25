@@ -81,6 +81,59 @@
       "matchDelay": 1800,
       "actionCd": 1500,
       "actionCdKey": 4
+    },
+    {
+      "key": 6,
+      "name": "控件树为空时退出视频号首页",
+      "activityIds": [".plugin.finder.ui.FinderHomeAffinityUI"],
+      "anyMatches": ["[parent=null][childCount=0]"],
+      "action": "back",
+      "actionCdKey": 1,
+      "actionCd": 1200,
+      "actionMaximum": 2,
+      "resetMatch": "match"
+    },
+    {
+      "key": 7,
+      "name": "控件树为空时从视频号作者主页返回",
+      "activityIds": [".plugin.finder.feed.ui.FinderProfileUI"],
+      "anyMatches": ["[parent=null][childCount=0]"],
+      "action": "back",
+      "actionCdKey": 3,
+      "actionMaximum": 1,
+      "resetMatch": "match"
+    },
+    {
+      "key": 8,
+      "name": "控件树为空时从分享播放页返回",
+      "activityIds": [".plugin.finder.ui.FinderShareFeedRelUI"],
+      "anyMatches": ["[parent=null][childCount=0]"],
+      "action": "back",
+      "matchDelay": 1800,
+      "actionCdKey": 4,
+      "actionMaximum": 2,
+      "resetMatch": "match"
+    },
+    {
+      "key": 9,
+      "name": "控件树为空时从视频号直播观看页返回",
+      "activityIds": [".plugin.finder.feed.ui.FinderLiveVisitorUI"],
+      "anyMatches": ["[parent=null][childCount=0]"],
+      "action": "back",
+      "matchDelay": 900,
+      "actionCdKey": 2,
+      "actionMaximum": 1,
+      "resetMatch": "match"
+    },
+    {
+      "key": 10,
+      "name": "控件树为空时从作者作品或直播返回",
+      "activityIds": [".plugin.finder.feed.ui.FinderProfileTimeLineUI"],
+      "anyMatches": ["[parent=null][childCount=0]"],
+      "action": "back",
+      "actionCdKey": 1,
+      "actionMaximum": 1,
+      "resetMatch": "match"
     }
   ],
   "desc": "自动退出视频号首页、播放页和作者主页，关闭直播"
