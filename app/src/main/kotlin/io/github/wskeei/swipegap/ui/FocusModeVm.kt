@@ -238,7 +238,8 @@ class FocusModeVm : BaseViewModel() {
             whitelistApps = rule.getWhitelistPackages(),
             interceptMessage = rule.interceptMessage,
             isLocked = rule.isLocked,
-            lockDurationMinutes = rule.lockDurationMinutes
+            lockDurationMinutes = rule.lockDurationMinutes,
+            sessionName = rule.name,
         )
         toast(pagesText(R.string.i18n_pages_focus_session_started))
     }

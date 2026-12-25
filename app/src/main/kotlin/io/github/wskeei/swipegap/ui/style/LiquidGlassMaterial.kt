@@ -65,6 +65,7 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
@@ -878,6 +879,7 @@ fun LiquidGlassPillButton(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val a11y = LocalLiquidGlassAccessibility.current
+    val view = LocalView.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -904,7 +906,10 @@ fun LiquidGlassPillButton(
             }
             .clickable(
                 enabled = enabled,
-                onClick = onClick,
+                onClick = {
+                    LiquidGlassHaptics.softTap(view)
+                    onClick()
+                },
                 onClickLabel = onClickLabel,
                 role = Role.Button,
                 interactionSource = interactionSource,

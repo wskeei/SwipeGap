@@ -1053,4 +1053,5 @@
     <string name="app_blocker_add_first_app_rule">添加应用规则</string>
     <string name="app_blocker_group_shared_label">共享累计计时</string>
     <string name="app_blocker_edit_rule_hint">点击规则可编辑时长与时段</string>
+    <string name="focus_enter_sleep_mode">睡眠模式</string>
 </resources>

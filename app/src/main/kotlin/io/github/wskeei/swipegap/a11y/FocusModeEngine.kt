@@ -13,6 +13,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import io.github.wskeei.swipegap.META
@@ -21,14 +22,19 @@ import io.github.wskeei.swipegap.appScope
 import io.github.wskeei.swipegap.data.FocusRule
 import io.github.wskeei.swipegap.data.FocusSession
 import io.github.wskeei.swipegap.data.SelfControlAttempt
+import io.github.wskeei.swipegap.data.PositiveReinforcementEvent
 import io.github.wskeei.swipegap.db.DbSet
 import io.github.wskeei.swipegap.service.FocusOverlayService
 import io.github.wskeei.swipegap.notif.focusEndNotif
 import io.github.wskeei.swipegap.util.LogUtils
+import io.github.wskeei.swipegap.util.PositiveReinforcementPolicy
 import io.github.wskeei.swipegap.util.SelfControlElapsedPolicy
 import io.github.wskeei.swipegap.util.appInfoMapFlow
 import io.github.wskeei.swipegap.util.json
 import java.util.concurrent.ConcurrentHashMap
+
+internal fun scheduledEntry(previous: EffectiveFocus?, current: EffectiveFocus): FocusRule? =
+    current.rule?.takeIf { previous?.active == false && current.session?.isActive != true }
 
 object FocusModeEngine {
     private const val TAG = "FocusModeEngine"
@@ -44,11 +50,14 @@ object FocusModeEngine {
     val allRulesFlow = DbSet.focusRuleDao.queryAll()
         .stateIn(appScope, SharingStarted.Eagerly, emptyList())
 
-    val enabledRulesFlow = DbSet.focusRuleDao.queryEnabled()
-        .stateIn(appScope, SharingStarted.Eagerly, emptyList())
+    // A null snapshot means Room has not answered yet. An empty list is a real inactive schedule.
+    private val loadedRules = DbSet.focusRuleDao.queryEnabled()
+        .stateIn(appScope, SharingStarted.Eagerly, null)
+
+    val enabledRulesFlow = loadedRules.mapState(appScope) { it.orEmpty() }
 
     private fun currentFocus() = effectiveFocus(
-        activeSessionFlow.value, enabledRulesFlow.value, LocalDateTime.now(), System.currentTimeMillis(),
+        activeSessionFlow.value, loadedRules.value.orEmpty(), LocalDateTime.now(), System.currentTimeMillis(),
     )
 
     fun blocks(packageName: String): Boolean {
@@ -57,20 +66,33 @@ object FocusModeEngine {
         return focus.active && packageName !in focus.whitelist
     }
 
-    internal val focusFlow = combine(activeSessionFlow, enabledRulesFlow, scheduleClock) { session, rules, _ ->
-        effectiveFocus(session, rules, LocalDateTime.now(), System.currentTimeMillis())
-    }.stateIn(appScope, SharingStarted.Eagerly, EffectiveFocus())
+    private val observedFocus = combine(activeSessionFlow, loadedRules, scheduleClock) { session, rules, _ ->
+        val focus = effectiveFocus(session, rules.orEmpty(), LocalDateTime.now(), System.currentTimeMillis())
+        focus.takeIf { rules != null || it.active }
+    }.stateIn(appScope, SharingStarted.Eagerly, null)
+
+    internal val focusFlow = observedFocus.mapState(appScope) { it ?: EffectiveFocus() }
 
     val isActiveFlow = focusFlow.mapState(appScope) { it.active }
     val currentWhitelistFlow = focusFlow.mapState(appScope) { it.whitelist }
 
     init {
         appScope.launch(Dispatchers.Default) {
-            var previous = EffectiveFocus()
-            focusFlow.collect { focus ->
-                if (previous == focus) return@collect
-                val wasActive = previous.active
+            var previous: EffectiveFocus? = null
+            observedFocus.filterNotNull().collect { focus ->
+                val prior = previous
                 previous = focus
+                val wasActive = prior?.active == true
+                if (!wasActive && !focus.active) return@collect
+                scheduledEntry(prior, focus)?.let { rule ->
+                    dispatchEntry(
+                        targetKey = "focus_rule:${rule.id}",
+                        name = rule.name,
+                        plannedDurationMs = PositiveReinforcementPolicy.scheduledWindowDurationMs(
+                            rule.startTime, rule.endTime,
+                        ),
+                    )
+                }
                 if (wasActive) {
                     closeFocusOverlay()
                     cooldownMap.clear()
@@ -89,7 +111,19 @@ object FocusModeEngine {
                     val expired = DbSet.focusSessionDao.deactivateExpired(
                         session.startTime, session.endTime, System.currentTimeMillis(),
                     )
-                    if (expired > 0) focusEndNotif.notifySelf()
+                    if (expired > 0) {
+                        focusEndNotif.notifySelf()
+                        val duration = (session.endTime - session.startTime).coerceAtLeast(0L)
+                        PositiveReinforcementDispatcher.dispatch(
+                            eventType = PositiveReinforcementEvent.TYPE_FOCUS_SESSION_COMPLETED,
+                            targetKey = "focus_session",
+                            targetLabel = app.getString(R.string.i18n_overlay_focus_mode),
+                            usedDurationMs = duration,
+                            savedDurationMs = 0L,
+                            plannedDurationMs = duration,
+                            allowOverlay = isInteractive,
+                        )
+                    }
                 }
             }
         }
@@ -158,7 +192,7 @@ object FocusModeEngine {
         return try {
             val message = focus.message ?: app.getString(R.string.i18n_overlay_stay_focused)
             val whitelist = focus.whitelist
-            val scheduled = focus.rule ?: enabledRulesFlow.value.firstOrNull { it.isActiveNow() }
+            val scheduled = focus.rule ?: loadedRules.value.orEmpty().firstOrNull { it.isActiveNow() }
             val isLocked = focus.session?.isCurrentlyLocked == true || scheduled?.isCurrentlyLocked == true
             val endTime = focus.session?.endTime ?: 0L
 
@@ -204,7 +238,8 @@ object FocusModeEngine {
         whitelistApps: List<String>,
         interceptMessage: String = app.getString(R.string.i18n_overlay_stay_focused),
         isLocked: Boolean = false,
-        lockDurationMinutes: Int = 0
+        lockDurationMinutes: Int = 0,
+        sessionName: String = "",
     ) {
         val now = System.currentTimeMillis()
         val endTime = now + durationMinutes * 60 * 1000L
@@ -230,6 +265,25 @@ object FocusModeEngine {
         showFocusOverlay(
             packageName = "manual_start",
             focus = EffectiveFocus(session = session),
+        )
+        dispatchEntry(
+            targetKey = "focus_mode",
+            name = sessionName,
+            plannedDurationMs = (durationMinutes.toLong() * 60_000L).coerceAtLeast(0L),
+        )
+    }
+
+    private fun dispatchEntry(targetKey: String, name: String, plannedDurationMs: Long) {
+        PositiveReinforcementDispatcher.dispatch(
+            eventType = PositiveReinforcementEvent.TYPE_FOCUS_MODE_ENTERED,
+            targetKey = targetKey,
+            targetLabel = name.ifBlank {
+                app.getString(R.string.i18n_overlay_focus_mode)
+            },
+            usedDurationMs = 0L,
+            savedDurationMs = 0L,
+            plannedDurationMs = plannedDurationMs,
+            allowOverlay = isInteractive,
         )
     }
 

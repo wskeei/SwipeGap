@@ -60,6 +60,7 @@ import io.github.wskeei.swipegap.ui.component.LiquidGlassTextField
 import io.github.wskeei.swipegap.ui.component.PerfIcon
 import io.github.wskeei.swipegap.ui.component.PerfIconButton
 import io.github.wskeei.swipegap.ui.component.PerfTopAppBar
+import io.github.wskeei.swipegap.ui.home.SleepEstimateRoute
 import io.github.wskeei.swipegap.ui.share.LocalMainViewModel
 import io.github.wskeei.swipegap.ui.style.itemPadding
 import io.github.wskeei.swipegap.ui.style.scaffoldPadding
@@ -125,16 +126,40 @@ fun FocusModePage() {
                 Spacer(modifier = Modifier.height(16.dp))
             }
 
-            // 快速启动按钮
+            // 快速启动按钮（专注模式 / 睡眠模式）
             if (!isActive) {
                 item(key = "quick_start") {
-                    Button(
-                        onClick = { showQuickStartSheet = true },
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .itemPadding()
+                            .itemPadding(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Text(pageResources.getString(R.string.i18n_pages_start_focusing_now))
+                        Button(
+                            onClick = { showQuickStartSheet = true },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(
+                                text = pageResources.getString(R.string.i18n_pages_start_focusing_now),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { mainVm.navigatePage(SleepEstimateRoute) },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(
+                                imageVector = PerfIcon.DarkMode,
+                                contentDescription = null,
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = pageResources.getString(R.string.focus_enter_sleep_mode),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                     Spacer(modifier = Modifier.height(16.dp))
                 }

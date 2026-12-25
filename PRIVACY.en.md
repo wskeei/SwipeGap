@@ -24,6 +24,8 @@ For apps covered by enabled schedules, including group schedules, an allowed for
 
 App Blocker allowed-window usage is stored locally with package name, target type, app or group label snapshot, target and rule IDs, window key, local date, start/end timestamps and duration, pruned at 180 days and 20,000 rows. Deleting a rule or group keeps historical usage for analytics. Early-end overrides store only the target, rule, window key, early-end timestamp and expiry timestamp and are pruned after expiry. The top-left usage pill window uses `FLAG_SECURE`.
 
+Positive reinforcement events are stored locally with event type, target key and display label, used/saved/planned duration, local date and timestamp, without request reasons, URLs, selectors or node text, and are pruned at 365 days and 20,000 rows.
+
 The action log trims in batches of 100 to the latest 500 rows (up to 599 between trims). Block events have a 90-day limit; exact-rule latest-state entries have a 10,000-row cap. The new insights do not extend those limits.
 
 ## Network, local HTTP and sharing
@@ -41,6 +43,7 @@ SwipeGap no longer uploads logs or snapshots to generate short links. You can sa
 - **Accessibility:** Read the events and nodes Android provides and act on enabled rules.
 - **Display over other apps:** Show blockers, request forms and safety prompts.
 - **Notifications and foreground services:** Show reminders and run background work that requires them.
+- **Vibrate:** Play rhythmic haptic cues when positive reinforcement haptics are enabled (configurable in Settings).
 - **Shizuku (optional):** Perform enhanced actions you explicitly enable.
 - **Internet:** Fetch subscriptions, configured resources and release information.
 - **Installed apps:** Enumerate packages for app selection, blocking and identifying the foreground app. An installed-app list is sensitive data.

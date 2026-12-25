@@ -20,6 +20,7 @@ import io.github.wskeei.swipegap.appScope
 import io.github.wskeei.swipegap.data.UsageGuardAppProfile
 import io.github.wskeei.swipegap.data.UsageGuardRecord
 import io.github.wskeei.swipegap.data.UsageGuardRecordRepository
+import io.github.wskeei.swipegap.data.PositiveReinforcementEvent
 import io.github.wskeei.swipegap.db.DbSet
 import io.github.wskeei.swipegap.service.UsageGuardCountdownOverlayService
 import io.github.wskeei.swipegap.service.UsageGuardRequestOverlayService
@@ -33,6 +34,7 @@ import io.github.wskeei.swipegap.store.storeFlow
 import io.github.wskeei.swipegap.util.UsageGuardPolicy
 import io.github.wskeei.swipegap.util.appInfoMapFlow
 import io.github.wskeei.swipegap.util.LogUtils
+import io.github.wskeei.swipegap.util.PositiveReinforcementPolicy
 import io.github.wskeei.swipegap.util.systemUiAppId
 import io.github.wskeei.swipegap.widget.UsageGuardReviewWidget
 import java.util.concurrent.atomic.AtomicLong
@@ -263,7 +265,7 @@ object UsageGuardEngine {
                 if (activeRecord.id != recordId) return@withLock
 
                 val now = System.currentTimeMillis()
-                UsageGuardRecordRepository.closeRecordFromActiveUse(
+                val changed = UsageGuardRecordRepository.closeRecordFromActiveUse(
                     id = activeRecord.id,
                     endedAt = now,
                     endReason = UsageGuardRecord.END_REASON_USER_TERMINATED,
@@ -271,9 +273,48 @@ object UsageGuardEngine {
                 UsageGuardReviewWidget.refreshAll(app)
                 cancelExpiryWatch(appId)
                 stopCountdownOverlay(appId = appId)
-                A11yRuleEngine.performActionHome()
+                val homeSucceeded = A11yRuleEngine.performActionHome()
+                if (changed <= 0) return@withLock
+                val durations = PositiveReinforcementPolicy.computeUsageGuardEarlyExitDurations(
+                    activeRecord.grantedAt, activeRecord.expiresAt, activeRecord.requestedDurationMinutes, now,
+                )
+                if (durations.savedDurationMs <= 0L) return@withLock
+                PositiveReinforcementDispatcher.dispatch(
+                    eventType = if (activeRecord.isRuleTarget) {
+                        PositiveReinforcementEvent.TYPE_USAGE_GUARD_RULE_EARLY_EXIT
+                    } else {
+                        PositiveReinforcementEvent.TYPE_USAGE_GUARD_APP_EARLY_EXIT
+                    },
+                    targetKey = activeRecord.effectiveTargetKey,
+                    targetLabel = activeRecord.appName.ifBlank { targetKey },
+                    usedDurationMs = durations.usedDurationMs,
+                    savedDurationMs = durations.savedDurationMs,
+                    plannedDurationMs = durations.plannedDurationMs,
+                    occurredAt = now,
+                    allowOverlay = homeSucceeded,
+                )
             }
         }
+    }
+
+    fun recordRequestResisted(
+        targetKey: String,
+        displayLabel: String,
+        isRuleTarget: Boolean,
+        occurredAt: Long = System.currentTimeMillis(),
+        allowOverlay: Boolean = true,
+    ) {
+        PositiveReinforcementDispatcher.dispatch(
+            eventType = if (isRuleTarget) {
+                PositiveReinforcementEvent.TYPE_RULE_REQUEST_RESISTED
+            } else {
+                PositiveReinforcementEvent.TYPE_USAGE_GUARD_REQUEST_RESISTED
+            },
+            targetKey = targetKey,
+            targetLabel = displayLabel,
+            occurredAt = occurredAt,
+            allowOverlay = allowOverlay,
+        )
     }
 
     private suspend fun handleAppChanged(
