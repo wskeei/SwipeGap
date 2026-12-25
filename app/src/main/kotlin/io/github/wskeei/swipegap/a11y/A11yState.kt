@@ -158,6 +158,8 @@ fun updateTopActivity(
     val oldActivityRule = activityRuleFlow.value
     val idChanged = (scene == ActivityScene.ScreenOn || appId != oldActivityRule.topActivity.appId)
     val isSame = scene != ActivityScene.ScreenOn && oldActivity.sameAs(appId, activityId)
+    val observedActivityId = activityId.takeUnless { scene == ActivityScene.ScreenOn }
+    val observationChanged = oldActivityRule.observedActivityId != observedActivityId
     if (scene == ActivityScene.TaskStack) {
         lastActivityForceUpdateTime = t
     } else if (scene == ActivityScene.A11y) {
@@ -166,7 +168,7 @@ fun updateTopActivity(
             if (t - lastActivityForceUpdateTime < 1000) return
             if (activityId != null && t - lastActivityForceUpdateTime < 3000) return
         }
-        if (isSame && t - lastActivityUpdateTime < 1000) return
+        if (isSame && !observationChanged && t - lastActivityUpdateTime < 1000) return
     }
     val number = if (isSame) {
         oldActivity.number + 1
@@ -201,10 +203,10 @@ fun updateTopActivity(
     val ruleSummary = ruleSummaryFlow.value
     val topChanged = idChanged || oldActivityRule.topActivity != topActivity
     val ruleChanged = oldActivityRule.ruleSummary !== ruleSummary
-    if (topChanged || ruleChanged) {
+    if (topChanged || ruleChanged || observationChanged) {
         val newActivityRule = ActivityRule(
             ruleSummary = ruleSummary,
-            observedActivityId = activityId.takeUnless { scene == ActivityScene.ScreenOn },
+            observedActivityId = observedActivityId,
             topActivity = topActivity,
         )
         if (idChanged) {

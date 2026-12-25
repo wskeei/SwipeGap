@@ -55,6 +55,11 @@ class WechatEmptyRootTest {
             assertTrue(hit(0))
             assertFalse(hit(1))
             val target = WECHAT_APP_ID + page.activity
+            assertTrue(page.acceptsActiveRoot(7, 7, WECHAT_APP_ID, 0))
+            assertFalse(page.acceptsActiveRoot(-1, -1, WECHAT_APP_ID, 0))
+            assertFalse(page.acceptsActiveRoot(7, 8, WECHAT_APP_ID, 0))
+            assertFalse(page.acceptsActiveRoot(7, 7, "other.app", 0))
+            assertFalse(page.acceptsActiveRoot(7, 7, WECHAT_APP_ID, 1))
             assertTrue(page.accepts(WECHAT_APP_ID, target))
             assertFalse(page.accepts(null, target))
             assertFalse(page.accepts("example.app", target))

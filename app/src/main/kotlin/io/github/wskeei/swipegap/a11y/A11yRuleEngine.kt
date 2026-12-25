@@ -117,6 +117,7 @@ class A11yRuleEngine(val service: A11yCommonImpl) {
     }
 
     fun onScreenForcedActive() {
+        albumLaunch.clear()
         // 关闭屏幕 -> Activity::onStop -> 点亮屏幕 -> Activity::onStart -> Activity::onResume
         val a = topActivityFlow.value
         synchronized(topActivityFlow) {
@@ -610,6 +611,19 @@ class A11yRuleEngine(val service: A11yCommonImpl) {
                 continue
             }
             if (!effective || runtimeOwner !== queryOwner || checkOutDate(activityRule, tempStateEvent)) return
+            // A previously matched event source can outlive its foreground window. Only
+            // issue a global Back while the active root still confirms this exact match.
+            if (page != null) {
+                val active = getTimeoutActiveWindow() ?: continue
+                if (!page.acceptsActiveRoot(target.windowId, active.windowId,
+                        active.packageName?.toString(), active.childCount)
+                ) continue
+                if (!effective || runtimeOwner !== queryOwner || checkOutDate(activityRule, tempStateEvent)) return
+            }
+            // The asynchronous lookups may outlive the shared album entry evidence.
+            if (page == WechatEmptyRootPage.Album &&
+                !albumLaunch.matches(SystemClock.uptimeMillis(), target.windowId)
+            ) continue
             val actionResult = rule.performAction(target)
             if (actionResult.result && effective && runtimeOwner === queryOwner) {
                 val topActivity = topActivityFlow.value

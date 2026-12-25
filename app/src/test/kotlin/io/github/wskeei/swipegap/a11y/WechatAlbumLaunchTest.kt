@@ -29,28 +29,35 @@ class WechatAlbumLaunchTest {
     }
 
     @Test
-    fun rejectsMissingClicksOtherEntriesInterruptionsAndExpiredEvents() {
+    fun olderClicksCannotRearmAnInterruptedAlbumVisit() {
         val state = WechatAlbumLaunch()
-        fun verifyRejected() {
+        state.click(100, launcher, true)
+        state.onWindow(110, host, 7)
+        state.click(150, contact, false)
+        state.click(120, launcher, true)
+        state.onWindow(160, host, 7)
+        assertFalse(state.matches(170, 7))
+        state.click(180, launcher, true)
+        state.onWindow(190, host, 8)
+        assertTrue(state.matches(191, 8))
+    }
+
+    @Test
+    fun rejectsMissingClicksOtherEntriesInterruptionsAndExpiredEvents() {
+        fun verifyRejected(setup: WechatAlbumLaunch.() -> Unit) {
+            val state = WechatAlbumLaunch().apply(setup)
             state.onWindow(200, host, 7)
             assertFalse(state.matches(201, 7))
         }
-        verifyRejected()
-        state.click(100, null, true)
-        verifyRejected()
-        state.click(100, "$WECHAT_APP_ID.ui.chatting.ChattingUI", true)
-        verifyRejected()
-        state.click(100, launcher, true)
-        state.click(110, launcher, false)
-        verifyRejected()
-        state.click(100, contact, true)
-        state.onWindow(120, launcher, 4)
-        verifyRejected()
-        state.click(100, contact, true)
-        state.clear()
-        verifyRejected()
-        state.click(100, launcher, true)
-        state.onWindow(2101, host, 7)
-        verifyRejected()
+        verifyRejected {}
+        verifyRejected { click(100, null, true) }
+        verifyRejected { click(100, "$WECHAT_APP_ID.ui.chatting.ChattingUI", true) }
+        verifyRejected { click(100, launcher, true); click(110, launcher, false) }
+        verifyRejected { click(100, contact, true); onWindow(120, launcher, 4) }
+        verifyRejected { click(100, contact, true); clear() }
+        val expired = WechatAlbumLaunch()
+        expired.click(100, launcher, true)
+        expired.onWindow(2101, host, 7)
+        assertFalse(expired.matches(2101, 7))
     }
 }

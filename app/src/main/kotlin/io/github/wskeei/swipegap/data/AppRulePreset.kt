@@ -233,6 +233,9 @@ internal enum class WechatEmptyRootPage(
     fun accepts(rootPackage: String?, observedActivity: String?): Boolean =
         rootPackage == WECHAT_APP_ID && observedActivity == WECHAT_APP_ID + activity
 
+    fun acceptsActiveRoot(targetWindow: Int, activeWindow: Int, activePackage: String?, children: Int): Boolean =
+        targetWindow >= 0 && activeWindow == targetWindow && activePackage == WECHAT_APP_ID && children == 0
+
     companion object {
         fun resolve(
             appId: String,
