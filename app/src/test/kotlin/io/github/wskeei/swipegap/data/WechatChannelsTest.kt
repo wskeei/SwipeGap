@@ -26,7 +26,10 @@ class WechatChannelsTest {
         val group = app.groups.single()
         assertTrue(group.valid)
         assertTrue(group.matchRoot == true && group.fastQuery == true)
-        assertEquals(listOf("back", "clickNode", "back", "clickCenter", "back"), group.rules.map { it.action })
+        assertEquals(
+            listOf("back", "clickNode", "back", "clickCenter") + List(6) { "back" },
+            group.rules.map { it.action },
+        )
         group.rules.forEach {
             val ids = it.activityIds.orEmpty()
             assertTrue(ids.isNotEmpty() && ids.all { id -> id.startsWith(".plugin.finder.") })
@@ -87,20 +90,20 @@ class WechatChannelsTest {
     fun onlyUpgradesUneditedLocalChannelsAndKeepsOtherGroups() {
         val preset = AppRulePreset.Channels
         val old = preset.install(local, File("src/test/resources/wechat-channels-legacy.json").readText())
-        assertSame(old, old.upgradeWechatChannels { null })
+        assertSame(old, old.upgradeWechatPresets { null })
         val saved = RawSubscription.parse(Json.encodeToString(old), json5 = false)
         val app = saved.apps.single()
         val group = app.groups.single()
         val other = group.copy(key = 77, name = "自定义")
         fun withGroup(value: RawSubscription.RawAppGroup) =
             old.copy(apps = listOf(app.copy(groups = listOf(other, value))))
-        val upgraded = withGroup(group).upgradeWechatChannels { source }
+        val upgraded = withGroup(group).upgradeWechatPresets { source }
         assertSame(other, upgraded.apps.single().groups.first())
         assertEquals(preset.install(local, source).apps.single().groups.single(), upgraded.apps.single().groups.last())
         val edited = withGroup(group.copy(actionCd = 999))
-        assertSame(edited, edited.upgradeWechatChannels { source })
+        assertSame(edited, edited.upgradeWechatPresets { source })
         for (unchanged in listOf(local, upgraded, old.copy(id = 123))) {
-            assertSame(unchanged, unchanged.upgradeWechatChannels { error("Unexpected asset read") })
+            assertSame(unchanged, unchanged.upgradeWechatPresets { error("Unexpected asset read") })
         }
     }
 

@@ -183,22 +183,69 @@ enum class AppRulePreset(
 }
 
 // Resolve the old bundled copy on load. Keep the stored file intact until the next normal edit.
-internal fun RawSubscription.upgradeWechatChannels(readAsset: (String) -> String?): RawSubscription {
+internal fun RawSubscription.upgradeWechatPresets(readAsset: (String) -> String?): RawSubscription {
     if (id != LOCAL_SUBS_ID) return this
-    val preset = AppRulePreset.Channels
-    val wechat = apps.singleOrNull { it.id == preset.appId } ?: return this
-    val installed = wechat.groups.singleOrNull { it.key == preset.key } ?: return this
-    if (!preset.isPreset(installed) || installed.rules.size != 3) return this
-
-    val source = readAsset(preset.asset) ?: return this
-    val current = RawSubscription.parseAppGroup(Json.parseToJsonElement(source).jsonObject)
-    // Compare every field, including selectors and timing, before replacing a user-editable group.
-    val legacyRules = current.rules.take(3).map { rule ->
-        if (rule.key != 1) rule else rule.copy(
-            excludeActivityIds = rule.excludeActivityIds?.minus(".plugin.finder.ui.FinderShareFeedRelUI"),
-        )
+    val wechat = apps.singleOrNull { it.id == WECHAT_APP_ID } ?: return this
+    val groups = wechat.groups.map { installed ->
+        val preset = when {
+            AppRulePreset.Channels.isPreset(installed) && installed.rules.size in listOf(3, 5) ->
+                AppRulePreset.Channels
+            AppRulePreset.Moments.isPreset(installed) && installed.rules.size == 2 ->
+                AppRulePreset.Moments
+            else -> return@map installed
+        }
+        if (wechat.groups.count { it.key == installed.key } != 1) return@map installed
+        val source = readAsset(preset.asset) ?: return@map installed
+        val current = RawSubscription.parseAppGroup(Json.parseToJsonElement(source).jsonObject)
+        if (!preset.isPreset(current) || !current.valid) return@map installed
+        // The three-rule Channels preset predates the separate shared-feed rules.
+        val previous = if (preset == AppRulePreset.Channels && installed.rules.size == 3) {
+            current.rules.take(3).map { rule ->
+                if (rule.key != 1) rule else rule.copy(
+                    excludeActivityIds = rule.excludeActivityIds?.minus(".plugin.finder.ui.FinderShareFeedRelUI"),
+                )
+            }
+        } else {
+            current.rules.take(installed.rules.size)
+        }
+        if (installed == current.copy(rules = previous)) current else installed
     }
-    if (installed != current.copy(rules = legacyRules) || !current.valid) return this
-    val updated = wechat.copy(groups = wechat.groups.map { if (it === installed) current else it })
+    if (groups == wechat.groups) return this
+    val updated = wechat.copy(groups = groups)
     return copy(apps = apps.map { if (it === wechat) updated else it })
+}
+
+// Normal app rules accept prefixes and unknown activities. An empty root gives no
+// page identity, so only a directly observed, exact component can authorize Back.
+internal enum class WechatEmptyRootPage(
+    val preset: AppRulePreset,
+    val ruleKey: Int,
+    val activity: String,
+) {
+    Moments(AppRulePreset.Moments, 3, ".plugin.sns.ui.improve.ImproveSnsTimelineUI"),
+    Album(AppRulePreset.Moments, 4, ".plugin.flutter.ui.MMFlutterViewActivity"),
+    Channels(AppRulePreset.Channels, 6, ".plugin.finder.ui.FinderHomeAffinityUI"),
+    Profile(AppRulePreset.Channels, 7, ".plugin.finder.feed.ui.FinderProfileUI"),
+    SharedFeed(AppRulePreset.Channels, 8, ".plugin.finder.ui.FinderShareFeedRelUI"),
+    Live(AppRulePreset.Channels, 9, ".plugin.finder.feed.ui.FinderLiveVisitorUI"),
+    ProfileFeed(AppRulePreset.Channels, 10, ".plugin.finder.feed.ui.FinderProfileTimeLineUI");
+
+    fun accepts(rootPackage: String?, observedActivity: String?): Boolean =
+        rootPackage == WECHAT_APP_ID && observedActivity == WECHAT_APP_ID + activity
+
+    fun acceptsActiveRoot(targetWindow: Int, activeWindow: Int, activePackage: String?, children: Int): Boolean =
+        targetWindow >= 0 && activeWindow == targetWindow && activePackage == WECHAT_APP_ID && children == 0
+
+    companion object {
+        fun resolve(
+            appId: String,
+            group: RawSubscription.RawAppGroup,
+            rule: RawSubscription.RawAppRule,
+        ): WechatEmptyRootPage? {
+            if (appId != WECHAT_APP_ID || rule.anyMatches?.singleOrNull() != "[parent=null][childCount=0]") {
+                return null
+            }
+            return entries.find { it.ruleKey == rule.key && it.preset.isPreset(group) }
+        }
+    }
 }

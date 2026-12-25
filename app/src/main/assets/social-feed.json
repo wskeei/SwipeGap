@@ -25,6 +25,26 @@
         "ImageView <2 View[clickable=true][childCount=2][visibleToUser=true] <3 ScrollView[visibleToUser=true]"
       ],
       "action": "back"
+    },
+    {
+      "key": 3,
+      "name": "控件树为空时退出朋友圈动态列表",
+      "activityIds": [".plugin.sns.ui.improve.ImproveSnsTimelineUI"],
+      "anyMatches": ["[parent=null][childCount=0]"],
+      "action": "back",
+      "actionCdKey": 1,
+      "actionMaximum": 1,
+      "resetMatch": "match"
+    },
+    {
+      "key": 4,
+      "name": "控件树为空时从朋友圈入口打开的个人相册返回",
+      "activityIds": [".plugin.flutter.ui.MMFlutterViewActivity"],
+      "anyMatches": ["[parent=null][childCount=0]"],
+      "action": "back",
+      "actionCdKey": 2,
+      "actionMaximum": 1,
+      "resetMatch": "match"
     }
   ]
 }

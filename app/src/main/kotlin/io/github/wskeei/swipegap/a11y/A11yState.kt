@@ -98,11 +98,14 @@ fun isActivity(
 class ActivityRule(
     val topActivity: TopActivity = TopActivity(),
     val ruleSummary: RuleSummary = RuleSummary(),
+    // topActivity may reuse the previous component when only the package is known.
+    val observedActivityId: String? = null,
 ) {
     val blockMatch = checkAppBlockMatch(topActivity.appId)
     val appRules = ruleSummary.appIdToRules[topActivity.appId] ?: emptyList()
     val activityRules = if (blockMatch) emptyList() else appRules.filter { rule ->
-        rule.matchActivity(topActivity.appId, topActivity.activityId)
+        rule.matchActivity(topActivity.appId, topActivity.activityId) &&
+            rule.emptyRootPage?.accepts(topActivity.appId, observedActivityId) != false
     }
     val globalRules = if (blockMatch) emptyList() else ruleSummary.globalRules.filter { r ->
         r.matchActivity(topActivity.appId, topActivity.activityId)
@@ -155,6 +158,8 @@ fun updateTopActivity(
     val oldActivityRule = activityRuleFlow.value
     val idChanged = (scene == ActivityScene.ScreenOn || appId != oldActivityRule.topActivity.appId)
     val isSame = scene != ActivityScene.ScreenOn && oldActivity.sameAs(appId, activityId)
+    val observedActivityId = activityId.takeUnless { scene == ActivityScene.ScreenOn }
+    val observationChanged = oldActivityRule.observedActivityId != observedActivityId
     if (scene == ActivityScene.TaskStack) {
         lastActivityForceUpdateTime = t
     } else if (scene == ActivityScene.A11y) {
@@ -163,7 +168,7 @@ fun updateTopActivity(
             if (t - lastActivityForceUpdateTime < 1000) return
             if (activityId != null && t - lastActivityForceUpdateTime < 3000) return
         }
-        if (isSame && t - lastActivityUpdateTime < 1000) return
+        if (isSame && !observationChanged && t - lastActivityUpdateTime < 1000) return
     }
     val number = if (isSame) {
         oldActivity.number + 1
@@ -198,9 +203,10 @@ fun updateTopActivity(
     val ruleSummary = ruleSummaryFlow.value
     val topChanged = idChanged || oldActivityRule.topActivity != topActivity
     val ruleChanged = oldActivityRule.ruleSummary !== ruleSummary
-    if (topChanged || ruleChanged) {
+    if (topChanged || ruleChanged || observationChanged) {
         val newActivityRule = ActivityRule(
             ruleSummary = ruleSummary,
+            observedActivityId = observedActivityId,
             topActivity = topActivity,
         )
         if (idChanged) {

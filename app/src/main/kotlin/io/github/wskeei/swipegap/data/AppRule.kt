@@ -10,6 +10,8 @@ class AppRule(
 ) {
     val group = g.group
     val app = g.app
+    internal val emptyRootPage = WechatEmptyRootPage.resolve(app.id, group, rule)
+
     val enable = appInfo?.let {
         if (rule.versionCode?.match(it.versionCode) == false) {
             return@let false
