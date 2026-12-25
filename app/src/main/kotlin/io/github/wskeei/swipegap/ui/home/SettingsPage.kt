@@ -85,6 +85,7 @@ import io.github.wskeei.swipegap.ui.component.FullscreenDialog
 import io.github.wskeei.swipegap.ui.component.LiquidGlassAlertDialog
 import io.github.wskeei.swipegap.ui.component.LiquidGlassBottomActionBar
 import io.github.wskeei.swipegap.ui.component.LiquidGlassButton
+import io.github.wskeei.swipegap.ui.component.LiquidGlassButtonHaptic
 import io.github.wskeei.swipegap.ui.component.LiquidGlassChip
 import io.github.wskeei.swipegap.ui.component.LiquidGlassGroupedCard
 import io.github.wskeei.swipegap.ui.component.LiquidGlassInsetDivider
@@ -113,6 +114,8 @@ import io.github.wskeei.swipegap.ui.style.EmptyHeight
 import io.github.wskeei.swipegap.ui.style.LiquidGlassShapes
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassPalette
 import io.github.wskeei.swipegap.ui.style.PositiveHaptics
+import io.github.wskeei.swipegap.ui.style.SwipeGapHapticPolicy
+import io.github.wskeei.swipegap.ui.style.SwipeGapHaptics
 import io.github.wskeei.swipegap.ui.style.iconTextSize
 import io.github.wskeei.swipegap.ui.style.itemHorizontalPadding
 import io.github.wskeei.swipegap.util.AndroidTarget
@@ -906,12 +909,32 @@ private fun PositiveReinforcementPreviewDialog(
                 milestone = false,
             )
 
+            4 -> PositiveReinforcementPresentation.previewSnapshot(
+                eventType = PositiveReinforcementEvent.TYPE_USAGE_GUARD_REQUEST_RESISTED,
+                targetLabel = homeResources.getString(R.string.positive_settings_preview_sample_group),
+                milestone = false,
+            )
+
             else -> PositiveReinforcementPresentation.previewSnapshot(
                 eventType = PositiveReinforcementEvent.TYPE_APP_BLOCKER_EARLY_END,
                 targetLabel = homeResources.getString(R.string.positive_settings_preview_sample_group),
                 milestone = false,
             )
         }
+    }
+
+    val hardwareTier = remember(context) { SwipeGapHaptics.detectHardwareTier(context) }
+    val hardwareTierLabel = when (hardwareTier) {
+        SwipeGapHapticPolicy.HardwareTier.ENVELOPE_HD ->
+            homeResources.getString(R.string.positive_settings_haptics_tier_envelope)
+        SwipeGapHapticPolicy.HardwareTier.LRA_PRIMITIVE ->
+            homeResources.getString(R.string.positive_settings_haptics_tier_lra)
+        SwipeGapHapticPolicy.HardwareTier.AMPLITUDE_WAVEFORM ->
+            homeResources.getString(R.string.positive_settings_haptics_tier_waveform)
+        SwipeGapHapticPolicy.HardwareTier.BASIC_VIBRATOR ->
+            homeResources.getString(R.string.positive_settings_haptics_tier_basic)
+        SwipeGapHapticPolicy.HardwareTier.UNAVAILABLE ->
+            homeResources.getString(R.string.positive_settings_haptics_tier_unavailable)
     }
 
     LaunchedEffect(selectedPreset, replayKey) {
@@ -943,6 +966,7 @@ private fun PositiveReinforcementPreviewDialog(
             ) {
                 val options = listOf(
                     0 to homeResources.getString(R.string.positive_settings_preview_early_exit),
+                    4 to homeResources.getString(R.string.positive_settings_preview_resisted),
                     1 to homeResources.getString(R.string.positive_settings_preview_milestone),
                     2 to homeResources.getString(R.string.positive_settings_preview_focus),
                     3 to homeResources.getString(R.string.positive_settings_preview_sleep),
@@ -954,10 +978,20 @@ private fun PositiveReinforcementPreviewDialog(
                             selectedPreset = idx
                             replayKey++
                         },
+                        playHaptic = false,
                         label = label,
                     )
                 }
             }
+
+            Text(
+                text = homeResources.getString(
+                    R.string.positive_settings_haptics_tier_caption,
+                    hardwareTierLabel,
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
 
             Row(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -965,6 +999,7 @@ private fun PositiveReinforcementPreviewDialog(
             ) {
                 LiquidGlassButton(
                     onClick = { replayKey++ },
+                    hapticStyle = LiquidGlassButtonHaptic.NONE,
                 ) {
                     Text(homeResources.getString(R.string.positive_settings_preview_replay))
                 }

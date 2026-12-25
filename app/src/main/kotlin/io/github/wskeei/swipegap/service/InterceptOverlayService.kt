@@ -62,6 +62,7 @@ import io.github.wskeei.swipegap.ui.component.OverlayDailyCounts
 import io.github.wskeei.swipegap.ui.component.OverlayCountdownExitButton
 import io.github.wskeei.swipegap.ui.component.PerfIcon
 import io.github.wskeei.swipegap.ui.style.AppTheme
+import io.github.wskeei.swipegap.ui.style.SwipeGapHaptics
 import io.github.wskeei.swipegap.util.InterceptUtils
 import io.github.wskeei.swipegap.util.SelfControlElapsedPolicy
 import io.github.wskeei.swipegap.util.SelfControlInsightWindowPolicy
@@ -326,6 +327,7 @@ class InterceptOverlayService : LifecycleService(), SavedStateRegistryOwner {
             windowManager.addView(view, params)
             mounted = true
             blurController.attachListener(this, windowManager, { view }, { layoutParams })
+            SwipeGapHaptics.playOverlayCue(this)
         }.onFailure { error ->
             blurController.detach(windowManager)
             view?.let { runCatching { windowManager.removeViewImmediate(it) } }

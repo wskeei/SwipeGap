@@ -8,10 +8,12 @@ All notable SwipeGap changes are documented here. The format follows
 
 ### 中文
 
+- 全面重构应用触觉震动引擎（`SwipeGapHaptics`）：统一正向激励、Liquid Glass 控件、图表滑动与拦截悬浮窗反馈；支持 Android 16+ 连续强度/锐度包络（`BasicEnvelopeBuilder`）、Android 11+ 按原语自适应降级与真实硬件时长补偿的线性马达组合（消除上升原语后的静默断层）、以及快速滑动频率节流与力度自适应；修复次级按钮误用拒绝震动和提前结束按钮与激励震动冲突的问题，并在设置预览中展示当前设备触觉引擎等级。
 - 提前结束允许时段或使用申请、主动放弃申请、进入或完成专注时，可获得动态勋章和触觉反馈；分析页显示累计成就、连续天数和节省时长。专注页可进入睡眠模式设置。真正进入睡眠后仅轻振一次，不叠加庆祝动画，也不影响来电。
 
 ### English
 
+- Overhauled the app-wide haptic engine (`SwipeGapHaptics`) across positive reinforcement, Liquid Glass controls, chart/tab scrubbing, and mounted blocking overlays: adds Android 16+ continuous intensity/sharpness envelopes (`BasicEnvelopeBuilder`), duration-compensated per-primitive LRA compositions on Android 11+, cadence-aware scrub coalescing, fixes secondary tonal buttons misfiring reject haptics and early-exit button/celebration clashes, and displays the active hardware haptic tier in Settings preview.
 - Ending an allowed window or usage request early, resisting a request, and entering or completing focus can now trigger a badge and haptics. Analytics shows achievements, streaks and time saved. The Focus page links to Sleep Mode; starting a confirmed sleep session adds a gentle haptic without covering the sleep screen or calls.
 
 ## [4.2.1] - 2026-12-25

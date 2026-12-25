@@ -62,6 +62,7 @@ import io.github.wskeei.swipegap.ui.component.PerfIcon
 import io.github.wskeei.swipegap.ui.component.SelfControlElapsedCard
 import io.github.wskeei.swipegap.ui.component.SelfControlInsightCurrentReference
 import io.github.wskeei.swipegap.ui.style.AppTheme
+import io.github.wskeei.swipegap.ui.style.SwipeGapHaptics
 import io.github.wskeei.swipegap.util.AppBlockerBlockReason
 import io.github.wskeei.swipegap.util.SelfControlElapsedPolicy
 import io.github.wskeei.swipegap.util.SelfControlInsightWindowPolicy
@@ -287,6 +288,7 @@ class AppBlockerOverlayService : LifecycleService(), SavedStateRegistryOwner {
             windowManager.addView(view, params)
             mounted = true
             blurController.attachListener(this, windowManager, { view }, { layoutParams })
+            SwipeGapHaptics.playOverlayCue(this)
         }.onFailure { error ->
             blurController.detach(windowManager)
             view?.let { runCatching { windowManager.removeViewImmediate(it) } }

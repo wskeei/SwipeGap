@@ -106,6 +106,7 @@ import io.github.wskeei.swipegap.ui.component.overlaySemanticWarningColor
 import io.github.wskeei.swipegap.ui.component.overlaySemanticWarningContainer
 import io.github.wskeei.swipegap.ui.style.AppTheme
 import io.github.wskeei.swipegap.ui.style.LiquidGlassHaptics
+import io.github.wskeei.swipegap.ui.style.SwipeGapHaptics
 import io.github.wskeei.swipegap.ui.style.LiquidGlassMotion
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassAccessibility
 import io.github.wskeei.swipegap.util.SelfControlElapsedPolicy
@@ -521,6 +522,7 @@ class UsageGuardRequestOverlayService : LifecycleService(), SavedStateRegistryOw
         layoutParams = params
         runCatching { windowManager.addView(view, params) }.onSuccess {
             blurController.attachListener(this, windowManager, { view }, { layoutParams })
+            SwipeGapHaptics.playOverlayCue(this)
         }.onFailure { error ->
             blurController.detach(windowManager)
             view?.let { runCatching { windowManager.removeViewImmediate(it) } }
