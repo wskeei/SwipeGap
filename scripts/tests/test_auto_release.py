@@ -1,4 +1,5 @@
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -40,7 +41,7 @@ class AutoReleaseTest(unittest.TestCase):
 
     def run_script(self, script, candidate, env=None):
         return subprocess.run(
-            ["bash", str(ROOT / "scripts" / script), candidate],
+            [shutil.which("bash") or "bash", str(ROOT / "scripts" / script), candidate],
             cwd=self.repo, text=True, capture_output=True, env=env, check=False,
         )
 
@@ -104,11 +105,11 @@ class AutoReleaseTest(unittest.TestCase):
             'case "$*" in *"head_sha=$EXPECT_SHA"*"per_page=1"*) ;; *) exit 2;; esac\n'
             'if [[ "$*" == *codeql-java-kotlin.yml* ]]; then echo "$CODEQL"; '
             'else echo "completed:success"; fi\n',
-            encoding="utf-8",
+            encoding="utf-8", newline="\n",
         )
         gh.chmod(0o755)
         candidate = self.commit_version("3.0.1", 107)
-        env = dict(os.environ, PATH=f"{self.repo}:{os.environ['PATH']}",
+        env = dict(os.environ, PATH=f"{self.repo}{os.pathsep}{os.environ['PATH']}",
                    GITHUB_REPOSITORY="test/repo", EXPECT_SHA=candidate, CODEQL="in_progress:")
         self.assertNotEqual(self.run_script("verify-auto-release-input.sh", candidate, env).returncode, 0)
         env["CODEQL"] = "completed:success"

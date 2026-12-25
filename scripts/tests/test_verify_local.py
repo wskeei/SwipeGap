@@ -60,6 +60,7 @@ class VerifyLocalScriptTest(unittest.TestCase):
         result = self._run("--quality", "--dry-run")
         self.assertEqual(result.returncode, 0, msg=result.stderr)
         for token in (
+            "python3 -m unittest discover -s .github/ci -p test_scope.py",
             "python3 -m unittest discover -s scripts/tests",
             "scripts/test-verify-release-metadata.sh",
             "scripts/test-generate-update-manifest.sh",

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import stat
 import subprocess
 import sys
@@ -118,7 +119,7 @@ class SecurityDependencyReportTests(unittest.TestCase):
             "        print('> Task', task)\n"
             "        print('com.android.tools.build:gradle:9.3.0')\n"
             "        print('io.netty:netty-codec:4.1.136.Final')\n",
-            encoding="utf-8",
+            encoding="utf-8", newline="\n",
         )
         fake_gradle.chmod(fake_gradle.stat().st_mode | stat.S_IXUSR)
         return fake_gradle
@@ -128,7 +129,7 @@ class SecurityDependencyReportTests(unittest.TestCase):
             directory = Path(temporary_directory)
             self.write_fake_gradlew(directory)
             result = subprocess.run(
-                ["bash", str(GENERATOR)],
+                [shutil.which("bash") or "bash", str(GENERATOR)],
                 cwd=directory,
                 text=True,
                 capture_output=True,
@@ -170,7 +171,7 @@ class SecurityDependencyReportTests(unittest.TestCase):
             environment = os.environ.copy()
             environment[variable] = "3"
             result = subprocess.run(
-                ["bash", str(GENERATOR)],
+                [shutil.which("bash") or "bash", str(GENERATOR)],
                 cwd=directory,
                 env=environment,
                 text=True,

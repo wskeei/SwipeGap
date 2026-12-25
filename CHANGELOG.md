@@ -6,8 +6,8 @@ All notable SwipeGap changes are documented here. The format follows
 
 ## [Unreleased]
 
-- 日常提交在本地执行快速检查。开发分支推送不再单独触发 CI，PR、main 和手动运行保留完整验证。
-- Local pre-commit checks replace standalone development branch CI runs. PR, main and manual CI checks remain in place.
+- 日常提交在本地执行原开发分支的质量检查和四种 APK 构建。开发分支推送不再单独触发 CI，PR、main 和手动运行保留完整验证。
+- Local pre-commit quality checks and all four APK builds replace standalone development branch CI runs. PR, main and manual CI checks remain in place.
 
 ## [4.2.0] - 2026-12-25
 

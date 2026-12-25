@@ -77,7 +77,7 @@ bash scripts/verify-local.sh --fast
 # 运行任意定向 Gradle 任务（可附加 --offline）
 bash scripts/verify-local.sh --gradlew :app:testGkdDebugUnitTest
 
-# 可选：本地复现 CI quality 和四种 APK 构建
+# 提交前完整验证，覆盖原开发分支 push 的质量检查和四种 APK 构建
 bash scripts/verify-local.sh --full
 # 若本机已安装 Android emulator 与 cmdline-tools，可附加 --smoke 运行 API 35 release 冒烟测试
 ```
@@ -85,6 +85,7 @@ bash scripts/verify-local.sh --full
 CI 的完整质量与构建基线（与 `scripts/verify-local.sh --full` 对应）是：
 
 ```bash
+python3 -m unittest discover -s .github/ci -p test_scope.py
 python3 -m unittest discover -s scripts/tests -p 'test_*.py' -v
 bash scripts/test-verify-release-metadata.sh
 bash scripts/test-generate-update-manifest.sh
@@ -105,7 +106,8 @@ python3 scripts/verify-security-dependency-report.py \
 
 本地执行 `git diff --check`，提交前执行 `git diff --cached --check` 并检查暂存文件和敏感信息。
 首次配置见[开发指南](README_DEV.md#build-and-test)。提交时由 `.githooks/pre-commit` 检查暂存差异，
-除仅改 Markdown、网站或网站工作流外，自动执行本地 `--fast`。未启用钩子时手动运行同等检查。
+除仅改 `website/` 或 `.github/workflows/website.yml` 外，自动运行本地 `--full`。
+未启用钩子时手动运行同等检查。`--fast` 仅供开发迭代。
 构建使用当前工作树，部分暂存时注意未暂存改动。未创建 PR 时说明云端验证状态。不得将失败或待完成的检查记为通过。
 
 ## 编码与设计约定

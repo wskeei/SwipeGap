@@ -403,8 +403,11 @@ bash scripts/verify-local.sh --doctor
 ```
 
 Review staged files for secrets and run `git diff --check`. On commit the hook runs
-`git diff --cached --check`, then the fast unit tests and both debug builds.
-Markdown, website files and the website workflow alone skip Gradle. Failures stop the
+`git diff --cached --check`, then `--full` with the same quality and build tasks as the
+former development branch CI. Install Python 3, JDK 21 and Android SDK 37 first.
+The hook runs scope, Python and release tooling tests, dependency security checks,
+JVM tests, both debug Lint tasks, and all four APK builds. Only changes confined
+to `website/` and `.github/workflows/website.yml` skip Gradle. Failures stop the
 commit. Gradle sees the working tree, including unstaged edits. To undo this setup,
 run `git config --local --unset core.hooksPath` if you set it as shown above.
 
@@ -426,7 +429,7 @@ bash scripts/verify-local.sh --fast
 # Run any targeted Gradle task using the auto-detected local toolchain
 bash scripts/verify-local.sh --gradlew :app:testGkdDebugUnitTest
 
-# Optional local run matching CI quality + all 4 APK variants (add --smoke if emulator + cmdline-tools are installed)
+# Pre-commit verification matching CI quality + all 4 APK variants (add --smoke if emulator + cmdline-tools are installed)
 bash scripts/verify-local.sh --full
 ```
 

@@ -14,7 +14,7 @@
 
 ## 开发环境与验证
 
-主要技术栈是 Kotlin、Android/Jetpack Compose、Room、Ktor、Shizuku 和 Kotlin Multiplatform selector。首次克隆后按开发指南启用本地提交钩子（`git config --local core.hooksPath .githooks`）。提交前检查暂存差异，涉及 Android 的提交还会运行单元测试和两种 Debug 构建。本地通过后推送开发分支并提 PR。GitHub Actions 在创建或更新 PR、合入 main 和手动运行时按范围执行完整 CI，PR 保留依赖审查及适用的 CodeQL 检查。详见[开发指南](README_DEV.md#build-and-test)。
+主要技术栈是 Kotlin、Android/Jetpack Compose、Room、Ktor、Shizuku 和 Kotlin Multiplatform selector。首次克隆后按开发指南启用本地提交钩子（`git config --local core.hooksPath .githooks`）。提交前检查暂存差异，除仅修改网站或其工作流外，自动运行 `--full`，覆盖脚本测试、依赖安全审计、单元测试、双 flavor Lint 和四种 APK 构建。本地通过后推送开发分支并提 PR。GitHub Actions 在创建或更新 PR、合入 main 和手动运行时按范围执行完整 CI，PR 保留依赖审查及适用的 CodeQL 检查。详见[开发指南](README_DEV.md#build-and-test)。
 
 本地调试可按需运行以下命令。
 

@@ -65,16 +65,19 @@ class CiQualityPolicyTest(unittest.TestCase):
             (repo / "website/index.html").touch()
             (repo / "README.md").touch()
             source = repo / "Example.kt"
-            source.write_text("bad \n", encoding="utf-8")
-            git("add", "website", "README.md")
+            git("add", "website")
             git("hook", "run", "pre-commit")
+            source.write_text("clean\n", encoding="utf-8")
+            for path in ("README.md", "Example.kt"):
+                git("add", path)
+                self.assertNotEqual(git("hook", "run", "pre-commit", check=False).returncode, 0)
+                invoked = repo / "invoked"
+                self.assertEqual(invoked.read_text().strip(), "--full --no-diff-check")
+                invoked.unlink()
+            source.write_text("bad \n", encoding="utf-8")
             git("add", "Example.kt")
             self.assertNotEqual(git("hook", "run", "pre-commit", check=False).returncode, 0)
             self.assertFalse((repo / "invoked").exists())
-            source.write_text("clean\n", encoding="utf-8")
-            git("add", "Example.kt")
-            self.assertNotEqual(git("hook", "run", "pre-commit", check=False).returncode, 0)
-            self.assertEqual((repo / "invoked").read_text().strip(), "--fast --no-diff-check")
 
     def test_ci_builds_all_variants_and_smoke_tests_minified_releases(self):
         ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")

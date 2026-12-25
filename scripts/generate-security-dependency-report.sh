@@ -24,6 +24,7 @@ fi
       section[":hidden_api:dependencies"] = "hidden-api-dependencies"
       section[":selector:dependencies"] = "selector-dependencies"
     }
+    { sub(/\r$/, "") }
     /^> Task / && ($3 in section) && NF == 3 {
       print "SECURITY_DEPENDENCY_SECTION=" section[$3]
       seen[$3]++

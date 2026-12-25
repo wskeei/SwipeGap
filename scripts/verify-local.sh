@@ -18,7 +18,7 @@ usage() {
 Usage: bash scripts/verify-local.sh [OPTIONS]
 
 Run local verification and builds without waiting on GitHub Actions during development.
-The pre-commit hook runs fast checks locally. Open or update a PR to run CI.
+The pre-commit hook runs full checks locally. Open or update a PR to run CI.
 
 Modes:
   --mode fast       (default) git diff --check + unit tests + GKD/Play debug builds with configuration cache
@@ -344,6 +344,15 @@ run_fast() {
 }
 
 run_quality() {
+  if [[ "$OSTYPE" == msys* && "$DRY_RUN" != true ]]; then
+    export PYTHONUTF8=1
+    # Windows may expose only python.exe and a nonfunctional Store alias for python3.
+    if ! python3 -c 'import sys; sys.exit(sys.version_info.major != 3)' 2>/dev/null; then
+      python -c 'import sys; sys.exit(sys.version_info.major != 3)'
+      export PATH="$SCRIPT_DIR/windows:$PATH"
+    fi
+  fi
+  run_cmd python3 -m unittest discover -s .github/ci -p test_scope.py
   run_cmd python3 -m unittest discover -s scripts/tests -p 'test_*.py' -v
   run_cmd bash scripts/test-verify-release-metadata.sh
   run_cmd bash scripts/test-generate-update-manifest.sh

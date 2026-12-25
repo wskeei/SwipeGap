@@ -150,7 +150,7 @@ bash scripts/verify-local.sh --gradlew :app:testGkdDebugUnitTest \
 git diff --check
 ```
 
-新增状态测试后将其加入过滤条件。本地提交前运行快速检查，提 PR 后确认 GitHub Actions 通过。JVM 测试不能替代真机服务、权限、系统导航与辅助功能验证。
+新增状态测试后将其加入过滤条件。本地提交前运行完整检查，提 PR 后确认 GitHub Actions 通过。JVM 测试不能替代真机服务、权限、系统导航与辅助功能验证。
 
 ### 如何判断改版值得保留
 
