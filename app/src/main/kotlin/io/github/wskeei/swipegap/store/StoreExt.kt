@@ -83,6 +83,7 @@ fun initStore() = appScope.launchTry(Dispatchers.IO) {
     blockA11yAppListFlow.value
     a11yScopeAppListFlow.value
     accessibilityGuardSessionFlow.value
+    sleepModeFlow.value
     gkdStartCommandText
     ExposeService.initCommandFile()
 }

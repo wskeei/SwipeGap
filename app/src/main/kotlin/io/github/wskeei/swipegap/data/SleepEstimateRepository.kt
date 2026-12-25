@@ -103,6 +103,18 @@ class SleepEstimateRepository(context: Context) {
         }
     }
 
+    suspend fun recordSleepModeSession(startEpochMs: Long, endEpochMs: Long, zoneId: ZoneId) = access {
+        val record = SleepModePolicy.buildCompletedSleepRecord(startEpochMs, endEpochMs, zoneId)
+            ?: return@access
+        val current = read()
+        save(
+            current.copy(
+                automatic = current.automatic + (record.wakeDate to record),
+                dismissed = current.dismissed - record.wakeDate,
+            )
+        )
+    }
+
     private fun now() = SleepSignalTime(Instant.now(), SystemClock.elapsedRealtime(), ZoneId.systemDefault())
 
     private fun ensureObservation() {

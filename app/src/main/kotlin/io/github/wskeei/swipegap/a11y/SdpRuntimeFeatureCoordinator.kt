@@ -300,10 +300,16 @@ class SdpRuntimeFeatureCoordinator<T>(
 }
 
 val selfControlRuntimeFeatureNames: Set<String> =
-    setOf("focus", "usage-guard", "app-blocker", "url-blocker")
+    setOf("sleep-mode", "focus", "usage-guard", "app-blocker", "url-blocker")
 
 private val selfControlRuntimeHandlers: List<SdpRuntimeFeatureCoordinator.Handler>
     get() = listOf(
+        SdpRuntimeFeatureCoordinator.Handler(
+            name = "sleep-mode",
+            onAppChanged = { packageName, owner ->
+                SleepModeEngine.onAppChanged(packageName, owner)
+            },
+        ),
         SdpRuntimeFeatureCoordinator.Handler(
             name = "focus",
             onAppChanged = { packageName, owner ->

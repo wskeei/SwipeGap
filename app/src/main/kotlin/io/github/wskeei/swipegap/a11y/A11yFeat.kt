@@ -227,6 +227,7 @@ private val screenStateReceiver = object : BroadcastReceiver() {
             else -> isInteractive
         }
         AppBlockerEngine.onScreenInteractiveChanged(isInteractive)
+        SleepModeEngine.onScreenInteractiveChanged(isInteractive)
         if (isInteractive) {
             val t = System.currentTimeMillis()
             if (t - appChangeTime > 500) { // 37.872(a11y) -> 38.228(onReceive)
@@ -256,4 +257,5 @@ fun initA11yFeat() {
     initCaptureVolume()
     initScreenStateReceiver()
     initScheduleClock()
+    SleepModeEngine.init()
 }

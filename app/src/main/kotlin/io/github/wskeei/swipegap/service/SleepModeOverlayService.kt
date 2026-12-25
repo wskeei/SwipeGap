@@ -1,0 +1,568 @@
+package io.github.wskeei.swipegap.service
+
+import android.content.Intent
+import android.graphics.PixelFormat
+import android.os.Build
+import android.provider.Settings
+import android.view.KeyEvent
+import android.view.WindowManager
+import android.widget.FrameLayout
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.LifecycleService
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import io.github.wskeei.swipegap.R
+import io.github.wskeei.swipegap.a11y.SleepModeEngine
+import io.github.wskeei.swipegap.store.sleepModeFlow
+import io.github.wskeei.swipegap.ui.component.PerfIcon
+import io.github.wskeei.swipegap.ui.style.AppTheme
+import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassAccessibility
+import io.github.wskeei.swipegap.util.LogUtils
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.sin
+
+/**
+ * Full-screen sleep mode overlay that blocks interaction until the scheduled auto-exit time.
+ * Deliberately provides no dismiss/exit action while the sleep session is active.
+ */
+class SleepModeOverlayService : LifecycleService(), SavedStateRegistryOwner {
+
+    companion object {
+        const val EXTRA_START_EPOCH_MS = "sleep_start_epoch_ms"
+        const val EXTRA_END_EPOCH_MS = "sleep_end_epoch_ms"
+        const val EXTRA_ALLOW_PHONE_CALLS = "sleep_allow_phone_calls"
+
+        private val _isRunning = MutableStateFlow(false)
+        val isRunning: StateFlow<Boolean> = _isRunning.asStateFlow()
+    }
+
+    private val windowManager by lazy { getSystemService(WINDOW_SERVICE) as WindowManager }
+    private var rootContainer: FrameLayout? = null
+    private var composeView: ComposeView? = null
+
+    private val savedStateRegistryController = SavedStateRegistryController.create(this)
+    override val savedStateRegistry = savedStateRegistryController.savedStateRegistry
+
+    override fun onCreate() {
+        super.onCreate()
+        savedStateRegistryController.performAttach()
+        savedStateRegistryController.performRestore(null)
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        super.onStartCommand(intent, flags, startId)
+        val stored = sleepModeFlow.value
+        val endEpochMs = intent?.getLongExtra(EXTRA_END_EPOCH_MS, stored.activeEndEpochMs)
+            ?: stored.activeEndEpochMs
+        val allowPhoneCalls = intent?.getBooleanExtra(EXTRA_ALLOW_PHONE_CALLS, stored.allowPhoneCalls)
+            ?: stored.allowPhoneCalls
+
+        if (endEpochMs <= System.currentTimeMillis()) {
+            SleepModeEngine.checkAndFinishIfExpired()
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+
+        if (rootContainer == null) {
+            showOverlay(endEpochMs = endEpochMs, allowPhoneCalls = allowPhoneCalls)
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun showOverlay(
+        endEpochMs: Long,
+        allowPhoneCalls: Boolean,
+    ) {
+        if (!Settings.canDrawOverlays(this)) {
+            LogUtils.d("SleepModeOverlayService skipped: overlay permission missing")
+            stopSelf()
+            return
+        }
+
+        val innerCompose = ComposeView(this).apply {
+            setViewTreeLifecycleOwner(this@SleepModeOverlayService)
+            setViewTreeSavedStateRegistryOwner(this@SleepModeOverlayService)
+            setContent {
+                AppTheme {
+                    SleepModeOverlayScreen(
+                        endEpochMs = endEpochMs,
+                        allowPhoneCalls = allowPhoneCalls,
+                        onExpired = {
+                            SleepModeEngine.checkAndFinishIfExpired()
+                            stopSelf()
+                        },
+                    )
+                }
+            }
+        }
+
+        val blockerFrame = object : FrameLayout(this) {
+            override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+                return when (event.keyCode) {
+                    KeyEvent.KEYCODE_BACK,
+                    KeyEvent.KEYCODE_APP_SWITCH,
+                    KeyEvent.KEYCODE_MENU,
+                    KeyEvent.KEYCODE_SEARCH -> true
+                    else -> super.dispatchKeyEvent(event)
+                }
+            }
+        }.apply {
+            isFocusable = true
+            isFocusableInTouchMode = true
+            addView(
+                innerCompose,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                ),
+            )
+        }
+
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.OPAQUE,
+        ).apply {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
+
+        runCatching {
+            windowManager.addView(blockerFrame, params)
+            blockerFrame.requestFocus()
+        }.onSuccess {
+            rootContainer = blockerFrame
+            composeView = innerCompose
+            _isRunning.value = true
+        }.onFailure { error ->
+            innerCompose.disposeComposition()
+            runCatching { windowManager.removeViewImmediate(blockerFrame) }
+            LogUtils.d("sleep mode overlay mount rejected", error::class.java.simpleName)
+            _isRunning.value = false
+            SleepModeEngine.onOverlayMountFailed()
+            stopSelf()
+        }
+    }
+
+    override fun onDestroy() {
+        _isRunning.value = false
+        val container = rootContainer
+        val view = composeView
+        rootContainer = null
+        composeView = null
+        if (container != null) {
+            runCatching { windowManager.removeView(container) }
+        }
+        view?.disposeComposition()
+        super.onDestroy()
+    }
+}
+
+private data class StarSpec(
+    val xFraction: Float,
+    val yFraction: Float,
+    val radiusDp: Float,
+    val phaseOffset: Float,
+    val driftAmplitude: Float,
+)
+
+private val NIGHT_STARS = listOf(
+    StarSpec(0.10f, 0.12f, 1.8f, 0.0f, 5f),
+    StarSpec(0.22f, 0.08f, 1.2f, 0.9f, 3f),
+    StarSpec(0.35f, 0.16f, 2.0f, 1.7f, 6f),
+    StarSpec(0.52f, 0.09f, 1.4f, 2.4f, 4f),
+    StarSpec(0.68f, 0.14f, 2.1f, 3.1f, 5f),
+    StarSpec(0.84f, 0.10f, 1.5f, 4.0f, 4f),
+    StarSpec(0.91f, 0.21f, 1.2f, 4.8f, 3f),
+    StarSpec(0.14f, 0.28f, 1.6f, 5.4f, 4f),
+    StarSpec(0.29f, 0.24f, 1.1f, 0.4f, 3f),
+    StarSpec(0.76f, 0.27f, 1.7f, 1.2f, 5f),
+    StarSpec(0.88f, 0.36f, 1.3f, 2.1f, 3f),
+    StarSpec(0.08f, 0.45f, 1.4f, 2.9f, 4f),
+    StarSpec(0.18f, 0.62f, 1.2f, 3.7f, 3f),
+    StarSpec(0.82f, 0.58f, 1.6f, 4.5f, 4f),
+    StarSpec(0.92f, 0.72f, 1.5f, 5.2f, 5f),
+    StarSpec(0.12f, 0.78f, 1.9f, 0.7f, 5f),
+    StarSpec(0.30f, 0.84f, 1.3f, 1.9f, 3f),
+    StarSpec(0.64f, 0.82f, 1.7f, 2.8f, 4f),
+    StarSpec(0.78f, 0.88f, 1.2f, 3.9f, 3f),
+    StarSpec(0.46f, 0.90f, 1.4f, 5.0f, 4f),
+)
+
+@Composable
+internal fun SleepModeOverlayScreen(
+    endEpochMs: Long,
+    allowPhoneCalls: Boolean,
+    onExpired: () -> Unit,
+) {
+    val resources = LocalResources.current
+    val a11y = LocalLiquidGlassAccessibility.current
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+    LaunchedEffect(endEpochMs) {
+        while (true) {
+            val current = System.currentTimeMillis()
+            nowMs = current
+            if (current >= endEpochMs) {
+                onExpired()
+                break
+            }
+            delay(1_000L)
+        }
+    }
+
+    val clockFormatter = remember { DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault()) }
+    val zone = remember { ZoneId.systemDefault() }
+    val currentClockText = remember(nowMs / 10_000L) {
+        clockFormatter.format(Instant.ofEpochMilli(nowMs).atZone(zone))
+    }
+    val autoExitClockText = remember(endEpochMs) {
+        clockFormatter.format(Instant.ofEpochMilli(endEpochMs).atZone(zone))
+    }
+    val remainingSeconds = ((endEpochMs - nowMs) / 1000L).coerceAtLeast(0L)
+    val remainingText = formatSleepRemainingText(remainingSeconds)
+
+    val infiniteTransition = rememberInfiniteTransition(label = "sleep_sky_transition")
+    val breathProgress by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 4800, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "breath",
+    )
+    val twinklePhase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2.0 * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 7200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "twinkle",
+    )
+
+    val deepNightTop = Color(0xFF050816)
+    val deepNightMid = Color(0xFF0C1430)
+    val deepNightBottom = Color(0xFF131D42)
+    val moonlight = Color(0xFFF3F6FF)
+    val moonlightMuted = Color(0xFFB3C0E0)
+    val indigoGlow = Color(0xFF6E7BF2)
+    val tealGlow = Color(0xFF4CC3D9)
+
+    val skyDescription = resources.getString(
+        R.string.sleep_overlay_accessibility_summary,
+        autoExitClockText,
+        remainingText,
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(deepNightTop, deepNightMid, deepNightBottom),
+                ),
+            )
+            .semantics { contentDescription = skyDescription },
+    ) {
+        // Animated nocturnal aurora + twinkling starfield
+        if (!a11y.reduceTransparency) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val w = size.width
+                val h = size.height
+                val auroraRadius = maxOf(w, h) * (0.58f + 0.08f * breathProgress)
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            indigoGlow.copy(alpha = 0.22f + 0.08f * breathProgress),
+                            Color.Transparent,
+                        ),
+                        center = Offset(w * 0.50f, h * 0.26f),
+                        radius = auroraRadius,
+                    ),
+                    radius = auroraRadius,
+                    center = Offset(w * 0.50f, h * 0.26f),
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            tealGlow.copy(alpha = 0.12f + 0.05f * (1f - breathProgress)),
+                            Color.Transparent,
+                        ),
+                        center = Offset(w * 0.22f, h * 0.72f),
+                        radius = w * 0.70f,
+                    ),
+                    radius = w * 0.70f,
+                    center = Offset(w * 0.22f, h * 0.72f),
+                )
+
+                NIGHT_STARS.forEach { star ->
+                    val wave = (sin(twinklePhase + star.phaseOffset) + 1f) * 0.5f
+                    val alpha = 0.18f + 0.68f * wave
+                    val yShift = sin(twinklePhase * 0.5f + star.phaseOffset) * star.driftAmplitude
+                    drawCircle(
+                        color = moonlight.copy(alpha = alpha),
+                        radius = star.radiusDp.dp.toPx() * (0.85f + 0.30f * wave),
+                        center = Offset(w * star.xFraction, h * star.yFraction + yShift),
+                    )
+                }
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 28.dp, vertical = 36.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            // Animated crescent moon emblem with breathing luminous rings
+            Box(
+                modifier = Modifier.size(132.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(124.dp)
+                        .graphicsLayer {
+                            val scale = 0.92f + 0.14f * breathProgress
+                            scaleX = scale
+                            scaleY = scale
+                            alpha = 0.18f + 0.14f * breathProgress
+                        }
+                        .clip(CircleShape)
+                        .background(indigoGlow),
+                )
+                Box(
+                    modifier = Modifier
+                        .size(92.dp)
+                        .graphicsLayer {
+                            val scale = 0.96f + 0.08f * breathProgress
+                            scaleX = scale
+                            scaleY = scale
+                        }
+                        .clip(CircleShape)
+                        .background(indigoGlow.copy(alpha = 0.28f))
+                        .border(
+                            width = 1.dp,
+                            color = moonlight.copy(alpha = 0.24f),
+                            shape = CircleShape,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    PerfIcon(
+                        imageVector = PerfIcon.DarkMode,
+                        contentDescription = null,
+                        tint = moonlight,
+                        modifier = Modifier.size(44.dp),
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(28.dp))
+
+            // Current clock
+            Text(
+                text = currentClockText,
+                style = MaterialTheme.typography.displayLarge.copy(
+                    fontSize = 58.sp,
+                    fontWeight = FontWeight.Light,
+                    fontFeatureSettings = "tnum",
+                    letterSpacing = 2.sp,
+                ),
+                color = moonlight,
+                textAlign = TextAlign.Center,
+            )
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            // Primary prompt message
+            Text(
+                text = resources.getString(R.string.sleep_overlay_prompt),
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    lineHeight = 32.sp,
+                ),
+                color = moonlight,
+                textAlign = TextAlign.Center,
+            )
+
+            Spacer(modifier = Modifier.height(32.dp))
+
+            // Frosted nocturnal glass info card
+            Surface(
+                modifier = Modifier
+                    .widthIn(max = 380.dp)
+                    .fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                color = Color(0xFF162044).copy(alpha = if (a11y.reduceTransparency) 0.96f else 0.72f),
+                border = BorderStroke(1.dp, moonlight.copy(alpha = 0.16f)),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = resources.getString(R.string.sleep_overlay_auto_exit_label),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = moonlightMuted,
+                        )
+                        Text(
+                            text = autoExitClockText,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontFeatureSettings = "tnum",
+                            ),
+                            color = moonlight,
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(moonlight.copy(alpha = 0.10f)),
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = resources.getString(R.string.sleep_overlay_remaining_label),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = moonlightMuted,
+                        )
+                        Text(
+                            text = remainingText,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontFeatureSettings = "tnum",
+                            ),
+                            color = tealGlow,
+                        )
+                    }
+
+                    Surface(
+                        shape = CircleShape,
+                        color = moonlight.copy(alpha = 0.10f),
+                        modifier = Modifier.padding(top = 4.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            PerfIcon(
+                                imageVector = PerfIcon.Lock,
+                                contentDescription = null,
+                                tint = moonlightMuted,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                text = resources.getString(
+                                    if (allowPhoneCalls) {
+                                        R.string.sleep_overlay_calls_allowed_hint
+                                    } else {
+                                        R.string.sleep_overlay_full_lock_hint
+                                    },
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = moonlightMuted,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+internal fun formatSleepRemainingText(remainingSeconds: Long): String {
+    val isZh = Locale.getDefault().language == "zh"
+    val hours = remainingSeconds / 3600L
+    val minutes = (remainingSeconds % 3600L) / 60L
+    val seconds = remainingSeconds % 60L
+    return when {
+        hours > 0L && minutes > 0L -> if (isZh) "${hours}小时${minutes}分" else "${hours}h ${minutes}m"
+        hours > 0L -> if (isZh) "${hours}小时" else "${hours}h"
+        minutes > 0L -> if (isZh) "${minutes}分${seconds}秒" else "${minutes}m ${seconds}s"
+        else -> if (isZh) "${seconds}秒" else "${seconds}s"
+    }
+}

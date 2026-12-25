@@ -187,6 +187,28 @@ val focusEndNotif: Notif get() = Notif(
     autoCancel = true,
 )
 
+val sleepReminderNotif: Notif get() = Notif(
+    channel = NotifChannel.SleepMode,
+    id = 117,
+    title = localizedCoreText(R.string.sleep_mode_reminder_notif_title),
+    text = localizedCoreText(R.string.sleep_mode_reminder_notif_text),
+    ongoing = false,
+    autoCancel = true,
+    priority = NotificationCompat.PRIORITY_HIGH,
+    category = NotificationCompat.CATEGORY_REMINDER,
+    uri = "swipegap://page/sleep",
+)
+
+val sleepCompleteNotif: Notif get() = Notif(
+    channel = NotifChannel.SleepMode,
+    id = 118,
+    title = localizedCoreText(R.string.sleep_mode_complete_notif_title),
+    text = localizedCoreText(R.string.sleep_mode_complete_notif_text),
+    ongoing = false,
+    autoCancel = true,
+    uri = "swipegap://page/sleep",
+)
+
 const val ACCESSIBILITY_GUARD_NOTIF_ID_START = 110
 const val ACCESSIBILITY_GUARD_NOTIF_COUNT = 6
 const val ACCESSIBILITY_GUARD_STATUS_NOTIF_ID = 116
