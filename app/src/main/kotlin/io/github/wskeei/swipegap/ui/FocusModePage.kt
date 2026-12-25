@@ -60,6 +60,7 @@ import io.github.wskeei.swipegap.ui.component.LiquidGlassTextField
 import io.github.wskeei.swipegap.ui.component.PerfIcon
 import io.github.wskeei.swipegap.ui.component.PerfIconButton
 import io.github.wskeei.swipegap.ui.component.PerfTopAppBar
+import io.github.wskeei.swipegap.ui.home.SleepEstimateRoute
 import io.github.wskeei.swipegap.ui.share.LocalMainViewModel
 import io.github.wskeei.swipegap.ui.style.itemPadding
 import io.github.wskeei.swipegap.ui.style.scaffoldPadding
@@ -83,7 +84,6 @@ fun FocusModePage() {
     val currentWhitelist by vm.currentWhitelistFlow.collectAsState()
 
     var showQuickStartSheet by remember { mutableStateOf(false) }
-    var showSleepModeSheet by remember { mutableStateOf(false) }
     var showRuleEditorSheet by remember { mutableStateOf(false) }
     var showWhitelistPicker by remember { mutableStateOf(false) }
     var showLockSheet by remember { mutableStateOf(false) }
@@ -146,7 +146,7 @@ fun FocusModePage() {
                             )
                         }
                         OutlinedButton(
-                            onClick = { showSleepModeSheet = true },
+                            onClick = { mainVm.navigatePage(SleepEstimateRoute) },
                             modifier = Modifier.weight(1f),
                         ) {
                             Icon(
@@ -264,21 +264,6 @@ fun FocusModePage() {
                 vm.startManualSession()
                 showQuickStartSheet = false
             }
-        )
-    }
-
-    // 睡眠模式快捷 Sheet
-    if (showSleepModeSheet) {
-        SleepModeQuickSheet(
-            onDismiss = { showSleepModeSheet = false },
-            onStart = { durationHours ->
-                vm.startSleepModeSession(
-                    durationMinutes = durationHours * 60,
-                    whitelistApps = vm.manualWhitelistApps,
-                    interceptMessage = pageResources.getString(R.string.focus_sleep_mode_default_message),
-                )
-                showSleepModeSheet = false
-            },
         )
     }
 
@@ -1246,75 +1231,6 @@ private fun LockRuleSheet(
                 Text(if (rule.isCurrentlyLocked) pageResources.getString(R.string.i18n_pages_extend_lock) else pageResources.getString(R.string.i18n_pages_confirm_lock))
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-@Composable
-private fun SleepModeQuickSheet(
-    onDismiss: () -> Unit,
-    onStart: (durationHours: Int) -> Unit,
-) {
-    val pageResources = androidx.compose.ui.platform.LocalResources.current
-    var selectedHours by remember { mutableStateOf(8) }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
-    LiquidGlassModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Icon(
-                    imageVector = PerfIcon.DarkMode,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-                Text(
-                    text = pageResources.getString(R.string.focus_sleep_mode_sheet_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-            Text(
-                text = pageResources.getString(R.string.focus_sleep_mode_sheet_desc),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = pageResources.getString(R.string.focus_sleep_mode_duration_label),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                listOf(6, 7, 8, 9, 10).forEach { hours ->
-                    LiquidGlassChip(
-                        selected = selectedHours == hours,
-                        onClick = { selectedHours = hours },
-                        label = pageResources.getString(R.string.focus_sleep_mode_preset_hours, hours),
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            Button(
-                onClick = { onStart(selectedHours) },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(pageResources.getString(R.string.focus_sleep_mode_start_cta))
-            }
             Spacer(modifier = Modifier.height(16.dp))
         }
     }

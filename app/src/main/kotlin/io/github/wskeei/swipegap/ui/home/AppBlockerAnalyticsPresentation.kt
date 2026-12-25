@@ -128,15 +128,8 @@ object AppBlockerAnalyticsPresentation {
             }
             val prev = when (filter) {
                 AppBlockerAnalyticsPolicy.TargetFilter.All -> point.previousTotalMs
-                // For Groups / Apps filter, aggregate previousMs per day from items for accuracy.
-                AppBlockerAnalyticsPolicy.TargetFilter.Groups ->
-                    snapshot.groupItems.sumOf { item ->
-                        item.dailySeries.firstOrNull { it.date == point.date }?.previousMs ?: 0L
-                    }
-                AppBlockerAnalyticsPolicy.TargetFilter.Apps ->
-                    snapshot.appItems.sumOf { item ->
-                        item.dailySeries.firstOrNull { it.date == point.date }?.previousMs ?: 0L
-                    }
+                AppBlockerAnalyticsPolicy.TargetFilter.Groups -> point.previousGroupMs
+                AppBlockerAnalyticsPolicy.TargetFilter.Apps -> point.previousAppMs
             }
             ChartColumn(
                 date = point.date,

@@ -1,5 +1,6 @@
 package io.github.wskeei.swipegap.util
 
+import io.github.wskeei.swipegap.data.AppBlockerWindowOverride
 import io.github.wskeei.swipegap.data.AppBlockerUsageLog
 import io.github.wskeei.swipegap.data.AppGroup
 import io.github.wskeei.swipegap.data.BlockTimeRule
@@ -66,6 +67,20 @@ class AppBlockerAnalyticsPolicyTest {
             assertEquals(UsageTrendDirection.Decreased, result.trendDirection)
             assertEquals(result.previousTotalUsageMs, result.groupItems.single().dailySeries.last().previousMs)
         }
+    }
+
+    @Test
+    fun earlyEndBadgeCountsOnlyRulesStillSuppressedNotHistoricalEvents() {
+        val ended = AppBlockerWindowOverride(1, "1", 7L, "key", 4L, 10L)
+        val other = ended.copy(ruleId = 8L, suppressedUntil = 11L)
+        fun count(now: Long) = policy.snapshot(
+            Range.Today, today, listOf(row(1L, 2L)),
+            overrides = listOf(ended, other), nowEpochMs = now,
+        ).groupItems.single().activeEarlyEndRuleCount
+        assertEquals(0, count(3L))
+        assertEquals(2, count(4L))
+        assertEquals(1, count(10L))
+        assertEquals(0, count(11L))
     }
 
     @Test

@@ -838,8 +838,8 @@ internal fun AppBlockerTargetUsageRow(
                     if (isGroup && item.memberCount > 0) {
                         add(resources.getString(R.string.app_blocker_analytics_group_members, item.memberCount))
                     }
-                    if (item.endedEarlyCount > 0) {
-                        add(resources.getString(R.string.app_blocker_analytics_ended_early_count, item.endedEarlyCount))
+                    if (item.activeEarlyEndRuleCount > 0) {
+                        add(resources.getString(R.string.app_blocker_analytics_active_early_end_rules, item.activeEarlyEndRuleCount))
                     }
                 }
                 if (metaParts.isNotEmpty()) {

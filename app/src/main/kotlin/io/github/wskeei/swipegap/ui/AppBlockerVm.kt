@@ -52,7 +52,7 @@ class AppBlockerVm : BaseViewModel() {
     }.stateIn(viewModelScope, whileVisible, emptyList())
 
     val todayUsageByTargetFlow = localDayState(viewModelScope).flatMapLatest { day ->
-        AppBlockerAnalyticsRepository.observeSnapshot(Range.Today, day.date, day.zoneId)
+        AppBlockerAnalyticsRepository.observeSnapshot(Range.Today, day.date)
     }.map { snapshot ->
         snapshot.allItems.associate { (it.targetType to it.targetId) to it.currentMs }
     }.stateIn(viewModelScope, whileVisible, emptyMap())

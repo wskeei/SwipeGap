@@ -183,7 +183,7 @@ class HomeVm : BaseViewModel() {
     }.flatMapLatest { (day, range) ->
         flow<AppBlockerAnalyticsState> {
             emit(AppBlockerAnalyticsState.Loading)
-            AppBlockerAnalyticsRepository.observeSnapshot(range, day.date, day.zoneId) {
+            AppBlockerAnalyticsRepository.observeSnapshot(range, day.date) {
                 appInfoMapFlow.value[it]?.name
             }.collect { emit(AppBlockerAnalyticsState.Ready(it)) }
         }.catch { emit(AppBlockerAnalyticsState.Error) }

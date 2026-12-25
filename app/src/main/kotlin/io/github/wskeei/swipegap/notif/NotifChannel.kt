@@ -36,6 +36,13 @@ sealed class NotifChannel(
         desc = { localizedCoreText(R.string.i18n_core_staged_reminders_when_accessibility_is_off) },
         importance = NotificationManager.IMPORTANCE_HIGH,
     )
+
+    data object SleepMode : NotifChannel(
+        id = "4",
+        name = { localizedCoreText(R.string.sleep_mode_channel_name) },
+        desc = { localizedCoreText(R.string.sleep_mode_channel_desc) },
+        importance = NotificationManager.IMPORTANCE_HIGH,
+    )
 }
 
 fun initChannel() {
@@ -44,6 +51,7 @@ fun initChannel() {
         NotifChannel.Snapshot,
         NotifChannel.FocusMode,
         NotifChannel.AccessibilityGuard,
+        NotifChannel.SleepMode,
     )
     val manager = NotificationManagerCompat.from(app)
     // delete old channels

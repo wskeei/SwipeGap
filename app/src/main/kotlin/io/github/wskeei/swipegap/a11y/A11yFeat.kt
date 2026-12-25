@@ -195,7 +195,11 @@ private fun initScheduleClock() {
         app,
         object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
-                if (app.powerManager.isInteractive) scheduleClock.value = LocalDateTime.now()
+                if (app.powerManager.isInteractive) {
+                    scheduleClock.value = LocalDateTime.now()
+                } else {
+                    SleepModeEngine.onBackgroundClockChanged()
+                }
             }
         },
         IntentFilter().apply {
@@ -227,6 +231,7 @@ private val screenStateReceiver = object : BroadcastReceiver() {
             else -> isInteractive
         }
         AppBlockerEngine.onScreenInteractiveChanged(isInteractive)
+        SleepModeEngine.onScreenInteractiveChanged(isInteractive)
         if (isInteractive) {
             val t = System.currentTimeMillis()
             if (t - appChangeTime > 500) { // 37.872(a11y) -> 38.228(onReceive)
@@ -256,4 +261,5 @@ fun initA11yFeat() {
     initCaptureVolume()
     initScreenStateReceiver()
     initScheduleClock()
+    SleepModeEngine.init()
 }

@@ -1056,11 +1056,5 @@
     <string name="app_blocker_add_first_app_rule">Add app rule</string>
     <string name="app_blocker_group_shared_label">Shared timer</string>
     <string name="app_blocker_edit_rule_hint">Tap any rule to edit schedule or duration</string>
-    <string name="focus_enter_sleep_mode">Enter sleep mode</string>
-    <string name="focus_sleep_mode_sheet_title">Start sleep mode</string>
-    <string name="focus_sleep_mode_sheet_desc">Block distracting apps outside your whitelist so you can wind down and rest.</string>
-    <string name="focus_sleep_mode_duration_label">Sleep protection duration</string>
-    <string name="focus_sleep_mode_default_message">Time to put down your phone and rest</string>
-    <string name="focus_sleep_mode_start_cta">Goodnight, start now</string>
-    <string name="focus_sleep_mode_preset_hours">%1$d hr</string>
+    <string name="focus_enter_sleep_mode">Sleep mode</string>
 </resources>

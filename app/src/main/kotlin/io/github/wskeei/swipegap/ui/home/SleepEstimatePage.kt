@@ -1,6 +1,9 @@
 package io.github.wskeei.swipegap.ui.home
 
 import android.app.TimePickerDialog
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -20,6 +23,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -43,6 +47,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -80,9 +85,14 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import io.github.wskeei.swipegap.R
+import io.github.wskeei.swipegap.a11y.SleepModeEngine
 import io.github.wskeei.swipegap.data.SleepEstimateRange
 import io.github.wskeei.swipegap.data.SleepEstimateRepository
 import io.github.wskeei.swipegap.data.SleepEstimateSource
+import io.github.wskeei.swipegap.data.SleepModeConfig
+import io.github.wskeei.swipegap.data.SleepModePolicy
+import io.github.wskeei.swipegap.ui.BlockerLockSheet
+import io.github.wskeei.swipegap.ui.BlockerLockState
 import io.github.wskeei.swipegap.ui.component.LiquidGlassActionCluster
 import io.github.wskeei.swipegap.ui.component.LiquidGlassAlertDialog
 import io.github.wskeei.swipegap.ui.component.LiquidGlassButton
@@ -105,9 +115,14 @@ import io.github.wskeei.swipegap.ui.style.LiquidGlassColors
 import io.github.wskeei.swipegap.ui.style.LiquidGlassHaptics
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassPalette
 import io.github.wskeei.swipegap.ui.style.itemHorizontalPadding
+import io.github.wskeei.swipegap.util.toast
+import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
 import java.time.Instant
 import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 import kotlin.math.ceil
 import kotlin.math.max
 
@@ -168,14 +183,23 @@ private fun rememberSleepPalette(): SleepVisualPalette {
 fun SleepEstimatePage() {
     val homeResources = LocalResources.current
     val mainVm = LocalMainViewModel.current
-    val appContext = LocalContext.current.applicationContext
+    val context = LocalContext.current
+    val appContext = context.applicationContext
     val vm = viewModel { SleepEstimateVm(SleepEstimateRepository(appContext)) }
     val state by vm.state.collectAsState()
+    val sleepModeConfig by SleepModeEngine.configFlow.collectAsState()
+    val completedAt by SleepModeEngine.completion.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current
     val languageTags = homeResources.configuration.locales.toLanguageTags()
     val listState = rememberLazyListState()
     val palette = rememberSleepPalette()
     var showMethodologyDialog by rememberSaveable { mutableStateOf(false) }
+    var showSleepModeConfig by rememberSaveable { mutableStateOf(false) }
+    var showSleepModeLock by rememberSaveable { mutableStateOf(false) }
+    var showSleepModeStartConfirm by rememberSaveable { mutableStateOf(false) }
+    var showOverlayPermissionDialog by rememberSaveable { mutableStateOf(false) }
+    val lockState = remember { BlockerLockState() }
+    var nowEpochMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     val largeTitleCollapse by rememberHomeTitleCollapse { rangePx ->
         if (listState.firstVisibleItemIndex > 0) {
@@ -185,8 +209,16 @@ fun SleepEstimatePage() {
         }
     }
 
-    LaunchedEffect(lifecycleOwner, vm, languageTags) {
-        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { vm.refresh() }
+    LaunchedEffect(lifecycleOwner, vm, languageTags, completedAt) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            SleepModeEngine.checkAndFinishIfExpired()
+            nowEpochMs = System.currentTimeMillis()
+            vm.refresh()
+            while (true) {
+                delay(30_000L)
+                nowEpochMs = System.currentTimeMillis()
+            }
+        }
     }
 
     fun goBack() {
@@ -204,6 +236,91 @@ fun SleepEstimatePage() {
 
     if (showMethodologyDialog) {
         SleepMethodologyDialog(onDismiss = { showMethodologyDialog = false })
+    }
+
+    if (showSleepModeConfig) {
+        SleepModeConfigBottomSheet(
+            config = sleepModeConfig,
+            nowEpochMs = nowEpochMs,
+            palette = palette,
+            onDismiss = { showSleepModeConfig = false },
+            onSave = { reminderEnabled, reminderMin, autoExitMin, allowCalls ->
+                val updated = SleepModeEngine.updateSchedule(
+                    reminderEnabled = reminderEnabled,
+                    reminderMinuteOfDay = reminderMin,
+                    autoExitMinuteOfDay = autoExitMin,
+                    allowPhoneCalls = allowCalls,
+                )
+                if (updated) {
+                    toast(homeResources.getString(R.string.sleep_mode_toast_schedule_saved))
+                    showSleepModeConfig = false
+                } else {
+                    toast(homeResources.getString(R.string.sleep_mode_toast_locked))
+                }
+            },
+        )
+    }
+
+    if (showSleepModeLock) {
+        BlockerLockSheet(
+            title = homeResources.getString(R.string.sleep_mode_lock_sheet_title),
+            description = homeResources.getString(R.string.sleep_mode_lock_sheet_desc),
+            currentLockEndTime = sleepModeConfig.lockEndTime.takeIf { it > nowEpochMs },
+            state = lockState,
+            onDismiss = { showSleepModeLock = false },
+            onLock = {
+                val duration = lockState.durationMillis()
+                if (duration > 0L && SleepModeEngine.lockSchedule(duration)) {
+                    nowEpochMs = System.currentTimeMillis()
+                    toast(homeResources.getString(R.string.sleep_mode_toast_lock_applied))
+                    showSleepModeLock = false
+                }
+            },
+        )
+    }
+
+    if (showSleepModeStartConfirm) {
+        SleepModeStartConfirmDialog(
+            config = sleepModeConfig,
+            onDismiss = { showSleepModeStartConfirm = false },
+            onConfirm = { confirmedEndMs ->
+                showSleepModeStartConfirm = false
+                when (SleepModeEngine.startSleepMode(confirmedEndMs)) {
+                    SleepModeEngine.StartSleepResult.STARTED,
+                    SleepModeEngine.StartSleepResult.ALREADY_ACTIVE -> {
+                        nowEpochMs = System.currentTimeMillis()
+                    }
+
+                    SleepModeEngine.StartSleepResult.MISSING_OVERLAY_PERMISSION -> {
+                        showOverlayPermissionDialog = true
+                    }
+
+                    SleepModeEngine.StartSleepResult.DEADLINE_CHANGED -> {
+                        toast(homeResources.getString(R.string.sleep_mode_deadline_changed))
+                    }
+
+                    SleepModeEngine.StartSleepResult.LAUNCH_FAILED -> {
+                        toast(homeResources.getString(R.string.sleep_mode_toast_launch_failed))
+                    }
+                }
+            },
+        )
+    }
+
+    if (showOverlayPermissionDialog) {
+        SleepOverlayPermissionDialog(
+            onDismiss = { showOverlayPermissionDialog = false },
+            onGrant = {
+                showOverlayPermissionDialog = false
+                runCatching {
+                    val intent = Intent(
+                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:${appContext.packageName}"),
+                    ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+                    context.startActivity(intent)
+                }
+            },
+        )
     }
 
     state.draft?.let { draft ->
@@ -284,6 +401,23 @@ fun SleepEstimatePage() {
                         LiquidGlassLargeTitle(
                             title = homeResources.getString(R.string.i18n_home_sleep_estimates),
                             collapseFraction = { largeTitleCollapse },
+                        )
+                    }
+
+                    item("sleep-mode-card") {
+                        SleepModeControlCard(
+                            config = sleepModeConfig,
+                            nowEpochMs = nowEpochMs,
+                            palette = palette,
+                            onStartClick = {
+                                if (Settings.canDrawOverlays(appContext)) {
+                                    showSleepModeStartConfirm = true
+                                } else {
+                                    showOverlayPermissionDialog = true
+                                }
+                            },
+                            onConfigClick = { showSleepModeConfig = true },
+                            onLockClick = { showSleepModeLock = true },
                         )
                     }
 
@@ -2280,6 +2414,460 @@ private fun TimeStepperPill(
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
         )
+    }
+}
+
+@Composable
+private fun SleepModeControlCard(
+    config: SleepModeConfig,
+    nowEpochMs: Long,
+    palette: SleepVisualPalette,
+    onStartClick: () -> Unit,
+    onConfigClick: () -> Unit,
+    onLockClick: () -> Unit,
+) {
+    val homeResources = LocalResources.current
+    val isActive = SleepModePolicy.isSessionActiveAt(config, nowEpochMs)
+    val isLocked = SleepModePolicy.isLockedAt(config, nowEpochMs)
+    val reminderTime = LocalTime.of(config.reminderMinuteOfDay / 60, config.reminderMinuteOfDay % 60)
+    val autoExitTime = LocalTime.of(config.autoExitMinuteOfDay / 60, config.autoExitMinuteOfDay % 60)
+    val activeEndLabel = if (isActive) {
+        Instant.ofEpochMilli(config.activeEndEpochMs)
+            .atZone(ZoneId.systemDefault())
+            .format(DateTimeFormatter.ofPattern("HH:mm"))
+    } else {
+        sleepTimeLabel(autoExitTime)
+    }
+    val lockRemainingLabel = if (isLocked) {
+        formatSleepLockRemaining(config.lockEndTime - nowEpochMs)
+    } else {
+        null
+    }
+
+    val statusText = when {
+        isActive -> homeResources.getString(R.string.sleep_mode_status_active, activeEndLabel)
+        isLocked && lockRemainingLabel != null -> homeResources.getString(R.string.sleep_mode_status_locked, lockRemainingLabel)
+        config.reminderEnabled -> homeResources.getString(R.string.sleep_mode_status_reminder_on, sleepTimeLabel(reminderTime))
+        else -> homeResources.getString(R.string.sleep_mode_status_idle)
+    }
+    val statusBg = when {
+        isActive -> palette.bedtimeContainer
+        isLocked -> palette.manualContainer
+        config.reminderEnabled -> palette.goalContainer
+        else -> MaterialTheme.colorScheme.surfaceContainerHighest
+    }
+    val statusFg = when {
+        isActive -> palette.bedtime
+        isLocked -> palette.manual
+        config.reminderEnabled -> palette.goal
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    LiquidGlassGroupedCard {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(palette.bedtimeContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        PerfIcon(
+                            imageVector = PerfIcon.DarkMode,
+                            modifier = Modifier.size(17.dp),
+                            tint = palette.bedtime,
+                            contentDescription = null,
+                        )
+                    }
+                    Text(
+                        text = homeResources.getString(R.string.sleep_mode_card_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                Surface(shape = CircleShape, color = statusBg) {
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.SemiBold,
+                        color = statusFg,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SleepHeroMetricTile(
+                    icon = PerfIcon.Notifications,
+                    accent = palette.bedtime,
+                    label = homeResources.getString(R.string.sleep_mode_tile_reminder),
+                    value = if (config.reminderEnabled) {
+                        sleepTimeLabel(reminderTime)
+                    } else {
+                        homeResources.getString(R.string.sleep_mode_tile_reminder_off)
+                    },
+                    subtitle = if (isLocked) {
+                        homeResources.getString(R.string.sleep_mode_tile_locked_hint)
+                    } else {
+                        homeResources.getString(R.string.sleep_mode_tile_reminder_hint)
+                    },
+                    onClick = if (isActive) null else onConfigClick,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                )
+                SleepHeroMetricTile(
+                    icon = PerfIcon.LightMode,
+                    accent = palette.wake,
+                    label = homeResources.getString(R.string.sleep_mode_tile_auto_exit),
+                    value = sleepTimeLabel(autoExitTime),
+                    subtitle = if (isLocked) {
+                        homeResources.getString(R.string.sleep_mode_tile_locked_hint)
+                    } else {
+                        homeResources.getString(R.string.sleep_mode_tile_auto_exit_hint)
+                    },
+                    onClick = if (isActive) null else onConfigClick,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                )
+            }
+
+            LiquidGlassButton(
+                onClick = onStartClick,
+                enabled = !isActive,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                PerfIcon(
+                    imageVector = PerfIcon.DarkMode,
+                    modifier = Modifier.size(18.dp),
+                    contentDescription = null,
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = if (isActive) {
+                        homeResources.getString(R.string.sleep_mode_active_btn, activeEndLabel)
+                    } else {
+                        homeResources.getString(R.string.sleep_mode_start_btn)
+                    },
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                LiquidGlassTonalButton(
+                    onClick = onConfigClick,
+                    enabled = !isActive,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    PerfIcon(
+                        imageVector = PerfIcon.Schedule,
+                        modifier = Modifier.size(16.dp),
+                        contentDescription = null,
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text(homeResources.getString(R.string.sleep_mode_config_btn))
+                }
+                LiquidGlassTonalButton(
+                    onClick = onLockClick,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    PerfIcon(
+                        imageVector = PerfIcon.Lock,
+                        modifier = Modifier.size(16.dp),
+                        contentDescription = null,
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        text = if (isLocked) {
+                            homeResources.getString(R.string.sleep_mode_extend_lock_btn)
+                        } else {
+                            homeResources.getString(R.string.sleep_mode_lock_btn)
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SleepModeConfigBottomSheet(
+    config: SleepModeConfig,
+    nowEpochMs: Long,
+    palette: SleepVisualPalette,
+    onDismiss: () -> Unit,
+    onSave: (reminderEnabled: Boolean, reminderMinuteOfDay: Int, autoExitMinuteOfDay: Int, allowPhoneCalls: Boolean) -> Unit,
+) {
+    val homeResources = LocalResources.current
+    val context = LocalContext.current
+    val view = LocalView.current
+    val isLocked = SleepModePolicy.isLockedAt(config, nowEpochMs)
+
+    var reminderEnabled by remember(config) { mutableStateOf(config.reminderEnabled) }
+    var reminderTime by remember(config) {
+        mutableStateOf(LocalTime.of(config.reminderMinuteOfDay / 60, config.reminderMinuteOfDay % 60))
+    }
+    var autoExitTime by remember(config) {
+        mutableStateOf(LocalTime.of(config.autoExitMinuteOfDay / 60, config.autoExitMinuteOfDay % 60))
+    }
+    var allowPhoneCalls by remember(config) { mutableStateOf(config.allowPhoneCalls) }
+
+    fun pickTime(initial: LocalTime, onPicked: (LocalTime) -> Unit) {
+        TimePickerDialog(
+            context,
+            { _, hour, minute -> onPicked(LocalTime.of(hour, minute)) },
+            initial.hour,
+            initial.minute,
+            true,
+        ).show()
+    }
+
+    LiquidGlassModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = homeResources.getString(R.string.sleep_mode_config_sheet_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = homeResources.getString(R.string.sleep_mode_config_sheet_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                TextButton(onClick = onDismiss) {
+                    Text(homeResources.getString(R.string.i18n_home_cancel))
+                }
+            }
+
+            if (isLocked) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = palette.manualContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        PerfIcon(
+                            imageVector = PerfIcon.Lock,
+                            modifier = Modifier.size(16.dp),
+                            tint = palette.manual,
+                            contentDescription = null,
+                        )
+                        Text(
+                            text = homeResources.getString(
+                                R.string.sleep_mode_config_locked_banner,
+                                formatSleepLockRemaining(config.lockEndTime - nowEpochMs),
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.manual,
+                        )
+                    }
+                }
+            }
+
+            LiquidGlassGroupedCard {
+                TextSwitch(
+                    title = homeResources.getString(R.string.sleep_mode_config_reminder_switch),
+                    checked = reminderEnabled,
+                    onCheckedChange = { reminderEnabled = it },
+                    enabled = !isLocked,
+                    onClick = if (!isLocked) ({ reminderEnabled = !reminderEnabled }) else null,
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                SleepTimePickerTile(
+                    icon = PerfIcon.Notifications,
+                    accent = palette.bedtime,
+                    accentContainer = palette.bedtimeContainer,
+                    title = homeResources.getString(R.string.sleep_mode_config_reminder_time),
+                    timeText = sleepTimeLabel(reminderTime),
+                    enabled = !isLocked,
+                    onPickTime = { pickTime(reminderTime) { reminderTime = it } },
+                    onStepMinus = {
+                        LiquidGlassHaptics.segmentTick(view)
+                        reminderTime = reminderTime.minusMinutes(15)
+                    },
+                    onStepPlus = {
+                        LiquidGlassHaptics.segmentTick(view)
+                        reminderTime = reminderTime.plusMinutes(15)
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+                SleepTimePickerTile(
+                    icon = PerfIcon.LightMode,
+                    accent = palette.wake,
+                    accentContainer = palette.wakeContainer,
+                    title = homeResources.getString(R.string.sleep_mode_config_auto_exit_time),
+                    timeText = sleepTimeLabel(autoExitTime),
+                    enabled = !isLocked,
+                    onPickTime = { pickTime(autoExitTime) { autoExitTime = it } },
+                    onStepMinus = {
+                        LiquidGlassHaptics.segmentTick(view)
+                        autoExitTime = autoExitTime.minusMinutes(15)
+                    },
+                    onStepPlus = {
+                        LiquidGlassHaptics.segmentTick(view)
+                        autoExitTime = autoExitTime.plusMinutes(15)
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            LiquidGlassGroupedCard {
+                TextSwitch(
+                    title = homeResources.getString(R.string.sleep_mode_config_allow_calls_switch),
+                    subtitle = homeResources.getString(R.string.sleep_mode_config_allow_calls_subtitle),
+                    checked = allowPhoneCalls,
+                    onCheckedChange = { allowPhoneCalls = it },
+                    enabled = !isLocked,
+                    onClick = if (!isLocked) ({ allowPhoneCalls = !allowPhoneCalls }) else null,
+                )
+            }
+
+            LiquidGlassButton(
+                onClick = {
+                    onSave(
+                        reminderEnabled,
+                        reminderTime.hour * 60 + reminderTime.minute,
+                        autoExitTime.hour * 60 + autoExitTime.minute,
+                        allowPhoneCalls,
+                    )
+                },
+                enabled = !isLocked,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(homeResources.getString(R.string.sleep_mode_config_save))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SleepModeStartConfirmDialog(
+    config: SleepModeConfig,
+    onDismiss: () -> Unit,
+    onConfirm: (Long) -> Unit,
+) {
+    val homeResources = LocalResources.current
+    val now = ZonedDateTime.now()
+    val endEpochMs = rememberSaveable(config.autoExitMinuteOfDay) {
+        SleepModePolicy.computeAutoExitEpochMs(now, config.autoExitMinuteOfDay)
+    }
+    val endLabel = Instant.ofEpochMilli(endEpochMs)
+        .atZone(now.zone)
+        .format(DateTimeFormatter.ofPattern("HH:mm"))
+    val durationMinutes = ((endEpochMs - now.toInstant().toEpochMilli()) / 60_000L).coerceAtLeast(1L)
+    val durationText = sleepDurationLabel(durationMinutes)
+    val bodyText = if (config.allowPhoneCalls) {
+        homeResources.getString(R.string.sleep_mode_start_confirm_body_calls, endLabel, durationText)
+    } else {
+        homeResources.getString(R.string.sleep_mode_start_confirm_body_full, endLabel, durationText)
+    }
+
+    LiquidGlassAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(homeResources.getString(R.string.sleep_mode_start_confirm_title)) },
+        text = { Text(text = bodyText, style = MaterialTheme.typography.bodyMedium) },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(endEpochMs) }) {
+                Text(homeResources.getString(R.string.sleep_mode_start_confirm_btn))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(homeResources.getString(R.string.i18n_home_cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun SleepOverlayPermissionDialog(
+    onDismiss: () -> Unit,
+    onGrant: () -> Unit,
+) {
+    val homeResources = LocalResources.current
+    LiquidGlassAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(homeResources.getString(R.string.sleep_mode_overlay_permission_title)) },
+        text = {
+            Text(
+                text = homeResources.getString(R.string.sleep_mode_overlay_permission_body),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onGrant) {
+                Text(homeResources.getString(R.string.sleep_mode_overlay_permission_btn))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(homeResources.getString(R.string.i18n_home_cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun formatSleepLockRemaining(remainingMs: Long): String {
+    val totalMinutes = (remainingMs / 60_000L).coerceAtLeast(1L)
+    val days = totalMinutes / (24L * 60L)
+    val hours = (totalMinutes % (24L * 60L)) / 60L
+    val minutes = totalMinutes % 60L
+    val resources = LocalResources.current
+    return when {
+        days > 0L && hours > 0L -> "${days}d ${hours}h"
+        days > 0L -> "${days}d"
+        hours > 0L -> resources.getString(R.string.i18n_pages_h_min, hours.toString(), minutes.toString())
+        else -> resources.getString(R.string.i18n_pages_min, minutes.toString())
     }
 }
 

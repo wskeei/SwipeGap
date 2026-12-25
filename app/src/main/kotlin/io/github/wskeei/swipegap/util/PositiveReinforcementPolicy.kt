@@ -90,26 +90,7 @@ object PositiveReinforcementPolicy {
         else -> HapticTier.CELEBRATION_CHIME
     }
 
-    private val sleepKeywords = listOf(
-        "睡眠", "睡觉", "晚安", "就寝", "入睡", "助眠", "睡前",
-        "sleep", "bedtime", "goodnight", "wind down", "wind-down",
-    )
-
     private fun minutesOfDay(time: String): Int? = parseTimeOrNull(time)?.let { it.hour * 60 + it.minute }
-
-    fun isSleepFocusMode(
-        label: String,
-        interceptMessage: String = "",
-        startTime: String? = null,
-        endTime: String? = null,
-    ): Boolean {
-        if (sleepKeywords.any { label.contains(it, ignoreCase = true) || interceptMessage.contains(it, ignoreCase = true) }) {
-            return true
-        }
-        val start = minutesOfDay(startTime ?: return false) ?: return false
-        val end = minutesOfDay(endTime ?: return false) ?: return false
-        return start > end && start >= 21 * 60 && end <= 10 * 60
-    }
 
     fun scheduledWindowDurationMs(startTime: String, endTime: String): Long {
         val start = minutesOfDay(startTime) ?: return 0L

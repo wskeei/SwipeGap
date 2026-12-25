@@ -12,13 +12,11 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import java.time.LocalDate
-import java.time.ZoneId
 
 object AppBlockerAnalyticsRepository {
     fun observeSnapshot(
         range: Range,
         today: LocalDate,
-        zoneId: ZoneId,
         appNameResolver: (String) -> String? = { null },
     ) = combine(
         DbSet.appBlockerUsageLogDao.queryByDateRange(
@@ -26,7 +24,19 @@ object AppBlockerAnalyticsRepository {
         ),
         DbSet.appGroupDao.queryAll(),
         DbSet.blockTimeRuleDao.queryAll(),
-        DbSet.appBlockerWindowOverrideDao.queryAll(),
+        DbSet.appBlockerWindowOverrideDao.queryAll().flatMapLatest { rows ->
+            // Room does not invalidate a query simply because a timestamp has passed.
+            flow {
+                while (true) {
+                    val now = System.currentTimeMillis()
+                    val active = rows.filter { it.endedAt <= now && now < it.suppressedUntil }
+                    emit(active)
+                    val next = rows.asSequence().flatMap { sequenceOf(it.endedAt, it.suppressedUntil) }
+                        .filter { it > now }.minOrNull() ?: break
+                    delay((next - now).coerceAtLeast(1L))
+                }
+            }
+        },
         AppBlockerEngine.activeUsageSessionFlow.flatMapLatest { session ->
             flow {
                 if (session == null) {
@@ -40,6 +50,6 @@ object AppBlockerAnalyticsRepository {
             }
         },
     ) { logs, groups, rules, overrides, live ->
-        AppBlockerAnalyticsPolicy.snapshot(range, today, logs, groups, rules, live, overrides, zoneId, appNameResolver)
+        AppBlockerAnalyticsPolicy.snapshot(range, today, logs, groups, rules, live, overrides, appNameResolver = appNameResolver)
     }.flowOn(Dispatchers.Default)
 }

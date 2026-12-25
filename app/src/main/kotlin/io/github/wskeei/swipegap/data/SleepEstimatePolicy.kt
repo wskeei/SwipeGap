@@ -59,6 +59,12 @@ internal data class SleepEstimateHistory(
         return SleepEstimateDay(date, null, null, SleepEstimateSource.MISSING, zone)
     }
 
+    fun withSleepModeRecord(record: SleepEstimateDay): SleepEstimateHistory {
+        val date = record.wakeDate
+        if (date in dismissed || date in automatic || date in manual) return this
+        return copy(automatic = automatic + (date to record))
+    }
+
     fun clearCorrection(date: LocalDate) = copy(manual = manual - date, dismissed = dismissed - date)
 
     fun deleteRecord(date: LocalDate) = copy(

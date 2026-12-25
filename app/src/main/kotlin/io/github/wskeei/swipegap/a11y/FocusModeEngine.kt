@@ -85,11 +85,7 @@ object FocusModeEngine {
                 val wasActive = prior?.active == true
                 if (!wasActive && !focus.active) return@collect
                 scheduledEntry(prior, focus)?.let { rule ->
-                    val sleepMode = PositiveReinforcementPolicy.isSleepFocusMode(
-                        rule.name, rule.interceptMessage, rule.startTime, rule.endTime,
-                    )
                     dispatchEntry(
-                        sleepMode = sleepMode,
                         targetKey = "focus_rule:${rule.id}",
                         name = rule.name,
                         plannedDurationMs = PositiveReinforcementPolicy.scheduledWindowDurationMs(
@@ -244,7 +240,6 @@ object FocusModeEngine {
         isLocked: Boolean = false,
         lockDurationMinutes: Int = 0,
         sessionName: String = "",
-        isSleepMode: Boolean = false,
     ) {
         val now = System.currentTimeMillis()
         val endTime = now + durationMinutes * 60 * 1000L
@@ -271,25 +266,19 @@ object FocusModeEngine {
             packageName = "manual_start",
             focus = EffectiveFocus(session = session),
         )
-        val sleepMode = isSleepMode || PositiveReinforcementPolicy.isSleepFocusMode(sessionName, interceptMessage)
         dispatchEntry(
-            sleepMode = sleepMode,
-            targetKey = if (sleepMode) "sleep_mode" else "focus_mode",
+            targetKey = "focus_mode",
             name = sessionName,
             plannedDurationMs = (durationMinutes.toLong() * 60_000L).coerceAtLeast(0L),
         )
     }
 
-    private fun dispatchEntry(sleepMode: Boolean, targetKey: String, name: String, plannedDurationMs: Long) {
+    private fun dispatchEntry(targetKey: String, name: String, plannedDurationMs: Long) {
         PositiveReinforcementDispatcher.dispatch(
-            eventType = if (sleepMode) {
-                PositiveReinforcementEvent.TYPE_SLEEP_MODE_ENTERED
-            } else {
-                PositiveReinforcementEvent.TYPE_FOCUS_MODE_ENTERED
-            },
+            eventType = PositiveReinforcementEvent.TYPE_FOCUS_MODE_ENTERED,
             targetKey = targetKey,
             targetLabel = name.ifBlank {
-                if (sleepMode) "sleep_mode" else app.getString(R.string.i18n_overlay_focus_mode)
+                app.getString(R.string.i18n_overlay_focus_mode)
             },
             usedDurationMs = 0L,
             savedDurationMs = 0L,

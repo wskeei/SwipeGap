@@ -8,7 +8,6 @@ import io.github.wskeei.swipegap.data.BlockTimeRule.Companion.TARGET_TYPE_APP
 import io.github.wskeei.swipegap.data.BlockTimeRule.Companion.TARGET_TYPE_GROUP
 import io.github.wskeei.swipegap.util.DigitalSelfDisciplineReviewPolicy.Range
 import java.time.LocalDate
-import java.time.ZoneId
 
 object AppBlockerAnalyticsPolicy {
     enum class TargetFilter { All, Groups, Apps }
@@ -20,6 +19,8 @@ object AppBlockerAnalyticsPolicy {
         val groupMs: Long,
         val appMs: Long,
         val previousTotalMs: Long,
+        val previousGroupMs: Long,
+        val previousAppMs: Long,
     )
 
     data class MemberAppUsage(
@@ -46,7 +47,7 @@ object AppBlockerAnalyticsPolicy {
         val memberCount: Int,
         val dailySeries: List<TargetDailyUsage>,
         val memberBreakdown: List<MemberAppUsage>,
-        val endedEarlyCount: Int = 0,
+        val activeEarlyEndRuleCount: Int = 0,
     )
 
     data class AppBlockerAnalyticsSnapshot(
@@ -111,7 +112,7 @@ object AppBlockerAnalyticsPolicy {
         rules: List<BlockTimeRule> = emptyList(),
         liveLogs: List<AppBlockerUsageLog> = emptyList(),
         overrides: List<AppBlockerWindowOverride> = emptyList(),
-        zoneId: ZoneId = ZoneId.systemDefault(),
+        nowEpochMs: Long = System.currentTimeMillis(),
         appNameResolver: (String) -> String? = { null },
     ): AppBlockerAnalyticsSnapshot {
         val days = range.days
@@ -126,9 +127,10 @@ object AppBlockerAnalyticsPolicy {
         fun List<AppBlockerUsageLog>.ofType(type: Int) = filter { it.targetType == type }
         val daily = dates.map { date ->
             val current = byDate[date.toString()].orEmpty()
+            val previousDay = byDate[date.minusDays(days).toString()].orEmpty()
             DailyUsagePoint(
                 date, total(current), total(current.ofType(TARGET_TYPE_GROUP)), total(current.ofType(TARGET_TYPE_APP)),
-                total(byDate[date.minusDays(days).toString()].orEmpty()),
+                total(previousDay), total(previousDay.ofType(TARGET_TYPE_GROUP)), total(previousDay.ofType(TARGET_TYPE_APP)),
             )
         }
         val current = daily.sumOf { it.totalMs }
@@ -138,8 +140,7 @@ object AppBlockerAnalyticsPolicy {
         val caps = rules.filter { it.enabled && it.allowedDurationMinutes > 0 }
             .groupBy { it.targetType to it.targetId }
         val early = overrides.filter {
-            it.endedAt in start.atStartOfDay(zoneId).toInstant().toEpochMilli() until
-                today.plusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli()
+            it.endedAt <= nowEpochMs && nowEpochMs < it.suppressedUntil
         }.groupingBy { it.targetType to it.targetId }.eachCount()
         val items = rows.groupBy { it.targetType to it.targetId }.map { (key, entries) ->
             val (type, id) = key

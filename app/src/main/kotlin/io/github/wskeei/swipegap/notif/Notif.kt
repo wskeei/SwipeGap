@@ -94,10 +94,11 @@ data class Notif(
         return notification.build()
     }
 
-    fun notifySelf() {
-        if (!notificationState.updateAndGet()) return
+    fun notifySelf(): Boolean {
+        if (!notificationState.updateAndGet()) return false
         @SuppressLint("MissingPermission")
         NotificationManagerCompat.from(app).notify(id, toNotification())
+        return true
     }
 
     context(service: Service)
@@ -185,6 +186,28 @@ val focusEndNotif: Notif get() = Notif(
     text = localizedCoreText(R.string.i18n_core_your_focus_session_is_complete_well_done),
     ongoing = false,
     autoCancel = true,
+)
+
+val sleepReminderNotif: Notif get() = Notif(
+    channel = NotifChannel.SleepMode,
+    id = 117,
+    title = localizedCoreText(R.string.sleep_mode_reminder_notif_title),
+    text = localizedCoreText(R.string.sleep_mode_reminder_notif_text),
+    ongoing = false,
+    autoCancel = true,
+    priority = NotificationCompat.PRIORITY_HIGH,
+    category = NotificationCompat.CATEGORY_REMINDER,
+    uri = "swipegap://page/sleep",
+)
+
+val sleepCompleteNotif: Notif get() = Notif(
+    channel = NotifChannel.SleepMode,
+    id = 118,
+    title = localizedCoreText(R.string.sleep_mode_complete_notif_title),
+    text = localizedCoreText(R.string.sleep_mode_complete_notif_text),
+    ongoing = false,
+    autoCancel = true,
+    uri = "swipegap://page/sleep",
 )
 
 const val ACCESSIBILITY_GUARD_NOTIF_ID_START = 110

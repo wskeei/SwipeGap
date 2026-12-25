@@ -8,8 +8,33 @@ All notable SwipeGap changes are documented here. The format follows
 
 ### 中文
 
-- 新增正向行为激励系统：在应用拦截允许时段内提前结束（覆盖应用组与单独应用）、提前退出应用/规则使用申请、自愿放弃申请、以及进入/完成专注模式或进入睡眠模式时，触发 Liquid Glass 勋章与粒子动效、节奏化触觉反馈（睡眠模式保持轻柔安眠双拍）及累计成功/连胜/节省时长数据反馈；支持在设置页开关与即时预览，并在数据分析页展示正向自律成就。专注模式页同步增加「进入睡眠模式」快捷入口。
-- 应用拦截支持为应用组与单独应用的允许/禁止规则设置允许使用时长；允许时段内显示左上角正计时悬浮胶囊（应用组共享累计用时），支持点击提前结束当前允许时段，并在数据分析中提供每日使用时长与上期对比。旧规则在重新保存前不设额度。
+- 提前结束允许时段或使用申请、主动放弃申请、进入或完成专注时，可获得动态勋章和触觉反馈；分析页显示累计成就、连续天数和节省时长。专注页可进入睡眠模式设置。真正进入睡眠后仅轻振一次，不叠加庆祝动画，也不影响来电。
+
+### English
+
+- Ending an allowed window or usage request early, resisting a request, and entering or completing focus can now trigger a badge and haptics. Analytics shows achievements, streaks and time saved. The Focus page links to Sleep Mode; starting a confirmed sleep session adds a gentle haptic without covering the sleep screen or calls.
+
+## [4.2.1] - 2026-12-25
+
+### 中文
+
+**从 3.x 直接升级：**旧版「规则保护」的订阅全屏拦截开关不再生效。旧配置和历史记录保留，但不会自动转换。若要对订阅规则启用临时使用申请，请在「规则保护」中手动配置；临时放行仅影响获批的规则组。
+
+- 睡眠估计新增「睡眠模式」：支持设定晚间睡前提醒推送与每日自动退出时间，支持通过全屏动态夜空悬浮窗拦截手机操作（进入后不可提前退出，可选仅保留接打电话或全程拦截），支持锁定睡眠开始与结束时间防止修改，并在自动退出后将符合时长条件的时段补入空白日期，保留已有或已清除的记录。
+
+### English
+
+**Upgrading directly from 3.x:** The old full-screen subscription block in Rule Protection no longer applies. Existing settings and history are retained but are not converted. To enable temporary requests for subscription rules, configure them in Rule Protection; a grant applies only to the approved rule group.
+
+- Added Sleep Mode to Sleep Estimates: configure a nightly bedtime reminder notification and daily auto-exit time, block phone interaction with an animated full-screen nocturnal overlay (no early exit, with an optional phone-call-only exception or full lock), lock the sleep schedule to prevent edits until the lock expires, and fill empty days with eligible sessions while preserving existing and cleared dates.
+
+## [4.2.0] - 2026-12-25
+
+### 中文
+
+**从 3.x 直接升级：**旧版「规则保护」的订阅全屏拦截开关不再生效。旧配置和历史记录保留，但不会自动转换。若要对订阅规则启用临时使用申请，请在「规则保护」中手动配置；临时放行仅影响获批的规则组。
+
+- 应用拦截支持为应用组与单独应用的允许/禁止规则设置允许使用时长；允许时段内显示左上角正计时悬浮胶囊（应用组共享累计用时），支持点击提前结束当前允许时段，并在数据分析中对比本期与上期的使用时长，重叠时段不会重复计入。旧规则在重新保存前不设额度。
 - 使用申请页的间用比按分钟刷新，间隔不再显示长小数；移除旧版统计口径提示。
 - 修复部分小米桌面上 SwipeGap 图标只显示背景色的问题。
 - 开发分支推送后由 GitHub Actions 执行质量检查与四种 APK 构建，PR 保留模拟器冒烟测试。
@@ -21,8 +46,9 @@ All notable SwipeGap changes are documented here. The format follows
 
 ### English
 
-- Added positive reinforcement feedback with Liquid Glass celebration animations, rhythmic haptics (using a gentle bedtime settle pattern for sleep mode), and streak/time-saved stats when ending App Blocker allowed windows early (groups and single apps), exiting app/rule usage requests early, voluntarily resisting a request, entering/completing Focus Mode, or entering Sleep Mode. Includes settings toggles with live preview, a positive achievements card in Analytics, and a quick Sleep Mode action in Focus Mode.
-- App Blocker now requires an allowed-use duration for both allow and block schedules on app groups and single apps, shows a top-left ascending usage pill during allowed windows (shared across group members) with tap-to-end-window-early support, and adds daily usage comparison charts in Analytics. Existing rules stay uncapped until saved again.
+**Upgrading directly from 3.x:** The old full-screen subscription block in Rule Protection no longer applies. Existing settings and history are retained but are not converted. To enable temporary requests for subscription rules, configure them in Rule Protection; a grant applies only to the approved rule group.
+
+- App Blocker now requires an allowed-use duration for both allow and block schedules on app groups and single apps, shows a top-left ascending usage pill during allowed windows (shared across group members) with tap-to-end-window-early support, and compares usage across periods in Analytics without counting overlapping intervals twice. Existing rules stay uncapped until saved again.
 - The usage-request ratio now refreshes once a minute, with compact interval labels and no legacy statistics notice.
 - Fixed an issue where Xiaomi Home could show only the background of the SwipeGap icon.
 - Run quality checks and all four APK builds on development branch pushes, keeping emulator smoke tests on PRs.
@@ -508,7 +534,10 @@ since that base rather than repeating upstream release notes.
   when the required service permission is disabled.
 - Added screenshot protection for the usage reason overlay.
 
-[Unreleased]: https://github.com/wskeei/SwipeGap/compare/v4.0.0...HEAD
+[Unreleased]: https://github.com/wskeei/SwipeGap/compare/v4.2.1...HEAD
+[4.2.1]: https://github.com/wskeei/SwipeGap/compare/v4.2.0...v4.2.1
+[4.2.0]: https://github.com/wskeei/SwipeGap/compare/v4.1.0...v4.2.0
+[4.1.0]: https://github.com/wskeei/SwipeGap/compare/v4.0.0...v4.1.0
 [4.0.0]: https://github.com/wskeei/SwipeGap/compare/v3.6.0...v4.0.0
 [3.6.0]: https://github.com/wskeei/SwipeGap/compare/v3.5.0...v3.6.0
 [3.0.0]: https://github.com/wskeei/SwipeGap/compare/v2.3.0...v3.0.0

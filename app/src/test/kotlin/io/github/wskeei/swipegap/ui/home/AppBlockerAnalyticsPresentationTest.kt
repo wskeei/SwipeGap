@@ -9,7 +9,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import java.time.LocalDate
-import java.time.ZoneOffset
 
 class AppBlockerAnalyticsPresentationTest {
     @Test
@@ -87,9 +86,12 @@ class AppBlockerAnalyticsPresentationTest {
         val snapshot = AppBlockerAnalyticsPolicy.snapshot(
             range = Range.SevenDays,
             today = today,
-            logs = logs,
+            logs = logs + listOf(
+                logs.first().copy(localDate = today.minusDays(7).toString()),
+                logs.first().copy(localDate = today.minusDays(7).toString(), targetId = "overlapping-group"),
+                logs.last().copy(localDate = today.minusDays(7).toString()),
+            ),
             groups = listOf(group),
-            zoneId = ZoneOffset.UTC,
         )
         val allCols = AppBlockerAnalyticsPresentation.columnsForFilter(snapshot, AppBlockerAnalyticsPolicy.TargetFilter.All)
         val groupCols = AppBlockerAnalyticsPresentation.columnsForFilter(snapshot, AppBlockerAnalyticsPolicy.TargetFilter.Groups)
@@ -98,5 +100,8 @@ class AppBlockerAnalyticsPresentationTest {
         assertEquals(900_000L, allCols.last().currentMs)
         assertEquals(600_000L, groupCols.last().currentMs)
         assertEquals(300_000L, appCols.last().currentMs)
+        assertEquals(900_000L, allCols.last().previousMs)
+        assertEquals(600_000L, groupCols.last().previousMs)
+        assertEquals(300_000L, appCols.last().previousMs)
     }
 }

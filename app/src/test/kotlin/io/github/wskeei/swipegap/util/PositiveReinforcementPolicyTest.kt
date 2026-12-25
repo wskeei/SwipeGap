@@ -60,29 +60,6 @@ class PositiveReinforcementPolicyTest {
     }
 
     @Test
-    fun sleepKeywordsMatchEitherFieldIgnoringCase() {
-        for (keyword in listOf(
-            "睡眠", "睡觉", "晚安", "就寝", "入睡", "助眠", "睡前",
-            "Sleep", "BEDTIME", "GoodNight", "Wind Down", "Wind-Down",
-        )) {
-            assertTrue(keyword, policy.isSleepFocusMode("My $keyword session"))
-            assertTrue(keyword, policy.isSleepFocusMode("Focus", "Time for $keyword!"))
-        }
-    }
-
-    @Test
-    fun sleepScheduleRequiresBothNightBoundaries() {
-        fun sleep(start: String?, end: String?) = policy.isSleepFocusMode("Focus", "", start, end)
-        assertTrue(sleep("21:00", "10:00"))
-        assertTrue(sleep("23:30", "06:15"))
-        assertFalse(sleep("20:59", "06:00"))
-        assertFalse(sleep("22:00", "10:01"))
-        assertFalse(sleep("09:00", "10:00"))
-        assertFalse(sleep("22:00", null))
-        assertFalse(sleep("24:00", "07:00"))
-    }
-
-    @Test
     fun scheduledDurationsWrapOnlyOvernight() {
         val duration = policy::scheduledWindowDurationMs
         assertEquals(75 * 60_000L, duration("09:30", "10:45"))
