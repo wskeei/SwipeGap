@@ -298,7 +298,7 @@ private fun SnapshotCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 val appInfo = appInfoMapFlow.collectAsState().value[snapshot.appId]
                 val showAppName = appInfo?.name ?: snapshot.appId
@@ -307,6 +307,7 @@ private fun SnapshotCard(
                     overflow = TextOverflow.Ellipsis,
                     maxLines = 1,
                     softWrap = false,
+                    modifier = Modifier.weight(1f),
                 )
                 FixedTimeText(
                     text = snapshot.date,
@@ -324,7 +325,6 @@ private fun SnapshotCard(
             }
             if (showActivityId != null) {
                 Text(
-                    modifier = Modifier.height(MaterialTheme.typography.bodyMedium.lineHeight.value.dp),
                     text = showActivityId,
                     style = MaterialTheme.typography.bodyMedium,
                     softWrap = false,

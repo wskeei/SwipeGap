@@ -17,6 +17,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -31,6 +32,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -115,6 +117,7 @@ import io.github.wskeei.swipegap.ui.style.LiquidGlassColors
 import io.github.wskeei.swipegap.ui.style.LiquidGlassHaptics
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassPalette
 import io.github.wskeei.swipegap.ui.style.itemHorizontalPadding
+import io.github.wskeei.swipegap.util.LockRemainingFormatter
 import io.github.wskeei.swipegap.util.toast
 import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
@@ -803,25 +806,43 @@ private fun SleepHeroOverviewCard(
                     )
                 }
 
-                if (fontScale >= 1.35f) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val sleepTextMeasurer = rememberTextMeasurer()
+                val sleepDensity = LocalDensity.current
+                val sleepMetricValStyle = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontFeatureSettings = "tnum",
+                )
+                val bedtimeVal = summary.avgBedtimeText ?: "—"
+                val wakeVal = summary.avgWakeText ?: "—"
+                val goalVal = summary.goalMetText ?: homeResources.getString(R.string.sleep_metric_goal_setup)
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val availPx = with(sleepDensity) { maxWidth.toPx() }
+                    val gapPx = with(sleepDensity) { 8.dp.toPx() }
+                    val padPx = with(sleepDensity) { 22.dp.toPx() }
+                    val threeColInnerPx = ((availPx - gapPx * 2f) / 3f - padPx).coerceAtLeast(0f)
+                    val maxValPx = listOf(bedtimeVal, wakeVal, goalVal).maxOf {
+                        sleepTextMeasurer.measure(it, style = sleepMetricValStyle, maxLines = 1).size.width.toFloat()
+                    }
+                    if (fontScale >= 1.3f || maxValPx > threeColInnerPx) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                bedtimeTile(Modifier.weight(1f).fillMaxHeight())
+                                wakeTile(Modifier.weight(1f).fillMaxHeight())
+                            }
+                            goalTile(Modifier.fillMaxWidth())
+                        }
+                    } else {
                         Row(
                             modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             bedtimeTile(Modifier.weight(1f).fillMaxHeight())
                             wakeTile(Modifier.weight(1f).fillMaxHeight())
+                            goalTile(Modifier.weight(1f).fillMaxHeight())
                         }
-                        goalTile(Modifier.fillMaxWidth())
-                    }
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        bedtimeTile(Modifier.weight(1f).fillMaxHeight())
-                        wakeTile(Modifier.weight(1f).fillMaxHeight())
-                        goalTile(Modifier.weight(1f).fillMaxHeight())
                     }
                 }
 
@@ -887,15 +908,13 @@ private fun SleepHeroMetricTile(
                 style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -977,9 +996,8 @@ private fun ComparisonBarRow(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(52.dp),
+            modifier = Modifier.widthIn(min = 48.dp),
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
         )
         Box(
             modifier = Modifier
@@ -1002,7 +1020,7 @@ private fun ComparisonBarRow(
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.End,
-            modifier = Modifier.width(64.dp),
+            modifier = Modifier.widthIn(min = 56.dp),
             maxLines = 1,
         )
     }
@@ -1034,23 +1052,15 @@ private fun SleepInteractiveChartCard(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text(
-                    text = if (mode == SleepChartMode.SCHEDULE) {
-                        homeResources.getString(R.string.sleep_chart_schedule_title)
-                    } else {
-                        homeResources.getString(R.string.sleep_chart_duration_title)
-                    },
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
-                )
-                val modes = SleepChartMode.entries
-                Box(modifier = Modifier.width(156.dp)) {
+            val modes = SleepChartMode.entries
+            val chartHeaderFontScale = LocalDensity.current.fontScale
+            val chartTitle = if (mode == SleepChartMode.SCHEDULE) {
+                homeResources.getString(R.string.sleep_chart_schedule_title)
+            } else {
+                homeResources.getString(R.string.sleep_chart_duration_title)
+            }
+            val modeSelector: @Composable (Modifier) -> Unit = { mod ->
+                Box(modifier = mod) {
                     LiquidGlassSegmentedControl(
                         items = modes,
                         selectedIndex = modes.indexOf(mode).coerceAtLeast(0),
@@ -1062,6 +1072,35 @@ private fun SleepInteractiveChartCard(
                         },
                         onSelect = { _, m -> onModeChange(m) },
                     )
+                }
+            }
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                if (maxWidth < 340.dp || chartHeaderFontScale >= 1.25f) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = chartTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        modeSelector(Modifier.fillMaxWidth())
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            text = chartTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        modeSelector(Modifier.width(172.dp))
+                    }
                 }
             }
 
@@ -1260,14 +1299,25 @@ private fun SleepScheduleRangeCanvas(
 
     val bars = chart.bars
     val count = bars.size.coerceAtLeast(1)
+    val density = LocalDensity.current
+    val dynamicLeftPadPx = remember(chart.scheduleTickMinutes, axisLabelStyle, density) {
+        val maxYWidth = chart.scheduleTickMinutes.maxOfOrNull {
+            textMeasurer.measure(sleepMinuteOfDayLabel(it), axisLabelStyle).size.width.toFloat()
+        } ?: 0f
+        maxOf(with(density) { 42.dp.toPx() }, maxYWidth + with(density) { 8.dp.toPx() })
+    }
+    val dynamicBottomPadPx = remember(axisLabelStyle, density) {
+        val labelH = textMeasurer.measure("12/31", axisLabelStyle).size.height.toFloat()
+        maxOf(with(density) { 24.dp.toPx() }, labelH + with(density) { 10.dp.toPx() })
+    }
 
     Canvas(
         modifier = Modifier
             .fillMaxWidth()
             .height(212.dp)
             .semantics { contentDescription = chart.scheduleSemanticSummary }
-            .pointerInput(bars) {
-                val leftPad = 42.dp.toPx()
+            .pointerInput(bars, dynamicLeftPadPx) {
+                val leftPad = dynamicLeftPadPx
                 val rightPad = 8.dp.toPx()
                 fun resolveIdx(x: Float): Int {
                     val plotW = (size.width - leftPad - rightPad).coerceAtLeast(1f)
@@ -1284,8 +1334,8 @@ private fun SleepScheduleRangeCanvas(
                     }
                 }
             }
-            .pointerInput(bars) {
-                val leftPad = 42.dp.toPx()
+            .pointerInput(bars, dynamicLeftPadPx) {
+                val leftPad = dynamicLeftPadPx
                 val rightPad = 8.dp.toPx()
                 fun resolveIdx(x: Float): Int {
                     val plotW = (size.width - leftPad - rightPad).coerceAtLeast(1f)
@@ -1304,10 +1354,10 @@ private fun SleepScheduleRangeCanvas(
                 }
             },
     ) {
-        val leftPad = 42.dp.toPx()
+        val leftPad = dynamicLeftPadPx
         val rightPad = 8.dp.toPx()
         val topPad = 10.dp.toPx()
-        val bottomPad = 24.dp.toPx()
+        val bottomPad = dynamicBottomPadPx
         val plotW = (size.width - leftPad - rightPad).coerceAtLeast(1f)
         val plotH = (size.height - topPad - bottomPad).coerceAtLeast(1f)
         val minMin = chart.scheduleMinMinute.toFloat()
@@ -1440,20 +1490,25 @@ private fun SleepScheduleRangeCanvas(
             }
         }
 
-        // X-axis date/weekday labels with smart non-overlapping stride
+        // X-axis date/weekday labels with smart non-overlapping stride + collision check
         val maxLabels = if (count <= 7) 7 else 5
         val stride = if (count <= maxLabels) 1 else ceil((count - 1).toFloat() / (maxLabels - 1)).toInt()
+        val minGapPx = 6.dp.toPx()
+        var lastLabelRight = Float.NEGATIVE_INFINITY
         bars.forEachIndexed { index, bar ->
             val showLabel = index == 0 || index == bars.lastIndex || (index % stride == 0 && bars.lastIndex - index >= stride / 2)
             if (showLabel) {
                 val style = if (index == selectedIndex) selectedAxisStyle else axisLabelStyle
                 val measured = textMeasurer.measure(bar.shortAxisLabel, style)
                 val cx = leftPad + slotW * (index + 0.5f)
-                val x = (cx - measured.size.width / 2f).coerceIn(leftPad, size.width - rightPad - measured.size.width)
-                drawText(
-                    textLayoutResult = measured,
-                    topLeft = Offset(x, size.height - bottomPad + 6.dp.toPx()),
-                )
+                val x = (cx - measured.size.width / 2f).coerceIn(leftPad, (size.width - rightPad - measured.size.width).coerceAtLeast(leftPad))
+                if (x >= lastLabelRight + minGapPx || lastLabelRight == Float.NEGATIVE_INFINITY) {
+                    drawText(
+                        textLayoutResult = measured,
+                        topLeft = Offset(x, size.height - bottomPad + 6.dp.toPx()),
+                    )
+                    lastLabelRight = x + measured.size.width
+                }
             }
         }
     }
@@ -1486,14 +1541,25 @@ private fun SleepDurationBarCanvas(
 
     val bars = chart.bars
     val count = bars.size.coerceAtLeast(1)
+    val density = LocalDensity.current
+    val dynamicLeftPadPx = remember(chart.durationTickHours, axisLabelStyle, density) {
+        val maxYWidth = chart.durationTickHours.maxOfOrNull {
+            textMeasurer.measure("${it}h", axisLabelStyle).size.width.toFloat()
+        } ?: 0f
+        maxOf(with(density) { 34.dp.toPx() }, maxYWidth + with(density) { 8.dp.toPx() })
+    }
+    val dynamicBottomPadPx = remember(axisLabelStyle, density) {
+        val labelH = textMeasurer.measure("12/31", axisLabelStyle).size.height.toFloat()
+        maxOf(with(density) { 24.dp.toPx() }, labelH + with(density) { 10.dp.toPx() })
+    }
 
     Canvas(
         modifier = Modifier
             .fillMaxWidth()
             .height(212.dp)
             .semantics { contentDescription = chart.durationSemanticSummary }
-            .pointerInput(bars) {
-                val leftPad = 34.dp.toPx()
+            .pointerInput(bars, dynamicLeftPadPx) {
+                val leftPad = dynamicLeftPadPx
                 val rightPad = 8.dp.toPx()
                 fun resolveIdx(x: Float): Int {
                     val plotW = (size.width - leftPad - rightPad).coerceAtLeast(1f)
@@ -1510,8 +1576,8 @@ private fun SleepDurationBarCanvas(
                     }
                 }
             }
-            .pointerInput(bars) {
-                val leftPad = 34.dp.toPx()
+            .pointerInput(bars, dynamicLeftPadPx) {
+                val leftPad = dynamicLeftPadPx
                 val rightPad = 8.dp.toPx()
                 fun resolveIdx(x: Float): Int {
                     val plotW = (size.width - leftPad - rightPad).coerceAtLeast(1f)
@@ -1530,10 +1596,10 @@ private fun SleepDurationBarCanvas(
                 }
             },
     ) {
-        val leftPad = 34.dp.toPx()
+        val leftPad = dynamicLeftPadPx
         val rightPad = 8.dp.toPx()
         val topPad = 10.dp.toPx()
-        val bottomPad = 24.dp.toPx()
+        val bottomPad = dynamicBottomPadPx
         val plotW = (size.width - leftPad - rightPad).coerceAtLeast(1f)
         val plotH = (size.height - topPad - bottomPad).coerceAtLeast(1f)
         val maxMin = chart.durationMaxMinutes.toFloat().coerceAtLeast(60f)
@@ -1627,20 +1693,25 @@ private fun SleepDurationBarCanvas(
             )
         }
 
-        // X-axis labels
+        // X-axis labels with collision check
         val maxLabels = if (count <= 7) 7 else 5
         val stride = if (count <= maxLabels) 1 else ceil((count - 1).toFloat() / (maxLabels - 1)).toInt()
+        val minGapPx = 6.dp.toPx()
+        var lastLabelRight = Float.NEGATIVE_INFINITY
         bars.forEachIndexed { index, bar ->
             val showLabel = index == 0 || index == bars.lastIndex || (index % stride == 0 && bars.lastIndex - index >= stride / 2)
             if (showLabel) {
                 val style = if (index == selectedIndex) selectedAxisStyle else axisLabelStyle
                 val measured = textMeasurer.measure(bar.shortAxisLabel, style)
                 val cx = leftPad + slotW * (index + 0.5f)
-                val x = (cx - measured.size.width / 2f).coerceIn(leftPad, size.width - rightPad - measured.size.width)
-                drawText(
-                    textLayoutResult = measured,
-                    topLeft = Offset(x, size.height - bottomPad + 6.dp.toPx()),
-                )
+                val x = (cx - measured.size.width / 2f).coerceIn(leftPad, (size.width - rightPad - measured.size.width).coerceAtLeast(leftPad))
+                if (x >= lastLabelRight + minGapPx || lastLabelRight == Float.NEGATIVE_INFINITY) {
+                    drawText(
+                        textLayoutResult = measured,
+                        topLeft = Offset(x, size.height - bottomPad + 6.dp.toPx()),
+                    )
+                    lastLabelRight = x + measured.size.width
+                }
             }
         }
     }
@@ -1966,9 +2037,12 @@ private fun SleepCorrectionBottomSheet(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
                     Text(
                         text = "${sleepDayLabel(draft.wakeDate)} · ${sleepWeekdayLabel(draft.wakeDate)}",
                         style = MaterialTheme.typography.titleLarge,
@@ -2014,62 +2088,81 @@ private fun SleepCorrectionBottomSheet(
                 )
             }
 
-            // Side-by-side Apple-style tactile Bedtime & Wake time cards with ±15m steppers
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                SleepTimePickerTile(
-                    icon = PerfIcon.DarkMode,
-                    accent = palette.bedtime,
-                    accentContainer = palette.bedtimeContainer,
-                    title = homeResources.getString(R.string.i18n_home_bedtime),
-                    timeText = draft.bedtime?.let(::sleepTimeLabel) ?: "--:--",
-                    enabled = !saving,
-                    onPickTime = {
-                        pickTime(draft.bedtime ?: LocalTime.of(23, 0)) { newTime ->
-                            onChange { it.copy(bedtime = newTime) }
-                        }
-                    },
-                    onStepMinus = {
-                        LiquidGlassHaptics.segmentTick(view)
-                        onChange { it.shiftBedtime(-15) }
-                    },
-                    onStepPlus = {
-                        LiquidGlassHaptics.segmentTick(view)
-                        onChange { it.shiftBedtime(15) }
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-                SleepTimePickerTile(
-                    icon = PerfIcon.LightMode,
-                    accent = palette.wake,
-                    accentContainer = palette.wakeContainer,
-                    title = homeResources.getString(R.string.i18n_home_wake_time),
-                    timeText = draft.wakeTime?.let(::sleepTimeLabel) ?: "--:--",
-                    enabled = !saving,
-                    onPickTime = {
-                        val now = Instant.now().atZone(draft.zone)
-                        val morning = LocalTime.of(7, 30)
-                        val suggestion = if (draft.wakeDate == now.toLocalDate()) {
-                            minOf(morning, now.toLocalTime())
-                        } else {
-                            morning
-                        }
-                        pickTime(draft.wakeTime ?: suggestion) { newTime ->
-                            onChange { it.copy(wakeTime = newTime) }
-                        }
-                    },
-                    onStepMinus = {
-                        LiquidGlassHaptics.segmentTick(view)
-                        onChange { it.shiftWakeTime(-15) }
-                    },
-                    onStepPlus = {
-                        LiquidGlassHaptics.segmentTick(view)
-                        onChange { it.shiftWakeTime(15) }
-                    },
-                    modifier = Modifier.weight(1f),
-                )
+            // Adaptive Apple-style tactile Bedtime & Wake time cards with ±15m steppers
+            val pickerFontScale = LocalDensity.current.fontScale
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val bedtimePicker: @Composable (Modifier) -> Unit = { mod ->
+                    SleepTimePickerTile(
+                        icon = PerfIcon.DarkMode,
+                        accent = palette.bedtime,
+                        accentContainer = palette.bedtimeContainer,
+                        title = homeResources.getString(R.string.i18n_home_bedtime),
+                        timeText = draft.bedtime?.let(::sleepTimeLabel) ?: "--:--",
+                        enabled = !saving,
+                        onPickTime = {
+                            pickTime(draft.bedtime ?: LocalTime.of(23, 0)) { newTime ->
+                                onChange { it.copy(bedtime = newTime) }
+                            }
+                        },
+                        onStepMinus = {
+                            LiquidGlassHaptics.segmentTick(view)
+                            onChange { it.shiftBedtime(-15) }
+                        },
+                        onStepPlus = {
+                            LiquidGlassHaptics.segmentTick(view)
+                            onChange { it.shiftBedtime(15) }
+                        },
+                        modifier = mod,
+                    )
+                }
+                val wakePicker: @Composable (Modifier) -> Unit = { mod ->
+                    SleepTimePickerTile(
+                        icon = PerfIcon.LightMode,
+                        accent = palette.wake,
+                        accentContainer = palette.wakeContainer,
+                        title = homeResources.getString(R.string.i18n_home_wake_time),
+                        timeText = draft.wakeTime?.let(::sleepTimeLabel) ?: "--:--",
+                        enabled = !saving,
+                        onPickTime = {
+                            val now = Instant.now().atZone(draft.zone)
+                            val morning = LocalTime.of(7, 30)
+                            val suggestion = if (draft.wakeDate == now.toLocalDate()) {
+                                minOf(morning, now.toLocalTime())
+                            } else {
+                                morning
+                            }
+                            pickTime(draft.wakeTime ?: suggestion) { newTime ->
+                                onChange { it.copy(wakeTime = newTime) }
+                            }
+                        },
+                        onStepMinus = {
+                            LiquidGlassHaptics.segmentTick(view)
+                            onChange { it.shiftWakeTime(-15) }
+                        },
+                        onStepPlus = {
+                            LiquidGlassHaptics.segmentTick(view)
+                            onChange { it.shiftWakeTime(15) }
+                        },
+                        modifier = mod,
+                    )
+                }
+                if (maxWidth < 300.dp || pickerFontScale >= 1.3f) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        bedtimePicker(Modifier.fillMaxWidth())
+                        wakePicker(Modifier.fillMaxWidth())
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        bedtimePicker(Modifier.weight(1f))
+                        wakePicker(Modifier.weight(1f))
+                    }
+                }
             }
 
             if (editError != null) {
@@ -2189,9 +2282,12 @@ private fun SleepGoalBottomSheet(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
                     Text(
                         text = homeResources.getString(R.string.sleep_goal_sheet_title),
                         style = MaterialTheme.typography.titleLarge,
@@ -2222,54 +2318,73 @@ private fun SleepGoalBottomSheet(
                 )
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                SleepTimePickerTile(
-                    icon = PerfIcon.DarkMode,
-                    accent = palette.bedtime,
-                    accentContainer = palette.bedtimeContainer,
-                    title = homeResources.getString(R.string.sleep_goal_target_bedtime),
-                    timeText = sleepTimeLabel(draft.targetBedtime),
-                    enabled = !saving,
-                    onPickTime = {
-                        pickTime(draft.targetBedtime) { newTime ->
-                            onChange { it.copy(targetBedtime = newTime) }
-                        }
-                    },
-                    onStepMinus = {
-                        LiquidGlassHaptics.segmentTick(view)
-                        onChange { it.shiftBedtime(-15) }
-                    },
-                    onStepPlus = {
-                        LiquidGlassHaptics.segmentTick(view)
-                        onChange { it.shiftBedtime(15) }
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-                SleepTimePickerTile(
-                    icon = PerfIcon.LightMode,
-                    accent = palette.wake,
-                    accentContainer = palette.wakeContainer,
-                    title = homeResources.getString(R.string.sleep_goal_target_wake),
-                    timeText = sleepTimeLabel(draft.targetWake),
-                    enabled = !saving,
-                    onPickTime = {
-                        pickTime(draft.targetWake) { newTime ->
-                            onChange { it.copy(targetWake = newTime) }
-                        }
-                    },
-                    onStepMinus = {
-                        LiquidGlassHaptics.segmentTick(view)
-                        onChange { it.shiftWake(-15) }
-                    },
-                    onStepPlus = {
-                        LiquidGlassHaptics.segmentTick(view)
-                        onChange { it.shiftWake(15) }
-                    },
-                    modifier = Modifier.weight(1f),
-                )
+            val goalPickerFontScale = LocalDensity.current.fontScale
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val goalBedtimePicker: @Composable (Modifier) -> Unit = { mod ->
+                    SleepTimePickerTile(
+                        icon = PerfIcon.DarkMode,
+                        accent = palette.bedtime,
+                        accentContainer = palette.bedtimeContainer,
+                        title = homeResources.getString(R.string.sleep_goal_target_bedtime),
+                        timeText = sleepTimeLabel(draft.targetBedtime),
+                        enabled = !saving,
+                        onPickTime = {
+                            pickTime(draft.targetBedtime) { newTime ->
+                                onChange { it.copy(targetBedtime = newTime) }
+                            }
+                        },
+                        onStepMinus = {
+                            LiquidGlassHaptics.segmentTick(view)
+                            onChange { it.shiftBedtime(-15) }
+                        },
+                        onStepPlus = {
+                            LiquidGlassHaptics.segmentTick(view)
+                            onChange { it.shiftBedtime(15) }
+                        },
+                        modifier = mod,
+                    )
+                }
+                val goalWakePicker: @Composable (Modifier) -> Unit = { mod ->
+                    SleepTimePickerTile(
+                        icon = PerfIcon.LightMode,
+                        accent = palette.wake,
+                        accentContainer = palette.wakeContainer,
+                        title = homeResources.getString(R.string.sleep_goal_target_wake),
+                        timeText = sleepTimeLabel(draft.targetWake),
+                        enabled = !saving,
+                        onPickTime = {
+                            pickTime(draft.targetWake) { newTime ->
+                                onChange { it.copy(targetWake = newTime) }
+                            }
+                        },
+                        onStepMinus = {
+                            LiquidGlassHaptics.segmentTick(view)
+                            onChange { it.shiftWake(-15) }
+                        },
+                        onStepPlus = {
+                            LiquidGlassHaptics.segmentTick(view)
+                            onChange { it.shiftWake(15) }
+                        },
+                        modifier = mod,
+                    )
+                }
+                if (maxWidth < 300.dp || goalPickerFontScale >= 1.3f) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        goalBedtimePicker(Modifier.fillMaxWidth())
+                        goalWakePicker(Modifier.fillMaxWidth())
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        goalBedtimePicker(Modifier.weight(1f))
+                        goalWakePicker(Modifier.weight(1f))
+                    }
+                }
             }
 
             Text(
@@ -2857,19 +2972,8 @@ private fun SleepOverlayPermissionDialog(
 }
 
 @Composable
-private fun formatSleepLockRemaining(remainingMs: Long): String {
-    val totalMinutes = (remainingMs / 60_000L).coerceAtLeast(1L)
-    val days = totalMinutes / (24L * 60L)
-    val hours = (totalMinutes % (24L * 60L)) / 60L
-    val minutes = totalMinutes % 60L
-    val resources = LocalResources.current
-    return when {
-        days > 0L && hours > 0L -> "${days}d ${hours}h"
-        days > 0L -> "${days}d"
-        hours > 0L -> resources.getString(R.string.i18n_pages_h_min, hours.toString(), minutes.toString())
-        else -> resources.getString(R.string.i18n_pages_min, minutes.toString())
-    }
-}
+private fun formatSleepLockRemaining(remainingMs: Long): String =
+    LockRemainingFormatter.formatRemaining(remainingMs)
 
 @Composable
 private fun SleepMethodologyDialog(onDismiss: () -> Unit) {

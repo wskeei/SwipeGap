@@ -20,6 +20,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,8 +33,10 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -51,6 +54,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -374,181 +378,226 @@ internal fun SleepModeOverlayScreen(
             }
         }
 
-        Column(
+        val fontScale = LocalDensity.current.fontScale
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 28.dp, vertical = 36.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
+                .windowInsetsPadding(WindowInsets.safeDrawing),
         ) {
-            // Animated crescent moon emblem with breathing luminous rings
-            Box(
-                modifier = Modifier.size(132.dp),
-                contentAlignment = Alignment.Center,
+            val compactHeight = maxHeight < 560.dp
+            val outerEmblemSize = if (compactHeight) 88.dp else 132.dp
+            val ringEmblemSize = if (compactHeight) 82.dp else 124.dp
+            val innerEmblemSize = if (compactHeight) 64.dp else 92.dp
+            val moonIconSize = if (compactHeight) 30.dp else 44.dp
+            val clockFontSize = if (compactHeight) 44.sp else 58.sp
+            val verticalPadding = if (compactHeight) 16.dp else 36.dp
+            val stackInfoRows = fontScale >= 1.4f || maxWidth < 300.dp
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 24.dp, vertical = verticalPadding),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
             ) {
+                // Animated crescent moon emblem with breathing luminous rings
                 Box(
-                    modifier = Modifier
-                        .size(124.dp)
-                        .graphicsLayer {
-                            val scale = 0.92f + 0.14f * breathProgress
-                            scaleX = scale
-                            scaleY = scale
-                            alpha = 0.18f + 0.14f * breathProgress
-                        }
-                        .clip(CircleShape)
-                        .background(indigoGlow),
-                )
-                Box(
-                    modifier = Modifier
-                        .size(92.dp)
-                        .graphicsLayer {
-                            val scale = 0.96f + 0.08f * breathProgress
-                            scaleX = scale
-                            scaleY = scale
-                        }
-                        .clip(CircleShape)
-                        .background(indigoGlow.copy(alpha = 0.28f))
-                        .border(
-                            width = 1.dp,
-                            color = moonlight.copy(alpha = 0.24f),
-                            shape = CircleShape,
-                        ),
+                    modifier = Modifier.size(outerEmblemSize),
                     contentAlignment = Alignment.Center,
                 ) {
-                    PerfIcon(
-                        imageVector = PerfIcon.DarkMode,
-                        contentDescription = null,
-                        tint = moonlight,
-                        modifier = Modifier.size(44.dp),
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(28.dp))
-
-            // Current clock
-            Text(
-                text = currentClockText,
-                style = MaterialTheme.typography.displayLarge.copy(
-                    fontSize = 58.sp,
-                    fontWeight = FontWeight.Light,
-                    fontFeatureSettings = "tnum",
-                    letterSpacing = 2.sp,
-                ),
-                color = moonlight,
-                textAlign = TextAlign.Center,
-            )
-
-            Spacer(modifier = Modifier.height(18.dp))
-
-            // Primary prompt message
-            Text(
-                text = resources.getString(R.string.sleep_overlay_prompt),
-                style = MaterialTheme.typography.headlineSmall.copy(
-                    fontWeight = FontWeight.SemiBold,
-                    lineHeight = 32.sp,
-                ),
-                color = moonlight,
-                textAlign = TextAlign.Center,
-            )
-
-            Spacer(modifier = Modifier.height(32.dp))
-
-            // Frosted nocturnal glass info card
-            Surface(
-                modifier = Modifier
-                    .widthIn(max = 380.dp)
-                    .fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                color = Color(0xFF162044).copy(alpha = if (a11y.reduceTransparency) 0.96f else 0.72f),
-                border = BorderStroke(1.dp, moonlight.copy(alpha = 0.16f)),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 18.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = resources.getString(R.string.sleep_overlay_auto_exit_label),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = moonlightMuted,
-                        )
-                        Text(
-                            text = autoExitClockText,
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.Bold,
-                                fontFeatureSettings = "tnum",
-                            ),
-                            color = moonlight,
-                        )
-                    }
-
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(1.dp)
-                            .background(moonlight.copy(alpha = 0.10f)),
+                            .size(ringEmblemSize)
+                            .graphicsLayer {
+                                val scale = 0.92f + 0.14f * breathProgress
+                                scaleX = scale
+                                scaleY = scale
+                                alpha = 0.18f + 0.14f * breathProgress
+                            }
+                            .clip(CircleShape)
+                            .background(indigoGlow),
                     )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = resources.getString(R.string.sleep_overlay_remaining_label),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = moonlightMuted,
-                        )
-                        Text(
-                            text = remainingText,
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                fontFeatureSettings = "tnum",
+                    Box(
+                        modifier = Modifier
+                            .size(innerEmblemSize)
+                            .graphicsLayer {
+                                val scale = 0.96f + 0.08f * breathProgress
+                                scaleX = scale
+                                scaleY = scale
+                            }
+                            .clip(CircleShape)
+                            .background(indigoGlow.copy(alpha = 0.28f))
+                            .border(
+                                width = 1.dp,
+                                color = moonlight.copy(alpha = 0.24f),
+                                shape = CircleShape,
                             ),
-                            color = tealGlow,
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        PerfIcon(
+                            imageVector = PerfIcon.DarkMode,
+                            contentDescription = null,
+                            tint = moonlight,
+                            modifier = Modifier.size(moonIconSize),
                         )
                     }
+                }
 
-                    Surface(
-                        shape = CircleShape,
-                        color = moonlight.copy(alpha = 0.10f),
-                        modifier = Modifier.padding(top = 4.dp),
+                Spacer(modifier = Modifier.height(if (compactHeight) 14.dp else 28.dp))
+
+                // Current clock
+                Text(
+                    text = currentClockText,
+                    style = MaterialTheme.typography.displayLarge.copy(
+                        fontSize = clockFontSize,
+                        fontWeight = FontWeight.Light,
+                        fontFeatureSettings = "tnum",
+                        letterSpacing = 2.sp,
+                    ),
+                    color = moonlight,
+                    textAlign = TextAlign.Center,
+                )
+
+                Spacer(modifier = Modifier.height(if (compactHeight) 10.dp else 18.dp))
+
+                // Primary prompt message
+                Text(
+                    text = resources.getString(R.string.sleep_overlay_prompt),
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        lineHeight = 32.sp,
+                    ),
+                    color = moonlight,
+                    textAlign = TextAlign.Center,
+                )
+
+                Spacer(modifier = Modifier.height(if (compactHeight) 18.dp else 32.dp))
+
+                // Frosted nocturnal glass info card
+                Surface(
+                    modifier = Modifier
+                        .widthIn(max = 380.dp)
+                        .fillMaxWidth(),
+                    shape = RoundedCornerShape(24.dp),
+                    color = Color(0xFF162044).copy(alpha = if (a11y.reduceTransparency) 0.96f else 0.72f),
+                    border = BorderStroke(1.dp, moonlight.copy(alpha = 0.16f)),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 18.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        SleepOverlayKeyValueRow(
+                            label = resources.getString(R.string.sleep_overlay_auto_exit_label),
+                            value = autoExitClockText,
+                            labelColor = moonlightMuted,
+                            valueColor = moonlight,
+                            valueBold = true,
+                            stacked = stackInfoRows,
+                        )
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(moonlight.copy(alpha = 0.10f)),
+                        )
+
+                        SleepOverlayKeyValueRow(
+                            label = resources.getString(R.string.sleep_overlay_remaining_label),
+                            value = remainingText,
+                            labelColor = moonlightMuted,
+                            valueColor = tealGlow,
+                            valueBold = false,
+                            stacked = stackInfoRows,
+                        )
+
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = moonlight.copy(alpha = 0.10f),
+                            modifier = Modifier.padding(top = 4.dp),
                         ) {
-                            PerfIcon(
-                                imageVector = PerfIcon.Lock,
-                                contentDescription = null,
-                                tint = moonlightMuted,
-                                modifier = Modifier.size(14.dp),
-                            )
-                            Text(
-                                text = resources.getString(
-                                    if (allowPhoneCalls) {
-                                        R.string.sleep_overlay_calls_allowed_hint
-                                    } else {
-                                        R.string.sleep_overlay_full_lock_hint
-                                    },
-                                ),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = moonlightMuted,
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                PerfIcon(
+                                    imageVector = PerfIcon.Lock,
+                                    contentDescription = null,
+                                    tint = moonlightMuted,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text(
+                                    text = resources.getString(
+                                        if (allowPhoneCalls) {
+                                            R.string.sleep_overlay_calls_allowed_hint
+                                        } else {
+                                            R.string.sleep_overlay_full_lock_hint
+                                        },
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = moonlightMuted,
+                                )
+                            }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SleepOverlayKeyValueRow(
+    label: String,
+    value: String,
+    labelColor: Color,
+    valueColor: Color,
+    valueBold: Boolean,
+    stacked: Boolean,
+) {
+    val valueStyle = MaterialTheme.typography.titleMedium.copy(
+        fontWeight = if (valueBold) FontWeight.Bold else FontWeight.SemiBold,
+        fontFeatureSettings = "tnum",
+    )
+    if (stacked) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = labelColor,
+            )
+            Text(
+                text = value,
+                style = valueStyle,
+                color = valueColor,
+            )
+        }
+    } else {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = labelColor,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = value,
+                style = valueStyle,
+                color = valueColor,
+                maxLines = 1,
+            )
         }
     }
 }

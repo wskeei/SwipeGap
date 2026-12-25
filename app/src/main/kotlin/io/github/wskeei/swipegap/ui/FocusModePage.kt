@@ -9,11 +9,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
@@ -463,17 +467,21 @@ private fun FocusRuleCard(
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Text(
                             text = rule.name,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
                         if (rule.isQuickStart) {
-                            Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = pageResources.getString(R.string.i18n_pages_quick_start),
                                 style = MaterialTheme.typography.labelSmall,
@@ -481,7 +489,6 @@ private fun FocusRuleCard(
                             )
                         }
                         if (rule.isCurrentlyLocked) {
-                            Spacer(modifier = Modifier.width(8.dp))
                             Icon(
                                 PerfIcon.Lock,
                                 contentDescription = pageResources.getString(R.string.i18n_pages_locked),
@@ -489,7 +496,6 @@ private fun FocusRuleCard(
                             )
                         }
                         if (!rule.isQuickStart && rule.isActiveNow()) {
-                            Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = pageResources.getString(R.string.i18n_pages_in_progress),
                                 style = MaterialTheme.typography.labelSmall,
@@ -605,6 +611,9 @@ private fun QuickStartSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .imePadding()
+                .navigationBarsPadding()
                 .padding(16.dp)
         ) {
             Text(
@@ -758,6 +767,9 @@ private fun RuleEditorSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .imePadding()
+                .navigationBarsPadding()
                 .padding(16.dp)
         ) {
             Text(
@@ -1121,11 +1133,14 @@ private fun LockRuleSheet(
     val pageResources = androidx.compose.ui.platform.LocalResources.current
     LiquidGlassModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState()
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .imePadding()
+                .navigationBarsPadding()
                 .padding(16.dp)
         ) {
             Text(

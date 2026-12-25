@@ -238,4 +238,34 @@ class DigitalSelfDisciplineReviewPresentationTest {
         assertEquals(6, single.points.indexOfFirst { it.value != null })
         assertEquals(1.0, single.points.last().value)
     }
+
+    @Test
+    fun ticksKeepSampleIndicesEvenWhenLabelsRepeat() {
+        val points = List(8) {
+            DigitalSelfDisciplineReviewPresentation.TrendPoint("12-20 09:00", null, 0, it.toLong())
+        }
+        with(DigitalSelfDisciplineReviewPresentation) {
+            val ticks = xAxisTicks(points, maxLabels = 4)
+            assertEquals(listOf(0, 2, 5, 7), ticks.map { it.index })
+            assertEquals(List(4) { "09:00" }, ticks.map { it.label })
+            assertEquals("12-20 09:00", xAxisTicks(points, compactSameDay = false).first().label)
+            assertEquals(listOf("12-20 09:00"), xAxisLabels(points))
+            assertEquals(6, xAxisTicks(points).size)
+            assertTrue(xAxisTicks(emptyList()).isEmpty())
+            assertTrue(xAxisTicks(points, 0).isEmpty())
+            assertEquals(listOf(0), xAxisTicks(points, 1).map { it.index })
+        }
+    }
+
+    @Test
+    fun ticksCompactOnlyMatchingDatedTimes() {
+        fun labels(vararg raw: String): List<String> {
+            val points = raw.map { DigitalSelfDisciplineReviewPresentation.TrendPoint(it, null, 0, 0L) }
+            return DigitalSelfDisciplineReviewPresentation.xAxisTicks(points).map { it.label }
+        }
+        assertEquals(listOf("09:00", "17:30"), labels("12-20 09:00", "12-20 17:30"))
+        assertEquals(listOf("12-20 23:00", "12-21 01:00"), labels("12-20 23:00", "12-21 01:00"))
+        assertEquals(listOf("12-20"), labels("12-20"))
+        assertEquals(listOf("12-20 total"), labels("12-20 total"))
+    }
 }

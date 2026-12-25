@@ -16,6 +16,18 @@ internal fun parseTimeOrNull(value: String): LocalTime? {
     return LocalTime.of(hour, minute)
 }
 
+internal fun formatScheduleTimeRange(startTime: String, endTime: String): String {
+    val start = parseTimeOrNull(startTime)
+    val end = parseTimeOrNull(endTime)
+    if (start != null && end != null) {
+        if (start == end) return localizedCoreText(R.string.i18n_core_all_day)
+        if (start > end) {
+            return "$startTime - ${localizedCoreText(R.string.i18n_core_next_day_time, endTime)}"
+        }
+    }
+    return "$startTime - $endTime"
+}
+
 internal fun parseWeekdays(value: String): List<Int> =
     value.split(',').mapNotNull { it.trim().toIntOrNull() }
 

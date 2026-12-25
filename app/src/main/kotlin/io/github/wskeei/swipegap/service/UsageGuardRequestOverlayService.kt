@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -95,6 +96,7 @@ import io.github.wskeei.swipegap.ui.component.OverlayDailyCountText
 import io.github.wskeei.swipegap.ui.component.OverlayAppIdentityHeader
 import io.github.wskeei.swipegap.ui.component.OverlayDesignPolicy
 import io.github.wskeei.swipegap.ui.component.OverlayInsetPanel
+import io.github.wskeei.swipegap.ui.component.OverlayMessageBanner
 import io.github.wskeei.swipegap.ui.component.OverlayStatusPill
 import io.github.wskeei.swipegap.ui.component.PerfIcon
 import io.github.wskeei.swipegap.ui.component.SelfControlElapsedCard
@@ -115,8 +117,8 @@ import io.github.wskeei.swipegap.util.UsageGuardPolicy
 import io.github.wskeei.swipegap.util.UsageGuardQuotaPolicy
 import io.github.wskeei.swipegap.util.UsageGuardRequestWindowPolicy
 import io.github.wskeei.swipegap.util.UsageGuardUiStatePolicy
+import io.github.wskeei.swipegap.data.formatScheduleTimeRange
 import io.github.wskeei.swipegap.data.formatWeekdays
-import io.github.wskeei.swipegap.data.parseTimeOrNull
 import io.github.wskeei.swipegap.data.parseWeekdays
 import java.time.Instant
 import java.time.format.DateTimeFormatter
@@ -772,10 +774,10 @@ private fun UsageGuardRequestContent(
                     if (windowStatus != null && windowStatus.isRestricted && windowStatus.isAllowed) {
                         windowStatus.activeWindow?.let { active ->
                             val (posBg, posFg) = overlaySemanticPositiveContainer()
-                            OverlayStatusPill(
+                            OverlayMessageBanner(
                                 text = app.getString(
                                     R.string.i18n_overlay_usage_window_open_pill,
-                                    "${active.startTime}-${active.endTime}",
+                                    formatScheduleTimeRange(active.startTime, active.endTime),
                                 ),
                                 containerColor = posBg,
                                 contentColor = posFg,
@@ -814,14 +816,15 @@ private fun UsageGuardRequestContent(
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(app.getString(R.string.i18n_overlay_choose_tags), style = MaterialTheme.typography.titleSmall)
+                                Text(app.getString(R.string.i18n_overlay_choose_tags), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                                 Text(
                                     text = if (selectedTags.isEmpty()) app.getString(R.string.i18n_overlay_required) else app.getString(R.string.i18n_overlay_selected, selectedTags.size.toString()),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = if (selectedTags.isEmpty()) cs.onSurfaceVariant else cs.primary,
+                                    maxLines = 1,
                                 )
                             }
 
@@ -914,12 +917,17 @@ private fun UsageGuardRequestContent(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Row(
+                            FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                itemVerticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(app.getString(R.string.i18n_overlay_why_open_this_app), style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    text = app.getString(R.string.i18n_overlay_why_open_this_app),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
                                 val (statusBg, statusFg) = if (reasonProgress.satisfied) {
                                     overlaySemanticPositiveContainer()
                                 } else {
@@ -934,6 +942,7 @@ private fun UsageGuardRequestContent(
                                     containerColor = statusBg,
                                     contentColor = statusFg,
                                     leadingIcon = if (reasonProgress.satisfied) PerfIcon.Check else null,
+                                    maxLines = 2,
                                 )
                             }
 
@@ -993,10 +1002,10 @@ private fun UsageGuardRequestContent(
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(app.getString(R.string.i18n_overlay_requested_time), style = MaterialTheme.typography.titleSmall)
+                                Text(app.getString(R.string.i18n_overlay_requested_time), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                                 effectiveRequestedDurationMinutes?.let { minutes ->
                                     Text(
                                         text = app.getString(R.string.i18n_overlay_min, minutes.toString()),
@@ -1005,6 +1014,7 @@ private fun UsageGuardRequestContent(
                                             fontFeatureSettings = "tnum",
                                         ),
                                         color = cs.primary,
+                                        maxLines = 1,
                                     )
                                 }
                             }
@@ -1087,7 +1097,7 @@ private fun UsageGuardRequestContent(
 
                     // Inline validation or submission error banner near the submit button
                     (submitError ?: inlineValidationHint)?.let { errorMessage ->
-                        OverlayStatusPill(
+                        OverlayMessageBanner(
                             text = errorMessage,
                             containerColor = cs.errorContainer,
                             contentColor = cs.onErrorContainer,
@@ -1143,7 +1153,7 @@ private fun UsageGuardRequestContent(
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(50.dp),
+                                .heightIn(min = 50.dp),
                         ) {
                             if (isSubmitting) {
                                 Text(app.getString(R.string.i18n_overlay_saving))
@@ -1157,7 +1167,7 @@ private fun UsageGuardRequestContent(
                             onClick = { onCancel(true) },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(46.dp),
+                                .heightIn(min = 46.dp),
                         ) {
                             if (isRuleRequest) {
                                 Text(app.getString(R.string.i18n_overlay_rule_request_cancel_keep_blocking))
@@ -1192,12 +1202,13 @@ private fun UsageQuotaStatusPanel(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = app.getString(R.string.i18n_overlay_usage_quota_panel_title),
                     style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.weight(1f),
                 )
                 Text(
                     text = app.getString(R.string.i18n_overlay_usage_quota_reset_tomorrow),
@@ -1287,7 +1298,7 @@ private fun UsageQuotaExhaustedPanel(
         onClick = onDismiss,
         modifier = Modifier
             .fillMaxWidth()
-            .height(50.dp),
+            .heightIn(min = 50.dp),
     ) {
         Text(
             if (isRuleRequest) {
@@ -1355,7 +1366,7 @@ private fun UsageWindowBlockedPanel(
             )
             windowStatus.nextAllowedAtEpochMs?.let { nextMs ->
                 val (warnBg, warnFg) = overlaySemanticWarningContainer()
-                OverlayStatusPill(
+                OverlayMessageBanner(
                     text = app.getString(
                         R.string.i18n_overlay_usage_window_next_open,
                         formatOverlayNextAllowedTime(nextMs, nowEpochMs),
@@ -1373,13 +1384,7 @@ private fun UsageWindowBlockedPanel(
                         color = cs.onSurfaceVariant,
                     )
                     windowStatus.configuredWindows.forEach { window ->
-                        val start = parseTimeOrNull(window.startTime)
-                        val end = parseTimeOrNull(window.endTime)
-                        val range = if (start != null && end != null && start > end) {
-                            "${window.startTime} - ${app.getString(R.string.i18n_overlay_usage_window_tomorrow, window.endTime)}"
-                        } else {
-                            "${window.startTime} - ${window.endTime}"
-                        }
+                        val range = formatScheduleTimeRange(window.startTime, window.endTime)
                         val days = formatWeekdays(parseWeekdays(window.daysOfWeek))
                         Text(
                             text = "$range · $days",
@@ -1396,7 +1401,7 @@ private fun UsageWindowBlockedPanel(
         onClick = onDismiss,
         modifier = Modifier
             .fillMaxWidth()
-            .height(50.dp),
+            .heightIn(min = 50.dp),
     ) {
         Text(app.getString(R.string.i18n_overlay_return_to_home))
     }

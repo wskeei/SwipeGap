@@ -50,6 +50,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -579,35 +580,35 @@ private fun HeroOverviewCard(
                         ),
                         style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
 
-            if (fontScale >= 1.5f) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    guardedHeadline(Modifier.fillMaxWidth())
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                    requestsHeadline(Modifier.fillMaxWidth())
-                }
-            } else {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(IntrinsicSize.Min),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    guardedHeadline(Modifier.weight(1.15f))
-                    Box(
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                if (maxWidth < 310.dp || fontScale >= 1.35f) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        guardedHeadline(Modifier.fillMaxWidth())
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        requestsHeadline(Modifier.fillMaxWidth())
+                    }
+                } else {
+                    Row(
                         modifier = Modifier
-                            .fillMaxHeight()
-                            .padding(vertical = 4.dp)
-                            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                            .size(width = 1.dp, height = 44.dp),
-                    )
-                    requestsHeadline(Modifier.weight(1f))
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Min),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        guardedHeadline(Modifier.weight(1.1f))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .padding(vertical = 4.dp)
+                                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                                .size(width = 1.dp, height = 44.dp),
+                        )
+                        requestsHeadline(Modifier.weight(1f))
+                    }
                 }
             }
 
@@ -637,22 +638,24 @@ private fun HeroOverviewCard(
                 }
             }
 
-            // 3 clickable breakdown pills (Blocks, Cancellations, Auto actions)
+            // 3 clickable breakdown pills (width-aware reflow so counts & percentages never ellipsize)
+            val blocksValue = "${metrics.interceptCount}"
+            val cancelValue = if (metrics.resistRateText != "—") {
+                "${metrics.resistedCount} · ${metrics.resistRateText}"
+            } else {
+                "${metrics.resistedCount}"
+            }
+            val autoValue = autoCount?.toString() ?: "—"
             val blocksCell: @Composable (Modifier) -> Unit = { m ->
                 HeroSubMetricTile(
                     accent = palette.intercept,
                     label = homeResources.getString(R.string.i18n_home_blocks_alt),
-                    value = "${metrics.interceptCount}",
+                    value = blocksValue,
                     onClick = onOpenBlocks,
                     modifier = m,
                 )
             }
             val cancelCell: @Composable (Modifier) -> Unit = { m ->
-                val cancelValue = if (metrics.resistRateText != "—") {
-                    "${metrics.resistedCount} · ${metrics.resistRateText}"
-                } else {
-                    "${metrics.resistedCount}"
-                }
                 HeroSubMetricTile(
                     accent = palette.resist,
                     label = homeResources.getString(R.string.i18n_home_times_you_stepped_away),
@@ -665,28 +668,63 @@ private fun HeroOverviewCard(
                 HeroSubMetricTile(
                     accent = palette.warning,
                     label = HomePhrase.AUTO.text(),
-                    value = autoCount?.toString() ?: "—",
+                    value = autoValue,
                     onClick = onOpenAutoActions,
                     modifier = m,
                 )
             }
 
-            if (fontScale >= 1.45f) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    blocksCell(Modifier.fillMaxWidth())
-                    cancelCell(Modifier.fillMaxWidth())
-                    autoCell(Modifier.fillMaxWidth())
+            val density = LocalDensity.current
+            val textMeasurer = rememberTextMeasurer()
+            val tileValStyle = MaterialTheme.typography.titleMedium.copy(
+                fontWeight = FontWeight.SemiBold,
+                fontFeatureSettings = "tnum",
+            )
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val availPx = with(density) { maxWidth.toPx() }
+                val gapPx = with(density) { 8.dp.toPx() }
+                val padPx = with(density) { 20.dp.toPx() }
+                val threeColInnerPx = ((availPx - gapPx * 2f) / 3f - padPx).coerceAtLeast(0f)
+                val twoColInnerPx = ((availPx - gapPx) / 2f - padPx).coerceAtLeast(0f)
+                val maxValPx = listOf(blocksValue, cancelValue, autoValue).maxOf {
+                    textMeasurer.measure(it, style = tileValStyle, maxLines = 1).size.width.toFloat()
                 }
-            } else {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(IntrinsicSize.Min),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    blocksCell(Modifier.weight(1f).fillMaxHeight())
-                    cancelCell(Modifier.weight(1f).fillMaxHeight())
-                    autoCell(Modifier.weight(1f).fillMaxHeight())
+                when {
+                    fontScale <= 1.25f && maxValPx <= threeColInnerPx -> {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Min),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            blocksCell(Modifier.weight(1f).fillMaxHeight())
+                            cancelCell(Modifier.weight(1f).fillMaxHeight())
+                            autoCell(Modifier.weight(1f).fillMaxHeight())
+                        }
+                    }
+
+                    fontScale < 1.5f && maxValPx <= twoColInnerPx -> {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(IntrinsicSize.Min),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                blocksCell(Modifier.weight(1f).fillMaxHeight())
+                                cancelCell(Modifier.weight(1f).fillMaxHeight())
+                            }
+                            autoCell(Modifier.fillMaxWidth())
+                        }
+                    }
+
+                    else -> {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            blocksCell(Modifier.fillMaxWidth())
+                            cancelCell(Modifier.fillMaxWidth())
+                            autoCell(Modifier.fillMaxWidth())
+                        }
+                    }
                 }
             }
         }
@@ -728,7 +766,7 @@ private fun HeroSubMetricTile(
                     text = label,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -737,8 +775,6 @@ private fun HeroSubMetricTile(
                 style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -1017,8 +1053,6 @@ private fun AverageComparisonRow(
                 style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
             if (hasComparison) {
                 FlowRow(
@@ -1027,7 +1061,7 @@ private fun AverageComparisonRow(
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     Surface(
-                        shape = CircleShape,
+                        shape = RoundedCornerShape(12.dp),
                         color = deltaContainer,
                     ) {
                         Text(
@@ -1035,7 +1069,6 @@ private fun AverageComparisonRow(
                             style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                             fontWeight = FontWeight.SemiBold,
                             color = deltaTint,
-                            maxLines = 1,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                         )
                     }
@@ -1046,7 +1079,6 @@ private fun AverageComparisonRow(
                         ),
                         style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
                     )
                 }
             } else {
@@ -1054,7 +1086,6 @@ private fun AverageComparisonRow(
                     text = homeResources.getString(R.string.i18n_home_no_comparable_previous_sample),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
                 )
             }
         }
@@ -1071,69 +1102,66 @@ private fun AverageComparisonRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        if (fontScale >= 1.45f) {
+        BoxWithConstraints(modifier = Modifier.weight(1f)) {
+            val stackValues = maxWidth < 310.dp || fontScale >= 1.25f
             Column(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(accent),
-                    )
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
+                if (stackValues) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(accent),
+                        )
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    valueBlock(Alignment.Start)
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(accent),
+                            )
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        valueBlock(Alignment.End)
+                    }
                 }
-                valueBlock(Alignment.Start)
                 Text(
                     text = sampleCaption,
                     style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-        } else {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(accent),
-                    )
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Text(
-                    text = sampleCaption,
-                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(start = 14.dp),
-                )
-            }
-            valueBlock(Alignment.End)
         }
         PerfIcon(
             imageVector = PerfIcon.KeyboardArrowRight,

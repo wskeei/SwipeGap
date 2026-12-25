@@ -6,6 +6,8 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,7 +34,9 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -165,9 +169,11 @@ fun DigitalSelfDisciplineTrendChart(
             )
         }
 
-        Row(
+        @OptIn(ExperimentalLayoutApi::class)
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
                 text = pageResources.getString(
@@ -327,27 +333,50 @@ fun DigitalSelfDisciplineTrendChart(
             fontScale >= 1.2f -> 4
             else -> 6
         }
-        val labels = DigitalSelfDisciplineReviewPresentation.xAxisLabels(
-            presentation.points,
-            maxLabels = maxAxisLabels,
+        val axisTicks = remember(presentation.points, maxAxisLabels) {
+            DigitalSelfDisciplineReviewPresentation.xAxisTicks(
+                points = presentation.points,
+                maxLabels = maxAxisLabels,
+                compactSameDay = true,
+            )
+        }
+        val axisLabelStyle = MaterialTheme.typography.labelSmall.copy(
+            fontFeatureSettings = "tnum",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Row(
+        val axisMeasurer = rememberTextMeasurer()
+        val axisDensity = LocalDensity.current
+        val axisHeightDp = remember(axisLabelStyle, axisDensity) {
+            val h = axisMeasurer.measure("00:00", style = axisLabelStyle, maxLines = 1).size.height
+            with(axisDensity) { h.toDp() } + 4.dp
+        }
+        Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 4.dp),
-            horizontalArrangement = if (labels.size == 1) Arrangement.Center else Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+                .height(axisHeightDp)
+                .semantics {
+                    contentDescription = axisTicks.map { presentation.points[it.index].label }.joinToString(", ")
+                },
         ) {
-            labels.forEach { label ->
-                Text(
-                    text = label,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            val pointsCount = presentation.points.size
+            if (pointsCount <= 0 || axisTicks.isEmpty()) return@Canvas
+            val padX = 14.dp.toPx()
+            val usableW = (size.width - padX * 2).coerceAtLeast(1f)
+            val minGapPx = 6.dp.toPx()
+            fun xFor(index: Int): Float = if (pointsCount <= 1) {
+                size.width / 2f
+            } else {
+                padX + usableW * (index.toFloat() / (pointsCount - 1))
+            }
+            var lastRight = Float.NEGATIVE_INFINITY
+            axisTicks.forEach { tick ->
+                val measured = axisMeasurer.measure(tick.label, style = axisLabelStyle, maxLines = 1)
+                val x = (xFor(tick.index) - measured.size.width / 2f)
+                    .coerceIn(0f, (size.width - measured.size.width).coerceAtLeast(0f))
+                if (x >= lastRight + minGapPx || lastRight == Float.NEGATIVE_INFINITY) {
+                    drawText(measured, topLeft = Offset(x, 2.dp.toPx()))
+                    lastRight = x + measured.size.width
+                }
             }
         }
 

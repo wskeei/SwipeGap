@@ -57,6 +57,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
@@ -264,6 +265,10 @@ private fun LiquidGlassFloatingTabBar(
     val innerPadding = 5.dp
     val activeIndex = if (isScrubbing) scrub.previewIndex else selectedIndex
 
+    val barHeightDp = remember(density.fontScale) {
+        if (density.fontScale > 1.25f) 70.dp else 62.dp
+    }
+    val barHeightValue = barHeightDp.value
     val navBarBottomDp = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
     Box(
         modifier = Modifier.fillMaxWidth(),
@@ -272,7 +277,7 @@ private fun LiquidGlassFloatingTabBar(
         // Progressive blur scroll-edge veil aligned cleanly with gesture & 3-button navigation insets
         LiquidGlassScrollEdge(
             fromTop = false,
-            height = navBarBottomDp + if (effectiveMinimized) 74.dp else 90.dp,
+            height = navBarBottomDp + if (effectiveMinimized) 74.dp else (barHeightDp + 28.dp),
             intensity = if (effectiveMinimized) 0.78f else 0.92f,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
@@ -284,9 +289,9 @@ private fun LiquidGlassFloatingTabBar(
                 .padding(top = 4.dp, bottom = 10.dp)
                 .widthIn(max = 420.dp)
                 .fillMaxWidth()
-                .height(62.dp)
+                .height(barHeightDp)
                 .graphicsLayer {
-                    val compressedHeight = 1f - (10f / 62f) * minimizedFraction
+                    val compressedHeight = 1f - (10f / barHeightValue) * minimizedFraction
                     scaleX = 1f - 0.06f * minimizedFraction
                     scaleY = scaleX * compressedHeight
                     translationY = 9.dp.toPx() * minimizedFraction
@@ -377,7 +382,7 @@ private fun LiquidGlassFloatingTabBar(
                                 .graphicsLayer {
                                     scaleX = itemScale
                                     // Keep icons and labels in proportion while the capsule compresses.
-                                    scaleY = itemScale / (1f - (10f / 62f) * minimizedFraction)
+                                    scaleY = itemScale / (1f - (10f / barHeightValue) * minimizedFraction)
                                 }
                                 .clip(CircleShape)
                                 .testTag("swipegap_tab_${itemPage.navItem.key}")
@@ -415,6 +420,9 @@ private fun LiquidGlassFloatingTabBar(
                                 ),
                                 color = { contentColor.copy(alpha = contentColor.alpha * labelAlpha) },
                                 maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 4.dp),
                             )
                         }
                     }

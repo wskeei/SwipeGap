@@ -190,4 +190,20 @@ class UsageGuardReviewPolicyTest {
         assertEquals(listOf("Chat", "Chat · Feed"), summary.topApps.map { it.label })
         assertEquals(10, summary.totalRequestedMinutes)
     }
+
+    @Test
+    fun aggregateDurationDropsSecondsOnlyFromAnHourOnward() {
+        for (seconds in listOf(-1L, 0L, 59L, 60L, 3_599L)) {
+            assertEquals(
+                UsageGuardReviewPolicy.formatUsedDuration(seconds),
+                UsageGuardReviewPolicy.formatAggregateDuration(seconds),
+            )
+        }
+        assertEquals("1小时 0分", UsageGuardReviewPolicy.formatAggregateDuration(3_600L))
+        assertEquals("10小时 1分", UsageGuardReviewPolicy.formatAggregateDuration(36_090L))
+        assertEquals("23小时 59分", UsageGuardReviewPolicy.formatAggregateDuration(86_399L))
+        assertEquals("1天 0小时", UsageGuardReviewPolicy.formatAggregateDuration(86_400L))
+        assertEquals("1天 1小时", UsageGuardReviewPolicy.formatAggregateDuration(90_059L))
+        assertEquals("600 分 30 秒", UsageGuardReviewPolicy.formatUsedDuration(36_030L))
+    }
 }

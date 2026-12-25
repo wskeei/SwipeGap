@@ -77,7 +77,7 @@ fun LiquidGlassLargeTitle(
         style = MaterialTheme.typography.displaySmall,
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.onBackground,
-        maxLines = 1,
+        maxLines = 2,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier
             .fillMaxWidth()

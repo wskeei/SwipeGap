@@ -3,6 +3,7 @@ package io.github.wskeei.swipegap.ui.component
 import io.github.wskeei.swipegap.app
 import io.github.wskeei.swipegap.R
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,8 +18,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import io.github.wskeei.swipegap.util.SelfControlElapsedPolicy
@@ -66,13 +68,14 @@ fun SelfControlElapsedCard(
             SelfControlElapsedPolicy.ElapsedState.NoHistory -> {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = copy.title,
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
                     )
                     OverlayStatusPill(
                         text = app.getString(R.string.i18n_overlay_first_record),
@@ -190,42 +193,87 @@ private fun RunningElapsedContent(
         OverlayDesignPolicy.formatCompactTimestamp(state.anchorAtEpochMs, nowEpochMs)
     }
 
+    val anchorCaption = "${if (state.firstOccurrence) copy.firstTimeLabel else copy.previousTimeLabel} $compactAnchor"
+    val elapsedText = SelfControlElapsedPolicy.formatElapsed(
+        anchorAtEpochMs = state.anchorAtEpochMs,
+        nowEpochMs = nowEpochMs,
+    )
+    val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val titleStyle = MaterialTheme.typography.labelMedium
+    val captionStyle = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
+    val largeClockStyle = MaterialTheme.typography.headlineLarge.copy(
+        fontWeight = FontWeight.Bold,
+        fontFeatureSettings = "tnum",
+    )
+    val mediumClockStyle = MaterialTheme.typography.headlineMedium.copy(
+        fontWeight = FontWeight.Bold,
+        fontFeatureSettings = "tnum",
+    )
+    val compactClockStyle = MaterialTheme.typography.titleLarge.copy(
+        fontWeight = FontWeight.Bold,
+        fontFeatureSettings = "tnum",
+    )
+
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = copy.title,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = "${if (state.firstOccurrence) copy.firstTimeLabel else copy.previousTimeLabel} $compactAnchor",
-                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val availPx = with(density) { maxWidth.toPx() }
+            val gapPx = with(density) { 10.dp.toPx() }
+            val titleW = textMeasurer.measure(copy.title, style = titleStyle, maxLines = 1).size.width.toFloat()
+            val captionW = textMeasurer.measure(anchorCaption, style = captionStyle, maxLines = 1).size.width.toFloat()
+
+            if (titleW + captionW + gapPx <= availPx) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = copy.title,
+                        style = titleStyle,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = anchorCaption,
+                        style = captionStyle,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = copy.title,
+                        style = titleStyle,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = anchorCaption,
+                        style = captionStyle,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         }
 
-        Text(
-            text = SelfControlElapsedPolicy.formatElapsed(
-                anchorAtEpochMs = state.anchorAtEpochMs,
-                nowEpochMs = nowEpochMs,
-            ),
-            style = MaterialTheme.typography.headlineLarge.copy(
-                fontWeight = FontWeight.Bold,
-                fontFeatureSettings = "tnum",
-            ),
-            color = MaterialTheme.colorScheme.onSurface,
-        )
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val availPx = with(density) { maxWidth.toPx() }
+            val clockStyle = when {
+                textMeasurer.measure(elapsedText, style = largeClockStyle, maxLines = 1).size.width <= availPx -> largeClockStyle
+                textMeasurer.measure(elapsedText, style = mediumClockStyle, maxLines = 1).size.width <= availPx -> mediumClockStyle
+                else -> compactClockStyle
+            }
+            Text(
+                text = elapsedText,
+                style = clockStyle,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
 
         Text(
             text = if (state.firstOccurrence) copy.firstSupportingText else copy.supportingText,

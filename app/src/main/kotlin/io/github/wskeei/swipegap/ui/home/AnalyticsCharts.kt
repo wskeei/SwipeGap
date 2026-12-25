@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -57,7 +58,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -229,15 +232,24 @@ internal fun RhythmGroupedBarChart(
 
         val highlightTrack = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
         val mutedBar = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+        val yTickStyle = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
+        val yTextMeasurer = rememberTextMeasurer()
+        val yDensity = LocalDensity.current
+        val yAxisWidthDp = remember(yTickTop, yTickMid, yTickStyle, yDensity) {
+            val widestPx = listOf("$yTickTop", "$yTickMid", "0").maxOf {
+                yTextMeasurer.measure(it, style = yTickStyle, maxLines = 1).size.width
+            }
+            maxOf(28.dp, with(yDensity) { widestPx.toDp() } + 4.dp)
+        }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.Top,
         ) {
-            // Left Y-axis numeric ticks
+            // Left Y-axis numeric ticks (measured so large counts / large fonts never clip)
             Column(
                 modifier = Modifier
-                    .width(28.dp)
+                    .widthIn(min = yAxisWidthDp)
                     .height(168.dp)
                     .padding(vertical = 4.dp),
                 verticalArrangement = Arrangement.SpaceBetween,
@@ -245,19 +257,19 @@ internal fun RhythmGroupedBarChart(
             ) {
                 Text(
                     text = "$yTickTop",
-                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    style = yTickStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                 )
                 Text(
                     text = "$yTickMid",
-                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    style = yTickStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                 )
                 Text(
                     text = "0",
-                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    style = yTickStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                 )
@@ -651,10 +663,12 @@ internal fun RhythmLineTrendChart(
             )
         }
 
-        Row(
+        @OptIn(ExperimentalLayoutApi::class)
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = homeResources.getString(
@@ -811,24 +825,50 @@ internal fun RhythmLineTrendChart(
         }
 
         val maxAxisLabels = if (fontScale >= 1.5f) 3 else 4
-        val labels = DigitalSelfDisciplineReviewPresentation
-            .xAxisLabels(presentation.points, maxLabels = maxAxisLabels)
-            .map(::compactTrendAxisLabel)
-        Row(
+        val axisTicks = remember(presentation.points, maxAxisLabels) {
+            DigitalSelfDisciplineReviewPresentation.xAxisTicks(
+                points = presentation.points,
+                maxLabels = maxAxisLabels,
+                compactSameDay = true,
+            )
+        }
+        val xTickStyle = MaterialTheme.typography.labelSmall.copy(
+            fontFeatureSettings = "tnum",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        val xTextMeasurer = rememberTextMeasurer()
+        val xDensity = LocalDensity.current
+        val xAxisHeightDp = remember(xTickStyle, xDensity) {
+            val h = xTextMeasurer.measure("00:00", style = xTickStyle, maxLines = 1).size.height
+            with(xDensity) { h.toDp() } + 4.dp
+        }
+        Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 4.dp),
-            horizontalArrangement = if (labels.size == 1) Arrangement.Center else Arrangement.SpaceBetween,
+                .height(xAxisHeightDp)
+                .semantics {
+                    contentDescription = axisTicks.map { presentation.points[it.index].label }.joinToString(", ")
+                },
         ) {
-            labels.forEach { label ->
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            val pointsCount = presentation.points.size
+            if (pointsCount <= 0 || axisTicks.isEmpty()) return@Canvas
+            val padX = 12.dp.toPx()
+            val usableW = (size.width - padX * 2).coerceAtLeast(1f)
+            val minGapPx = 6.dp.toPx()
+            fun xFor(index: Int): Float = if (pointsCount <= 1) {
+                size.width / 2f
+            } else {
+                padX + usableW * (index.toFloat() / (pointsCount - 1))
+            }
+            var lastRight = Float.NEGATIVE_INFINITY
+            axisTicks.forEach { tick ->
+                val measured = xTextMeasurer.measure(tick.label, style = xTickStyle, maxLines = 1)
+                val x = (xFor(tick.index) - measured.size.width / 2f)
+                    .coerceIn(0f, (size.width - measured.size.width).coerceAtLeast(0f))
+                if (x >= lastRight + minGapPx || lastRight == Float.NEGATIVE_INFINITY) {
+                    drawText(measured, topLeft = Offset(x, 2.dp.toPx()))
+                    lastRight = x + measured.size.width
+                }
             }
         }
 
@@ -968,9 +1008,11 @@ internal fun BreakdownDonutSection(
                 )
                 if (selectedSlice != null) {
                     val sliceColor = palette.sliceColors[selectedSlice.accent] ?: palette.request
-                    Row(
-                        verticalAlignment = Alignment.Bottom,
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        itemVerticalAlignment = Alignment.Bottom,
                     ) {
                         Text(
                             text = selectedSlice.shareText,
@@ -1208,17 +1250,6 @@ private fun TrendSummaryCell(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-    }
-}
-
-private fun compactTrendAxisLabel(raw: String): String {
-    val trimmed = raw.trim()
-    val spaceIdx = trimmed.indexOf(' ')
-    // In Today view, trend labels have format "MM-dd HH:mm"; show compact "HH:mm" on the axis.
-    return if (spaceIdx > 0 && spaceIdx < trimmed.lastIndex) {
-        trimmed.substring(spaceIdx + 1)
-    } else {
-        trimmed
     }
 }
 

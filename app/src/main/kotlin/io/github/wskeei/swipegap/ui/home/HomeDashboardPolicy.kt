@@ -376,7 +376,7 @@ object HomeDashboardPolicy {
             longestBlockText = formatDuration(interceptSummary.intervalStats.maxMs),
             installEventCount = installEventCount?.coerceAtLeast(0),
             totalRequestedMinutes = usageSummary.usageDetails?.totalRequestedMinutes ?: 0L,
-            totalUsedDurationText = grantSeconds?.let { UsageGuardReviewPolicy.formatUsedDuration(it) } ?: "—",
+            totalUsedDurationText = grantSeconds?.let { UsageGuardReviewPolicy.formatAggregateDuration(it) } ?: "—",
             averageRatioText = formatRatio(usageSummary.ratioStats?.average),
             ratioDeltaText = formatRatioDelta(ratioDelta),
             ratioDeltaPositive = ratioDelta?.let { if (it == 0.0) null else it > 0.0 },

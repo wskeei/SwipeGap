@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.LocalContentColor
@@ -212,6 +213,7 @@ fun LiquidGlassChip(
     enabled: Boolean = true,
     playHaptic: Boolean = true,
     leadingIcon: (@Composable () -> Unit)? = null,
+    maxLines: Int = 1,
 ) {
     val palette = LocalLiquidGlassPalette.current
     val a11y = LocalLiquidGlassAccessibility.current
@@ -246,6 +248,7 @@ fun LiquidGlassChip(
         label = "glass_chip_fg",
     )
 
+    val chipShape = if (maxLines > 1) RoundedCornerShape(16.dp) else CircleShape
     Row(
         modifier = modifier
             .heightIn(min = 34.dp)
@@ -254,7 +257,7 @@ fun LiquidGlassChip(
                 scaleY = scale
                 alpha = if (enabled) 1f else 0.45f
             }
-            .clip(CircleShape)
+            .clip(chipShape)
             .background(bgColor)
             .border(
                 border = BorderStroke(
@@ -265,7 +268,7 @@ fun LiquidGlassChip(
                         palette.cardHairlineBorder
                     },
                 ),
-                shape = CircleShape,
+                shape = chipShape,
             )
             .semantics { this.selected = selected }
             .clickable(
@@ -294,7 +297,7 @@ fun LiquidGlassChip(
             style = MaterialTheme.typography.labelLarge,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             color = textColor,
-            maxLines = 1,
+            maxLines = maxLines,
             overflow = TextOverflow.Ellipsis,
         )
     }

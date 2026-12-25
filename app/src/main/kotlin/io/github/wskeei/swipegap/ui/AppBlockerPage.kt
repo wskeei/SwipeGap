@@ -97,6 +97,7 @@ import io.github.wskeei.swipegap.ui.style.itemHorizontalPadding
 import io.github.wskeei.swipegap.util.AppBlockerAnalyticsPolicy
 import io.github.wskeei.swipegap.util.AppBlockerDecisionPolicy
 import io.github.wskeei.swipegap.util.DigitalSelfDisciplineReviewPolicy
+import io.github.wskeei.swipegap.util.LockRemainingFormatter
 import io.github.wskeei.swipegap.util.appInfoMapFlow
 import kotlinx.serialization.Serializable
 
@@ -580,6 +581,7 @@ private fun BlockerCenteredSlot(content: @Composable () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AppBlockerHeroCard(
     activeGroupCount: Int,
@@ -636,9 +638,9 @@ private fun AppBlockerHeroCard(
                 }
             }
 
-            Row(
+            FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 OverlayStatusPill(
                     text = resources.getString(R.string.app_blocker_hero_active_groups, activeGroupCount),
@@ -655,16 +657,9 @@ private fun AppBlockerHeroCard(
             }
 
             if (globalLock != null && globalLock.isCurrentlyLocked) {
-                val remainingMinutes = ((globalLock.lockEndTime - System.currentTimeMillis()) / 60000).coerceAtLeast(0)
-                val remainingStr = if (remainingMinutes >= 60) {
-                    resources.getString(
-                        R.string.i18n_pages_h_min,
-                        (remainingMinutes / 60).toString(),
-                        (remainingMinutes % 60).toString(),
-                    )
-                } else {
-                    resources.getString(R.string.i18n_pages_min, remainingMinutes.toString())
-                }
+                val remainingStr = LockRemainingFormatter.formatRemaining(
+                    (globalLock.lockEndTime - System.currentTimeMillis()).coerceAtLeast(0L),
+                )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1190,9 +1185,8 @@ private fun RuleItemRow(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            Column(
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(
                     text = rule.formatTimeRange(),
@@ -1206,8 +1200,6 @@ private fun RuleItemRow(
                     text = rule.formatDaysOfWeek(),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
 

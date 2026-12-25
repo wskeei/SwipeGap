@@ -11,6 +11,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
@@ -55,7 +57,9 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.wskeei.swipegap.R
@@ -336,8 +340,6 @@ internal fun AppBlockerMetricHeader(
                     fontFeatureSettings = "tnum",
                 ),
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
             UsageTrendBadge(
                 direction = direction,
@@ -373,32 +375,39 @@ internal fun AppBlockerMetricHeader(
         }
     }
 
-    if (fontScale >= 1.45f || isToday) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            primaryBlock(Modifier.fillMaxWidth())
-            Text(
-                text = secondaryCaption,
-                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    } else {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Min),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            primaryBlock(Modifier.weight(1.2f))
-            Box(
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        if (maxWidth < 310.dp || fontScale >= 1.3f || isToday) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                primaryBlock(Modifier.fillMaxWidth())
+                if (!isToday) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                    secondaryBlock(Modifier.fillMaxWidth())
+                } else {
+                    Text(
+                        text = secondaryCaption,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        } else {
+            Row(
                 modifier = Modifier
-                    .fillMaxHeight()
-                    .padding(vertical = 4.dp)
-                    .width(1.dp)
-                    .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-            )
-            secondaryBlock(Modifier.weight(1f))
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                primaryBlock(Modifier.weight(1.2f))
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .padding(vertical = 4.dp)
+                        .width(1.dp)
+                        .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                )
+                secondaryBlock(Modifier.weight(1f))
+            }
         }
     }
 }
@@ -517,33 +526,56 @@ internal fun AppBlockerDailyComparisonBarChart(
             }
         }
 
+        val yTickStyle = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
+        val chartTextMeasurer = rememberTextMeasurer()
+        val chartDensity = LocalDensity.current
+        val yAxisWidthDp = remember(scale, yTickStyle, chartDensity) {
+            val widestPx = listOf(scale.topLabel, scale.midLabel, "0").maxOf {
+                chartTextMeasurer.measure(it, style = yTickStyle, maxLines = 1).size.width
+            }
+            maxOf(34.dp, with(chartDensity) { widestPx.toDp() } + 4.dp)
+        }
+        val xLabelNormalStyle = MaterialTheme.typography.labelSmall.copy(
+            fontFeatureSettings = "tnum",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        val xLabelSelectedStyle = MaterialTheme.typography.labelSmall.copy(
+            fontFeatureSettings = "tnum",
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        val xAxisHeightDp = remember(xLabelNormalStyle, chartDensity) {
+            val h = chartTextMeasurer.measure("12-31", style = xLabelNormalStyle, maxLines = 1).size.height
+            with(chartDensity) { h.toDp() } + 6.dp
+        }
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.Top,
         ) {
             Column(
                 modifier = Modifier
-                    .width(34.dp)
+                    .widthIn(min = yAxisWidthDp)
                     .height(152.dp)
                     .padding(vertical = 4.dp),
                 verticalArrangement = Arrangement.SpaceBetween,
                 horizontalAlignment = Alignment.End,
             ) {
                 Text(
-                    text = AppBlockerAnalyticsPresentation.formatAxisTickMinutes(scale.topMinutes),
-                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    text = scale.topLabel,
+                    style = yTickStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                 )
                 Text(
-                    text = AppBlockerAnalyticsPresentation.formatAxisTickMinutes(scale.midMinutes),
-                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    text = scale.midLabel,
+                    style = yTickStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                 )
                 Text(
                     text = "0",
-                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    style = yTickStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                 )
@@ -605,15 +637,22 @@ internal fun AppBlockerDailyComparisonBarChart(
 
                     val slotW = size.width / columns.size
                     val isDense = columns.size > 14
-                    val barW = if (isDense) {
-                        (slotW * 0.36f).coerceIn(3.dp.toPx(), 7.dp.toPx())
+                    val maxGroupW = (slotW * 0.86f).coerceAtLeast(3.dp.toPx())
+                    val gap = if (isDense) {
+                        minOf(1.5.dp.toPx(), maxGroupW * 0.18f)
                     } else {
-                        (slotW * 0.28f).coerceIn(6.dp.toPx(), 15.dp.toPx())
+                        minOf(3.dp.toPx(), maxGroupW * 0.2f)
                     }
-                    val gap = if (isDense) 1.5.dp.toPx() else 3.dp.toPx()
-                    val corner = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+                    val maxAllowedBarW = ((maxGroupW - gap) / 2f).coerceAtLeast(1.dp.toPx())
+                    val barW = if (isDense) {
+                        minOf(maxAllowedBarW, (slotW * 0.36f).coerceIn(2.dp.toPx(), 7.dp.toPx()))
+                    } else {
+                        minOf(maxAllowedBarW, (slotW * 0.28f).coerceIn(4.dp.toPx(), 15.dp.toPx()))
+                    }
+                    val corner = CornerRadius(minOf(3.dp.toPx(), barW / 2f), minOf(3.dp.toPx(), barW / 2f))
                     val anim = progress.value
                     val topMs = scale.topMs.coerceAtLeast(1L).toFloat()
+                    val minVisibleH = 2.dp.toPx()
 
                     columns.forEachIndexed { idx, col ->
                         val cx = slotW * (idx + 0.5f)
@@ -633,18 +672,20 @@ internal fun AppBlockerDailyComparisonBarChart(
                         val rightX = cx + gap * 0.5f
 
                         if (prevH > 0f) {
+                            val drawPrevH = prevH.coerceAtLeast(minVisibleH)
                             drawRoundRect(
                                 color = if (isSelected) prevBarColor.copy(alpha = 0.85f) else prevBarColor,
-                                topLeft = Offset(leftX, bottomY - prevH),
-                                size = Size(barW, prevH.coerceAtLeast(2.dp.toPx())),
+                                topLeft = Offset(leftX, bottomY - drawPrevH),
+                                size = Size(barW, drawPrevH),
                                 cornerRadius = corner,
                             )
                         }
                         if (currH > 0f) {
+                            val drawCurrH = currH.coerceAtLeast(minVisibleH)
                             drawRoundRect(
                                 color = if (isSelected) palette.request else palette.request.copy(alpha = 0.82f),
-                                topLeft = Offset(rightX, bottomY - currH),
-                                size = Size(barW, currH.coerceAtLeast(2.dp.toPx())),
+                                topLeft = Offset(rightX, bottomY - drawCurrH),
+                                size = Size(barW, drawCurrH),
                                 cornerRadius = corner,
                             )
                         }
@@ -664,28 +705,32 @@ internal fun AppBlockerDailyComparisonBarChart(
                     }
                 }
 
-                // X-axis labels
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    val labelIndices = when {
+                // Aligned X-axis date labels at slot centers with collision checking
+                val labelIndices = remember(columns.size) {
+                    when {
                         columns.size <= 7 -> columns.indices.toList()
                         else -> listOf(0, columns.size / 3, (columns.size * 2) / 3, columns.lastIndex).distinct()
                     }
+                }
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(xAxisHeightDp),
+                ) {
+                    if (columns.isEmpty() || labelIndices.isEmpty()) return@Canvas
+                    val slotW = size.width / columns.size
+                    val minGapPx = 6.dp.toPx()
+                    var lastRight = Float.NEGATIVE_INFINITY
                     labelIndices.forEach { idx ->
-                        Text(
-                            text = columns[idx].shortLabel,
-                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                            color = if (idx == selectedIndex) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            maxLines = 1,
-                        )
+                        val style = if (idx == selectedIndex) xLabelSelectedStyle else xLabelNormalStyle
+                        val measured = chartTextMeasurer.measure(columns[idx].shortLabel, style = style, maxLines = 1)
+                        val cx = slotW * (idx + 0.5f)
+                        val x = (cx - measured.size.width / 2f)
+                            .coerceIn(0f, (size.width - measured.size.width).coerceAtLeast(0f))
+                        if (x >= lastRight + minGapPx || lastRight == Float.NEGATIVE_INFINITY) {
+                            drawText(measured, topLeft = Offset(x, 4.dp.toPx()))
+                            lastRight = x + measured.size.width
+                        }
                     }
                 }
             }
@@ -847,8 +892,6 @@ internal fun AppBlockerTargetUsageRow(
                         text = metaParts.joinToString(" · "),
                         style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
