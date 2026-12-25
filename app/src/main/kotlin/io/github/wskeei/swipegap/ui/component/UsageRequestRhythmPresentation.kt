@@ -6,7 +6,10 @@ import io.github.wskeei.swipegap.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,8 +22,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.wskeei.swipegap.data.SelfControlIntervalRepository
 import io.github.wskeei.swipegap.util.SelfControlInsightWindowPolicy
@@ -173,6 +176,7 @@ data class UsageRequestRhythmPresentation(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun UsageDurationRatioFeedback(
     presentation: UsageRequestRhythmPresentation,
@@ -196,10 +200,20 @@ fun UsageDurationRatioFeedback(
     val gapMs = presentation.currentGapMs?.coerceAtLeast(0L)
     val durationMs = presentation.requestedDurationMinutes?.takeIf { it > 0 }?.toLong()?.times(60_000L)
     val gapFraction = if (gapMs != null && durationMs != null && (gapMs + durationMs) > 0L) {
-        (gapMs.toFloat() / (gapMs + durationMs).toFloat()).coerceIn(0.08f, 0.92f)
+        if (gapMs == 0L) {
+            0f
+        } else {
+            (gapMs.toFloat() / (gapMs + durationMs).toFloat()).coerceIn(0.02f, 0.98f)
+        }
     } else {
         null
     }
+    val fontScale = LocalDensity.current.fontScale
+    val windowMeanText = app.getString(
+        R.string.i18n_overlay_window_mean_value,
+        presentation.selectedWindow.label,
+        presentation.selectedWindowAverageText,
+    )
 
     OverlayInsetPanel(
         modifier = modifier,
@@ -209,55 +223,81 @@ fun UsageDurationRatioFeedback(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Bottom,
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = app.getString(R.string.i18n_overlay_current_gap_to_use_ratio),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSurfaceVariant,
-                    )
-                    Text(
-                        text = presentation.currentRatioText,
-                        style = MaterialTheme.typography.headlineMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontFeatureSettings = "tnum",
-                        ),
-                        color = ratioAccent,
-                    )
-                }
-
-                Column(
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        text = app.getString(R.string.i18n_overlay_window_mean_value, presentation.selectedWindow.label, presentation.selectedWindowAverageText),
-                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    presentation.comparisonText?.let { comparison ->
-                        val baseline = presentation.averageRatioByWindow[presentation.selectedWindow]
-                        val direction = presentation.currentRatio?.let { value -> baseline?.let { value.compareTo(it) } } ?: 0
-                        val isHigher = direction > 0
-                        val isLower = direction < 0
-                        val (bg, fg) = when {
-                            isHigher -> overlaySemanticPositiveContainer()
-                            isLower -> overlaySemanticWarningContainer()
-                            else -> cs.primaryContainer to cs.onPrimaryContainer
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val stackHeader = maxWidth < 290.dp || fontScale >= 1.25f
+                if (stackHeader) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = app.getString(R.string.i18n_overlay_current_gap_to_use_ratio),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = cs.onSurfaceVariant,
+                            )
+                            Text(
+                                text = presentation.currentRatioText,
+                                style = MaterialTheme.typography.headlineMedium.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontFeatureSettings = "tnum",
+                                ),
+                                color = ratioAccent,
+                            )
                         }
-                        OverlayStatusPill(
-                            text = comparison,
-                            containerColor = bg,
-                            contentColor = fg,
+                        Text(
+                            text = windowMeanText,
+                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.Bottom,
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = app.getString(R.string.i18n_overlay_current_gap_to_use_ratio),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = cs.onSurfaceVariant,
+                            )
+                            Text(
+                                text = presentation.currentRatioText,
+                                style = MaterialTheme.typography.headlineMedium.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontFeatureSettings = "tnum",
+                                ),
+                                color = ratioAccent,
+                            )
+                        }
+                        Text(
+                            text = windowMeanText,
+                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                            color = cs.onSurfaceVariant,
                         )
                     }
                 }
+            }
+
+            presentation.comparisonText?.let { comparison ->
+                val direction = presentation.currentRatio?.let { value -> baseline?.let { value.compareTo(it) } } ?: 0
+                val isHigher = direction > 0
+                val isLower = direction < 0
+                val (bg, fg) = when {
+                    isHigher -> overlaySemanticPositiveContainer()
+                    isLower -> overlaySemanticWarningContainer()
+                    else -> cs.primaryContainer to cs.onPrimaryContainer
+                }
+                OverlayMessageBanner(
+                    text = comparison,
+                    containerColor = bg,
+                    contentColor = fg,
+                )
             }
 
             // Visual proportion bar comparing unused interval vs requested duration
@@ -270,12 +310,14 @@ fun UsageDurationRatioFeedback(
                             .clip(CircleShape)
                             .background(cs.surfaceContainerHighest),
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(gapFraction)
-                                .fillMaxHeight()
-                                .background(positiveColor),
-                        )
+                        if (gapFraction > 0f) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(gapFraction)
+                                    .fillMaxHeight()
+                                    .background(positiveColor),
+                            )
+                        }
                         Box(
                             modifier = Modifier
                                 .weight(1f)
@@ -283,9 +325,10 @@ fun UsageDurationRatioFeedback(
                                 .background(cs.primary),
                         )
                     }
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
                             text = app.getString(R.string.i18n_overlay_gap, presentation.gapText),
@@ -300,9 +343,10 @@ fun UsageDurationRatioFeedback(
                     }
                 }
             } else {
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
                         text = app.getString(R.string.i18n_overlay_time_since_last_use, presentation.gapText),

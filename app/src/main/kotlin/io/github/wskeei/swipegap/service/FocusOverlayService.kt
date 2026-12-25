@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -377,10 +378,13 @@ private fun MainInterceptContent(
                     OverlayInsetPanel(padding = 14.dp) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
                                 Text(
                                     text = app.getString(R.string.i18n_overlay_focus_progress),
                                     style = MaterialTheme.typography.labelMedium,
@@ -424,7 +428,7 @@ private fun MainInterceptContent(
                             onClick = onShowWhitelist,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(50.dp),
+                                .heightIn(min = 50.dp),
                         ) {
                             Text(app.getString(R.string.i18n_overlay_open_an_allowed_app, whitelist.size.toString()))
                         }
@@ -432,7 +436,7 @@ private fun MainInterceptContent(
                             onClick = { homeRejected = !onGoHome() },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(46.dp),
+                                .heightIn(min = 46.dp),
                         ) {
                             Text(if (homeRejected) app.getString(R.string.i18n_overlay_could_not_go_home_tap_to_retry) else app.getString(R.string.i18n_overlay_go_home))
                         }
@@ -441,7 +445,7 @@ private fun MainInterceptContent(
                             onClick = { homeRejected = !onGoHome() },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(50.dp),
+                                .heightIn(min = 50.dp),
                         ) {
                             Text(if (homeRejected) app.getString(R.string.i18n_overlay_could_not_go_home_tap_to_retry) else app.getString(R.string.i18n_overlay_go_home))
                         }

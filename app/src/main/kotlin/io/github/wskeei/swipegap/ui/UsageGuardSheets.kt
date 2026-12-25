@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -15,6 +16,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -41,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -51,6 +55,7 @@ import io.github.wskeei.swipegap.R
 import io.github.wskeei.swipegap.data.UsageGuardAppProfile
 import io.github.wskeei.swipegap.data.UsageGuardRecord
 import io.github.wskeei.swipegap.data.UsageGuardTag
+import io.github.wskeei.swipegap.data.formatScheduleTimeRange
 import io.github.wskeei.swipegap.data.formatWeekdays
 import io.github.wskeei.swipegap.data.parseTimeOrNull
 import io.github.wskeei.swipegap.data.parseWeekdays
@@ -89,15 +94,8 @@ internal val usageGuardTimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPa
 internal val usageGuardLockDateTimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
 private val usageGuardMonthDayTimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("MM-dd HH:mm")
 
-internal fun formatAllowedWindowRange(window: AllowedRequestWindow): String {
-    val start = parseTimeOrNull(window.startTime)
-    val end = parseTimeOrNull(window.endTime)
-    return if (start != null && end != null && start > end) {
-        "${window.startTime} - ${pagesText(R.string.i18n_pages_usage_window_next_day_badge, window.endTime)}"
-    } else {
-        "${window.startTime} - ${window.endTime}"
-    }
-}
+internal fun formatAllowedWindowRange(window: AllowedRequestWindow): String =
+    formatScheduleTimeRange(window.startTime, window.endTime)
 
 internal fun formatAllowedWindowDays(daysOfWeek: String): String =
     formatWeekdays(parseWeekdays(daysOfWeek))
@@ -264,6 +262,8 @@ internal fun AppPolicyBottomSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
+                .imePadding()
+                .navigationBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -367,10 +367,9 @@ internal fun AppPolicyBottomSheet(
 
                 // Section 2: Allowed Request Time Windows (NEW)
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
+                    Column(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(
                             text = pageResources.getString(R.string.i18n_pages_usage_window_section_title),
@@ -506,51 +505,70 @@ internal fun AppPolicyBottomSheet(
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        val defaultReqHint = settings.usageGuardDefaultDailyMaxRequests?.let {
-                            pageResources.getString(
-                                R.string.i18n_pages_usage_quota_follow_default,
-                                pageResources.getString(R.string.i18n_pages_usage_quota_count_unit, it),
-                            )
-                        } ?: pageResources.getString(R.string.i18n_pages_usage_quota_unlimited)
-                        val defaultMinHint = settings.usageGuardDefaultDailyMaxMinutes?.let {
-                            pageResources.getString(
-                                R.string.i18n_pages_usage_quota_follow_default,
-                                pageResources.getString(R.string.i18n_pages_usage_quota_minutes_unit, it),
-                            )
-                        } ?: pageResources.getString(R.string.i18n_pages_usage_quota_unlimited)
-
-                        LiquidGlassTextField(
-                            value = appMaxRequestsText,
-                            onValueChange = { value ->
-                                if (value.all(Char::isDigit) && value.length <= 4) {
-                                    appMaxRequestsText = value
-                                }
-                            },
-                            modifier = Modifier.weight(1f),
-                            label = { Text(pageResources.getString(R.string.i18n_pages_usage_quota_max_requests)) },
-                            placeholder = { Text(defaultReqHint, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            singleLine = true,
-                            enabled = !isGloballyLocked,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    val defaultReqHint = settings.usageGuardDefaultDailyMaxRequests?.let {
+                        pageResources.getString(
+                            R.string.i18n_pages_usage_quota_follow_default,
+                            pageResources.getString(R.string.i18n_pages_usage_quota_count_unit, it),
                         )
-                        LiquidGlassTextField(
-                            value = appMaxMinutesText,
-                            onValueChange = { value ->
-                                if (value.all(Char::isDigit) && value.length <= 4) {
-                                    appMaxMinutesText = value
-                                }
-                            },
-                            modifier = Modifier.weight(1f),
-                            label = { Text(pageResources.getString(R.string.i18n_pages_usage_quota_max_minutes)) },
-                            placeholder = { Text(defaultMinHint, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            singleLine = true,
-                            enabled = !isGloballyLocked,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    } ?: pageResources.getString(R.string.i18n_pages_usage_quota_unlimited)
+                    val defaultMinHint = settings.usageGuardDefaultDailyMaxMinutes?.let {
+                        pageResources.getString(
+                            R.string.i18n_pages_usage_quota_follow_default,
+                            pageResources.getString(R.string.i18n_pages_usage_quota_minutes_unit, it),
                         )
+                    } ?: pageResources.getString(R.string.i18n_pages_usage_quota_unlimited)
+                    val quotaFontScale = LocalDensity.current.fontScale
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                        val stackQuotaFields = maxWidth < 310.dp || quotaFontScale >= 1.25f
+                        val reqField: @Composable (Modifier) -> Unit = { mod ->
+                            LiquidGlassTextField(
+                                value = appMaxRequestsText,
+                                onValueChange = { value ->
+                                    if (value.all(Char::isDigit) && value.length <= 4) {
+                                        appMaxRequestsText = value
+                                    }
+                                },
+                                modifier = mod,
+                                label = { Text(pageResources.getString(R.string.i18n_pages_usage_quota_max_requests)) },
+                                placeholder = { Text(defaultReqHint, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                singleLine = true,
+                                enabled = !isGloballyLocked,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            )
+                        }
+                        val minField: @Composable (Modifier) -> Unit = { mod ->
+                            LiquidGlassTextField(
+                                value = appMaxMinutesText,
+                                onValueChange = { value ->
+                                    if (value.all(Char::isDigit) && value.length <= 4) {
+                                        appMaxMinutesText = value
+                                    }
+                                },
+                                modifier = mod,
+                                label = { Text(pageResources.getString(R.string.i18n_pages_usage_quota_max_minutes)) },
+                                placeholder = { Text(defaultMinHint, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                singleLine = true,
+                                enabled = !isGloballyLocked,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            )
+                        }
+                        if (stackQuotaFields) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                reqField(Modifier.fillMaxWidth())
+                                minField(Modifier.fillMaxWidth())
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                reqField(Modifier.weight(1f))
+                                minField(Modifier.weight(1f))
+                            }
+                        }
                     }
                     LiquidGlassButton(
                         enabled = !isGloballyLocked,
@@ -658,19 +676,19 @@ internal fun DefaultAllowedWindowsSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
+                .imePadding()
+                .navigationBarsPadding()
                 .padding(horizontal = 24.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Row(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
                     text = pageResources.getString(R.string.i18n_pages_usage_window_default_title),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
                 )
                 WindowLiveStatusBadge(status = draftStatus, nowMs = nowMs)
             }
@@ -948,10 +966,11 @@ internal fun TimeWindowEditorDialog(
                     )
                     TimePickerTile(
                         label = pageResources.getString(R.string.i18n_pages_usage_window_end_time),
-                        value = if (isCrossMidnight) {
-                            pageResources.getString(R.string.i18n_pages_usage_window_next_day_badge, endText)
+                        value = endText,
+                        badge = if (isCrossMidnight) {
+                            pageResources.getString(R.string.i18n_pages_usage_window_next_day_badge, "").trim()
                         } else {
-                            endText
+                            null
                         },
                         modifier = Modifier.weight(1f),
                         onClick = {
@@ -970,17 +989,19 @@ internal fun TimeWindowEditorDialog(
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
+                    Column(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(
                             text = pageResources.getString(R.string.i18n_pages_usage_window_days_label),
                             style = MaterialTheme.typography.labelMedium,
                             color = cs.onSurfaceVariant,
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
                             Text(
                                 text = pageResources.getString(R.string.i18n_core_every_day),
                                 style = MaterialTheme.typography.labelSmall,
@@ -1083,6 +1104,7 @@ private fun TimePickerTile(
     label: String,
     value: String,
     modifier: Modifier = Modifier,
+    badge: String? = null,
     onClick: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -1093,14 +1115,32 @@ private fun TimePickerTile(
             .background(cs.surfaceContainer)
             .border(0.5.dp, palette.cardHairlineBorder, RoundedCornerShape(14.dp))
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = cs.onSurfaceVariant,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.weight(1f, fill = false),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!badge.isNullOrBlank()) {
+                Text(
+                    text = badge,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.primary,
+                    maxLines = 1,
+                )
+            }
+        }
         Text(
             text = value,
             style = MaterialTheme.typography.titleMedium.copy(
@@ -1108,8 +1148,6 @@ private fun TimePickerTile(
                 fontFeatureSettings = "tnum",
             ),
             color = cs.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -1158,6 +1196,7 @@ internal fun WindowLiveStatusBadge(
         containerColor = bg,
         contentColor = fg,
         leadingIcon = icon,
+        maxLines = 2,
     )
 }
 
@@ -1227,6 +1266,9 @@ internal fun DefaultQuotaSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .imePadding()
+                .navigationBarsPadding()
                 .padding(horizontal = 24.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -1242,34 +1284,54 @@ internal fun DefaultQuotaSheet(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                LiquidGlassTextField(
-                    value = reqText,
-                    onValueChange = { value ->
-                        if (value.all(Char::isDigit) && value.length <= 4) reqText = value
-                    },
-                    modifier = Modifier.weight(1f),
-                    label = { Text(pageResources.getString(R.string.i18n_pages_usage_quota_max_requests)) },
-                    placeholder = { Text(pageResources.getString(R.string.i18n_pages_usage_quota_unlimited)) },
-                    singleLine = true,
-                    enabled = !isGloballyLocked,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                )
-                LiquidGlassTextField(
-                    value = minText,
-                    onValueChange = { value ->
-                        if (value.all(Char::isDigit) && value.length <= 4) minText = value
-                    },
-                    modifier = Modifier.weight(1f),
-                    label = { Text(pageResources.getString(R.string.i18n_pages_usage_quota_max_minutes)) },
-                    placeholder = { Text(pageResources.getString(R.string.i18n_pages_usage_quota_unlimited)) },
-                    singleLine = true,
-                    enabled = !isGloballyLocked,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                )
+            val quotaFontScale = LocalDensity.current.fontScale
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val stackFields = maxWidth < 310.dp || quotaFontScale >= 1.25f
+                val reqInput: @Composable (Modifier) -> Unit = { mod ->
+                    LiquidGlassTextField(
+                        value = reqText,
+                        onValueChange = { value ->
+                            if (value.all(Char::isDigit) && value.length <= 4) reqText = value
+                        },
+                        modifier = mod,
+                        label = { Text(pageResources.getString(R.string.i18n_pages_usage_quota_max_requests)) },
+                        placeholder = { Text(pageResources.getString(R.string.i18n_pages_usage_quota_unlimited)) },
+                        singleLine = true,
+                        enabled = !isGloballyLocked,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    )
+                }
+                val minInput: @Composable (Modifier) -> Unit = { mod ->
+                    LiquidGlassTextField(
+                        value = minText,
+                        onValueChange = { value ->
+                            if (value.all(Char::isDigit) && value.length <= 4) minText = value
+                        },
+                        modifier = mod,
+                        label = { Text(pageResources.getString(R.string.i18n_pages_usage_quota_max_minutes)) },
+                        placeholder = { Text(pageResources.getString(R.string.i18n_pages_usage_quota_unlimited)) },
+                        singleLine = true,
+                        enabled = !isGloballyLocked,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    )
+                }
+                if (stackFields) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        reqInput(Modifier.fillMaxWidth())
+                        minInput(Modifier.fillMaxWidth())
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        reqInput(Modifier.weight(1f))
+                        minInput(Modifier.weight(1f))
+                    }
+                }
             }
             LiquidGlassButton(
                 enabled = !isGloballyLocked,
@@ -1305,6 +1367,9 @@ internal fun MinReasonLengthSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .imePadding()
+                .navigationBarsPadding()
                 .padding(horizontal = 24.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -1377,6 +1442,9 @@ internal fun QuickDurationsSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .imePadding()
+                .navigationBarsPadding()
                 .padding(horizontal = 24.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -1453,6 +1521,9 @@ internal fun TagLibrarySheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .imePadding()
+                .navigationBarsPadding()
                 .padding(horizontal = 24.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {

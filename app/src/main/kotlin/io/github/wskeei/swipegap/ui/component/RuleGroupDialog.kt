@@ -7,8 +7,11 @@ import io.github.wskeei.swipegap.R
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -50,6 +53,7 @@ import io.github.wskeei.swipegap.util.copyText
 import io.github.wskeei.swipegap.util.throttle
 import io.github.wskeei.swipegap.util.toast
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RuleGroupDialog(
     subs: RawSubscription,
@@ -142,7 +146,10 @@ fun RuleGroupDialog(
             }
         },
         confirmButton = {
-            Row {
+            FlowRow(
+                horizontalArrangement = Arrangement.End,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
                 val direction = remember(subs.id, appId, group.key) {
                     if (group is RawSubscription.RawGlobalGroup) {
                         SubsGlobalGroupListRoute(

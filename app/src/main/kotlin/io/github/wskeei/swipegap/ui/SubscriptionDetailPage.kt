@@ -1141,24 +1141,37 @@ private fun SubscriptionHeroCard(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
-                    val metaText = buildList {
-                        when (sourceKind) {
-                            SubscriptionSourceKind.Local -> add(META.appName)
-                            SubscriptionSourceKind.TemporaryHttp -> add(resources.getString(R.string.pause_subs_source_temp))
-                            SubscriptionSourceKind.Remote -> {
-                                subscription?.author?.takeIf { it.isNotBlank() }?.let { add(it) }
-                                subscription?.let { add("v${it.version}") }
-                            }
+                    val authorOrSource = when (sourceKind) {
+                        SubscriptionSourceKind.Local -> META.appName
+                        SubscriptionSourceKind.TemporaryHttp -> resources.getString(R.string.pause_subs_source_temp)
+                        SubscriptionSourceKind.Remote -> subscription?.author?.takeIf { it.isNotBlank() }
+                    }
+                    val versionAndTime = buildList {
+                        if (sourceKind == SubscriptionSourceKind.Remote) {
+                            subscription?.let { add("v${it.version}") }
                         }
                         add(formatTimeAgo(subsItem.mtime))
                     }.joinToString(" · ")
-                    Text(
-                        text = metaText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        if (!authorOrSource.isNullOrBlank()) {
+                            Text(
+                                text = authorOrSource,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Text(
+                            text = versionAndTime,
+                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
                 }
                 PerfSwitch(
                     key = subsItem.id,
@@ -1533,8 +1546,6 @@ private fun DetailRuleRow(
                         text = rule.group.errorDesc ?: resources.getString(R.string.i18n_pages_unknown_error),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
                     )
                 } else if (!rule.displayDesc.isNullOrBlank()) {
                     Text(
@@ -1781,12 +1792,13 @@ private fun SmallActionChip(
     } else {
         MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
     }
+    val chipShape = RoundedCornerShape(16.dp)
     Row(
         modifier = Modifier
             .heightIn(min = 34.dp)
-            .clip(CircleShape)
+            .clip(chipShape)
             .background(bg)
-            .border(0.75.dp, borderColor, CircleShape)
+            .border(0.75.dp, borderColor, chipShape)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics {
                 stateDescription = label
@@ -1803,9 +1815,9 @@ private fun SmallActionChip(
         )
         Text(
             text = label,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
             color = fg,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
     }

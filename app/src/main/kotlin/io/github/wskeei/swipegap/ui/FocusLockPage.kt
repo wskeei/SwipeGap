@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -86,6 +88,7 @@ import io.github.wskeei.swipegap.ui.style.surfaceCardColors
 import io.github.wskeei.swipegap.util.GuardAbsoluteDeadline
 import io.github.wskeei.swipegap.util.AccessibilityGuardControlPolicy
 import io.github.wskeei.swipegap.util.AutoReenablePolicy
+import io.github.wskeei.swipegap.util.LockRemainingFormatter
 import io.github.wskeei.swipegap.util.UsageGuardLockPolicy
 import io.github.wskeei.swipegap.util.UsageGuardPolicy
 import io.github.wskeei.swipegap.util.format
@@ -797,6 +800,9 @@ internal fun LockDurationSheet(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .imePadding()
+            .navigationBarsPadding()
             .padding(24.dp)
     ) {
         Text(
@@ -857,30 +863,28 @@ internal fun LockDurationSheet(
                 }
             }
             Spacer(modifier = Modifier.height(8.dp))
-            Row(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 TextButton(
                     onClick = { lockState.isCustomLockDuration = true },
-                    modifier = Modifier.width(100.dp),
-                     border = if (lockState.isCustomLockDuration)
-                            androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary) 
-                            else null
+                    border = if (lockState.isCustomLockDuration)
+                        androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+                    else null,
                 ) {
                     Text(
                         text = pageResources.getString(R.string.i18n_pages_custom),
                         color = if (lockState.isCustomLockDuration)
                             MaterialTheme.colorScheme.primary
                         else
-                            MaterialTheme.colorScheme.onSurface
+                            MaterialTheme.colorScheme.onSurface,
                     )
                 }
-                Spacer(modifier = Modifier.width(16.dp))
                 if (lockState.isCustomLockDuration) {
                     Row(
-                        modifier = Modifier.weight(1f),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         LiquidGlassTextField(
                             value = lockState.customLockDaysText,
@@ -892,7 +896,7 @@ internal fun LockDurationSheet(
                             label = { Text(pageResources.getString(R.string.i18n_pages_days)) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f),
                         )
                         LiquidGlassTextField(
                             value = lockState.customLockHoursText,
@@ -904,7 +908,7 @@ internal fun LockDurationSheet(
                             label = { Text(pageResources.getString(R.string.i18n_pages_hours)) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f),
                         )
                     }
                 }
@@ -923,20 +927,8 @@ internal fun LockDurationSheet(
 }
 
 internal fun formatRemainingTime(millis: Long): String {
-    if (millis <= 0) return pagesText(R.string.i18n_pages_ended)
-    val minutes = millis / 60000
-    val hours = minutes / 60
-    val remainingMinutes = minutes % 60
-    val days = hours / 24
-    val remainingHours = hours % 24
-
-    return if (days > 0) {
-        pagesText(R.string.i18n_pages_d_h, days, remainingHours)
-    } else if (hours > 0) {
-        pagesText(R.string.i18n_pages_h_min, hours, remainingMinutes)
-    } else {
-        pagesText(R.string.i18n_pages_min, minutes)
-    }
+    if (millis <= 0L) return pagesText(R.string.i18n_pages_ended)
+    return LockRemainingFormatter.formatRemaining(millis)
 }
 
 private fun formatAccessibilityGuardLockDeadline(lockEndTime: Long): String =

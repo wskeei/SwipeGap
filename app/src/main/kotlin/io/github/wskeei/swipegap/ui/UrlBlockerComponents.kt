@@ -11,11 +11,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ElevatedCard
@@ -54,6 +59,7 @@ import io.github.wskeei.swipegap.ui.style.itemPadding
 import io.github.wskeei.swipegap.ui.style.surfaceCardColors
 import io.github.wskeei.swipegap.util.appInfoMapFlow
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 @android.annotation.SuppressLint("NonObservableLocale")
 fun UrlGroupCard(
@@ -91,14 +97,17 @@ fun UrlGroupCard(
                     .clickable(onClick = onEdit)
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         Text(
                             text = group.name,
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f, fill = false),
                         )
                         if (group.isCurrentlyLocked) {
-                            Spacer(modifier = Modifier.width(8.dp))
                             Icon(
                                 PerfIcon.Lock,
                                 contentDescription = pageResources.getString(R.string.i18n_pages_locked),
@@ -173,9 +182,10 @@ fun UrlGroupCard(
             HorizontalDivider()
             Spacer(modifier = Modifier.height(8.dp))
 
-            Row(
+            FlowRow(
                 horizontalArrangement = Arrangement.End,
-                modifier = Modifier.fillMaxWidth()
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 if (!group.isCurrentlyLocked) {
                     TextButton(onClick = onAddUrlRule) {
@@ -238,6 +248,7 @@ fun UrlGroupCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 @android.annotation.SuppressLint("NonObservableLocale")
 fun UrlItemCard(
@@ -271,16 +282,19 @@ fun UrlItemCard(
                     .clickable(onClick = onEdit)
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         Text(
                             text = rule.name.ifBlank { rule.pattern },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
                         )
                         if (rule.isCurrentlyLocked) {
-                            Spacer(modifier = Modifier.width(8.dp))
                             Icon(
                                 PerfIcon.Lock,
                                 contentDescription = pageResources.getString(R.string.i18n_pages_locked),
@@ -339,9 +353,10 @@ fun UrlItemCard(
             HorizontalDivider()
             Spacer(modifier = Modifier.height(8.dp))
 
-            Row(
+            FlowRow(
                 horizontalArrangement = Arrangement.End,
-                modifier = Modifier.fillMaxWidth()
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 if (!rule.isCurrentlyLocked) {
                     TextButton(onClick = onAddTimeRule) {
@@ -585,6 +600,9 @@ fun UrlGroupEditorSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .imePadding()
+                .navigationBarsPadding()
                 .padding(16.dp)
         ) {
             Text(
@@ -1031,18 +1049,20 @@ fun BrowserListSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(500.dp) // Fixed height or use logic to fill appropriately
+                .heightIn(max = 520.dp)
+                .navigationBarsPadding()
                 .padding(16.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = pageResources.getString(R.string.i18n_pages_browser_compatibility),
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
                 )
                 IconButton(onClick = onAdd) {
                     Icon(PerfIcon.Add, contentDescription = pageResources.getString(R.string.i18n_pages_add_browser))
@@ -1126,6 +1146,9 @@ fun BrowserEditSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .imePadding()
+                .navigationBarsPadding()
                 .padding(24.dp)
         ) {
             Text(

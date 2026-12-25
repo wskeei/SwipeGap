@@ -157,15 +157,15 @@ fun InterceptionSourceCard(
                     text = presentation.primarySummary.ifBlank { presentation.title },
                     style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
                     color = cs.onSurface,
-                    maxLines = 2,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
                 presentation.secondarySummary?.takeIf { it.isNotBlank() }?.let { secondary ->
                     Text(
                         text = "${presentation.categoryLabel} · $secondary",
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                         color = cs.onSurfaceVariant,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }

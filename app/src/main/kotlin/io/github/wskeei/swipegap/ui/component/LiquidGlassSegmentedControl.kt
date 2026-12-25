@@ -10,8 +10,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -48,6 +51,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -197,6 +201,7 @@ internal fun Modifier.glassScrubLens(state: GlassScrubState, slotWidthPx: Float)
  * Capsule track with a fluid gliding specular-highlighted active capsule lens that supports both
  * tap selection and direct horizontal drag-to-scrub with lens lift and segment haptic feedback.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun <T> LiquidGlassSegmentedControl(
     items: List<T>,
@@ -212,34 +217,52 @@ fun <T> LiquidGlassSegmentedControl(
     val a11y = LocalLiquidGlassAccessibility.current
     val view = LocalView.current
     val density = LocalDensity.current
+    val textMeasurer = rememberTextMeasurer()
     val trackPadding = 3.dp
+    val labelStyle = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
 
     val scrub = rememberGlassScrub(safeIndex, items.size)
     val isScrubbing = scrub.dragging
     val activeIndex = if (isScrubbing) scrub.previewIndex else safeIndex
 
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(40.dp)
-            .clip(CircleShape)
-            .background(
-                if (a11y.reduceTransparency) {
-                    MaterialTheme.colorScheme.surfaceContainerHighest
-                } else {
-                    palette.segmentedTrack
-                }
-            )
-            .border(
-                width = 0.5.dp,
-                color = palette.cardHairlineBorder,
-                shape = CircleShape,
-            )
-            .padding(trackPadding)
-            .glassScrubTrack(scrub, items.size, safeIndex) { index -> onSelect(index, items[index]) },
-    ) {
-        val segmentWidth = maxWidth / items.size
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val innerTrackWidth = (maxWidth - trackPadding * 2).coerceAtLeast(0.dp)
+        val segmentWidth = innerTrackWidth / items.size
         val segmentWidthPx = with(density) { segmentWidth.toPx() }
+        val minHorizontalInsetPx = with(density) { 12.dp.toPx() }
+        val maxLabelWidthPx = items.maxOf { item ->
+            textMeasurer.measure(labelProvider(item), style = labelStyle, maxLines = 1).size.width.toFloat()
+        }
+        val fitsSegmented = density.fontScale <= 1.3f &&
+            (maxLabelWidthPx + minHorizontalInsetPx) <= segmentWidthPx
+
+        if (!fitsSegmented) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items.forEachIndexed { index, item ->
+                    val label = labelProvider(item)
+                    val isSelected = index == safeIndex
+                    LiquidGlassChip(
+                        label = label,
+                        selected = isSelected,
+                        maxLines = 2,
+                        onClick = { onSelect(index, item) },
+                        modifier = Modifier.semantics {
+                            selected = isSelected
+                            stateDescription = if (isSelected) {
+                                pageResources.getString(R.string.i18n_pages_selected, label)
+                            } else {
+                                pageResources.getString(R.string.i18n_pages_not_selected, label)
+                            }
+                        },
+                    )
+                }
+            }
+            return@BoxWithConstraints
+        }
 
         val thumbBrush = remember(palette, a11y.reduceTransparency) {
             if (a11y.reduceTransparency) {
@@ -258,78 +281,100 @@ fun <T> LiquidGlassSegmentedControl(
             )
         }
 
-        // Gliding specular active capsule
         Box(
             modifier = Modifier
-                .width(segmentWidth)
-                .fillMaxHeight()
-                .glassScrubLens(scrub, segmentWidthPx)
-                .shadow(
-                    elevation = if (isScrubbing) 7.dp else if (palette.isDark) 4.dp else 3.dp,
-                    shape = CircleShape,
-                    ambientColor = palette.ambientShadow,
-                    spotColor = palette.ambientShadow,
-                )
+                .fillMaxWidth()
+                .height(40.dp)
                 .clip(CircleShape)
-                .background(thumbBrush)
+                .background(
+                    if (a11y.reduceTransparency) {
+                        MaterialTheme.colorScheme.surfaceContainerHighest
+                    } else {
+                        palette.segmentedTrack
+                    }
+                )
                 .border(
-                    border = BorderStroke(
-                        width = if (isScrubbing) 1.dp else 0.75.dp,
-                        brush = if (a11y.reduceTransparency) {
-                            Brush.linearGradient(
-                                listOf(
-                                    MaterialTheme.colorScheme.outlineVariant,
-                                    MaterialTheme.colorScheme.outlineVariant,
-                                )
-                            )
-                        } else {
-                            thumbRim
-                        },
-                    ),
+                    width = 0.5.dp,
+                    color = palette.cardHairlineBorder,
                     shape = CircleShape,
-                ),
-        )
-
-        Row(modifier = Modifier.fillMaxSize()) {
-            items.forEachIndexed { index, item ->
-                val isSelected = index == activeIndex
-                val label = labelProvider(item)
-                val interactionSource = remember(index) { MutableInteractionSource() }
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clip(CircleShape)
-                        .semantics {
-                            selected = index == safeIndex
-                            stateDescription = if (index == safeIndex) pageResources.getString(R.string.i18n_pages_selected, label) else pageResources.getString(R.string.i18n_pages_not_selected, label)
-                        }
-                        .clickable(
-                            interactionSource = interactionSource,
-                            indication = null,
-                            role = Role.RadioButton,
-                            onClick = {
-                                if (index != safeIndex) {
-                                    LiquidGlassHaptics.segmentTick(view)
-                                }
-                                onSelect(index, item)
+                )
+                .padding(trackPadding)
+                .glassScrubTrack(scrub, items.size, safeIndex) { index -> onSelect(index, items[index]) },
+        ) {
+            // Gliding specular active capsule
+            Box(
+                modifier = Modifier
+                    .width(segmentWidth)
+                    .fillMaxHeight()
+                    .glassScrubLens(scrub, segmentWidthPx)
+                    .shadow(
+                        elevation = if (isScrubbing) 7.dp else if (palette.isDark) 4.dp else 3.dp,
+                        shape = CircleShape,
+                        ambientColor = palette.ambientShadow,
+                        spotColor = palette.ambientShadow,
+                    )
+                    .clip(CircleShape)
+                    .background(thumbBrush)
+                    .border(
+                        border = BorderStroke(
+                            width = if (isScrubbing) 1.dp else 0.75.dp,
+                            brush = if (a11y.reduceTransparency) {
+                                Brush.linearGradient(
+                                    listOf(
+                                        MaterialTheme.colorScheme.outlineVariant,
+                                        MaterialTheme.colorScheme.outlineVariant,
+                                    )
+                                )
+                            } else {
+                                thumbRim
                             },
                         ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (isSelected) {
-                            MaterialTheme.colorScheme.onSurface
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                        shape = CircleShape,
+                    ),
+            )
+
+            Row(modifier = Modifier.fillMaxSize()) {
+                items.forEachIndexed { index, item ->
+                    val isSelected = index == activeIndex
+                    val label = labelProvider(item)
+                    val interactionSource = remember(index) { MutableInteractionSource() }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(CircleShape)
+                            .semantics {
+                                selected = index == safeIndex
+                                stateDescription = if (index == safeIndex) pageResources.getString(R.string.i18n_pages_selected, label) else pageResources.getString(R.string.i18n_pages_not_selected, label)
+                            }
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = null,
+                                role = Role.RadioButton,
+                                onClick = {
+                                    if (index != safeIndex) {
+                                        LiquidGlassHaptics.segmentTick(view)
+                                    }
+                                    onSelect(index, item)
+                                },
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.onSurface
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                    }
                 }
             }
         }

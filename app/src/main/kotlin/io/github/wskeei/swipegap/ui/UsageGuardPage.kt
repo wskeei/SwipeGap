@@ -5,13 +5,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -54,6 +57,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -391,7 +395,7 @@ fun UsageGuardPage() {
                             CenteredPageSlot {
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(
@@ -399,7 +403,9 @@ fun UsageGuardPage() {
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.semantics { heading() },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .semantics { heading() },
                                     )
                                     LiquidGlassTonalButton(
                                         enabled = !isGloballyLocked,
@@ -488,7 +494,7 @@ fun UsageGuardPage() {
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Text(
@@ -496,7 +502,9 @@ fun UsageGuardPage() {
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.semantics { heading() },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .semantics { heading() },
                                         )
                                         LiquidGlassTonalButton(
                                             enabled = !isGloballyLocked,
@@ -538,7 +546,7 @@ fun UsageGuardPage() {
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Text(
@@ -546,7 +554,9 @@ fun UsageGuardPage() {
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.semantics { heading() },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .semantics { heading() },
                                         )
                                         LiquidGlassTonalButton(
                                             enabled = !isGloballyLocked,
@@ -791,7 +801,7 @@ fun UsageGuardPage() {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
                                         PerfIconButton(
                                             imageVector = PerfIcon.ArrowBack,
@@ -801,6 +811,7 @@ fun UsageGuardPage() {
                                         Column(
                                             horizontalAlignment = Alignment.CenterHorizontally,
                                             modifier = Modifier
+                                                .weight(1f)
                                                 .clip(RoundedCornerShape(10.dp))
                                                 .clickable {
                                                     DatePickerDialog(
@@ -813,7 +824,7 @@ fun UsageGuardPage() {
                                                         selectedDate.dayOfMonth,
                                                     ).show()
                                                 }
-                                                .padding(horizontal = 14.dp, vertical = 6.dp),
+                                                .padding(horizontal = 8.dp, vertical = 6.dp),
                                         ) {
                                             val friendly = when (selectedDate) {
                                                 today -> "${pageResources.getString(R.string.i18n_pages_usage_history_today)} · ${selectedDate.format(usageGuardDateFormatter)}"
@@ -826,6 +837,7 @@ fun UsageGuardPage() {
                                                     fontWeight = FontWeight.SemiBold,
                                                     fontFeatureSettings = "tnum",
                                                 ),
+                                                textAlign = TextAlign.Center,
                                             )
                                             Text(
                                                 text = pageResources.getString(
@@ -835,6 +847,7 @@ fun UsageGuardPage() {
                                                 ),
                                                 style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                textAlign = TextAlign.Center,
                                             )
                                         }
                                         PerfIconButton(
@@ -1185,45 +1198,89 @@ private fun ProtectionHeroCard(
                 )
             }
 
-            // Compact 3-metric tabular strip
+            // Responsive 3-metric tabular strip (reflows before any count/duration value truncates)
+            val targetsLabel = pageResources.getString(R.string.i18n_pages_usage_metric_targets)
+            val targetsValue = if (scopeMode == UsageGuardPolicy.SCOPE_SELECTED_ONLY) {
+                pageResources.getString(R.string.i18n_pages_usage_metric_apps_count, selectedAppCount)
+            } else {
+                pageResources.getString(R.string.i18n_pages_usage_metric_global_scope, whitelistCount)
+            }
+            val todayLabel = pageResources.getString(R.string.i18n_pages_usage_metric_today)
+            val todayValue = pageResources.getString(
+                R.string.i18n_pages_usage_metric_today_value,
+                todayRequests,
+                todayMinutes,
+            )
+            val windowsLabel = pageResources.getString(R.string.i18n_pages_usage_metric_windows)
+            val windowsValue = when {
+                defaultWindowCount > 0 -> pageResources.getString(
+                    R.string.i18n_pages_usage_metric_windows_count,
+                    defaultWindowCount,
+                )
+                timedAppCount > 0 -> pageResources.getString(
+                    R.string.i18n_pages_usage_metric_windows_apps,
+                    timedAppCount,
+                )
+                else -> pageResources.getString(R.string.i18n_pages_usage_metric_windows_all_day)
+            }
+            val textMeasurer = rememberTextMeasurer()
+            val density = LocalDensity.current
+            val valueStyle = MaterialTheme.typography.titleSmall.copy(
+                fontWeight = FontWeight.SemiBold,
+                fontFeatureSettings = "tnum",
+            )
             OverlayInsetPanel(padding = 12.dp) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    HeroMetricCell(
-                        label = pageResources.getString(R.string.i18n_pages_usage_metric_targets),
-                        value = if (scopeMode == UsageGuardPolicy.SCOPE_SELECTED_ONLY) {
-                            pageResources.getString(R.string.i18n_pages_usage_metric_apps_count, selectedAppCount)
-                        } else {
-                            pageResources.getString(R.string.i18n_pages_usage_metric_global_scope, whitelistCount)
-                        },
-                        modifier = Modifier.weight(1f),
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val availPx = with(density) { maxWidth.toPx() }
+                    val gapPx = with(density) { 8.dp.toPx() }
+                    val threeColPx = ((availPx - gapPx * 2f) / 3f).coerceAtLeast(0f)
+                    val twoColPx = ((availPx - gapPx) / 2f).coerceAtLeast(0f)
+                    val maxValPx = listOf(targetsValue, todayValue, windowsValue).maxOf {
+                        textMeasurer.measure(it, style = valueStyle, maxLines = 1).size.width.toFloat()
+                    }
+                    val firstTwoMaxPx = maxOf(
+                        textMeasurer.measure(targetsValue, style = valueStyle, maxLines = 1).size.width.toFloat(),
+                        textMeasurer.measure(todayValue, style = valueStyle, maxLines = 1).size.width.toFloat(),
                     )
-                    HeroMetricCell(
-                        label = pageResources.getString(R.string.i18n_pages_usage_metric_today),
-                        value = pageResources.getString(
-                            R.string.i18n_pages_usage_metric_today_value,
-                            todayRequests,
-                            todayMinutes,
-                        ),
-                        modifier = Modifier.weight(1f),
-                    )
-                    HeroMetricCell(
-                        label = pageResources.getString(R.string.i18n_pages_usage_metric_windows),
-                        value = when {
-                            defaultWindowCount > 0 -> pageResources.getString(
-                                R.string.i18n_pages_usage_metric_windows_count,
-                                defaultWindowCount,
-                            )
-                            timedAppCount > 0 -> pageResources.getString(
-                                R.string.i18n_pages_usage_metric_windows_apps,
-                                timedAppCount,
-                            )
-                            else -> pageResources.getString(R.string.i18n_pages_usage_metric_windows_all_day)
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
+                    when {
+                        density.fontScale <= 1.25f && maxValPx <= threeColPx -> {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                HeroMetricCell(label = targetsLabel, value = targetsValue, modifier = Modifier.weight(1f))
+                                HeroMetricCell(label = todayLabel, value = todayValue, modifier = Modifier.weight(1f))
+                                HeroMetricCell(label = windowsLabel, value = windowsValue, modifier = Modifier.weight(1f))
+                            }
+                        }
+
+                        firstTwoMaxPx <= twoColPx -> {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    HeroMetricCell(label = targetsLabel, value = targetsValue, modifier = Modifier.weight(1f))
+                                    HeroMetricCell(label = todayLabel, value = todayValue, modifier = Modifier.weight(1f))
+                                }
+                                HeroMetricCell(label = windowsLabel, value = windowsValue, modifier = Modifier.fillMaxWidth())
+                            }
+                        }
+
+                        else -> {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                HeroMetricCell(label = targetsLabel, value = targetsValue, modifier = Modifier.fillMaxWidth())
+                                HeroMetricCell(label = todayLabel, value = todayValue, modifier = Modifier.fillMaxWidth())
+                                HeroMetricCell(label = windowsLabel, value = windowsValue, modifier = Modifier.fillMaxWidth())
+                            }
+                        }
+                    }
                 }
             }
 
@@ -1276,7 +1333,7 @@ private fun HeroMetricCell(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
         Text(
@@ -1286,8 +1343,6 @@ private fun HeroMetricCell(
                 fontFeatureSettings = "tnum",
             ),
             color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -1423,8 +1478,7 @@ private fun ControlledAppRow(
                         windowStatus.isRestricted && windowStatus.isAllowed -> overlaySemanticPositiveColor()
                         else -> cs.onSurfaceVariant
                     },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
             }
 
@@ -1433,8 +1487,6 @@ private fun ControlledAppRow(
                     text = formatTodayProgressText(todayUsage, limit),
                     style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                     color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
                 if (progressFraction != null) {
                     QuotaProgressBar(fraction = progressFraction)
@@ -1571,6 +1623,10 @@ private fun SettingsDrillDownRow(
     onClick: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val density = LocalDensity.current
+    val textMeasurer = rememberTextMeasurer()
+    val trailingStyle = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1594,33 +1650,69 @@ private fun SettingsDrillDownRow(
                 modifier = Modifier.size(18.dp),
             )
         }
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
-                color = cs.onSurface,
-            )
-            if (subtitle != null) {
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                    color = if (accentSubtitle) overlaySemanticWarningColor() else cs.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+        BoxWithConstraints(modifier = Modifier.weight(1f)) {
+            val availPx = with(density) { maxWidth.toPx() }
+            val trailingW = textMeasurer.measure(trailingValue, style = trailingStyle, maxLines = 1).size.width.toFloat()
+            val stackTrailing = density.fontScale >= 1.3f || trailingW > availPx * 0.44f
+            if (stackTrailing) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium,
+                        color = cs.onSurface,
+                    )
+                    if (subtitle != null) {
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                            color = if (accentSubtitle) overlaySemanticWarningColor() else cs.onSurfaceVariant,
+                        )
+                    }
+                    Text(
+                        text = trailingValue,
+                        style = trailingStyle,
+                        color = cs.primary,
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium,
+                            color = cs.onSurface,
+                        )
+                        if (subtitle != null) {
+                            Text(
+                                text = subtitle,
+                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                color = if (accentSubtitle) overlaySemanticWarningColor() else cs.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    Text(
+                        text = trailingValue,
+                        style = trailingStyle,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
             }
         }
-        Text(
-            text = trailingValue,
-            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-            color = cs.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
         PerfIcon(
             imageVector = PerfIcon.KeyboardArrowRight,
             contentDescription = null,

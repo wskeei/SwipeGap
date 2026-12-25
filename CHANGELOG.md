@@ -6,6 +6,14 @@ All notable SwipeGap changes are documented here. The format follows
 
 ## [Unreleased]
 
+### 中文
+
+- 修复拦截悬浮窗、使用申请、专注模式与睡眠模式等页面中均值时间、最近间隔趋势、剩余锁定时间、跨午夜时段及图表坐标轴在窄屏或大字体下被截断、省略或错位的问题；为多处底部弹窗补齐滚动与输入法安全边距适配。
+
+### English
+
+- Fixed truncated, ellipsized, and misaligned durations, interval trends, lock countdowns, cross-midnight schedules, and chart axes across blocking overlays, usage requests, focus/sleep views, and analytics on narrow screens or large font scales, and added scroll and IME inset handling to bottom sheets.
+
 ## [4.2.1] - 2026-12-25
 
 ### 中文

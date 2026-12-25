@@ -14,6 +14,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -46,6 +47,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -209,30 +211,78 @@ fun OverlayStatusPill(
     contentColor: Color,
     modifier: Modifier = Modifier,
     leadingIcon: ImageVector? = null,
+    maxLines: Int = 1,
 ) {
+    val pillShape = if (maxLines > 1) RoundedCornerShape(14.dp) else CircleShape
     Row(
         modifier = modifier
-            .clip(CircleShape)
+            .clip(pillShape)
             .background(containerColor)
             .padding(horizontal = 10.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = if (maxLines > 1) Alignment.Top else Alignment.CenterVertically,
     ) {
         if (leadingIcon != null) {
             PerfIcon(
                 imageVector = leadingIcon,
                 tint = contentColor,
                 contentDescription = null,
-                modifier = Modifier.size(13.dp),
+                modifier = Modifier
+                    .padding(top = if (maxLines > 1) 2.dp else 0.dp)
+                    .size(13.dp),
             )
         }
         Text(
             text = text,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
             fontWeight = FontWeight.SemiBold,
             color = contentColor,
-            maxLines = 1,
+            maxLines = maxLines,
             overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/**
+ * Full-width multiline semantic banner for comparison callouts, next-open times, and error
+ * messages where trailing durations or recovery instructions must never ellipsize.
+ */
+@Composable
+fun OverlayMessageBanner(
+    text: String,
+    containerColor: Color,
+    contentColor: Color,
+    modifier: Modifier = Modifier,
+    leadingIcon: ImageVector? = null,
+) {
+    val bannerShape = RoundedCornerShape(12.dp)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(bannerShape)
+            .background(containerColor)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        if (leadingIcon != null) {
+            PerfIcon(
+                imageVector = leadingIcon,
+                tint = contentColor,
+                contentDescription = null,
+                modifier = Modifier
+                    .padding(top = 2.dp)
+                    .size(15.dp),
+            )
+        }
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = FontWeight.SemiBold,
+                fontFeatureSettings = "tnum",
+            ),
+            color = contentColor,
+            modifier = Modifier.weight(1f),
         )
     }
 }
@@ -291,67 +341,68 @@ fun OverlayAppIdentityHeader(
         Color.Black.copy(alpha = 0.05f)
     }
 
-    Row(
+    Column(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .clip(iconShape)
-                .background(iconSurfaceColor)
-                .border(
-                    width = 0.5.dp,
-                    color = palette.cardHairlineBorder,
-                    shape = iconShape,
-                ),
-            contentAlignment = Alignment.Center,
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (!appId.isNullOrBlank()) {
-                AppIcon(
-                    appId = appId,
-                    modifier = Modifier.size(30.dp),
-                )
-            } else {
-                PerfIcon(
-                    imageVector = fallbackIcon,
-                    tint = badgeContentColor,
-                    contentDescription = null,
-                    modifier = Modifier.size(22.dp),
-                )
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(iconShape)
+                    .background(iconSurfaceColor)
+                    .border(
+                        width = 0.5.dp,
+                        color = palette.cardHairlineBorder,
+                        shape = iconShape,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (!appId.isNullOrBlank()) {
+                    AppIcon(
+                        appId = appId,
+                        modifier = Modifier.size(30.dp),
+                    )
+                } else {
+                    PerfIcon(
+                        imageVector = fallbackIcon,
+                        tint = badgeContentColor,
+                        contentDescription = null,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
             }
-        }
 
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
-            if (!subtitle.isNullOrBlank()) {
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+
+            OverlayStatusPill(
+                text = badgeText,
+                containerColor = badgeContainerColor,
+                contentColor = badgeContentColor,
+                leadingIcon = badgeIcon,
+            )
         }
 
-        OverlayStatusPill(
-            text = badgeText,
-            containerColor = badgeContainerColor,
-            contentColor = badgeContentColor,
-            leadingIcon = badgeIcon,
-        )
+        if (!subtitle.isNullOrBlank()) {
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }
 
@@ -384,13 +435,13 @@ fun OverlayMetricTile(
                 shape = tileShape,
             )
             .padding(horizontal = 10.dp, vertical = 9.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
         Text(
@@ -400,16 +451,12 @@ fun OverlayMetricTile(
                 fontFeatureSettings = "tnum",
             ),
             color = valueColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
         )
         if (!footnote.isNullOrBlank()) {
             Text(
                 text = footnote,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -522,8 +569,8 @@ fun OverlayCountdownExitButton(
                     style = MaterialTheme.typography.labelLarge.copy(
                         fontWeight = FontWeight.SemiBold,
                     ),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
                 if (!homeRejected && !autoExitPaused) {
                     Box(
@@ -539,6 +586,7 @@ fun OverlayCountdownExitButton(
                                 fontFeatureSettings = "tnum",
                             ),
                             color = contentColor,
+                            maxLines = 1,
                         )
                     }
                 }

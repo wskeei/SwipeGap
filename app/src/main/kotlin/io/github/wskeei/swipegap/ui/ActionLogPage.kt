@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -484,42 +486,44 @@ private fun ActionLogCard(
                     }
                     if (subsId == null) {
                         Row(
-                            modifier = Modifier.clickable(onClick = throttle {
-                                if (subsItemsFlow.value.any { it.id == actionLog.subsId }) {
-                                    mainVm.navigatePage(SubscriptionDetailRoute(actionLog.subsId))
-                                } else {
-                                    toast(pageResources.getString(R.string.i18n_pages_subscription_not_found))
-                                }
-                            })
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = throttle {
+                                    if (subsItemsFlow.value.any { it.id == actionLog.subsId }) {
+                                        mainVm.navigatePage(SubscriptionDetailRoute(actionLog.subsId))
+                                    } else {
+                                        toast(pageResources.getString(R.string.i18n_pages_subscription_not_found))
+                                    }
+                                }),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Text(
                                 text = actionLog.subsNameSnapshot?.takeUnless { it == subscription?.name }
                                     ?: subscription?.displayName
-                                    ?: pageResources.getString(R.string.i18n_pages_id_value, actionLog.subsId.toString())
+                                    ?: pageResources.getString(R.string.i18n_pages_id_value, actionLog.subsId.toString()),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
                             )
-                            val lineHeightDp = LocalDensity.current.run {
-                                LocalTextStyle.current.lineHeight.toDp()
-                            }
-                            Row(
+                            Text(
+                                text = "v${item.first.subsVersion}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.tertiary,
+                                maxLines = 1,
                                 modifier = Modifier
-                                    .height(lineHeightDp)
-                                    .padding(start = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "v${item.first.subsVersion}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.tertiary,
-                                    modifier = Modifier
-                                        .clip(MaterialTheme.shapes.extraSmall)
-                                        .background(MaterialTheme.colorScheme.tertiaryContainer)
-                                        .padding(horizontal = 2.dp),
-                                )
-                            }
+                                    .clip(MaterialTheme.shapes.extraSmall)
+                                    .background(MaterialTheme.colorScheme.tertiaryContainer)
+                                    .padding(horizontal = 4.dp, vertical = 1.dp),
+                            )
                         }
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth()
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
                         val groupDesc = actionLog.groupNameSnapshot?.takeUnless { it == group?.name }
                             ?: preset?.displayGroupName
@@ -545,7 +549,6 @@ private fun ActionLogCard(
                         if (ruleDesc != null) {
                             Text(
                                 text = ruleDesc,
-                                modifier = Modifier.padding(start = 8.dp),
                                 color = LocalContentColor.current.copy(alpha = 0.8f),
                             )
                         }

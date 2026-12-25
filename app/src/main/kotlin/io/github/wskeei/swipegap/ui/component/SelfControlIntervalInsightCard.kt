@@ -6,9 +6,15 @@ import io.github.wskeei.swipegap.R
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,11 +30,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassPalette
 import io.github.wskeei.swipegap.util.SelfControlInsightWindowPolicy
@@ -278,6 +285,7 @@ private fun SelfControlInsightWindowPolicy.Window.shortLabel(): String = when (t
     SelfControlInsightWindowPolicy.Window.LAST_30_DAYS -> coreText(R.string.i18n_overlay_30d, "30天")
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SelfControlIntervalInsightCard(
     samples: List<SelfControlInsightWindowPolicy.IntervalSample>,
@@ -366,12 +374,12 @@ fun SelfControlIntervalInsightCard(
                     },
                 )
                 .padding(vertical = 2.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(
                     text = if (supportsUsageRatio) app.getString(R.string.i18n_overlay_usage_rhythm) else app.getString(R.string.i18n_overlay_recent_intervals),
@@ -380,11 +388,9 @@ fun SelfControlIntervalInsightCard(
                 )
                 if (!sectionExpanded && averageText != "—") {
                     Text(
-                        text = app.getString(R.string.i18n_overlay_chart_mean_marker, selectedWindow.shortLabel(), averageText),
+                        text = "${app.getString(R.string.i18n_overlay_window_mean_label, selectedWindow.shortLabel())} $averageText",
                         style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                         color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -396,6 +402,7 @@ fun SelfControlIntervalInsightCard(
                     text = if (sectionExpanded) app.getString(R.string.i18n_overlay_collapse) else app.getString(R.string.i18n_overlay_expand),
                     style = MaterialTheme.typography.labelMedium,
                     color = cs.primary,
+                    maxLines = 1,
                 )
                 PerfIcon(
                     imageVector = PerfIcon.KeyboardArrowRight,
@@ -426,10 +433,10 @@ fun SelfControlIntervalInsightCard(
 
                 // Metric switcher pill row when Usage Ratio is supported
                 if (supportsUsageRatio) {
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         LiquidGlassChip(
                             label = app.getString(R.string.i18n_overlay_time_between_uses),
@@ -452,29 +459,123 @@ fun SelfControlIntervalInsightCard(
                     }
                 }
 
-                // 3-column scannable KPI tiles (Average | Median | Samples)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    OverlayMetricTile(
-                        label = app.getString(R.string.i18n_overlay_window_mean_label, selectedWindow.shortLabel()),
-                        value = averageText,
-                        modifier = Modifier.weight(1f),
+                // Width-aware KPI tiles (3-col when all values fit, 2+1 or 1-col otherwise so durations never ellipsize)
+                val meanLabel = app.getString(R.string.i18n_overlay_window_mean_label, selectedWindow.shortLabel())
+                val medianLabel = app.getString(R.string.i18n_overlay_median)
+                val sampleLabel = app.getString(R.string.i18n_overlay_valid_samples)
+                val textMeasurer = rememberTextMeasurer()
+                val density = LocalDensity.current
+                val valueStyle = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontFeatureSettings = "tnum",
+                )
+                val labelStyle = MaterialTheme.typography.labelSmall
+
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val tileInnerPadPx = with(density) { 22.dp.toPx() }
+                    val gapPx = with(density) { 8.dp.toPx() }
+                    val availPx = with(density) { maxWidth.toPx() }
+                    val threeColInnerPx = ((availPx - gapPx * 2f) / 3f - tileInnerPadPx).coerceAtLeast(0f)
+                    val twoColInnerPx = ((availPx - gapPx) / 2f - tileInnerPadPx).coerceAtLeast(0f)
+
+                    val maxValueWidthPx = listOf(averageText, medianText, sampleCountText).maxOf {
+                        textMeasurer.measure(it, style = valueStyle, maxLines = 1).size.width.toFloat()
+                    }
+                    val maxLabelWidthPx = listOf(meanLabel, medianLabel, sampleLabel).maxOf {
+                        textMeasurer.measure(it, style = labelStyle, maxLines = 1).size.width.toFloat()
+                    }
+                    val primaryValueMaxWidthPx = maxOf(
+                        textMeasurer.measure(averageText, style = valueStyle, maxLines = 1).size.width.toFloat(),
+                        textMeasurer.measure(medianText, style = valueStyle, maxLines = 1).size.width.toFloat(),
                     )
-                    OverlayMetricTile(
-                        label = app.getString(R.string.i18n_overlay_median),
-                        value = medianText,
-                        modifier = Modifier.weight(1f),
-                    )
-                    OverlayMetricTile(
-                        label = app.getString(R.string.i18n_overlay_valid_samples),
-                        value = sampleCountText,
-                        modifier = Modifier.weight(1f),
-                    )
+
+                    val useThreeCols = density.fontScale <= 1.25f &&
+                        maxValueWidthPx <= threeColInnerPx &&
+                        maxLabelWidthPx <= threeColInnerPx
+                    val useTwoCols = !useThreeCols && primaryValueMaxWidthPx <= twoColInnerPx
+
+                    when {
+                        useThreeCols -> {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(IntrinsicSize.Min),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                OverlayMetricTile(
+                                    label = meanLabel,
+                                    value = averageText,
+                                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                                )
+                                OverlayMetricTile(
+                                    label = medianLabel,
+                                    value = medianText,
+                                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                                )
+                                OverlayMetricTile(
+                                    label = sampleLabel,
+                                    value = sampleCountText,
+                                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                                )
+                            }
+                        }
+
+                        useTwoCols -> {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(IntrinsicSize.Min),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    OverlayMetricTile(
+                                        label = meanLabel,
+                                        value = averageText,
+                                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                                    )
+                                    OverlayMetricTile(
+                                        label = medianLabel,
+                                        value = medianText,
+                                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                                    )
+                                }
+                                OverlayMetricTile(
+                                    label = sampleLabel,
+                                    value = sampleCountText,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+
+                        else -> {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                OverlayMetricTile(
+                                    label = meanLabel,
+                                    value = averageText,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                OverlayMetricTile(
+                                    label = medianLabel,
+                                    value = medianText,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                OverlayMetricTile(
+                                    label = sampleLabel,
+                                    value = sampleCountText,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+                    }
                 }
 
-                // Semantic comparison pill when current attempt is available
+                // Semantic comparison banner when current attempt is available
                 presentation.comparisonText?.let { comparison ->
                     val current = currentReference?.let { SelfControlInsightPresentation.valueFor(it, presentation.selectedMetric) }
                     val direction = current?.let { value -> averageNumeric?.let { value.compareTo(it) } } ?: 0
@@ -485,7 +586,7 @@ fun SelfControlIntervalInsightCard(
                         isLower -> overlaySemanticWarningContainer()
                         else -> cs.primaryContainer to cs.onPrimaryContainer
                     }
-                    OverlayStatusPill(
+                    OverlayMessageBanner(
                         text = comparison,
                         containerColor = bg,
                         contentColor = fg,
@@ -563,8 +664,8 @@ fun SelfControlIntervalInsightCard(
                             presentation.textRows.forEach { row ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.Top,
                                 ) {
                                     Text(
                                         text = if (row.sampleCount > 1) {
@@ -575,6 +676,7 @@ fun SelfControlIntervalInsightCard(
                                         style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                                         color = if (row.isCurrent) cs.primary else cs.onSurfaceVariant,
                                         fontWeight = if (row.isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                                        modifier = Modifier.weight(1f),
                                     )
                                     Row(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -586,6 +688,7 @@ fun SelfControlIntervalInsightCard(
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = overlaySemanticPositiveColor(),
                                                 fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
                                             )
                                         }
                                         Text(
@@ -595,6 +698,7 @@ fun SelfControlIntervalInsightCard(
                                                 fontFeatureSettings = "tnum",
                                             ),
                                             color = cs.onSurface,
+                                            maxLines = 1,
                                         )
                                     }
                                 }
