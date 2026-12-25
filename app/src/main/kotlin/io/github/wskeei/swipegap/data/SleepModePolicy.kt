@@ -38,8 +38,6 @@ object SleepModePolicy {
         "com.samsung.android.incallui",
         "com.samsung.android.dialer",
         "com.miui.phone",
-        "com.android.contacts",
-        "com.huawei.contacts",
         "com.oplus.incallui",
         "com.coloros.incallui",
         "com.vivo.incallui",
@@ -52,7 +50,7 @@ object SleepModePolicy {
         config.lockEndTime > nowEpochMs
 
     fun canModifySchedule(config: SleepModeConfig, nowEpochMs: Long): Boolean =
-        !isLockedAt(config, nowEpochMs)
+        !isLockedAt(config, nowEpochMs) && !isSessionActiveAt(config, nowEpochMs)
 
     fun isSessionActiveAt(config: SleepModeConfig, nowEpochMs: Long): Boolean =
         config.activeStartEpochMs > 0L &&
@@ -66,16 +64,18 @@ object SleepModePolicy {
 
     /**
      * Computes the next wall-clock occurrence of [autoExitMinuteOfDay] strictly after [now].
-     * Always falls within (now, now + 24h].
+     * A repeated local time can still occur later today after a DST rollback.
      */
     fun computeAutoExitEpochMs(now: ZonedDateTime, autoExitMinuteOfDay: Int): Long {
         val clamped = Math.floorMod(autoExitMinuteOfDay, 1440)
         val targetTime = LocalTime.of(clamped / 60, clamped % 60)
-        val todayTarget = ZonedDateTime.of(now.toLocalDate(), targetTime, now.zone)
-        val resolved = if (todayTarget.isAfter(now)) {
-            todayTarget
-        } else {
-            ZonedDateTime.of(now.toLocalDate().plusDays(1), targetTime, now.zone)
+        val today = now.toLocalDate().atTime(targetTime)
+        val first = today.atZone(now.zone)
+        val second = first.withLaterOffsetAtOverlap()
+        val resolved = when {
+            first.isAfter(now) -> first
+            second.isAfter(now) -> second
+            else -> today.plusDays(1).atZone(now.zone)
         }
         return resolved.toInstant().toEpochMilli()
     }
@@ -90,7 +90,7 @@ object SleepModePolicy {
     ): Long {
         require(addDurationMillis > 0L) { "Lock duration must be positive" }
         val base = if (currentLockEndTime > nowEpochMs) currentLockEndTime else nowEpochMs
-        return base + addDurationMillis
+        return if (base > Long.MAX_VALUE - addDurationMillis) Long.MAX_VALUE else base + addDurationMillis
     }
 
     /**
@@ -104,12 +104,19 @@ object SleepModePolicy {
     ): Boolean {
         if (!config.reminderEnabled || !config.isValid()) return false
         if (isSessionActiveAt(config, nowEpochMs)) return false
-        val todayKey = now.toLocalDate().toString()
-        if (config.lastReminderDate == todayKey) return false
-        val nowMinutes = now.hour * 60 + now.minute
-        val delta = nowMinutes - config.reminderMinuteOfDay
-        return delta in 0..REMINDER_WINDOW_MINUTES
+        val scheduled = reminderDate(config, now)
+        if (config.lastReminderDate == scheduled.toString()) return false
+        val time = scheduled.atStartOfDay().plusMinutes(config.reminderMinuteOfDay.toLong())
+        return Duration.between(time, now).toMinutes() in 0L..REMINDER_WINDOW_MINUTES.toLong()
     }
+
+    fun reminderDate(config: SleepModeConfig, now: LocalDateTime): LocalDate =
+        if (now.hour * 60 + now.minute < config.reminderMinuteOfDay) now.toLocalDate().minusDays(1)
+        else now.toLocalDate()
+
+    fun matchesLaunch(config: SleepModeConfig, startMs: Long, endMs: Long, nowMs: Long): Boolean =
+        config.activeStartEpochMs == startMs && config.activeEndEpochMs == endMs &&
+            isSessionActiveAt(config, nowMs)
 
     fun isPhoneCallPackage(
         packageName: String,
@@ -127,9 +134,13 @@ object SleepModePolicy {
         foregroundPackage: String,
         defaultDialerPackage: String? = null,
         isInCallAudioMode: Boolean = false,
+        ringing: Boolean = false,
+        hasForegroundOwner: Boolean = false,
     ): Boolean {
         if (!allowPhoneCalls) return false
-        if (isInCallAudioMode) return true
+        // Incoming calls may start before the dialer reaches the foreground.
+        if (ringing) return true
+        if (isInCallAudioMode && (!hasForegroundOwner || foregroundPackage.isBlank())) return true
         return isPhoneCallPackage(foregroundPackage, defaultDialerPackage)
     }
 

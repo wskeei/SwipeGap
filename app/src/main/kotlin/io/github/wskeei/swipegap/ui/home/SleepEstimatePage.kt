@@ -188,6 +188,7 @@ fun SleepEstimatePage() {
     val vm = viewModel { SleepEstimateVm(SleepEstimateRepository(appContext)) }
     val state by vm.state.collectAsState()
     val sleepModeConfig by SleepModeEngine.configFlow.collectAsState()
+    val completedAt by SleepModeEngine.completion.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current
     val languageTags = homeResources.configuration.locales.toLanguageTags()
     val listState = rememberLazyListState()
@@ -208,7 +209,7 @@ fun SleepEstimatePage() {
         }
     }
 
-    LaunchedEffect(lifecycleOwner, vm, languageTags) {
+    LaunchedEffect(lifecycleOwner, vm, languageTags, completedAt) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             SleepModeEngine.checkAndFinishIfExpired()
             nowEpochMs = System.currentTimeMillis()
@@ -282,9 +283,9 @@ fun SleepEstimatePage() {
         SleepModeStartConfirmDialog(
             config = sleepModeConfig,
             onDismiss = { showSleepModeStartConfirm = false },
-            onConfirm = {
+            onConfirm = { confirmedEndMs ->
                 showSleepModeStartConfirm = false
-                when (SleepModeEngine.startSleepMode()) {
+                when (SleepModeEngine.startSleepMode(confirmedEndMs)) {
                     SleepModeEngine.StartSleepResult.STARTED,
                     SleepModeEngine.StartSleepResult.ALREADY_ACTIVE -> {
                         nowEpochMs = System.currentTimeMillis()
@@ -292,6 +293,10 @@ fun SleepEstimatePage() {
 
                     SleepModeEngine.StartSleepResult.MISSING_OVERLAY_PERMISSION -> {
                         showOverlayPermissionDialog = true
+                    }
+
+                    SleepModeEngine.StartSleepResult.DEADLINE_CHANGED -> {
+                        toast(homeResources.getString(R.string.sleep_mode_deadline_changed))
                     }
 
                     SleepModeEngine.StartSleepResult.LAUNCH_FAILED -> {
@@ -2525,7 +2530,7 @@ private fun SleepModeControlCard(
                     } else {
                         homeResources.getString(R.string.sleep_mode_tile_reminder_hint)
                     },
-                    onClick = onConfigClick,
+                    onClick = if (isActive) null else onConfigClick,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight(),
@@ -2540,7 +2545,7 @@ private fun SleepModeControlCard(
                     } else {
                         homeResources.getString(R.string.sleep_mode_tile_auto_exit_hint)
                     },
-                    onClick = onConfigClick,
+                    onClick = if (isActive) null else onConfigClick,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight(),
@@ -2573,6 +2578,7 @@ private fun SleepModeControlCard(
             ) {
                 LiquidGlassTonalButton(
                     onClick = onConfigClick,
+                    enabled = !isActive,
                     modifier = Modifier.weight(1f),
                 ) {
                     PerfIcon(
@@ -2787,11 +2793,13 @@ private fun SleepModeConfigBottomSheet(
 private fun SleepModeStartConfirmDialog(
     config: SleepModeConfig,
     onDismiss: () -> Unit,
-    onConfirm: () -> Unit,
+    onConfirm: (Long) -> Unit,
 ) {
     val homeResources = LocalResources.current
     val now = ZonedDateTime.now()
-    val endEpochMs = SleepModePolicy.computeAutoExitEpochMs(now, config.autoExitMinuteOfDay)
+    val endEpochMs = rememberSaveable(config.autoExitMinuteOfDay) {
+        SleepModePolicy.computeAutoExitEpochMs(now, config.autoExitMinuteOfDay)
+    }
     val endLabel = Instant.ofEpochMilli(endEpochMs)
         .atZone(now.zone)
         .format(DateTimeFormatter.ofPattern("HH:mm"))
@@ -2808,7 +2816,7 @@ private fun SleepModeStartConfirmDialog(
         title = { Text(homeResources.getString(R.string.sleep_mode_start_confirm_title)) },
         text = { Text(text = bodyText, style = MaterialTheme.typography.bodyMedium) },
         confirmButton = {
-            TextButton(onClick = onConfirm) {
+            TextButton(onClick = { onConfirm(endEpochMs) }) {
                 Text(homeResources.getString(R.string.sleep_mode_start_confirm_btn))
             }
         },

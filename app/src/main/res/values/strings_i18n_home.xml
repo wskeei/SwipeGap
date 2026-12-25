@@ -515,7 +515,7 @@
     <string name="sleep_mode_reminder_notif_title">Time to prepare for sleep</string>
     <string name="sleep_mode_reminder_notif_text">It is your scheduled bedtime. Tap to open Sleep Mode.</string>
     <string name="sleep_mode_complete_notif_title">Sleep mode ended</string>
-    <string name="sleep_mode_complete_notif_text">Auto-exit time reached. This sleep session has been synced to your records.</string>
+    <string name="sleep_mode_complete_notif_text">Auto-exit time reached. Tap to view your sleep records.</string>
     <string name="sleep_overlay_prompt">It is sleep time now. Please go to sleep.</string>
     <string name="sleep_overlay_auto_exit_label">Auto-exit time</string>
     <string name="sleep_overlay_remaining_label">Time remaining</string>
@@ -550,8 +550,8 @@
     <string name="sleep_mode_lock_sheet_title">Lock sleep schedule</string>
     <string name="sleep_mode_lock_sheet_desc">While locked, bedtime reminder and daily auto-exit times cannot be modified or disabled.</string>
     <string name="sleep_mode_start_confirm_title">Enter sleep mode now?</string>
-    <string name="sleep_mode_start_confirm_body_calls">Your phone will be locked by a full-screen sleep overlay until %1$s (%2$s). You cannot exit early; only phone calls remain available. Once finished, this session will sync to your sleep records.</string>
-    <string name="sleep_mode_start_confirm_body_full">Your phone will be locked by a full-screen sleep overlay until %1$s (%2$s). You cannot exit early. Once finished, this session will sync to your sleep records.</string>
+    <string name="sleep_mode_start_confirm_body_calls">Your phone will be locked by a full-screen sleep overlay until %1$s (%2$s). You cannot exit early; only phone calls remain available. Sessions of at least 15 minutes and under 24 hours fill empty days unless cleared.</string>
+    <string name="sleep_mode_start_confirm_body_full">Your phone will be locked by a full-screen sleep overlay until %1$s (%2$s). You cannot exit early. Sessions of at least 15 minutes and under 24 hours fill empty days unless cleared.</string>
     <string name="sleep_mode_start_confirm_btn">Start sleeping</string>
     <string name="sleep_mode_overlay_permission_title">Overlay permission required</string>
     <string name="sleep_mode_overlay_permission_body">Sleep mode needs permission to display over other apps to keep the sleep screen active.</string>
@@ -560,4 +560,5 @@
     <string name="sleep_mode_toast_launch_failed">Could not start sleep overlay. Check overlay permission and try again.</string>
     <string name="sleep_mode_toast_schedule_saved">Sleep mode schedule saved</string>
     <string name="sleep_mode_toast_lock_applied">Sleep schedule locked</string>
+    <string name="sleep_mode_deadline_changed">The exit time changed. Please review the sleep duration again.</string>
 </resources>

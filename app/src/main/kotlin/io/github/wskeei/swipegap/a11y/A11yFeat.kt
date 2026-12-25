@@ -195,7 +195,11 @@ private fun initScheduleClock() {
         app,
         object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
-                if (app.powerManager.isInteractive) scheduleClock.value = LocalDateTime.now()
+                if (app.powerManager.isInteractive) {
+                    scheduleClock.value = LocalDateTime.now()
+                } else {
+                    SleepModeEngine.onBackgroundClockChanged()
+                }
             }
         },
         IntentFilter().apply {

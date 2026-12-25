@@ -175,4 +175,64 @@ class SleepModePolicyTest {
         assertFalse(SleepModePolicy.isSessionActiveAt(cleared, duringMs))
         assertFalse(SleepModePolicy.hasExpiredSession(cleared, afterMs))
     }
+
+    @Test
+    fun callExceptionDoesNotUnlockOtherForegroundAppsDuringAnOngoingCall() {
+        val other = "com.example.other"
+        assertFalse(SleepModePolicy.shouldSuspendOverlayForCall(
+            true, other, isInCallAudioMode = true, hasForegroundOwner = true,
+        ))
+        assertTrue(SleepModePolicy.shouldSuspendOverlayForCall(
+            true, other, ringing = true, hasForegroundOwner = true,
+        ))
+        assertFalse(SleepModePolicy.shouldSuspendOverlayForCall(false, other, ringing = true))
+    }
+
+    @Test
+    fun reminderWindowAfterMidnightUsesScheduledDate() {
+        val config = SleepModeConfig(reminderEnabled = true, reminderMinuteOfDay = 23 * 60 + 50)
+        val late = LocalDateTime.of(2026, 4, 16, 0, 20)
+        val date = SleepModePolicy.reminderDate(config, late)
+        assertEquals(LocalDate.of(2026, 4, 15), date)
+        assertTrue(SleepModePolicy.shouldTriggerReminder(config, late, 0))
+        assertFalse(SleepModePolicy.shouldTriggerReminder(config, late.plusMinutes(1), 0))
+        val sent = SleepModePolicy.markReminderSent(config, date)
+        assertFalse(SleepModePolicy.shouldTriggerReminder(sent, late, 0))
+        assertTrue(SleepModePolicy.shouldTriggerReminder(sent, late.withHour(23).withMinute(50), 0))
+    }
+
+    @Test
+    fun repeatedHourUsesNextOccurrenceAndLockCannotOverflow() {
+        val first = ZonedDateTime.parse("2026-11-01T01:45-04:00[America/New_York]")
+        val next = first.withMinute(30).withLaterOffsetAtOverlap()
+        assertEquals(next.toInstant().toEpochMilli(), SleepModePolicy.computeAutoExitEpochMs(first, 90))
+        assertEquals(Long.MAX_VALUE, SleepModePolicy.computeLockEndTime(Long.MAX_VALUE - 2, 3, 1))
+    }
+
+    @Test
+    fun launchRequiresMatchingActiveSessionAndFreezesSettings() {
+        val config = SleepModeConfig(activeStartEpochMs = 10, activeEndEpochMs = 50)
+        assertTrue(SleepModePolicy.matchesLaunch(config, 10, 50, 11))
+        assertFalse(SleepModePolicy.matchesLaunch(config, 9, 50, 11))
+        assertFalse(SleepModePolicy.matchesLaunch(config, 10, 51, 11))
+        assertFalse(SleepModePolicy.matchesLaunch(config, 10, 50, 50))
+        assertFalse(SleepModePolicy.matchesLaunch(SleepModePolicy.clearSession(config), 10, 50, 11))
+        assertFalse(SleepModePolicy.canModifySchedule(config, 11))
+        assertTrue(SleepModePolicy.canModifySchedule(config, 50))
+    }
+
+    @Test
+    fun completedSessionOnlyFillsAnEmptyUndismissedDay() {
+        val record = requireNotNull(SleepModePolicy.buildCompletedSleepRecord(1, 900_001, zone))
+        val date = record.wakeDate
+        val empty = SleepEstimateHistory(false, emptyMap(), emptyMap())
+        val saved = empty.withSleepModeRecord(record)
+        assertEquals(record, saved.day(date, zone))
+        val later = record.copy(wakeTime = Instant.ofEpochMilli(1_800_001))
+        assertEquals(saved, saved.withSleepModeRecord(later))
+        val dismissed = saved.deleteRecord(date)
+        assertEquals(dismissed, dismissed.withSleepModeRecord(later))
+        val manual = empty.copy(manual = mapOf(date to record.copy(source = SleepEstimateSource.MANUAL)))
+        assertEquals(manual, manual.withSleepModeRecord(later))
+    }
 }

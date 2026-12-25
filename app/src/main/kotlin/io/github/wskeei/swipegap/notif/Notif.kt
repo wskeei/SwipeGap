@@ -94,10 +94,11 @@ data class Notif(
         return notification.build()
     }
 
-    fun notifySelf() {
-        if (!notificationState.updateAndGet()) return
+    fun notifySelf(): Boolean {
+        if (!notificationState.updateAndGet()) return false
         @SuppressLint("MissingPermission")
         NotificationManagerCompat.from(app).notify(id, toNotification())
+        return true
     }
 
     context(service: Service)

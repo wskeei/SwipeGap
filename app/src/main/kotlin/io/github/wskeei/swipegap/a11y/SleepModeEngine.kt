@@ -1,10 +1,10 @@
 package io.github.wskeei.swipegap.a11y
 
-import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
 import android.provider.Settings
 import android.telecom.TelecomManager
+import androidx.annotation.MainThread
 import io.github.wskeei.swipegap.app
 import io.github.wskeei.swipegap.appScope
 import io.github.wskeei.swipegap.data.SleepEstimateRepository
@@ -12,23 +12,18 @@ import io.github.wskeei.swipegap.data.SleepModeConfig
 import io.github.wskeei.swipegap.data.SleepModePolicy
 import io.github.wskeei.swipegap.notif.sleepCompleteNotif
 import io.github.wskeei.swipegap.notif.sleepReminderNotif
-import io.github.wskeei.swipegap.service.AppBlockerOverlayService
-import io.github.wskeei.swipegap.service.FocusOverlayService
-import io.github.wskeei.swipegap.service.InterceptOverlayService
 import io.github.wskeei.swipegap.service.SleepModeOverlayService
-import io.github.wskeei.swipegap.service.UsageGuardCountdownOverlayService
-import io.github.wskeei.swipegap.service.UsageGuardRequestOverlayService
-import io.github.wskeei.swipegap.service.UsageGuardTimeoutOverlayService
 import io.github.wskeei.swipegap.store.sleepModeFlow
 import io.github.wskeei.swipegap.util.LogUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.util.concurrent.atomic.AtomicBoolean
@@ -39,8 +34,13 @@ object SleepModeEngine {
         ALREADY_ACTIVE,
         MISSING_OVERLAY_PERMISSION,
         LAUNCH_FAILED,
+        DEADLINE_CHANGED,
     }
 
+    // UI and service callbacks run on Main. Only a successful addView commits a session.
+    private var pending: SleepModeConfig? = null
+    private val lastCompletion = MutableStateFlow(0L)
+    val completion = lastCompletion.asStateFlow()
     private val initialized = AtomicBoolean(false)
     private val sleepRepository by lazy { SleepEstimateRepository(app) }
     @Volatile
@@ -76,7 +76,6 @@ object SleepModeEngine {
                             }
                         }
                         try {
-                            reconcileCallState(config, topActivityFlow.value.appId)
                             scheduleClock.awaitDeadline(config.activeEndEpochMs)
                         } finally {
                             callWatcher.cancel()
@@ -94,39 +93,76 @@ object SleepModeEngine {
 
                     else -> {
                         suspendedForCall = false
-                        stopOverlay()
                     }
                 }
             }
         }
     }
 
-    fun startSleepMode(now: ZonedDateTime = ZonedDateTime.now()): StartSleepResult {
-        if (!Settings.canDrawOverlays(app)) {
-            return StartSleepResult.MISSING_OVERLAY_PERMISSION
-        }
+    @MainThread
+    fun startSleepMode(
+        confirmedEndMs: Long,
+        now: ZonedDateTime = ZonedDateTime.now(),
+    ): StartSleepResult {
+        if (!Settings.canDrawOverlays(app)) return StartSleepResult.MISSING_OVERLAY_PERMISSION
         val nowMs = now.toInstant().toEpochMilli()
         val current = sleepModeFlow.value
-        if (SleepModePolicy.isSessionActiveAt(current, nowMs)) {
-            ensureOverlayMounted(current)
+        if (SleepModePolicy.isSessionActiveAt(current, nowMs) || pending != null) {
             return StartSleepResult.ALREADY_ACTIVE
         }
+        if (SleepModePolicy.hasExpiredSession(current, nowMs)) {
+            checkAndFinishIfExpired()
+            return StartSleepResult.LAUNCH_FAILED
+        }
         val started = SleepModePolicy.startSession(current, now)
-        sleepModeFlow.value = started
-        suspendedForCall = false
-        stopCompetingOverlays()
+        if (started.activeEndEpochMs != confirmedEndMs) return StartSleepResult.DEADLINE_CHANGED
+        pending = started
         val result = launchOverlay(started)
-        return when (result) {
-            OverlayLaunchResult.Accepted -> StartSleepResult.STARTED
-            OverlayLaunchResult.MissingPermission -> {
-                sleepModeFlow.value = SleepModePolicy.clearSession(sleepModeFlow.value)
-                StartSleepResult.MISSING_OVERLAY_PERMISSION
+        if (result == OverlayLaunchResult.Accepted) {
+            appScope.launch(Dispatchers.Main) {
+                delay(10_000L)
+                if (pending === started) pending = null
             }
+            return StartSleepResult.STARTED
+        }
+        pending = null
+        return if (result == OverlayLaunchResult.MissingPermission) {
+            StartSleepResult.MISSING_OVERLAY_PERMISSION
+        } else StartSleepResult.LAUNCH_FAILED
+    }
 
-            else -> {
-                sleepModeFlow.value = SleepModePolicy.clearSession(sleepModeFlow.value)
-                StartSleepResult.LAUNCH_FAILED
+    @MainThread
+    internal fun takeLaunch(startMs: Long, endMs: Long): SleepModeConfig? {
+        val nowMs = System.currentTimeMillis()
+        val requested = pending
+        if (requested != null && SleepModePolicy.matchesLaunch(requested, startMs, endMs, nowMs)) {
+            pending = null
+            return requested
+        }
+        val current = sleepModeFlow.value
+        return current.takeIf {
+            SleepModePolicy.matchesLaunch(it, startMs, endMs, nowMs) &&
+                !shouldSuspendForCall(it, topActivityFlow.value.appId)
+        }
+    }
+
+    @MainThread
+    internal fun commitMount(session: SleepModeConfig): Boolean {
+        while (true) {
+            val current = sleepModeFlow.value
+            val nowMs = System.currentTimeMillis()
+            if (!SleepModePolicy.isSessionActiveAt(session, nowMs)) return false
+            if (current.activeStartEpochMs != 0L) {
+                return SleepModePolicy.matchesLaunch(
+                    current, session.activeStartEpochMs, session.activeEndEpochMs, nowMs,
+                )
             }
+            val updated = current.copy(
+                activeStartEpochMs = session.activeStartEpochMs,
+                activeEndEpochMs = session.activeEndEpochMs,
+                activeZoneId = session.activeZoneId,
+            )
+            if (sleepModeFlow.compareAndSet(current, updated)) return true
         }
     }
 
@@ -139,7 +175,7 @@ object SleepModeEngine {
     ): Boolean {
         while (true) {
             val current = sleepModeFlow.value
-            if (!SleepModePolicy.canModifySchedule(current, nowEpochMs)) {
+            if (pending != null || !SleepModePolicy.canModifySchedule(current, nowEpochMs)) {
                 return false
             }
             val updated = current.copy(
@@ -197,8 +233,14 @@ object SleepModeEngine {
                 owner,
                 "sleep-mode",
                 packageName,
-                if (mounted) "overlay_enforced" else "overlay_failed",
+                if (mounted) "overlay_requested_or_running" else "overlay_failed",
             )
+        }
+    }
+
+    fun onBackgroundClockChanged() {
+        if (sleepModeFlow.value.reminderEnabled || sleepModeFlow.value.activeEndEpochMs != 0L) {
+            appScope.launch(Dispatchers.Default) { checkReminderAndExpiry() }
         }
     }
 
@@ -217,22 +259,13 @@ object SleepModeEngine {
         }
     }
 
-    fun onOverlayMountFailed() {
-        appScope.launch(Dispatchers.Default) {
-            delay(2_000L)
-            val config = sleepModeFlow.value
-            if (SleepModePolicy.isSessionActiveAt(config, System.currentTimeMillis()) &&
-                !shouldSuspendForCall(config, topActivityFlow.value.appId)
-            ) {
-                launchOverlay(config)
-            }
-        }
-    }
-
+    @Synchronized
     private fun checkReminderAndExpiry() {
-        val nowLocal = LocalDateTime.now()
-        val nowMs = System.currentTimeMillis()
         val current = sleepModeFlow.value
+        if (!current.reminderEnabled && current.activeEndEpochMs == 0L) return
+        val now = ZonedDateTime.now()
+        val nowLocal = now.toLocalDateTime()
+        val nowMs = now.toInstant().toEpochMilli()
 
         if (SleepModePolicy.hasExpiredSession(current, nowMs)) {
             appScope.launch(Dispatchers.Default) {
@@ -242,10 +275,15 @@ object SleepModeEngine {
         }
 
         if (SleepModePolicy.shouldTriggerReminder(current, nowLocal, nowMs)) {
-            val marked = SleepModePolicy.markReminderSent(current, nowLocal.toLocalDate())
-            if (sleepModeFlow.compareAndSet(current, marked)) {
-                runCatching { sleepReminderNotif.notifySelf() }
-                    .onFailure { LogUtils.d("sleep reminder notif failed", it::class.java.simpleName) }
+            val date = SleepModePolicy.reminderDate(current, nowLocal)
+            val sent = runCatching { sleepReminderNotif.notifySelf() }
+                .onFailure { LogUtils.d("sleep reminder notif failed", it::class.java.simpleName) }
+                .getOrDefault(false)
+            if (sent) {
+                while (true) {
+                    val latest = sleepModeFlow.value
+                    if (sleepModeFlow.compareAndSet(latest, SleepModePolicy.markReminderSent(latest, date))) break
+                }
             }
         }
     }
@@ -273,6 +311,7 @@ object SleepModeEngine {
         }.onFailure {
             LogUtils.d("sleep mode record save failed", it::class.java.simpleName)
         }
+        lastCompletion.value = endMs
         runCatching {
             sleepCompleteNotif.notifySelf()
         }.onFailure {
@@ -295,22 +334,21 @@ object SleepModeEngine {
     }
 
     private fun shouldSuspendForCall(config: SleepModeConfig, foregroundPackage: String): Boolean {
+        if (!config.allowPhoneCalls) return false
+        val mode = runCatching { app.getSystemService(AudioManager::class.java)?.mode }.getOrNull()
         return SleepModePolicy.shouldSuspendOverlayForCall(
             allowPhoneCalls = config.allowPhoneCalls,
             foregroundPackage = foregroundPackage,
             defaultDialerPackage = resolveDefaultDialerPackage(),
-            isInCallAudioMode = isInCallAudioMode(),
+            isInCallAudioMode = mode == AudioManager.MODE_IN_CALL,
+            ringing = mode == AudioManager.MODE_RINGTONE,
+            hasForegroundOwner = sdpRuntimeFeatureCoordinator.currentOwner() != null,
         )
     }
 
     private fun resolveDefaultDialerPackage(): String? = runCatching {
         app.getSystemService(TelecomManager::class.java)?.defaultDialerPackage
     }.getOrNull()
-
-    private fun isInCallAudioMode(): Boolean = runCatching {
-        val mode = (app.getSystemService(Context.AUDIO_SERVICE) as? AudioManager)?.mode
-        mode == AudioManager.MODE_RINGTONE || mode == AudioManager.MODE_IN_CALL
-    }.getOrDefault(false)
 
     private fun ensureOverlayMounted(config: SleepModeConfig): Boolean {
         if (SleepModeOverlayService.isRunning.value) return true
@@ -321,25 +359,11 @@ object SleepModeEngine {
         val intent = Intent(app, SleepModeOverlayService::class.java).apply {
             putExtra(SleepModeOverlayService.EXTRA_START_EPOCH_MS, config.activeStartEpochMs)
             putExtra(SleepModeOverlayService.EXTRA_END_EPOCH_MS, config.activeEndEpochMs)
-            putExtra(SleepModeOverlayService.EXTRA_ALLOW_PHONE_CALLS, config.allowPhoneCalls)
         }
         return selfControlOverlayLauncher.launch(intent)
     }
 
     private fun stopOverlay() {
         selfControlOverlayLauncher.stop(Intent(app, SleepModeOverlayService::class.java))
-    }
-
-    private fun stopCompetingOverlays() {
-        arrayOf(
-            FocusOverlayService::class.java,
-            AppBlockerOverlayService::class.java,
-            InterceptOverlayService::class.java,
-            UsageGuardRequestOverlayService::class.java,
-            UsageGuardTimeoutOverlayService::class.java,
-            UsageGuardCountdownOverlayService::class.java,
-        ).forEach { serviceClass ->
-            runCatching { selfControlOverlayLauncher.stop(Intent(app, serviceClass)) }
-        }
     }
 }

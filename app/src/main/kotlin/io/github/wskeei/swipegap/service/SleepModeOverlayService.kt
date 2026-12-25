@@ -65,7 +65,7 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import io.github.wskeei.swipegap.R
 import io.github.wskeei.swipegap.a11y.SleepModeEngine
-import io.github.wskeei.swipegap.store.sleepModeFlow
+import io.github.wskeei.swipegap.util.toast
 import io.github.wskeei.swipegap.ui.component.PerfIcon
 import io.github.wskeei.swipegap.ui.style.AppTheme
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassAccessibility
@@ -90,7 +90,6 @@ class SleepModeOverlayService : LifecycleService(), SavedStateRegistryOwner {
     companion object {
         const val EXTRA_START_EPOCH_MS = "sleep_start_epoch_ms"
         const val EXTRA_END_EPOCH_MS = "sleep_end_epoch_ms"
-        const val EXTRA_ALLOW_PHONE_CALLS = "sleep_allow_phone_calls"
 
         private val _isRunning = MutableStateFlow(false)
         val isRunning: StateFlow<Boolean> = _isRunning.asStateFlow()
@@ -111,20 +110,21 @@ class SleepModeOverlayService : LifecycleService(), SavedStateRegistryOwner {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
-        val stored = sleepModeFlow.value
-        val endEpochMs = intent?.getLongExtra(EXTRA_END_EPOCH_MS, stored.activeEndEpochMs)
-            ?: stored.activeEndEpochMs
-        val allowPhoneCalls = intent?.getBooleanExtra(EXTRA_ALLOW_PHONE_CALLS, stored.allowPhoneCalls)
-            ?: stored.allowPhoneCalls
-
-        if (endEpochMs <= System.currentTimeMillis()) {
+        if (rootContainer != null) return START_NOT_STICKY
+        val session = SleepModeEngine.takeLaunch(
+            intent?.getLongExtra(EXTRA_START_EPOCH_MS, 0L) ?: 0L,
+            intent?.getLongExtra(EXTRA_END_EPOCH_MS, 0L) ?: 0L,
+        )
+        if (session == null) {
             SleepModeEngine.checkAndFinishIfExpired()
             stopSelf(startId)
             return START_NOT_STICKY
         }
 
-        if (rootContainer == null) {
-            showOverlay(endEpochMs = endEpochMs, allowPhoneCalls = allowPhoneCalls)
+        showOverlay(session.activeEndEpochMs, session.allowPhoneCalls)
+        if (rootContainer == null || !SleepModeEngine.commitMount(session)) {
+            if (!SleepModeEngine.isActiveNow()) toast(getString(R.string.sleep_mode_toast_launch_failed))
+            stopSelf(startId)
         }
         return START_NOT_STICKY
     }
@@ -135,7 +135,6 @@ class SleepModeOverlayService : LifecycleService(), SavedStateRegistryOwner {
     ) {
         if (!Settings.canDrawOverlays(this)) {
             LogUtils.d("SleepModeOverlayService skipped: overlay permission missing")
-            stopSelf()
             return
         }
 
@@ -204,8 +203,7 @@ class SleepModeOverlayService : LifecycleService(), SavedStateRegistryOwner {
             runCatching { windowManager.removeViewImmediate(blockerFrame) }
             LogUtils.d("sleep mode overlay mount rejected", error::class.java.simpleName)
             _isRunning.value = false
-            SleepModeEngine.onOverlayMountFailed()
-            stopSelf()
+            // Active sessions already have one process-wide reconciliation loop.
         }
     }
 
@@ -277,11 +275,11 @@ internal fun SleepModeOverlayScreen(
     }
 
     val clockFormatter = remember { DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault()) }
-    val zone = remember { ZoneId.systemDefault() }
-    val currentClockText = remember(nowMs / 10_000L) {
+    val zone = ZoneId.systemDefault()
+    val currentClockText = remember(nowMs / 60_000L, zone) {
         clockFormatter.format(Instant.ofEpochMilli(nowMs).atZone(zone))
     }
-    val autoExitClockText = remember(endEpochMs) {
+    val autoExitClockText = remember(endEpochMs, zone) {
         clockFormatter.format(Instant.ofEpochMilli(endEpochMs).atZone(zone))
     }
     val remainingSeconds = ((endEpochMs - nowMs) / 1000L).coerceAtLeast(0L)

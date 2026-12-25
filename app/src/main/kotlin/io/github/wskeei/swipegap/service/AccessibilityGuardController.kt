@@ -6,6 +6,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import io.github.wskeei.swipegap.META
 import io.github.wskeei.swipegap.MainActivity
+import io.github.wskeei.swipegap.a11y.SleepModeEngine
 import io.github.wskeei.swipegap.db.DbSet
 import io.github.wskeei.swipegap.notif.cancelAccessibilityGuardNotifications
 import io.github.wskeei.swipegap.permission.canDrawOverlaysState
@@ -427,7 +428,8 @@ object AccessibilityGuardController {
 
     private suspend fun hasAnyActiveLock(nowEpochMs: Long): Boolean {
         return try {
-            DbSet.digitalSelfDisciplineLockDao.hasAnyActiveLock(nowEpochMs)
+            SleepModeEngine.isLockedNow(nowEpochMs) ||
+                DbSet.digitalSelfDisciplineLockDao.hasAnyActiveLock(nowEpochMs)
         } catch (error: Throwable) {
             // A failed lock read must fail closed: a guard must not become
             // disableable merely because one DAO query was unavailable.
