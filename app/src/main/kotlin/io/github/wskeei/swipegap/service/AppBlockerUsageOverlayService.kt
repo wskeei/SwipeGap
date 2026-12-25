@@ -63,6 +63,7 @@ import io.github.wskeei.swipegap.R
 import io.github.wskeei.swipegap.a11y.AppBlockerEngine
 import io.github.wskeei.swipegap.a11y.sdpRuntimeFeatureCoordinator
 import io.github.wskeei.swipegap.data.BlockTimeRule
+import io.github.wskeei.swipegap.ui.component.LiquidGlassButtonHaptic
 import io.github.wskeei.swipegap.ui.component.LiquidGlassDestructiveButton
 import io.github.wskeei.swipegap.ui.component.LiquidGlassTonalButton
 import io.github.wskeei.swipegap.ui.component.OverlayAppIdentityHeader
@@ -660,6 +661,7 @@ private fun AppBlockerEndWindowConfirmScreen(
                     }
                     LiquidGlassDestructiveButton(
                         onClick = onConfirm,
+                        hapticStyle = LiquidGlassButtonHaptic.SOFT_TAP,
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp),

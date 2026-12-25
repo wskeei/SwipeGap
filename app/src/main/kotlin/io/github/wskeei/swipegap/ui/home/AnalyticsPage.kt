@@ -104,6 +104,7 @@ fun useAnalyticsPage(): ScaffoldExt {
     val userBreakdownTab by vm.userSelectedBreakdownTabFlow.collectAsState()
     val state by vm.dashboardSnapshotFlow.collectAsState()
     val appBlockerAnalyticsState by vm.appBlockerAnalyticsFlow.collectAsState()
+    val positiveSummary by vm.positiveReinforcementSummaryFlow.collectAsState()
     val readySnapshot = (state.forRange(selectedRange) as? DashboardState.Ready)?.snapshot
 
     if (showMethodologyDialog) {
@@ -434,6 +435,11 @@ fun useAnalyticsPage(): ScaffoldExt {
                             ),
                         )
                     },
+                )
+
+                // Positive reinforcement streak, wins, and saved-time card
+                PositiveReinforcementAnalyticsCard(
+                    summary = positiveSummary,
                 )
 
                 // Compact single-row Sleep Estimates entry (always accessible)
@@ -1167,7 +1173,7 @@ private fun AverageComparisonRow(
 }
 
 @Composable
-private fun AnalyticsSectionCard(
+internal fun AnalyticsSectionCard(
     title: String,
     subtitle: String? = null,
     trailingBadge: String? = null,

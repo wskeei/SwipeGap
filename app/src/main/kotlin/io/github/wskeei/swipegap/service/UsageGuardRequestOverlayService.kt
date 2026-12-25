@@ -108,6 +108,7 @@ import io.github.wskeei.swipegap.ui.component.overlaySemanticWarningColor
 import io.github.wskeei.swipegap.ui.component.overlaySemanticWarningContainer
 import io.github.wskeei.swipegap.ui.style.AppTheme
 import io.github.wskeei.swipegap.ui.style.LiquidGlassHaptics
+import io.github.wskeei.swipegap.ui.style.SwipeGapHaptics
 import io.github.wskeei.swipegap.ui.style.LiquidGlassMotion
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassAccessibility
 import io.github.wskeei.swipegap.util.SelfControlElapsedPolicy
@@ -464,12 +465,12 @@ class UsageGuardRequestOverlayService : LifecycleService(), SavedStateRegistryOw
                                 }
                             }
                         },
-                        onCancel = {
+                        onCancel = { voluntaryResist ->
                             if (isSubmitting || !cancelHandled.compareAndSet(false, true)) return@UsageGuardRequestContent
                             val cancelAppId = targetKey
                             val cancelAppName = appName
+                            val cancelledAt = System.currentTimeMillis()
                             if (cancelAppId.isNotBlank()) {
-                                val cancelledAt = System.currentTimeMillis()
                                 // Record resisted open separately without creating UsageGuardRecord
                                 // or resetting the previous usage gap anchor.
                                 appScope.launch(Dispatchers.IO) {
@@ -488,8 +489,19 @@ class UsageGuardRequestOverlayService : LifecycleService(), SavedStateRegistryOw
                                     }
                                 }
                             }
-                            if (!isRuleRequest) {
+                            val homeSucceeded = if (!isRuleRequest) {
                                 A11yRuleEngine.performActionHome()
+                            } else {
+                                false
+                            }
+                            if (voluntaryResist && cancelAppId.isNotBlank()) {
+                                UsageGuardEngine.recordRequestResisted(
+                                    targetKey = cancelAppId,
+                                    displayLabel = cancelAppName.ifBlank { cancelAppId },
+                                    isRuleTarget = isRuleRequest,
+                                    occurredAt = cancelledAt,
+                                    allowOverlay = isRuleRequest || homeSucceeded,
+                                )
                             }
                             stopSelf()
                         },
@@ -512,6 +524,7 @@ class UsageGuardRequestOverlayService : LifecycleService(), SavedStateRegistryOw
         layoutParams = params
         runCatching { windowManager.addView(view, params) }.onSuccess {
             blurController.attachListener(this, windowManager, { view }, { layoutParams })
+            SwipeGapHaptics.playOverlayCue(this)
         }.onFailure { error ->
             blurController.detach(windowManager)
             view?.let { runCatching { windowManager.removeViewImmediate(it) } }
@@ -587,7 +600,7 @@ private fun UsageGuardRequestContent(
     isSubmitting: Boolean,
     submitError: String?,
     onSubmit: (List<String>, String, Int) -> Unit,
-    onCancel: () -> Unit,
+    onCancel: (voluntaryResist: Boolean) -> Unit,
 ) {
     val remainingMinutes = quotaStatus?.remainingMinutes
     val availableDurations = remember(durationOptions, remainingMinutes) {
@@ -782,13 +795,13 @@ private fun UsageGuardRequestContent(
                         UsageWindowBlockedPanel(
                             windowStatus = windowStatus,
                             nowEpochMs = nowEpochMs,
-                            onDismiss = onCancel,
+                            onDismiss = { onCancel(false) },
                         )
                     } else if (quotaStatus != null && quotaStatus.isExhausted) {
                         UsageQuotaExhaustedPanel(
                             quotaStatus = quotaStatus,
                             isRuleRequest = isRuleRequest,
-                            onDismiss = onCancel,
+                            onDismiss = { onCancel(false) },
                         )
                     } else {
 
@@ -1151,7 +1164,7 @@ private fun UsageGuardRequestContent(
 
                         LiquidGlassTonalButton(
                             enabled = !isSubmitting,
-                            onClick = onCancel,
+                            onClick = { onCancel(true) },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 46.dp),

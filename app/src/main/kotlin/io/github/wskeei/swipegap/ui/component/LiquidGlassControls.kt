@@ -34,6 +34,8 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshState
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -57,6 +59,13 @@ import io.github.wskeei.swipegap.ui.style.LiquidGlassShapes
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassAccessibility
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassPalette
 
+enum class LiquidGlassButtonHaptic {
+    CONFIRM,
+    SOFT_TAP,
+    REJECT,
+    NONE,
+}
+
 /**
  * Apple iOS 26 primary capsule button with gel press scaling and tactile haptic feedback.
  */
@@ -69,6 +78,7 @@ fun LiquidGlassButton(
     contentColor: Color = MaterialTheme.colorScheme.onPrimary,
     contentPadding: PaddingValues = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
     destructiveHaptic: Boolean = false,
+    hapticStyle: LiquidGlassButtonHaptic? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
     val a11y = LocalLiquidGlassAccessibility.current
@@ -105,10 +115,16 @@ fun LiquidGlassButton(
                 indication = null,
                 role = Role.Button,
                 onClick = {
-                    if (destructiveHaptic) {
-                        LiquidGlassHaptics.reject(view)
+                    val effectiveHaptic = hapticStyle ?: if (destructiveHaptic) {
+                        LiquidGlassButtonHaptic.REJECT
                     } else {
-                        LiquidGlassHaptics.confirm(view)
+                        LiquidGlassButtonHaptic.CONFIRM
+                    }
+                    when (effectiveHaptic) {
+                        LiquidGlassButtonHaptic.REJECT -> LiquidGlassHaptics.reject(view)
+                        LiquidGlassButtonHaptic.CONFIRM -> LiquidGlassHaptics.confirm(view)
+                        LiquidGlassButtonHaptic.SOFT_TAP -> LiquidGlassHaptics.softTap(view)
+                        LiquidGlassButtonHaptic.NONE -> Unit
                     }
                     onClick()
                 },
@@ -146,7 +162,7 @@ fun LiquidGlassTonalButton(
         containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         contentColor = MaterialTheme.colorScheme.onSurface,
         contentPadding = contentPadding,
-        destructiveHaptic = true,
+        hapticStyle = LiquidGlassButtonHaptic.SOFT_TAP,
         content = content,
     )
 }
@@ -161,6 +177,7 @@ fun LiquidGlassDestructiveButton(
     enabled: Boolean = true,
     tonal: Boolean = false,
     contentPadding: PaddingValues = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+    hapticStyle: LiquidGlassButtonHaptic? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
     LiquidGlassButton(
@@ -179,6 +196,7 @@ fun LiquidGlassDestructiveButton(
         },
         contentPadding = contentPadding,
         destructiveHaptic = true,
+        hapticStyle = hapticStyle,
         content = content,
     )
 }
@@ -193,6 +211,7 @@ fun LiquidGlassChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    playHaptic: Boolean = true,
     leadingIcon: (@Composable () -> Unit)? = null,
     maxLines: Int = 1,
 ) {
@@ -258,7 +277,9 @@ fun LiquidGlassChip(
                 indication = null,
                 role = Role.RadioButton,
                 onClick = {
-                    LiquidGlassHaptics.segmentTick(view)
+                    if (playHaptic) {
+                        LiquidGlassHaptics.selectionChip(view)
+                    }
                     onClick()
                 },
             )
@@ -351,6 +372,15 @@ fun LiquidGlassPullToRefreshBox(
 ) {
     val palette = LocalLiquidGlassPalette.current
     val a11y = LocalLiquidGlassAccessibility.current
+    val view = LocalView.current
+    val thresholdCrossed by remember(state, isRefreshing) {
+        derivedStateOf { !isRefreshing && state.distanceFraction >= 1f }
+    }
+    LaunchedEffect(thresholdCrossed) {
+        if (thresholdCrossed) {
+            LiquidGlassHaptics.pullRefreshThreshold(view)
+        }
+    }
     PullToRefreshBox(
         isRefreshing = isRefreshing,
         onRefresh = onRefresh,

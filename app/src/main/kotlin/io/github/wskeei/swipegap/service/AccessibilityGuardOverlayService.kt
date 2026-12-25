@@ -43,6 +43,7 @@ import io.github.wskeei.swipegap.ui.component.PerfIcon
 import io.github.wskeei.swipegap.ui.component.overlaySemanticWarningColor
 import io.github.wskeei.swipegap.ui.component.overlaySemanticWarningContainer
 import io.github.wskeei.swipegap.ui.style.AppTheme
+import io.github.wskeei.swipegap.ui.style.SwipeGapHaptics
 import io.github.wskeei.swipegap.util.LogUtils
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -138,6 +139,7 @@ class AccessibilityGuardOverlayService : LifecycleService(), SavedStateRegistryO
                 windowManager.addView(overlayView, params)
                 view = overlayView
                 layoutParams = params
+                SwipeGapHaptics.playOverlayCue(this)
                 _isRunning.value = true
                 blurController.attachListener(this, windowManager, { view }, { layoutParams })
             } catch (e: WindowManager.BadTokenException) {

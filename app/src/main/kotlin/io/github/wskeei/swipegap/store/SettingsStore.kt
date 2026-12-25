@@ -33,6 +33,8 @@ data class SettingsStore(
     val autoClearMemorySubs: Boolean = false,
     val hideSnapshotStatusBar: Boolean = false,
     val enableDarkTheme: Boolean? = null,
+    val enablePositiveReinforcement: Boolean = true,
+    val enablePositiveHaptics: Boolean = true,
     val enableDynamicColor: Boolean = true,
     val reduceTransparency: Boolean = false,
     val showSaveSnapshotToast: Boolean = true,

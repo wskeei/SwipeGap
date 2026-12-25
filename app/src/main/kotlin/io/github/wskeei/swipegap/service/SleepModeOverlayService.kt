@@ -143,8 +143,6 @@ class SleepModeOverlayService : LifecycleService(), SavedStateRegistryOwner {
         }
 
         val innerCompose = ComposeView(this).apply {
-            setViewTreeLifecycleOwner(this@SleepModeOverlayService)
-            setViewTreeSavedStateRegistryOwner(this@SleepModeOverlayService)
             setContent {
                 AppTheme {
                     SleepModeOverlayScreen(
@@ -170,6 +168,9 @@ class SleepModeOverlayService : LifecycleService(), SavedStateRegistryOwner {
                 }
             }
         }.apply {
+            // WindowRecomposer resolves ViewTree owners from the window root view.
+            setViewTreeLifecycleOwner(this@SleepModeOverlayService)
+            setViewTreeSavedStateRegistryOwner(this@SleepModeOverlayService)
             isFocusable = true
             isFocusableInTouchMode = true
             addView(

@@ -43,6 +43,7 @@ import io.github.wskeei.swipegap.ui.component.PerfIcon
 import io.github.wskeei.swipegap.ui.component.overlaySemanticWarningColor
 import io.github.wskeei.swipegap.ui.component.overlaySemanticWarningContainer
 import io.github.wskeei.swipegap.ui.style.AppTheme
+import io.github.wskeei.swipegap.ui.style.SwipeGapHaptics
 import io.github.wskeei.swipegap.util.LogUtils
 import io.github.wskeei.swipegap.util.appInfoMapFlow
 
@@ -127,6 +128,7 @@ class UsageGuardTimeoutOverlayService : LifecycleService(), SavedStateRegistryOw
         runCatching {
             windowManager.addView(view, params)
             blurController.attachListener(this, windowManager, { view }, { layoutParams })
+            SwipeGapHaptics.playOverlayCue(this)
         }.onFailure { error ->
             blurController.detach(windowManager)
             view?.let { runCatching { windowManager.removeViewImmediate(it) } }
