@@ -8,10 +8,12 @@ All notable SwipeGap changes are documented here. The format follows
 
 ### 中文
 
+- 适配目标应用 8.0.81 的空控件树场景。朋友圈动态列表、视频号首页、作者主页、作品、分享播放页和直播观看页支持按页面返回。个人相册额外核对朋友圈入口事件。仅自动更新未编辑的本地旧预设。
 - 修复拦截悬浮窗、使用申请、专注模式与睡眠模式等页面中均值时间、最近间隔趋势、剩余锁定时间、跨午夜时段及图表坐标轴在窄屏或大字体下被截断、省略或错位的问题；为多处底部弹窗补齐滚动与输入法安全边距适配。
 
 ### English
 
+- Updated Moments and Channels presets for empty accessibility trees in version 8.0.81 of the target app. Only unmodified local presets upgrade automatically.
 - Fixed truncated, ellipsized, and misaligned durations, interval trends, lock countdowns, cross-midnight schedules, and chart axes across blocking overlays, usage requests, focus/sleep views, and analytics on narrow screens or large font scales, and added scroll and IME inset handling to bottom sheets.
 
 ## [4.2.1] - 2026-12-25

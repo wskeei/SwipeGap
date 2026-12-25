@@ -34,6 +34,7 @@ import io.github.wskeei.swipegap.data.ResolvedRule
 import io.github.wskeei.swipegap.data.RpcError
 import io.github.wskeei.swipegap.data.RuleStatus
 import io.github.wskeei.swipegap.data.WECHAT_APP_ID
+import io.github.wskeei.swipegap.data.WechatEmptyRootPage
 import io.github.wskeei.swipegap.data.AppRulePreset
 import io.github.wskeei.swipegap.db.DbSet
 import io.github.wskeei.swipegap.isActivityVisible
@@ -85,6 +86,7 @@ class A11yRuleEngine(val service: A11yCommonImpl) {
         latestServiceMode.value = service.mode.value
         latestServiceTime.value = serviceTime
         runtimeOwner = sdpRuntimeFeatureCoordinator.attach(service)
+        albumLaunch.clear()
         zhihuLaunch.clear()
         observeZhihuRechecks()
         if (service is AccessibilityService) {
@@ -106,6 +108,7 @@ class A11yRuleEngine(val service: A11yCommonImpl) {
     fun onA11yDisconnected() {
         zhihuRechecks?.cancel()
         wechatObserver?.cancel()
+        albumLaunch.clear()
         zhihuLaunch.clear()
         runtimeOwner?.let { owner ->
             runtimeOwner = null
@@ -114,6 +117,7 @@ class A11yRuleEngine(val service: A11yCommonImpl) {
     }
 
     fun onScreenForcedActive() {
+        albumLaunch.clear()
         // 关闭屏幕 -> Activity::onStop -> 点亮屏幕 -> Activity::onStart -> Activity::onResume
         val a = topActivityFlow.value
         synchronized(topActivityFlow) {
@@ -149,6 +153,7 @@ class A11yRuleEngine(val service: A11yCommonImpl) {
         val owner: SdpRuntimeFeatureCoordinator.RuntimeOwner,
     )
 
+    private val albumLaunch = WechatAlbumLaunch()
     private val zhihuLaunch = WechatZhihuLaunch()
 
     private var wechatObserver: Job? = null
@@ -193,6 +198,10 @@ class A11yRuleEngine(val service: A11yCommonImpl) {
         it.subsItem.id == LOCAL_SUBS_ID && AppRulePreset.Zhihu.isPreset(it.group)
     }
 
+    private fun RuleSummary.hasAlbumPreset() = appIdToRules[WECHAT_APP_ID].orEmpty().any {
+        it.emptyRootPage == WechatEmptyRootPage.Album
+    }
+
     // WeChat detaches the entry before the normal 100 ms event batch arrives.
     // Keep the service defaults elsewhere. UiAutomation already delivers immediately.
     private fun observeWechatClicks(accessibility: AccessibilityService) {
@@ -202,8 +211,10 @@ class A11yRuleEngine(val service: A11yCommonImpl) {
         val defaultEvents = defaults.eventTypes
         wechatObserver = scope.launch {
             combine(topActivityFlow, ruleSummaryFlow, storeFlow) { top, summary, store ->
-                store.enableMatch && top.appId == WECHAT_APP_ID && summary.hasZhihuPreset()
+                store.enableMatch && top.appId == WECHAT_APP_ID &&
+                    (summary.hasZhihuPreset() || summary.hasAlbumPreset())
             }.distinctUntilChanged().collect { enabled ->
+                albumLaunch.clear()
                 zhihuLaunch.clear()
                 val info = accessibility.serviceInfo ?: return@collect
                 val events = if (enabled) defaultEvents or AccessibilityEvent.TYPE_VIEW_CLICKED else defaultEvents
@@ -225,13 +236,18 @@ class A11yRuleEngine(val service: A11yCommonImpl) {
         if (event.packageName?.toString() != WECHAT_APP_ID ||
             (AndroidTarget.TIRAMISU && event.displayId != Display.DEFAULT_DISPLAY)
         ) {
+            albumLaunch.clear()
             zhihuLaunch.clear()
             return
         }
         if (event.eventType == STATE_CHANGED) {
+            albumLaunch.onWindow(event.eventTime, event.className?.toString(), event.windowId)
             zhihuLaunch.window(event.eventTime, event.className.toString(), event.windowId)
             return
         }
+        val albumEntry = storeFlow.value.enableMatch && ruleSummaryFlow.value.hasAlbumPreset() &&
+            event.text.any { it.toString() == "朋友圈" || it.toString() == "Moments" }
+        albumLaunch.click(event.eventTime, activityRuleFlow.value.observedActivityId, albumEntry)
         zhihuLaunch.clear()
         if (event.className?.toString() != "android.widget.RelativeLayout") return
         if (!storeFlow.value.enableMatch || !ruleSummaryFlow.value.hasZhihuPreset()) return
@@ -566,6 +582,13 @@ class A11yRuleEngine(val service: A11yCommonImpl) {
             }
             if (!matchApp) continue
             val target = a11yContext.queryRule(rule, nodeVal) ?: continue
+            val page = (rule as? AppRule)?.emptyRootPage
+            if (page != null && target.packageName?.toString() != WECHAT_APP_ID) {
+                continue
+            }
+            if (page == WechatEmptyRootPage.Album &&
+                !albumLaunch.matches(SystemClock.uptimeMillis(), target.windowId)
+            ) continue
             if (rule.checkDelay() && rule.actionDelayJob.value == null) {
                 rule.actionDelayJob.value = scope.launch(actionDispatcher) {
                     delay(rule.actionDelay)
@@ -588,6 +611,19 @@ class A11yRuleEngine(val service: A11yCommonImpl) {
                 continue
             }
             if (!effective || runtimeOwner !== queryOwner || checkOutDate(activityRule, tempStateEvent)) return
+            // A previously matched event source can outlive its foreground window. Only
+            // issue a global Back while the active root still confirms this exact match.
+            if (page != null) {
+                val active = getTimeoutActiveWindow() ?: continue
+                if (!page.acceptsActiveRoot(target.windowId, active.windowId,
+                        active.packageName?.toString(), active.childCount)
+                ) continue
+                if (!effective || runtimeOwner !== queryOwner || checkOutDate(activityRule, tempStateEvent)) return
+            }
+            // The asynchronous lookups may outlive the shared album entry evidence.
+            if (page == WechatEmptyRootPage.Album &&
+                !albumLaunch.matches(SystemClock.uptimeMillis(), target.windowId)
+            ) continue
             val actionResult = rule.performAction(target)
             if (actionResult.result && effective && runtimeOwner === queryOwner) {
                 val topActivity = topActivityFlow.value

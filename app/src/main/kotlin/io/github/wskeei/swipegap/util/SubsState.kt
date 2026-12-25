@@ -26,7 +26,7 @@ import io.github.wskeei.swipegap.data.RawSubscription
 import io.github.wskeei.swipegap.data.ResolvedAppGroup
 import io.github.wskeei.swipegap.data.ResolvedGlobalGroup
 import io.github.wskeei.swipegap.data.SelectorRuleSnapshot
-import io.github.wskeei.swipegap.data.upgradeWechatChannels
+import io.github.wskeei.swipegap.data.upgradeWechatPresets
 import io.github.wskeei.swipegap.data.SubsConfig
 import io.github.wskeei.swipegap.data.SubsItem
 import io.github.wskeei.swipegap.data.SubsVersion
@@ -472,7 +472,7 @@ private fun loadSubs(id: Long): RawSubscription {
     if (subscription.id != id) {
         error(localizedCoreText(R.string.i18n_core_subscription_file_id_does_not_match))
     }
-    return subscription.upgradeWechatChannels { asset ->
+    return subscription.upgradeWechatPresets { asset ->
         try {
             app.assets.open(asset).bufferedReader().use { it.readText() }
         } catch (e: java.io.IOException) {

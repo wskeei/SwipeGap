@@ -1,0 +1,30 @@
+{
+  "key": 88091,
+  "name": "朋友圈-打开即退出",
+  "matchRoot": true,
+  "fastQuery": false,
+  "actionCd": 500,
+  "rules": [
+    {
+      "key": 1,
+      "name": "退出朋友圈动态列表",
+      "activityIds": [".plugin.sns.ui.improve.ImproveSnsTimelineUI"],
+      "matches": [
+        "RecyclerView[vid=\"hbs\"][visibleToUser=true]",
+        "ImageView[vid=\"fq\"][clickable=true][visibleToUser=true]"
+      ],
+      "action": "back"
+    },
+    {
+      "key": 2,
+      "name": "退出个人朋友圈",
+      "activityIds": [".plugin.flutter.ui.MMFlutterViewActivity"],
+      "matches": [
+        "Button[desc=\"返回\" || desc=\"Back\"][clickable=true][visibleToUser=true]",
+        "ImageView <2 View[clickable=true][childCount=2][visibleToUser=true] < ScrollView[visibleToUser=true]",
+        "ImageView <2 View[clickable=true][childCount=2][visibleToUser=true] <3 ScrollView[visibleToUser=true]"
+      ],
+      "action": "back"
+    }
+  ]
+}
