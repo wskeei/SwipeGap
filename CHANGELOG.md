@@ -6,11 +6,17 @@ All notable SwipeGap changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [4.2.1] - 2026-12-25
+
 ### 中文
+
+**从 3.x 直接升级：**旧版「规则保护」的订阅全屏拦截开关不再生效。旧配置和历史记录保留，但不会自动转换。若要对订阅规则启用临时使用申请，请在「规则保护」中手动配置；临时放行仅影响获批的规则组。
 
 - 睡眠估计新增「睡眠模式」：支持设定晚间睡前提醒推送与每日自动退出时间，支持通过全屏动态夜空悬浮窗拦截手机操作（进入后不可提前退出，可选仅保留接打电话或全程拦截），支持锁定睡眠开始与结束时间防止修改，并在自动退出后将符合时长条件的时段补入空白日期，保留已有或已清除的记录。
 
 ### English
+
+**Upgrading directly from 3.x:** The old full-screen subscription block in Rule Protection no longer applies. Existing settings and history are retained but are not converted. To enable temporary requests for subscription rules, configure them in Rule Protection; a grant applies only to the approved rule group.
 
 - Added Sleep Mode to Sleep Estimates: configure a nightly bedtime reminder notification and daily auto-exit time, block phone interaction with an animated full-screen nocturnal overlay (no early exit, with an optional phone-call-only exception or full lock), lock the sleep schedule to prevent edits until the lock expires, and fill empty days with eligible sessions while preserving existing and cleared dates.
 
@@ -520,7 +526,8 @@ since that base rather than repeating upstream release notes.
   when the required service permission is disabled.
 - Added screenshot protection for the usage reason overlay.
 
-[Unreleased]: https://github.com/wskeei/SwipeGap/compare/v4.2.0...HEAD
+[Unreleased]: https://github.com/wskeei/SwipeGap/compare/v4.2.1...HEAD
+[4.2.1]: https://github.com/wskeei/SwipeGap/compare/v4.2.0...v4.2.1
 [4.2.0]: https://github.com/wskeei/SwipeGap/compare/v4.1.0...v4.2.0
 [4.1.0]: https://github.com/wskeei/SwipeGap/compare/v4.0.0...v4.1.0
 [4.0.0]: https://github.com/wskeei/SwipeGap/compare/v3.6.0...v4.0.0
