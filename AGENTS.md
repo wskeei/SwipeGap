@@ -62,7 +62,7 @@ SwipeGap 是基于上游 GKD 的非官方 Android fork。项目保留选择器�
   严格无障碍能力可能只在 `gkd` 生效，不能用 `gkd` 的假设破坏 `play`。
 - 依赖版本集中在 `gradle/libs.versions.toml`。不要在源码、workflow 或文档中再硬编码
   一套版本；新增或升级依赖前说明必要性、许可证、APK/构建影响和安全影响。
-- 默认由 GitHub Actions 执行编译、测试与 Lint。本地 JDK 21 + Android SDK 用于按需调试。
+- 日常提交在本地验证，PR、main 和手动 CI 由 GitHub Actions 按变更范围执行完整检查。
   不修改 Gradle wrapper、仓库或依赖来迁就本机。
 
 统一本地验证入口（自动识别本机 JDK 21 与 Android SDK，含 Homebrew/macOS 与 `local.properties`）：
@@ -104,8 +104,9 @@ python3 scripts/verify-security-dependency-report.py \
 ```
 
 本地执行 `git diff --check`，提交前执行 `git diff --cached --check` 并检查暂存文件和敏感信息。
-默认无需本地 Gradle 构建或全量测试。按需执行轻量测试或[本地复现](README_DEV.md#build-and-test)。
-没有推送授权时，说明云端验证尚未执行。不得将失败或待完成的检查记为通过。
+首次配置见[开发指南](README_DEV.md#build-and-test)。提交时由 `.githooks/pre-commit` 检查暂存差异，
+除仅改 Markdown、网站或网站工作流外，自动执行本地 `--fast`。未启用钩子时手动运行同等检查。
+构建使用当前工作树，部分暂存时注意未暂存改动。未创建 PR 时说明云端验证状态。不得将失败或待完成的检查记为通过。
 
 ## 编码与设计约定
 
@@ -211,9 +212,9 @@ python3 scripts/verify-security-dependency-report.py \
   `refactor:`、`build:`、`ci:`、`chore:`。提交只包含本任务文件。
 - 除非用户或任务明确授权远端操作，不自行 push、创建 PR、合并或发布。远端流程在范围内
   时，禁止直接推送或强推 `main`；通过 PR 合并。
-- 使用 `codex/**`、`feat/**`、`fix/**` 或 `chore/**` 分支。获授权后直接推送，按最新 SHA
-  跟踪 CI。功能分支按变更范围运行 quality 和四种 APK 构建，PR、main 和手动运行保留模拟器冒烟。
-  可异步交接运行链接和状态。失败时读日志、修复并重新推送，最新提交的适用检查通过后再提 PR。
+- 使用 `codex/**`、`feat/**`、`fix/**` 或 `chore/**` 分支。本地通过后，获授权再推送和提 PR。
+  开发分支 push 不单独触发 CI。创建或更新 PR 后按最新 SHA 跟踪检查，失败时读日志、修复并重新验证。
+  PR、main 和手动 CI 按范围保留 quality、四种 APK 构建和模拟器冒烟。
 - PR 描述要写明目的、影响范围、明确未改内容、验证命令、Actions 链接、真机证据和未验证项。
 - PR 必须等待 `quality`、`build`、`dependency-review` 以及 CodeQL 的适用检查完成。失败
   就读取日志、修复并重新验证，不能在 pending/failing 状态下宣称完成。

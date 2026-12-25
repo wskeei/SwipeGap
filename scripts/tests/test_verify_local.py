@@ -1,4 +1,5 @@
 import os
+import shutil
 import stat
 import subprocess
 import tempfile
@@ -13,7 +14,7 @@ SCRIPT = ROOT / "scripts/verify-local.sh"
 class VerifyLocalScriptTest(unittest.TestCase):
     def _run(self, *args: str, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
-            ["bash", str(SCRIPT), *args],
+            [shutil.which("bash") or "bash", str(SCRIPT), *args],
             cwd=ROOT,
             env=env,
             text=True,

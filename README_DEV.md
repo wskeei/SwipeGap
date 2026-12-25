@@ -393,20 +393,26 @@ pass `--no-build-cache` through `bash scripts/verify-local.sh --gradlew` with
 the affected tasks. The dependency audit collects all seven reports in one
 Gradle invocation and rejects missing or duplicate task sections.
 
-Run `git diff --check` and `git diff --cached --check`, then inspect staged
-files for secrets. Push a `codex/**`, `feat/**`, `fix/**` or `chore/**` branch.
-GitHub Actions runs quality checks and builds all four APKs for Android changes.
-A newer push cancels the previous run on that branch. Check the latest commit
-before opening a PR and fix any failures on the same branch.
+Enable local checks once per clone from the repository root (use Git Bash on Windows).
+If you already use custom hooks, integrate the pre-commit script into your existing hook
+instead of replacing your hooks path.
 
 ```bash
-gh run list --workflow ci.yml --event push --branch "$(git branch --show-current)" --commit "$(git rev-parse HEAD)"
-gh run view RUN_ID --log-failed
+git config --local core.hooksPath .githooks
+bash scripts/verify-local.sh --doctor
 ```
 
-PRs, main and manual CI runs retain the release emulator smoke test for Android.
-PRs also run dependency review and applicable CodeQL checks. Local Gradle
-builds are optional for development and troubleshooting.
+Review staged files for secrets and run `git diff --check`. On commit the hook runs
+`git diff --cached --check`, then the fast unit tests and both debug builds.
+Markdown, website files and the website workflow alone skip Gradle. Failures stop the
+commit. Gradle sees the working tree, including unstaged edits. To undo this setup,
+run `git config --local --unset core.hooksPath` if you set it as shown above.
+
+Push the development branch and open a PR after local checks pass. A branch push
+alone does not run CI. Opening or updating a PR, pushing to main and manual CI runs
+retain quality, four APK builds and release emulator smoke tests for Android changes.
+PRs also run dependency review and applicable CodeQL checks. Check the latest PR
+revision with `gh pr checks --watch`. Release signing and publishing stay on Actions.
 
 Use [`scripts/verify-local.sh`](scripts/verify-local.sh) as the unified local entrypoint. It auto-detects JDK 21 (including Homebrew `openjdk@21` and `JAVA_HOME`) and the Android SDK (`ANDROID_HOME`, `ANDROID_SDK_ROOT`, `local.properties`, or standard macOS/Linux SDK paths):
 

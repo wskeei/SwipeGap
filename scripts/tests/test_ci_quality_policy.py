@@ -1,3 +1,7 @@
+import os
+import shutil
+import subprocess
+import tempfile
 from pathlib import Path
 import unittest
 
@@ -23,22 +27,54 @@ class CiQualityPolicyTest(unittest.TestCase):
         ):
             self.assertNotIn(removed_job, ci)
 
-    def test_feature_push_builds_without_emulator(self):
+    def test_ci_runs_on_pr_main_and_manual_dispatch(self):
         ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-        triggers = ci.split("permissions:", 1)[0]
-        self.assertIn("  workflow_dispatch:", triggers)
-        self.assertIn("  pull_request:", triggers)
-        branches = triggers.split("  push:\n    branches:", 1)[1]
-        for branch in ("main", "'codex/**'", "'feat/**'", "'fix/**'", "'chore/**'"):
-            self.assertIn(f"      - {branch}\n", branches)
+        triggers = ci.split("on:\n", 1)[1].split("permissions:", 1)[0]
+        self.assertEqual(triggers.strip().splitlines(), [
+            "workflow_dispatch:", "  pull_request:", "  push:", "    branches:", "      - main",
+        ])
         steps = ci.split("  build:\n", 1)[1].split("  dependency-review:", 1)[0]
-        guard = "if: ${{ github.event_name != 'push' || github.ref == 'refs/heads/main' }}"
         for name in ("Enable KVM permissions", "Install release smoke emulator image",
                      "Smoke test minified release APKs"):
-            self.assertIn(f"- name: {name}\n        {guard}", steps)
+            step = steps.split(f"- name: {name}\n", 1)[1].split("      - ", 1)[0]
+            self.assertNotIn("        if:", step)
+            self.assertIn("        run:", step)
         self.assertIn("- name: Build debug and release variants\n        run:", steps)
         self.assertIn("  dependency-review:\n    name: dependency-review\n"
                       "    if: ${{ github.event_name == 'pull_request' }}", ci)
+
+    def test_local_hook_uses_staged_paths_and_propagates_failures(self):
+        with tempfile.TemporaryDirectory() as directory:
+            repo = Path(directory)
+            env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+
+            def git(*args, check=True):
+                return subprocess.run(["git", *args], cwd=repo, env=env, check=check,
+                                      capture_output=True, text=True)
+
+            git("init")
+            git("config", "core.hooksPath", ".githooks")
+            (repo / ".githooks").mkdir()
+            hook = repo / ".githooks/pre-commit"
+            shutil.copy(ROOT / ".githooks/pre-commit", hook)
+            hook.chmod(0o755)
+            (repo / "scripts").mkdir()
+            (repo / "scripts/verify-local.sh").write_text(
+                'echo "$@" > invoked\nexit 42\n', encoding="utf-8", newline="\n")
+            (repo / "website").mkdir()
+            (repo / "website/index.html").touch()
+            (repo / "README.md").touch()
+            source = repo / "Example.kt"
+            source.write_text("bad \n", encoding="utf-8")
+            git("add", "website", "README.md")
+            git("hook", "run", "pre-commit")
+            git("add", "Example.kt")
+            self.assertNotEqual(git("hook", "run", "pre-commit", check=False).returncode, 0)
+            self.assertFalse((repo / "invoked").exists())
+            source.write_text("clean\n", encoding="utf-8")
+            git("add", "Example.kt")
+            self.assertNotEqual(git("hook", "run", "pre-commit", check=False).returncode, 0)
+            self.assertEqual((repo / "invoked").read_text().strip(), "--fast --no-diff-check")
 
     def test_ci_builds_all_variants_and_smoke_tests_minified_releases(self):
         ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")

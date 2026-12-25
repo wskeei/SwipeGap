@@ -18,7 +18,7 @@ usage() {
 Usage: bash scripts/verify-local.sh [OPTIONS]
 
 Run local verification and builds without waiting on GitHub Actions during development.
-Optional for debugging. Push a development branch to run CI on GitHub Actions.
+The pre-commit hook runs fast checks locally. Open or update a PR to run CI.
 
 Modes:
   --mode fast       (default) git diff --check + unit tests + GKD/Play debug builds with configuration cache
