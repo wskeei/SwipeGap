@@ -248,6 +248,7 @@ class MainViewModel : BaseViewModel(), OnSimpleLife by DefaultSimpleLifeImpl() {
                 "/2" -> navigatePage(SnapshotPageRoute)
                 "/3" -> navigatePage(AppOpsAllowRoute)
                 "/4" -> openPauseTab()
+                "/sleep" -> navigatePage(io.github.wskeei.swipegap.ui.home.SleepEstimateRoute)
                 else -> notFoundToast()
             }
 

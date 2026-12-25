@@ -10,7 +10,7 @@ class SelfControlModeParityTest {
     @Test
     fun productionCoordinatorRegistersEverySelfControlFeature() {
         assertEquals(
-            setOf("focus", "usage-guard", "app-blocker", "url-blocker"),
+            setOf("sleep-mode", "focus", "usage-guard", "app-blocker", "url-blocker"),
             selfControlRuntimeFeatureNames,
         )
     }

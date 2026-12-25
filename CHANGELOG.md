@@ -6,6 +6,14 @@ All notable SwipeGap changes are documented here. The format follows
 
 ## [Unreleased]
 
+### 中文
+
+- 睡眠估计新增「睡眠模式」：支持设定晚间睡前提醒推送与每日自动退出时间，支持通过全屏动态夜空悬浮窗拦截手机操作（进入后不可提前退出，可选仅保留接打电话或全程拦截），支持锁定睡眠开始与结束时间防止修改，并在自动退出后将符合时长条件的时段补入空白日期，保留已有或已清除的记录。
+
+### English
+
+- Added Sleep Mode to Sleep Estimates: configure a nightly bedtime reminder notification and daily auto-exit time, block phone interaction with an animated full-screen nocturnal overlay (no early exit, with an optional phone-call-only exception or full lock), lock the sleep schedule to prevent edits until the lock expires, and fill empty days with eligible sessions while preserving existing and cleared dates.
+
 ## [4.2.0] - 2026-12-25
 
 ### 中文

@@ -1,0 +1,192 @@
+package io.github.wskeei.swipegap.data
+
+import kotlinx.serialization.Serializable
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
+
+@Serializable
+data class SleepModeConfig(
+    val reminderEnabled: Boolean = false,
+    val reminderMinuteOfDay: Int = 22 * 60 + 30,
+    val autoExitMinuteOfDay: Int = 5 * 60,
+    val allowPhoneCalls: Boolean = true,
+    val lockEndTime: Long = 0L,
+    val lastReminderDate: String? = null,
+    val activeStartEpochMs: Long = 0L,
+    val activeEndEpochMs: Long = 0L,
+    val activeZoneId: String? = null,
+) {
+    fun isValid(): Boolean =
+        reminderMinuteOfDay in 0..1439 && autoExitMinuteOfDay in 0..1439
+}
+
+object SleepModePolicy {
+    const val REMINDER_WINDOW_MINUTES = 30
+    const val MIN_RECORDABLE_SESSION_MINUTES = 15L
+
+    private val KNOWN_PHONE_CALL_PACKAGES = setOf(
+        "com.android.incallui",
+        "com.android.dialer",
+        "com.google.android.dialer",
+        "com.android.server.telecom",
+        "com.android.phone",
+        "com.samsung.android.incallui",
+        "com.samsung.android.dialer",
+        "com.miui.phone",
+        "com.oplus.incallui",
+        "com.coloros.incallui",
+        "com.vivo.incallui",
+        "com.oneplus.dialer",
+        "com.asus.dialer",
+        "com.sonymobile.android.dialer",
+    )
+
+    fun isLockedAt(config: SleepModeConfig, nowEpochMs: Long): Boolean =
+        config.lockEndTime > nowEpochMs
+
+    fun canModifySchedule(config: SleepModeConfig, nowEpochMs: Long): Boolean =
+        !isLockedAt(config, nowEpochMs) && !isSessionActiveAt(config, nowEpochMs)
+
+    fun isSessionActiveAt(config: SleepModeConfig, nowEpochMs: Long): Boolean =
+        config.activeStartEpochMs > 0L &&
+            config.activeEndEpochMs > config.activeStartEpochMs &&
+            nowEpochMs < config.activeEndEpochMs
+
+    fun hasExpiredSession(config: SleepModeConfig, nowEpochMs: Long): Boolean =
+        config.activeStartEpochMs > 0L &&
+            config.activeEndEpochMs > config.activeStartEpochMs &&
+            nowEpochMs >= config.activeEndEpochMs
+
+    /**
+     * Computes the next wall-clock occurrence of [autoExitMinuteOfDay] strictly after [now].
+     * A repeated local time can still occur later today after a DST rollback.
+     */
+    fun computeAutoExitEpochMs(now: ZonedDateTime, autoExitMinuteOfDay: Int): Long {
+        val clamped = Math.floorMod(autoExitMinuteOfDay, 1440)
+        val targetTime = LocalTime.of(clamped / 60, clamped % 60)
+        val today = now.toLocalDate().atTime(targetTime)
+        val first = today.atZone(now.zone)
+        val second = first.withLaterOffsetAtOverlap()
+        val resolved = when {
+            first.isAfter(now) -> first
+            second.isAfter(now) -> second
+            else -> today.plusDays(1).atZone(now.zone)
+        }
+        return resolved.toInstant().toEpochMilli()
+    }
+
+    /**
+     * Extends an active lock monotonically or starts a fresh lock from [nowEpochMs].
+     */
+    fun computeLockEndTime(
+        currentLockEndTime: Long,
+        addDurationMillis: Long,
+        nowEpochMs: Long,
+    ): Long {
+        require(addDurationMillis > 0L) { "Lock duration must be positive" }
+        val base = if (currentLockEndTime > nowEpochMs) currentLockEndTime else nowEpochMs
+        return if (base > Long.MAX_VALUE - addDurationMillis) Long.MAX_VALUE else base + addDurationMillis
+    }
+
+    /**
+     * Triggers bedtime reminder once per calendar day within [REMINDER_WINDOW_MINUTES]
+     * of the configured [SleepModeConfig.reminderMinuteOfDay], unless already sleeping.
+     */
+    fun shouldTriggerReminder(
+        config: SleepModeConfig,
+        now: LocalDateTime,
+        nowEpochMs: Long,
+    ): Boolean {
+        if (!config.reminderEnabled || !config.isValid()) return false
+        if (isSessionActiveAt(config, nowEpochMs)) return false
+        val scheduled = reminderDate(config, now)
+        if (config.lastReminderDate == scheduled.toString()) return false
+        val time = scheduled.atStartOfDay().plusMinutes(config.reminderMinuteOfDay.toLong())
+        return Duration.between(time, now).toMinutes() in 0L..REMINDER_WINDOW_MINUTES.toLong()
+    }
+
+    fun reminderDate(config: SleepModeConfig, now: LocalDateTime): LocalDate =
+        if (now.hour * 60 + now.minute < config.reminderMinuteOfDay) now.toLocalDate().minusDays(1)
+        else now.toLocalDate()
+
+    fun matchesLaunch(config: SleepModeConfig, startMs: Long, endMs: Long, nowMs: Long): Boolean =
+        config.activeStartEpochMs == startMs && config.activeEndEpochMs == endMs &&
+            isSessionActiveAt(config, nowMs)
+
+    fun isPhoneCallPackage(
+        packageName: String,
+        defaultDialerPackage: String? = null,
+    ): Boolean {
+        if (packageName.isBlank()) return false
+        if (!defaultDialerPackage.isNullOrBlank() && packageName == defaultDialerPackage) {
+            return true
+        }
+        return packageName in KNOWN_PHONE_CALL_PACKAGES
+    }
+
+    fun shouldSuspendOverlayForCall(
+        allowPhoneCalls: Boolean,
+        foregroundPackage: String,
+        defaultDialerPackage: String? = null,
+        isInCallAudioMode: Boolean = false,
+        ringing: Boolean = false,
+        hasForegroundOwner: Boolean = false,
+    ): Boolean {
+        if (!allowPhoneCalls) return false
+        // Incoming calls may start before the dialer reaches the foreground.
+        if (ringing) return true
+        if (isInCallAudioMode && (!hasForegroundOwner || foregroundPackage.isBlank())) return true
+        return isPhoneCallPackage(foregroundPackage, defaultDialerPackage)
+    }
+
+    fun buildCompletedSleepRecord(
+        startEpochMs: Long,
+        endEpochMs: Long,
+        zoneId: ZoneId,
+    ): SleepEstimateDay? {
+        if (startEpochMs <= 0L || endEpochMs <= startEpochMs) return null
+        val start = Instant.ofEpochMilli(startEpochMs)
+        val end = Instant.ofEpochMilli(endEpochMs)
+        val duration = Duration.between(start, end)
+        if (duration.toMinutes() < MIN_RECORDABLE_SESSION_MINUTES) return null
+        if (duration >= Duration.ofHours(24)) return null
+        val wakeDate = end.atZone(zoneId).toLocalDate()
+        val bedDate = start.atZone(zoneId).toLocalDate()
+        if (bedDate != wakeDate && bedDate != wakeDate.minusDays(1)) return null
+        return SleepEstimateDay(
+            wakeDate = wakeDate,
+            bedtime = start,
+            wakeTime = end,
+            source = SleepEstimateSource.AUTOMATIC,
+            zoneId = zoneId,
+            nightWakeCount = 0,
+        )
+    }
+
+    fun startSession(
+        config: SleepModeConfig,
+        now: ZonedDateTime,
+    ): SleepModeConfig {
+        val startMs = now.toInstant().toEpochMilli()
+        val endMs = computeAutoExitEpochMs(now, config.autoExitMinuteOfDay)
+        return config.copy(
+            activeStartEpochMs = startMs,
+            activeEndEpochMs = endMs,
+            activeZoneId = now.zone.id,
+        )
+    }
+
+    fun clearSession(config: SleepModeConfig): SleepModeConfig = config.copy(
+        activeStartEpochMs = 0L,
+        activeEndEpochMs = 0L,
+        activeZoneId = null,
+    )
+
+    fun markReminderSent(config: SleepModeConfig, date: LocalDate): SleepModeConfig =
+        config.copy(lastReminderDate = date.toString())
+}
