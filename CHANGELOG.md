@@ -6,18 +6,24 @@ All notable SwipeGap changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [4.2.2] - 2026-12-26
+
 ### 中文
 
+**从 3.x 直接升级：**旧版「规则保护」的订阅全屏拦截开关不再生效。旧配置和历史记录保留，但不会自动转换。若要对订阅规则启用临时使用申请，请在「规则保护」中手动配置；临时放行仅影响获批的规则组。
+
 - 修复进入睡眠模式挂载全屏悬浮窗时因根容器缺少 `ViewTreeLifecycleOwner` 和 `ViewTreeSavedStateRegistryOwner` 导致应用崩溃的问题。
-- 适配目标应用 8.0.81 的空控件树场景。朋友圈动态列表、视频号首页、作者主页、作品、分享播放页和直播观看页支持按页面返回。个人相册额外核对朋友圈入口事件。仅自动更新未编辑的本地旧预设。
+- 适配目标应用 8.0.81 的空控件树场景。动态列表、短视频首页、作者主页、作品、分享播放页和直播观看页支持按页面返回。个人相册额外核对入口事件。仅自动更新未编辑的本地旧预设。
 - 全面重构应用触觉震动引擎（`SwipeGapHaptics`）：统一正向激励、Liquid Glass 控件、图表滑动与拦截悬浮窗反馈；支持 Android 16+ 连续强度/锐度包络（`BasicEnvelopeBuilder`）、Android 12+ 按原语自适应降级与真实硬件时长补偿的线性马达组合（消除上升原语后的静默断层）、以及快速滑动频率节流与力度自适应；修复次级按钮误用拒绝震动和提前结束按钮与激励震动冲突的问题，并在设置预览中展示当前设备触觉引擎等级。
 - 提前结束允许时段或使用申请、主动放弃申请、进入或完成专注时，可获得动态勋章和触觉反馈；分析页显示累计成就、连续天数和节省时长。专注页可进入睡眠模式设置。真正进入睡眠后仅轻振一次，不叠加庆祝动画，也不影响来电。
 - 修复拦截悬浮窗、使用申请、专注模式与睡眠模式等页面中均值时间、最近间隔趋势、剩余锁定时间、跨午夜时段及图表坐标轴在窄屏或大字体下被截断、省略或错位的问题；为多处底部弹窗补齐滚动与输入法安全边距适配。
 
 ### English
 
+**Upgrading directly from 3.x:** The old full-screen subscription block in Rule Protection no longer applies. Existing settings and history are retained but are not converted. To enable temporary requests for subscription rules, configure them in Rule Protection; a grant applies only to the approved rule group.
+
 - Fixed a crash when entering Sleep Mode where the full-screen overlay root container lacked `ViewTreeLifecycleOwner` and `ViewTreeSavedStateRegistryOwner`.
-- Updated Moments and Channels presets for empty accessibility trees in version 8.0.81 of the target app. Only unmodified local presets upgrade automatically.
+- Updated social-feed and short-video presets for empty accessibility trees in version 8.0.81 of the target app. Back navigation covers feed, video home, creator pages, shared videos, and livestream pages. Album pages additionally require a verified feed-entry event. Only unmodified local presets upgrade automatically.
 - Overhauled the app-wide haptic engine (`SwipeGapHaptics`) across positive reinforcement, Liquid Glass controls, chart/tab scrubbing, and mounted blocking overlays: adds Android 16+ continuous intensity/sharpness envelopes (`BasicEnvelopeBuilder`), duration-compensated per-primitive LRA compositions on Android 12+, cadence-aware scrub coalescing, fixes secondary tonal buttons misfiring reject haptics and early-exit button/celebration clashes, and displays the active hardware haptic tier in Settings preview.
 - Ending an allowed window or usage request early, resisting a request, and entering or completing focus can now trigger a badge and haptics. Analytics shows achievements, streaks and time saved. The Focus page links to Sleep Mode; starting a confirmed sleep session adds a gentle haptic without covering the sleep screen or calls.
 - Fixed truncated, ellipsized, and misaligned durations, interval trends, lock countdowns, cross-midnight schedules, and chart axes across blocking overlays, usage requests, focus/sleep views, and analytics on narrow screens or large font scales, and added scroll and IME inset handling to bottom sheets.
@@ -542,7 +548,8 @@ since that base rather than repeating upstream release notes.
   when the required service permission is disabled.
 - Added screenshot protection for the usage reason overlay.
 
-[Unreleased]: https://github.com/wskeei/SwipeGap/compare/v4.2.1...HEAD
+[Unreleased]: https://github.com/wskeei/SwipeGap/compare/v4.2.2...HEAD
+[4.2.2]: https://github.com/wskeei/SwipeGap/compare/v4.2.1...v4.2.2
 [4.2.1]: https://github.com/wskeei/SwipeGap/compare/v4.2.0...v4.2.1
 [4.2.0]: https://github.com/wskeei/SwipeGap/compare/v4.1.0...v4.2.0
 [4.1.0]: https://github.com/wskeei/SwipeGap/compare/v4.0.0...v4.1.0
