@@ -8,6 +8,10 @@ import androidx.annotation.MainThread
 import io.github.wskeei.swipegap.app
 import io.github.wskeei.swipegap.appScope
 import io.github.wskeei.swipegap.data.SleepEstimateRepository
+import io.github.wskeei.swipegap.data.PositiveReinforcementEvent
+import io.github.wskeei.swipegap.store.storeFlow
+import io.github.wskeei.swipegap.ui.style.PositiveHaptics
+import io.github.wskeei.swipegap.util.PositiveReinforcementPolicy
 import io.github.wskeei.swipegap.data.SleepModeConfig
 import io.github.wskeei.swipegap.data.SleepModePolicy
 import io.github.wskeei.swipegap.notif.sleepCompleteNotif
@@ -151,18 +155,31 @@ object SleepModeEngine {
         while (true) {
             val current = sleepModeFlow.value
             val nowMs = System.currentTimeMillis()
-            if (!SleepModePolicy.isSessionActiveAt(session, nowMs)) return false
-            if (current.activeStartEpochMs != 0L) {
-                return SleepModePolicy.matchesLaunch(
-                    current, session.activeStartEpochMs, session.activeEndEpochMs, nowMs,
-                )
+            when (SleepModePolicy.classifyMount(current, session, nowMs)) {
+                SleepModePolicy.MountDecision.REJECT -> return false
+                SleepModePolicy.MountDecision.RESTORE -> return true
+                SleepModePolicy.MountDecision.FIRST_MOUNT -> Unit
             }
             val updated = current.copy(
                 activeStartEpochMs = session.activeStartEpochMs,
                 activeEndEpochMs = session.activeEndEpochMs,
                 activeZoneId = session.activeZoneId,
             )
-            if (sleepModeFlow.compareAndSet(current, updated)) return true
+            if (sleepModeFlow.compareAndSet(current, updated)) {
+                // Reward only the first successful mount; restoring after a call returns above.
+                PositiveReinforcementDispatcher.dispatch(
+                    eventType = PositiveReinforcementEvent.TYPE_SLEEP_MODE_ENTERED,
+                    targetKey = "sleep_mode",
+                    targetLabel = "",
+                    occurredAt = updated.activeStartEpochMs,
+                    plannedDurationMs = updated.activeEndEpochMs - updated.activeStartEpochMs,
+                    allowOverlay = false,
+                )
+                if (storeFlow.value.enablePositiveReinforcement) {
+                    PositiveHaptics.play(app, PositiveReinforcementPolicy.HapticTier.CALM_SETTLE)
+                }
+                return true
+            }
         }
     }
 

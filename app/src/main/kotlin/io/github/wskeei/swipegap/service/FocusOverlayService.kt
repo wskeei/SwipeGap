@@ -72,6 +72,7 @@ import io.github.wskeei.swipegap.ui.component.PerfIcon
 import io.github.wskeei.swipegap.ui.style.AppTheme
 import io.github.wskeei.swipegap.ui.style.LiquidGlassPillButton
 import io.github.wskeei.swipegap.ui.style.LiquidGlassShapes
+import io.github.wskeei.swipegap.ui.style.SwipeGapHaptics
 import io.github.wskeei.swipegap.util.FocusTimeFormatter
 import io.github.wskeei.swipegap.util.LogUtils
 import io.github.wskeei.swipegap.util.json
@@ -236,6 +237,7 @@ class FocusOverlayService : LifecycleService(), SavedStateRegistryOwner {
         return runCatching { windowManager.addView(view, params) }.fold(
             onSuccess = {
                 blurController.attachListener(this, windowManager, { view }, { layoutParams })
+                SwipeGapHaptics.playOverlayCue(this)
                 true
             },
             onFailure = { error ->

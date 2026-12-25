@@ -165,47 +165,105 @@ object LiquidGlassMotion {
 }
 
 /**
- * Tiered Apple-style tactile feedback helper honoring system haptic settings and API levels.
+ * Tiered Apple-style tactile feedback helper backed by [SwipeGapHaptics].
+ * Renders calibrated LRA primitives / API 36+ envelopes with cadence-aware scrub coalescing,
+ * honoring system touch-feedback settings and gracefully degrading to `View.performHapticFeedback`.
  */
 object LiquidGlassHaptics {
 
-    /** Crisp micro-tick when scrubbing across tab or segmented boundaries. */
+    /**
+     * Crisp watch-detent micro-tick when stepping or scrubbing across tabs, segments, or charts.
+     * Automatically coalesces rapid bursts and lightens intensity during fast scrubbing.
+     */
     fun segmentTick(view: View) {
-        val constant = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        SwipeGapHaptics.playScrubTick(view)
+    }
+
+    /** Crisp light selection tap for filter chips and pill selectors. */
+    fun selectionChip(view: View) {
+        val fallback = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             HapticFeedbackConstants.SEGMENT_TICK
         } else {
             HapticFeedbackConstants.CLOCK_TICK
         }
-        view.performHapticFeedback(constant)
+        SwipeGapHaptics.playViewInteraction(
+            view = view,
+            effect = SwipeGapHapticPolicy.HapticEffect.SELECTION_CHIP,
+            fallbackViewConstant = fallback,
+        )
     }
 
-    /** Light toggle snap for switches and pill selections. */
+    /** Subtle neutral tap for secondary tonal actions and glass toolbar pills. */
+    fun softTap(view: View) {
+        val fallback = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            HapticFeedbackConstants.CLOCK_TICK
+        } else {
+            HapticFeedbackConstants.VIRTUAL_KEY
+        }
+        SwipeGapHaptics.playViewInteraction(
+            view = view,
+            effect = SwipeGapHapticPolicy.HapticEffect.SOFT_TAP,
+            fallbackViewConstant = fallback,
+        )
+    }
+
+    /** Distinct rising snap for ON vs soft settling release for OFF on switches and checkboxes. */
     fun toggle(view: View, checked: Boolean) {
-        val constant = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        val fallback = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             if (checked) HapticFeedbackConstants.TOGGLE_ON else HapticFeedbackConstants.TOGGLE_OFF
         } else {
             HapticFeedbackConstants.CLOCK_TICK
         }
-        view.performHapticFeedback(constant)
+        SwipeGapHaptics.playViewInteraction(
+            view = view,
+            effect = if (checked) {
+                SwipeGapHapticPolicy.HapticEffect.TOGGLE_ON
+            } else {
+                SwipeGapHapticPolicy.HapticEffect.TOGGLE_OFF
+            },
+            fallbackViewConstant = fallback,
+        )
     }
 
-    /** Subtle confirmation pulse for primary actions or multi-select entry. */
+    /** Assured double micro-pulse for primary confirmations and FAB triggers. */
     fun confirm(view: View) {
-        val constant = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        val fallback = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             HapticFeedbackConstants.CONFIRM
         } else {
             HapticFeedbackConstants.VIRTUAL_KEY
         }
-        view.performHapticFeedback(constant)
+        SwipeGapHaptics.playViewInteraction(
+            view = view,
+            effect = SwipeGapHapticPolicy.HapticEffect.CONFIRM,
+            fallbackViewConstant = fallback,
+        )
     }
 
-    /** Distinct rejection pulse for locked controls or destructive warnings. */
+    /** Crisp 3-beat tactile rejection cue for locked controls, validation errors, or destructive actions. */
     fun reject(view: View) {
-        val constant = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        val fallback = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             HapticFeedbackConstants.REJECT
         } else {
             HapticFeedbackConstants.LONG_PRESS
         }
-        view.performHapticFeedback(constant)
+        SwipeGapHaptics.playViewInteraction(
+            view = view,
+            effect = SwipeGapHapticPolicy.HapticEffect.REJECT,
+            fallbackViewConstant = fallback,
+        )
+    }
+
+    /** Elastic detent when pull-to-refresh crosses the release threshold. */
+    fun pullRefreshThreshold(view: View) {
+        val fallback = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            HapticFeedbackConstants.GESTURE_THRESHOLD_ACTIVATE
+        } else {
+            HapticFeedbackConstants.CLOCK_TICK
+        }
+        SwipeGapHaptics.playViewInteraction(
+            view = view,
+            effect = SwipeGapHapticPolicy.HapticEffect.PULL_REFRESH_THRESHOLD,
+            fallbackViewConstant = fallback,
+        )
     }
 }

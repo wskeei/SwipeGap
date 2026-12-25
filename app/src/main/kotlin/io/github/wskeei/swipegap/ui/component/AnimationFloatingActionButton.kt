@@ -25,12 +25,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.wskeei.swipegap.ui.style.LiquidGlassContainer
+import io.github.wskeei.swipegap.ui.style.LiquidGlassHaptics
 import io.github.wskeei.swipegap.ui.style.LiquidGlassPolicy
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassAccessibility
 import io.github.wskeei.swipegap.util.throttle
@@ -49,6 +51,7 @@ fun AnimationFloatingActionButton(
     contentDescription: String? = getIconDefaultDesc(imageVector),
 ) {
     val density = LocalDensity.current
+    val view = LocalView.current
     val a11y = LocalLiquidGlassAccessibility.current
     val maxTranslationX = remember(density.density) { density.run { 24.dp.toPx() } }
     var innerVisible by remember { mutableStateOf(visible) }
@@ -126,7 +129,10 @@ fun AnimationFloatingActionButton(
                         interactionSource = interactionSource,
                         indication = null,
                         role = Role.Button,
-                        onClick = throttle(onClick),
+                        onClick = throttle {
+                            LiquidGlassHaptics.confirm(view)
+                            onClick()
+                        },
                     ),
                 shape = CircleShape,
                 variant = LiquidGlassPolicy.GlassVariant.Tinted,

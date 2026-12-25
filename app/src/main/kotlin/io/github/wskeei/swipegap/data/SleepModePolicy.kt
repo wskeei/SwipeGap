@@ -118,6 +118,16 @@ object SleepModePolicy {
         config.activeStartEpochMs == startMs && config.activeEndEpochMs == endMs &&
             isSessionActiveAt(config, nowMs)
 
+    internal enum class MountDecision { FIRST_MOUNT, RESTORE, REJECT }
+
+    internal fun classifyMount(current: SleepModeConfig, requested: SleepModeConfig, nowMs: Long): MountDecision =
+        when {
+            !isSessionActiveAt(requested, nowMs) -> MountDecision.REJECT
+            current.activeStartEpochMs == 0L -> MountDecision.FIRST_MOUNT
+            matchesLaunch(current, requested.activeStartEpochMs, requested.activeEndEpochMs, nowMs) -> MountDecision.RESTORE
+            else -> MountDecision.REJECT
+        }
+
     fun isPhoneCallPackage(
         packageName: String,
         defaultDialerPackage: String? = null,

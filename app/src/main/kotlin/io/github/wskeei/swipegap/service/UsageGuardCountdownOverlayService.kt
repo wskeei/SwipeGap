@@ -64,6 +64,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import io.github.wskeei.swipegap.R
 import io.github.wskeei.swipegap.a11y.UsageGuardEngine
+import io.github.wskeei.swipegap.ui.component.LiquidGlassButtonHaptic
 import io.github.wskeei.swipegap.ui.component.LiquidGlassDestructiveButton
 import io.github.wskeei.swipegap.ui.component.LiquidGlassTonalButton
 import io.github.wskeei.swipegap.ui.component.OverlayAppIdentityHeader
@@ -731,6 +732,7 @@ private fun UsageGuardTerminateConfirmScreen(
                     }
                     LiquidGlassDestructiveButton(
                         onClick = onConfirm,
+                        hapticStyle = LiquidGlassButtonHaptic.SOFT_TAP,
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp),

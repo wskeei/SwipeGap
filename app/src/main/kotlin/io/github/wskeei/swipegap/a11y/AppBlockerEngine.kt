@@ -7,14 +7,17 @@ import io.github.wskeei.swipegap.R
 import io.github.wskeei.swipegap.app
 import io.github.wskeei.swipegap.appScope
 import io.github.wskeei.swipegap.data.BlockTimeRule
+import io.github.wskeei.swipegap.data.PositiveReinforcementEvent
 import io.github.wskeei.swipegap.db.DbSet
 import io.github.wskeei.swipegap.service.AppBlockerOverlayService
 import io.github.wskeei.swipegap.service.AppBlockerUsageOverlayContract.OverlayPayload
 import io.github.wskeei.swipegap.service.AppBlockerUsageOverlayService
+import io.github.wskeei.swipegap.util.ActiveAllowedTarget
 import io.github.wskeei.swipegap.util.AppBlockerBlockReason
 import io.github.wskeei.swipegap.util.AppBlockerDecision
 import io.github.wskeei.swipegap.util.AppBlockerDecisionPolicy
 import io.github.wskeei.swipegap.util.LogUtils
+import io.github.wskeei.swipegap.util.PositiveReinforcementPolicy
 import io.github.wskeei.swipegap.util.SelfControlElapsedPolicy
 import io.github.wskeei.swipegap.util.appInfoMapFlow
 import java.time.LocalDateTime
@@ -206,21 +209,46 @@ object AppBlockerEngine {
     }
 
     fun endAllowedWindowEarly(sessionToken: Long) {
-        val endedPackage = synchronized(this) {
+        val target: ActiveAllowedTarget
+        val now: Long
+        val durations: PositiveReinforcementPolicy.DurationBreakdown
+        val endedSession = synchronized(this) {
             val session = activeUsageSessionFlow.value ?: return
             if (sdpRuntimeFeatureCoordinator.currentOwner()?.generation != session.runtimeGeneration ||
-                sdpRuntimeFeatureCoordinator.statusFlow.value.packageName != session.packageName ||
-                !tracker.endCurrentAllowedWindowEarly(sessionToken)
+                sdpRuntimeFeatureCoordinator.statusFlow.value.packageName != session.packageName
             ) return
+            target = session.primary
+            now = System.currentTimeMillis()
+            durations = PositiveReinforcementPolicy.computeAppBlockerEarlyEndDurations(
+                usedMs = session.baseUsedMs + session.durationMs(SystemClock.elapsedRealtime()),
+                allowedDurationMs = target.allowedDurationMs,
+                windowEndEpochMs = target.window.windowEndEpochMs,
+                nowEpochMs = now,
+            )
+            if (!tracker.endCurrentAllowedWindowEarly(sessionToken)) return
             cachedSnapshot = tracker.snapshot
             stopUsageOverlay()
-            session.packageName
+            session
         }
-        if (A11yRuleEngine.performActionHome()) {
+        val endedPackage = endedSession.packageName
+        val homeSucceeded = A11yRuleEngine.performActionHome()
+        if (homeSucceeded) {
             sdpRuntimeFeatureCoordinator.invalidateCurrentApp("app-blocker-early-end", endedPackage)
         } else {
             sdpRuntimeFeatureCoordinator.reconcileSchedule { it == endedPackage }
         }
+        PositiveReinforcementDispatcher.dispatch(
+            eventType = PositiveReinforcementEvent.TYPE_APP_BLOCKER_EARLY_END,
+            targetKey = target.targetId,
+            targetLabel = target.targetLabel,
+            isGroupTarget = target.targetType == BlockTimeRule.TARGET_TYPE_GROUP,
+            usedDurationMs = durations.usedDurationMs,
+            savedDurationMs = durations.savedDurationMs,
+            plannedDurationMs = durations.plannedDurationMs,
+            occurredAt = now,
+            allowOverlay = homeSucceeded,
+            zoneId = endedSession.zoneId,
+        )
     }
 
     @Synchronized

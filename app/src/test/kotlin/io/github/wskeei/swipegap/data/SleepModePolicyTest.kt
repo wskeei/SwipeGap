@@ -13,6 +13,20 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 
 class SleepModePolicyTest {
+    @Test
+    fun sleepRewardOnlyBelongsToFirstMount() {
+        val idle = SleepModeConfig()
+        val session = idle.copy(activeStartEpochMs = 100L, activeEndEpochMs = 900L)
+        val other = session.copy(activeStartEpochMs = 200L)
+        val first = SleepModePolicy.MountDecision.FIRST_MOUNT
+        val restore = SleepModePolicy.MountDecision.RESTORE
+        val reject = SleepModePolicy.MountDecision.REJECT
+        assertEquals(first, SleepModePolicy.classifyMount(idle, session, 300L))
+        assertEquals(restore, SleepModePolicy.classifyMount(session, session, 400L))
+        assertEquals(reject, SleepModePolicy.classifyMount(other, session, 400L))
+        assertEquals(reject, SleepModePolicy.classifyMount(idle, session, 900L))
+    }
+
 
     private val zone: ZoneId = ZoneId.of("Asia/Shanghai")
 
