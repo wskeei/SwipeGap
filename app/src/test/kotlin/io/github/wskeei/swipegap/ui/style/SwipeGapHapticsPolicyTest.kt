@@ -14,6 +14,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SwipeGapHapticsPolicyTest {
+    @Test
+    fun primitiveSupportRequiresAndroid12AndNewer() {
+        assertTrue(!SwipeGapHapticPolicy.supportsReliablePrimitiveQuery(30))
+        assertTrue(SwipeGapHapticPolicy.supportsReliablePrimitiveQuery(31))
+        assertTrue(SwipeGapHapticPolicy.supportsReliablePrimitiveQuery(36))
+    }
+
+    @Test
+    fun scrubAndOtherTransientCuesDoNotPreemptRewardButNextRewardCanPlay() {
+        val protectedUntil = 1000L + SwipeGapHapticPolicy.positiveFeedbackProtectionMs(
+            HapticEffect.POSITIVE_CALM_SETTLE,
+        )
+        assertTrue(SwipeGapHapticPolicy.shouldSuppressInteraction(HapticEffect.SCRUB_TICK_FAST, 1010L, protectedUntil))
+        assertTrue(SwipeGapHapticPolicy.shouldSuppressInteraction(HapticEffect.OVERLAY_INTERRUPT, 1100L, protectedUntil))
+        assertTrue(!SwipeGapHapticPolicy.shouldSuppressInteraction(HapticEffect.SEGMENT_TICK, protectedUntil, protectedUntil))
+        assertTrue(!SwipeGapHapticPolicy.shouldSuppressInteraction(HapticEffect.POSITIVE_CELEBRATION_CHIME, 1050L, protectedUntil))
+    }
+
 
     @Test
     fun allEffectsDefineValidOnsetStepsWaveformsAndStrategies() {

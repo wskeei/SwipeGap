@@ -22,7 +22,7 @@ import io.github.wskeei.swipegap.util.PositiveReinforcementPolicy.HapticTier
  * 1. Continuous parametric envelopes (`BasicEnvelopeBuilder`, API 36+) for expressive swells,
  *    celebrations, pull-to-refresh tension, and calming sleep breathing.
  * 2. Duration-compensated, per-primitive adaptive LRA compositions (`VibrationEffect.Composition`,
- *    API 30–35+) that query hardware primitive durations and substitute unsupported primitives
+ *    API 31–35+) that query hardware primitive durations and substitute unsupported primitives
  *    instead of dropping down to coarse buzzes.
  * 3. Active-braked attack-peak-decay amplitude micro-waveforms (API 26–29 & non-primitive motors).
  * 4. Cadence-aware scrub coalescing so rapid chart/tab/slider dragging feels like a watch crown
@@ -134,7 +134,7 @@ object SwipeGapHapticPolicy {
         }
     }
 
-    /** Realistic flagship X-axis LRA primitive durations used on API 30 where querying is unavailable. */
+    /** Realistic flagship X-axis LRA primitive durations used on fallback choreography estimates. */
     val DEFAULT_PRIMITIVE_DURATIONS_MS: Map<HapticPrimitive, Int> = mapOf(
         HapticPrimitive.LOW_TICK to 12,
         HapticPrimitive.TICK to 14,
@@ -145,6 +145,21 @@ object SwipeGapHapticPolicy {
         HapticPrimitive.SLOW_RISE to 260,
         HapticPrimitive.SPIN to 88,
     )
+
+    // Android 11 reports support for every primitive when any composition is supported.
+    // Only Android 12+ can safely select a composition by individual primitive support.
+    fun supportsReliablePrimitiveQuery(sdkInt: Int): Boolean = sdkInt >= 31
+
+    fun positiveFeedbackProtectionMs(effect: HapticEffect): Long = when (effect) {
+        HapticEffect.POSITIVE_GENTLE_SPARK -> 350L
+        HapticEffect.POSITIVE_CELEBRATION_CHIME -> 600L
+        HapticEffect.POSITIVE_MILESTONE_FANFARE -> 900L
+        HapticEffect.POSITIVE_CALM_SETTLE -> 800L
+        else -> 0L
+    }
+
+    fun shouldSuppressInteraction(effect: HapticEffect, nowElapsedMs: Long, protectedUntilElapsedMs: Long): Boolean =
+        positiveFeedbackProtectionMs(effect) == 0L && nowElapsedMs < protectedUntilElapsedMs
 
     fun fromPositiveTier(tier: HapticTier): HapticEffect = when (tier) {
         HapticTier.GENTLE_SPARK -> HapticEffect.POSITIVE_GENTLE_SPARK
@@ -701,7 +716,7 @@ object SwipeGapHapticPolicy {
  *
  * - Caches vibrator hardware capabilities per vibrator ID (zero repeated binder queries).
  * - Renders through the highest fidelity path supported by the device:
- *   API 36+ `BasicEnvelopeBuilder` <-> API 30+ duration-compensated LRA `Composition`
+ *   API 36+ `BasicEnvelopeBuilder` <-> API 31+ duration-compensated LRA `Composition`
  *   -> API 26+ shaped amplitude `Waveform` -> predefined / basic fallback.
  * - Honors system touch-haptic settings and SwipeGap's positive-haptics toggle.
  */
@@ -724,10 +739,12 @@ object SwipeGapHaptics {
     @Volatile
     private var lastScrubTickElapsedMs: Long = 0L
 
-    fun detectHardwareTier(context: Context): SwipeGapHapticPolicy.HardwareTier {
-        val vibrator = resolveVibrator(context) ?: return SwipeGapHapticPolicy.HardwareTier.UNAVAILABLE
-        return resolveCapabilities(vibrator).hardwareTier
-    }
+    private var protectedUntilElapsedMs = 0L
+
+    fun detectHardwareTier(context: Context): SwipeGapHapticPolicy.HardwareTier = runCatching {
+        val vibrator = resolveVibrator(context) ?: return@runCatching SwipeGapHapticPolicy.HardwareTier.UNAVAILABLE
+        resolveCapabilities(vibrator).hardwareTier
+    }.getOrDefault(SwipeGapHapticPolicy.HardwareTier.UNAVAILABLE)
 
     fun playPositive(
         context: Context,
@@ -738,7 +755,7 @@ object SwipeGapHaptics {
         return play(
             context = context,
             effect = SwipeGapHapticPolicy.fromPositiveTier(tier),
-            respectSystemTouchSetting = !forcePlay,
+            respectSystemTouchSetting = true,
         )
     }
 
@@ -799,34 +816,37 @@ object SwipeGapHaptics {
         return playViewInteraction(view, effect, fallbackConstant)
     }
 
+    @Synchronized
     fun play(
         context: Context,
         effect: SwipeGapHapticPolicy.HapticEffect,
         respectSystemTouchSetting: Boolean = true,
     ): Boolean {
         if (respectSystemTouchSetting && !isSystemTouchHapticsEnabled(context)) return false
+        // Returning handled prevents the View fallback from interrupting the current reward.
+        if (SwipeGapHapticPolicy.shouldSuppressInteraction(effect, SystemClock.elapsedRealtime(), protectedUntilElapsedMs)) return true
         return runCatching {
             val vibrator = resolveVibrator(context) ?: return@runCatching false
             val caps = resolveCapabilities(vibrator)
             if (!caps.hasVibrator) return@runCatching false
             val vibrationEffect = buildEffect(caps, effect) ?: return@runCatching false
             vibrateWithAttributes(vibrator, vibrationEffect)
+            val protection = SwipeGapHapticPolicy.positiveFeedbackProtectionMs(effect)
+            if (protection > 0L) protectedUntilElapsedMs = SystemClock.elapsedRealtime() + protection
             true
         }.getOrDefault(false)
     }
 
     @Suppress("DEPRECATION")
     private fun isSystemTouchHapticsEnabled(context: Context): Boolean {
-        // On API 33+, VibrationAttributes.USAGE_TOUCH automatically respects the system
-        // Touch Feedback toggle and intensity slider inside VibratorManagerService.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return true
+        // Also honor the user's explicit touch-feedback toggle before touching hardware.
         return runCatching {
             Settings.System.getInt(
                 context.contentResolver,
                 Settings.System.HAPTIC_FEEDBACK_ENABLED,
                 1,
             ) != 0
-        }.getOrDefault(true)
+        }.getOrDefault(false)
     }
 
     @Suppress("DEPRECATION")
@@ -873,7 +893,9 @@ object SwipeGapHaptics {
             null
         }
 
-        val supportedPrimitives = if (hasVibrator && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        val supportedPrimitives = if (hasVibrator && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            SwipeGapHapticPolicy.supportsReliablePrimitiveQuery(Build.VERSION.SDK_INT)
+        ) {
             querySupportedPrimitives(vibrator)
         } else {
             emptySet()
