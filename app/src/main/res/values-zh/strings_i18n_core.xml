@@ -370,4 +370,11 @@
     <string name="preset_jd_discovery">京东逛-打开即退出</string>
     <string name="preset_jd_discovery_subtitle">加入本地订阅，从底栏进入「逛」后自动返回</string>
     <string name="preset_jd_discovery_rule">退出京东逛频道</string>
+    <string name="i18n_core_under_1s">&lt;1秒</string>
+    <string name="i18n_core_under_1min">&lt;1分钟</string>
+    <string name="i18n_core_all_day">全天</string>
+    <string name="i18n_core_next_day_time">次日 %1$s</string>
+    <string name="i18n_core_aggregate_hours_minutes">%1$d小时 %2$d分</string>
+    <string name="i18n_core_aggregate_days_hours">%1$d天 %2$d小时</string>
+    <string name="i18n_core_days_only">%1$s天</string>
 </resources>

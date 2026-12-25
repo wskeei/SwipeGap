@@ -765,4 +765,26 @@ class HomeDashboardPolicyTest {
         assertEquals(1, result.heroMetrics.resistedCount)
         assertEquals(0, result.heroMetrics.interceptCount)
     }
+
+    @Test
+    fun heroUsesAggregateDurationForLongGrants() {
+        val start = today.atStartOfDay(zone).toInstant().toEpochMilli()
+        val record = UsageGuardRecord(
+            appId = "sample", appName = "Sample", tagNames = emptyList(), reasonText = "",
+            requestedDurationMinutes = 91, requestedAt = start, grantedAt = start,
+            expiresAt = start + 91 * 60_000L, endedAt = start + 90 * 60_000L + 30_000L,
+        )
+        val snapshot = HomeDashboardPolicy.summarize(
+            range = DigitalSelfDisciplineReviewPolicy.Range.Today,
+            today = today,
+            zoneId = zone,
+            currentUsageRows = emptyList(),
+            currentInterceptEvents = emptyList(),
+            previousUsageRows = emptyList(),
+            previousInterceptEvents = emptyList(),
+            currentUsageRecords = listOf(record),
+            nowEpochMs = record.expiresAt,
+        )
+        assertEquals("1小时 30分", snapshot.heroMetrics.totalUsedDurationText)
+    }
 }

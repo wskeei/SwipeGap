@@ -104,4 +104,21 @@ class AppBlockerAnalyticsPresentationTest {
         assertEquals(600_000L, groupCols.last().previousMs)
         assertEquals(300_000L, appCols.last().previousMs)
     }
+
+    @Test
+    fun axisLabelsPreserveFractionalMidpointsAndHours() {
+        val scale = AppBlockerAnalyticsPresentation.computeAxisScale(300_000L)
+        assertEquals(5, scale.topMinutes)
+        assertEquals(2.5, scale.midMinutesExact, 0.0)
+        assertEquals("5m", scale.topLabel)
+        assertEquals("2.5m", scale.midLabel)
+        with(AppBlockerAnalyticsPresentation) {
+            assertEquals("0", formatAxisTickMinutes(0.0))
+            assertEquals("30m", formatAxisTickMinutes(30.0))
+            assertEquals("1h", formatAxisTickMinutes(60))
+            assertEquals("1.5h", formatAxisTickMinutes(90))
+            assertEquals("10.5h", formatAxisTickMinutes(630.0))
+            assertEquals("1.3h", formatAxisTickMinutes(80))
+        }
+    }
 }

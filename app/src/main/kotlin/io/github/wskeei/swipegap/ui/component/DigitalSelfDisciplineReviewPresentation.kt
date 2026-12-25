@@ -260,14 +260,34 @@ object DigitalSelfDisciplineReviewPresentation {
     fun axisUnitLabel(metric: DigitalSelfDisciplineReviewPolicy.ReviewMetric): String =
         if (metric == DigitalSelfDisciplineReviewPolicy.ReviewMetric.USAGE_RATIO) "×" else coreText(R.string.i18n_pages_adaptive_time_scale, "自适应时间")
 
+    data class AxisTick(val index: Int, val label: String)
+
+    private val datedTime = Regex("[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}")
+
+    fun xAxisTicks(
+        points: List<TrendPoint>,
+        maxLabels: Int = 6,
+        compactSameDay: Boolean = true,
+    ): List<AxisTick> {
+        if (points.isEmpty() || maxLabels <= 0) return emptyList()
+        val count = minOf(maxLabels, points.size)
+        val step = points.lastIndex.toDouble() / (count - 1).coerceAtLeast(1)
+        val ticks = List(count) { position ->
+            val index = (position * step).roundToInt()
+            AxisTick(index, points[index].label)
+        }
+        if (!compactSameDay) return ticks
+        val prefix = ticks.first().label.take(6)
+        return if (ticks.all { datedTime.matches(it.label) && it.label.startsWith(prefix) }) {
+            ticks.map { it.copy(label = it.label.removePrefix(prefix)) }
+        } else {
+            ticks
+        }
+    }
+
     fun xAxisLabels(points: List<TrendPoint>, maxLabels: Int = 6): List<String> {
-        if (points.isEmpty()) return emptyList()
-        val count = minOf(maxLabels.coerceAtLeast(2), points.size)
-        if (count == points.size) return points.map { it.label }
-        val step = (points.lastIndex.toDouble() / (count - 1)).coerceAtLeast(1.0)
-        return (0 until count).map { index ->
-            points[(index * step).roundToInt().coerceIn(0, points.lastIndex)].label
-        }.distinct()
+        val labels = xAxisTicks(points, maxLabels.coerceAtLeast(2), compactSameDay = false).map { it.label }
+        return if (labels.size == points.size) labels else labels.distinct()
     }
 
     fun homeSummary(requestCount: Int, interceptCount: Int): String =

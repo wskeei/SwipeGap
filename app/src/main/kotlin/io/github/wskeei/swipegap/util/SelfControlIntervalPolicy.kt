@@ -163,6 +163,7 @@ object SelfControlIntervalPolicy {
     }
 
     fun formatDurationCompact(durationMs: Long): String {
+        if (durationMs in 1L..999L) return localizedCoreText(R.string.i18n_core_under_1s)
         val totalSeconds = elapsedMs(0L, durationMs) / 1_000L
         val days = totalSeconds / 86_400L
         val hours = (totalSeconds / 3_600L) % 24L

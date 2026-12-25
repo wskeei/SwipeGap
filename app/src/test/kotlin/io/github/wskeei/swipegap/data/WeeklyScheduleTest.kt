@@ -48,4 +48,20 @@ class WeeklyScheduleTest {
             checkWindow("09:00", bad, monday, false, valid = false)
         }
     }
+
+    @Test
+    fun appAndUrlRulesShareRelativeTimeRangeLabels() {
+        fun checkRange(start: String, end: String, expected: String) {
+            val app = BlockTimeRule(0, 0, "sample", start, end, "1", createdAt = 0)
+            val url = UrlTimeRule(0, 0, 1, start, end, "1", createdAt = 0)
+            assertEquals(expected, formatScheduleTimeRange(start, end))
+            assertEquals(expected, app.formatTimeRange())
+            assertEquals(expected, url.formatTimeRange())
+        }
+        checkRange("08:00", "08:00", "全天")
+        checkRange("22:00", "06:30", "22:00 - 次日 06:30")
+        checkRange("08:00", "23:59", "08:00 - 23:59")
+        checkRange("24:00", "24:00", "24:00 - 24:00")
+        checkRange("22:00", "6:30", "22:00 - 6:30")
+    }
 }

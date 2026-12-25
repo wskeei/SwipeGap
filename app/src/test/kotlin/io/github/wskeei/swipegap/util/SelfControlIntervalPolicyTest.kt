@@ -151,4 +151,12 @@ class SelfControlIntervalPolicyTest {
             SelfControlIntervalPolicy.chooseAxisUnit(86_400_000L),
         )
     }
+
+    @Test
+    fun compactDurationDistinguishesPositiveFractionsFromZero() {
+        assertEquals("0秒", SelfControlIntervalPolicy.formatDurationCompact(0L))
+        assertEquals("<1秒", SelfControlIntervalPolicy.formatDurationCompact(1L))
+        assertEquals("<1秒", SelfControlIntervalPolicy.formatDurationCompact(999L))
+        assertEquals("1秒", SelfControlIntervalPolicy.formatDurationCompact(1_000L))
+    }
 }

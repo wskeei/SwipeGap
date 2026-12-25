@@ -97,7 +97,7 @@ class InterceptionSourcePresentationTest {
         val presentation = InterceptionSourcePresentation.appBlocker(rule)
 
         assertTrue(presentation.lines.any { it.contains("规则 #8") })
-        assertTrue(presentation.lines.any { it.contains("22:00-08:00") })
+        assertTrue(presentation.lines.any { it.contains("22:00 - 次日 08:00") })
         assertTrue(presentation.lines.any { it.contains("允许时间段") })
         assertTrue(presentation.lines.any { it.contains("工作日") })
     }

@@ -74,9 +74,7 @@ data class UrlTimeRule(
     /**
      * 格式化时间段显示
      */
-    fun formatTimeRange(): String {
-        return "$startTime-$endTime"
-    }
+    fun formatTimeRange(): String = formatScheduleTimeRange(startTime, endTime)
 
     @Dao
     interface UrlTimeRuleDao {

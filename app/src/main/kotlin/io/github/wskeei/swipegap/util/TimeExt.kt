@@ -4,8 +4,11 @@ import io.github.wskeei.swipegap.R
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 fun formatTimeAgo(timestamp: Long): String {
@@ -29,15 +32,14 @@ fun formatTimeAgo(timestamp: Long): String {
     }
 }
 
-private val formatDateMap by lazy { hashMapOf<String, SimpleDateFormat>() }
+private val dateFormatters = ConcurrentHashMap<Pair<String, Locale>, DateTimeFormatter>()
 
 fun Long.format(formatStr: String): String {
-    var df = formatDateMap[formatStr]
-    if (df == null) {
-        df = SimpleDateFormat(formatStr, Locale.getDefault())
-        formatDateMap[formatStr] = df
+    val locale = Locale.getDefault()
+    val formatter = dateFormatters.computeIfAbsent(formatStr to locale) {
+        DateTimeFormatter.ofPattern(formatStr, locale)
     }
-    return df.format(this)
+    return formatter.format(Instant.ofEpochMilli(this).atZone(ZoneId.systemDefault()))
 }
 
 data class ThrottleTimer(

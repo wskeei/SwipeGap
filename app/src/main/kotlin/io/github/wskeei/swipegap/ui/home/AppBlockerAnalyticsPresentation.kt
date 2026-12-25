@@ -29,6 +29,9 @@ object AppBlockerAnalyticsPresentation {
         val topMinutes: Int,
         val midMinutes: Int,
     ) {
+        val midMinutesExact: Double get() = topMinutes / 2.0
+        val topLabel: String get() = formatAxisTickMinutes(topMinutes)
+        val midLabel: String get() = formatAxisTickMinutes(midMinutesExact)
         val topMs: Long get() = topMinutes * 60_000L
     }
 
@@ -172,12 +175,13 @@ object AppBlockerAnalyticsPresentation {
         return AxisScale(topMinutes = top, midMinutes = top / 2)
     }
 
-    fun formatAxisTickMinutes(minutes: Int): String {
-        val safe = minutes.coerceAtLeast(0)
-        return when {
-            safe == 0 -> "0"
-            safe >= 60 && safe % 60 == 0 -> "${safe / 60}h"
-            else -> "${safe}m"
-        }
+    fun formatAxisTickMinutes(minutes: Int): String = formatAxisTickMinutes(minutes.toDouble())
+
+    fun formatAxisTickMinutes(minutes: Double): String {
+        if (!minutes.isFinite() || minutes <= 0.0) return "0"
+        val hours = minutes >= 60.0
+        val value = if (hours) minutes / 60.0 else minutes
+        val number = if (value % 1.0 == 0.0) value.toLong().toString() else "%.1f".format(Locale.ROOT, value)
+        return number + if (hours) "h" else "m"
     }
 }

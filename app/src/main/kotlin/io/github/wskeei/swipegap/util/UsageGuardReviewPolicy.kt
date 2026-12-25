@@ -103,6 +103,16 @@ object UsageGuardReviewPolicy {
         return ((endAt - record.grantedAt).coerceAtLeast(0L) / 1_000L)
     }
 
+    fun formatAggregateDuration(totalSeconds: Long): String {
+        if (totalSeconds < 3_600L) return formatUsedDuration(totalSeconds)
+        val hours = totalSeconds / 3_600L
+        return if (hours >= 24L) {
+            localizedCoreText(R.string.i18n_core_aggregate_days_hours, hours / 24L, hours % 24L)
+        } else {
+            localizedCoreText(R.string.i18n_core_aggregate_hours_minutes, hours, totalSeconds / 60L % 60L)
+        }
+    }
+
     fun formatUsedDuration(totalSeconds: Long): String {
         val safeSeconds = totalSeconds.coerceAtLeast(0L)
         if (safeSeconds < 60L) return localizedCoreText(R.string.i18n_core_s_4, safeSeconds)
