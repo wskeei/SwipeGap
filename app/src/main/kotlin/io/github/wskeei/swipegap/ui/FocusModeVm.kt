@@ -222,6 +222,29 @@ class FocusModeVm : BaseViewModel() {
     /**
      * 从快速启动模板启动专注会话
      */
+    fun startSleepModeSession(
+        durationMinutes: Int,
+        whitelistApps: List<String> = emptyList(),
+        interceptMessage: String = "",
+        isLocked: Boolean = false,
+        lockDurationMinutes: Int = 0,
+    ) = viewModelScope.launch(Dispatchers.IO) {
+        if (durationMinutes < 5) {
+            toast(pagesText(R.string.i18n_pages_focus_sessions_must_last_at_least))
+            return@launch
+        }
+        FocusModeEngine.startManualSession(
+            durationMinutes = durationMinutes,
+            whitelistApps = whitelistApps,
+            interceptMessage = interceptMessage.ifBlank { pagesText(R.string.i18n_pages_focus_on_the_present) },
+            isLocked = isLocked,
+            lockDurationMinutes = if (isLocked) lockDurationMinutes else 0,
+            sessionName = "",
+            isSleepMode = true,
+        )
+        toast(pagesText(R.string.i18n_pages_focus_session_started))
+    }
+
     fun startQuickRule(rule: FocusRule) = viewModelScope.launch(Dispatchers.IO) {
         if (!rule.isQuickStart) {
             toast(pagesText(R.string.i18n_pages_not_a_quick_start_template))
@@ -238,7 +261,8 @@ class FocusModeVm : BaseViewModel() {
             whitelistApps = rule.getWhitelistPackages(),
             interceptMessage = rule.interceptMessage,
             isLocked = rule.isLocked,
-            lockDurationMinutes = rule.lockDurationMinutes
+            lockDurationMinutes = rule.lockDurationMinutes,
+            sessionName = rule.name,
         )
         toast(pagesText(R.string.i18n_pages_focus_session_started))
     }

@@ -9,6 +9,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -46,9 +48,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -62,6 +66,7 @@ import kotlinx.coroutines.flow.update
 import io.github.wskeei.swipegap.META
 import io.github.wskeei.swipegap.MainActivity
 import io.github.wskeei.swipegap.R
+import io.github.wskeei.swipegap.data.PositiveReinforcementEvent
 import io.github.wskeei.swipegap.permission.canDrawOverlaysState
 import io.github.wskeei.swipegap.permission.foregroundServiceSpecialUseState
 import io.github.wskeei.swipegap.permission.ignoreBatteryOptimizationsState
@@ -80,12 +85,15 @@ import io.github.wskeei.swipegap.ui.component.FullscreenDialog
 import io.github.wskeei.swipegap.ui.component.LiquidGlassAlertDialog
 import io.github.wskeei.swipegap.ui.component.LiquidGlassBottomActionBar
 import io.github.wskeei.swipegap.ui.component.LiquidGlassButton
+import io.github.wskeei.swipegap.ui.component.LiquidGlassChip
 import io.github.wskeei.swipegap.ui.component.LiquidGlassGroupedCard
 import io.github.wskeei.swipegap.ui.component.LiquidGlassInsetDivider
 import io.github.wskeei.swipegap.ui.component.LiquidGlassLargeTitle
 import io.github.wskeei.swipegap.ui.component.LiquidGlassScaffold
 import io.github.wskeei.swipegap.ui.component.LiquidGlassSectionHeader
 import io.github.wskeei.swipegap.ui.component.LiquidGlassTextField
+import io.github.wskeei.swipegap.ui.component.PositiveReinforcementCelebrationCard
+import io.github.wskeei.swipegap.ui.component.PositiveReinforcementPresentation
 import io.github.wskeei.swipegap.ui.component.liquidGlassContentWidth
 import io.github.wskeei.swipegap.ui.component.PerfCustomIconButton
 import io.github.wskeei.swipegap.ui.component.PerfIcon
@@ -104,6 +112,7 @@ import io.github.wskeei.swipegap.ui.share.asMutableState
 import io.github.wskeei.swipegap.ui.style.EmptyHeight
 import io.github.wskeei.swipegap.ui.style.LiquidGlassShapes
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassPalette
+import io.github.wskeei.swipegap.ui.style.PositiveHaptics
 import io.github.wskeei.swipegap.ui.style.iconTextSize
 import io.github.wskeei.swipegap.ui.style.itemHorizontalPadding
 import io.github.wskeei.swipegap.util.AndroidTarget
@@ -127,6 +136,13 @@ fun useSettingsPage(): ScaffoldExt {
     val vm = viewModel<HomeVm>()
 
     var showToastInputDlg by vm.showToastInputDlgFlow.asMutableState()
+    var showPositivePreviewDlg by rememberSaveable { mutableStateOf(false) }
+
+    if (showPositivePreviewDlg) {
+        PositiveReinforcementPreviewDialog(
+            onDismiss = { showPositivePreviewDlg = false },
+        )
+    }
 
     if (showToastInputDlg) {
         var value by remember {
@@ -641,6 +657,39 @@ fun useSettingsPage(): ScaffoldExt {
                 )
             }
 
+            LiquidGlassSectionHeader(title = homeResources.getString(R.string.positive_settings_section_title))
+            LiquidGlassGroupedCard(
+                modifier = Modifier.padding(horizontal = itemHorizontalPadding),
+            ) {
+                TextSwitch(
+                    title = homeResources.getString(R.string.positive_settings_enable_title),
+                    subtitle = homeResources.getString(R.string.positive_settings_enable_subtitle),
+                    checked = store.enablePositiveReinforcement,
+                    onCheckedChange = { enabled ->
+                        storeFlow.update { s -> s.copy(enablePositiveReinforcement = enabled) }
+                    },
+                )
+                AnimatedVisibility(visible = store.enablePositiveReinforcement) {
+                    Column {
+                        LiquidGlassInsetDivider()
+                        TextSwitch(
+                            title = homeResources.getString(R.string.positive_settings_haptics_title),
+                            subtitle = homeResources.getString(R.string.positive_settings_haptics_subtitle),
+                            checked = store.enablePositiveHaptics,
+                            onCheckedChange = { enabled ->
+                                storeFlow.update { s -> s.copy(enablePositiveHaptics = enabled) }
+                            },
+                        )
+                    }
+                }
+                LiquidGlassInsetDivider()
+                SettingItem(
+                    title = homeResources.getString(R.string.positive_settings_preview_title),
+                    subtitle = homeResources.getString(R.string.positive_settings_preview_subtitle),
+                    onClick = { showPositivePreviewDlg = true },
+                )
+            }
+
             LiquidGlassSectionHeader(title = homeResources.getString(R.string.i18n_home_other))
             LiquidGlassGroupedCard(
                 modifier = Modifier.padding(horizontal = itemHorizontalPadding),
@@ -825,4 +874,104 @@ private fun RequiredTextItem(
         }
     }
 
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PositiveReinforcementPreviewDialog(
+    onDismiss: () -> Unit,
+) {
+    val homeResources = LocalResources.current
+    val context = LocalContext.current
+    var selectedPreset by remember { mutableIntStateOf(0) }
+    var replayKey by remember { mutableIntStateOf(1) }
+
+    val snapshot = remember(selectedPreset, homeResources) {
+        when (selectedPreset) {
+            1 -> PositiveReinforcementPresentation.previewSnapshot(
+                eventType = PositiveReinforcementEvent.TYPE_USAGE_GUARD_APP_EARLY_EXIT,
+                targetLabel = homeResources.getString(R.string.positive_settings_preview_sample_group),
+                milestone = true,
+            )
+
+            2 -> PositiveReinforcementPresentation.previewSnapshot(
+                eventType = PositiveReinforcementEvent.TYPE_FOCUS_MODE_ENTERED,
+                targetLabel = homeResources.getString(R.string.positive_settings_preview_sample_focus),
+                milestone = false,
+            )
+
+            3 -> PositiveReinforcementPresentation.previewSnapshot(
+                eventType = PositiveReinforcementEvent.TYPE_SLEEP_MODE_ENTERED,
+                targetLabel = PositiveReinforcementPresentation.SLEEP_MODE_SENTINEL_LABEL,
+                milestone = false,
+            )
+
+            else -> PositiveReinforcementPresentation.previewSnapshot(
+                eventType = PositiveReinforcementEvent.TYPE_APP_BLOCKER_EARLY_END,
+                targetLabel = homeResources.getString(R.string.positive_settings_preview_sample_group),
+                milestone = false,
+            )
+        }
+    }
+
+    LaunchedEffect(selectedPreset, replayKey) {
+        PositiveHaptics.play(context, snapshot.hapticTier, forcePlay = true)
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            PositiveReinforcementCelebrationCard(
+                snapshot = snapshot,
+                replayKey = replayKey,
+                autoDismissProgress = null,
+                showDismissHint = false,
+                onDismiss = onDismiss,
+            )
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                val options = listOf(
+                    0 to homeResources.getString(R.string.positive_settings_preview_early_exit),
+                    1 to homeResources.getString(R.string.positive_settings_preview_milestone),
+                    2 to homeResources.getString(R.string.positive_settings_preview_focus),
+                    3 to homeResources.getString(R.string.positive_settings_preview_sleep),
+                )
+                options.forEach { (idx, label) ->
+                    LiquidGlassChip(
+                        selected = selectedPreset == idx,
+                        onClick = {
+                            selectedPreset = idx
+                            replayKey++
+                        },
+                        label = label,
+                    )
+                }
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                LiquidGlassButton(
+                    onClick = { replayKey++ },
+                ) {
+                    Text(homeResources.getString(R.string.positive_settings_preview_replay))
+                }
+                TextButton(onClick = onDismiss) {
+                    Text(homeResources.getString(R.string.positive_settings_preview_close))
+                }
+            }
+        }
+    }
 }

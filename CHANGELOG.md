@@ -8,6 +8,7 @@ All notable SwipeGap changes are documented here. The format follows
 
 ### 中文
 
+- 新增正向行为激励系统：在应用拦截允许时段内提前结束（覆盖应用组与单独应用）、提前退出应用/规则使用申请、自愿放弃申请、以及进入/完成专注模式或进入睡眠模式时，触发 Liquid Glass 勋章与粒子动效、节奏化触觉反馈（睡眠模式保持轻柔安眠双拍）及累计成功/连胜/节省时长数据反馈；支持在设置页开关与即时预览，并在数据分析页展示正向自律成就。专注模式页同步增加「进入睡眠模式」快捷入口。
 - 应用拦截支持为应用组与单独应用的允许/禁止规则设置允许使用时长；允许时段内显示左上角正计时悬浮胶囊（应用组共享累计用时），支持点击提前结束当前允许时段，并在数据分析中提供每日使用时长与上期对比。旧规则在重新保存前不设额度。
 - 使用申请页的间用比按分钟刷新，间隔不再显示长小数；移除旧版统计口径提示。
 - 修复部分小米桌面上 SwipeGap 图标只显示背景色的问题。
@@ -20,6 +21,7 @@ All notable SwipeGap changes are documented here. The format follows
 
 ### English
 
+- Added positive reinforcement feedback with Liquid Glass celebration animations, rhythmic haptics (using a gentle bedtime settle pattern for sleep mode), and streak/time-saved stats when ending App Blocker allowed windows early (groups and single apps), exiting app/rule usage requests early, voluntarily resisting a request, entering/completing Focus Mode, or entering Sleep Mode. Includes settings toggles with live preview, a positive achievements card in Analytics, and a quick Sleep Mode action in Focus Mode.
 - App Blocker now requires an allowed-use duration for both allow and block schedules on app groups and single apps, shows a top-left ascending usage pill during allowed windows (shared across group members) with tap-to-end-window-early support, and adds daily usage comparison charts in Analytics. Existing rules stay uncapped until saved again.
 - The usage-request ratio now refreshes once a minute, with compact interval labels and no legacy statistics notice.
 - Fixed an issue where Xiaomi Home could show only the background of the SwipeGap icon.

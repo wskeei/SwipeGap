@@ -1,0 +1,88 @@
+package io.github.wskeei.swipegap.data
+
+import androidx.room.ColumnInfo
+import androidx.room.Dao
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.Insert
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.Transaction
+import kotlinx.coroutines.flow.Flow
+
+@Entity(
+    tableName = "positive_reinforcement_event",
+    indices = [
+        Index(value = ["occurred_at"]),
+        Index(value = ["local_date"]),
+        Index(value = ["event_type", "occurred_at"]),
+    ],
+)
+data class PositiveReinforcementEvent(
+    @PrimaryKey(autoGenerate = true)
+    @ColumnInfo(name = "id") val id: Long = 0L,
+    @ColumnInfo(name = "event_type") val eventType: Int,
+    @ColumnInfo(name = "target_key") val targetKey: String,
+    @ColumnInfo(name = "target_label") val targetLabel: String,
+    @ColumnInfo(name = "used_duration_ms") val usedDurationMs: Long = 0L,
+    @ColumnInfo(name = "saved_duration_ms") val savedDurationMs: Long = 0L,
+    @ColumnInfo(name = "planned_duration_ms") val plannedDurationMs: Long = 0L,
+    @ColumnInfo(name = "local_date") val localDate: String,
+    @ColumnInfo(name = "occurred_at") val occurredAt: Long,
+) {
+    companion object {
+        const val TYPE_APP_BLOCKER_EARLY_END = 1
+        const val TYPE_USAGE_GUARD_APP_EARLY_EXIT = 2
+        const val TYPE_USAGE_GUARD_RULE_EARLY_EXIT = 3
+        const val TYPE_USAGE_GUARD_REQUEST_RESISTED = 4
+        const val TYPE_RULE_REQUEST_RESISTED = 5
+        const val TYPE_FOCUS_SESSION_COMPLETED = 6
+        const val TYPE_FOCUS_MODE_ENTERED = 7
+        const val TYPE_SLEEP_MODE_ENTERED = 8
+        const val RETENTION_DAYS = 365L
+        const val RETENTION_MS = RETENTION_DAYS * 24L * 60L * 60L * 1_000L
+        const val MAX_EVENT_ROWS = 20_000
+    }
+}
+
+@Dao
+interface PositiveReinforcementDao {
+    @Insert
+    suspend fun insert(event: PositiveReinforcementEvent): Long
+
+    @Query("SELECT COUNT(*) FROM positive_reinforcement_event")
+    suspend fun countAll(): Int
+
+    @Query("SELECT COUNT(*) FROM positive_reinforcement_event WHERE event_type = :eventType")
+    suspend fun countByType(eventType: Int): Int
+
+    @Query("SELECT COUNT(*) FROM positive_reinforcement_event WHERE local_date = :localDate")
+    suspend fun countForLocalDate(localDate: String): Int
+
+    @Query("SELECT COALESCE(SUM(saved_duration_ms), 0) FROM positive_reinforcement_event")
+    suspend fun sumSavedDurationMs(): Long
+
+    @Query("SELECT DISTINCT local_date FROM positive_reinforcement_event ORDER BY local_date DESC")
+    suspend fun queryDistinctLocalDates(): List<String>
+
+    @Query("SELECT * FROM positive_reinforcement_event ORDER BY occurred_at DESC, id DESC")
+    fun queryAllFlow(): Flow<List<PositiveReinforcementEvent>>
+
+    @Query("DELETE FROM positive_reinforcement_event WHERE occurred_at < :cutoffEpochMs")
+    suspend fun deleteOlderThan(cutoffEpochMs: Long): Int
+
+    @Query("""
+        DELETE FROM positive_reinforcement_event WHERE id IN (
+            SELECT id FROM positive_reinforcement_event ORDER BY occurred_at, id LIMIT :limit
+        )
+    """)
+    suspend fun deleteOldest(limit: Int): Int
+
+    @Transaction
+    suspend fun prune(nowEpochMs: Long) {
+        val retention = PositiveReinforcementEvent.RETENTION_MS
+        if (nowEpochMs >= Long.MIN_VALUE + retention) deleteOlderThan(nowEpochMs - retention)
+        val excess = countAll() - PositiveReinforcementEvent.MAX_EVENT_ROWS
+        if (excess > 0) deleteOldest(excess)
+    }
+}

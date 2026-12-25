@@ -4,6 +4,7 @@ import androidx.lifecycle.viewModelScope
 import io.github.wskeei.swipegap.a11y.FocusModeEngine
 import io.github.wskeei.swipegap.a11y.scheduleClock
 import io.github.wskeei.swipegap.data.AppBlockerAnalyticsRepository
+import io.github.wskeei.swipegap.data.PositiveReinforcementRepository
 import io.github.wskeei.swipegap.data.SelfControlIntervalRepository
 import io.github.wskeei.swipegap.db.DbSet
 import io.github.wskeei.swipegap.store.actionCountFlow
@@ -13,6 +14,7 @@ import io.github.wskeei.swipegap.ui.localDayState
 import io.github.wskeei.swipegap.ui.share.BaseViewModel
 import io.github.wskeei.swipegap.util.AppBlockerAnalyticsPolicy.AppBlockerAnalyticsSnapshot
 import io.github.wskeei.swipegap.util.DigitalSelfDisciplineReviewPolicy
+import io.github.wskeei.swipegap.util.PositiveReinforcementPolicy
 import io.github.wskeei.swipegap.util.EMPTY_RULE_TIP
 import io.github.wskeei.swipegap.util.appInfoMapFlow
 import io.github.wskeei.swipegap.util.enabledSubscriptionRules
@@ -186,6 +188,12 @@ class HomeVm : BaseViewModel() {
             }.collect { emit(AppBlockerAnalyticsState.Ready(it)) }
         }.catch { emit(AppBlockerAnalyticsState.Error) }
     }.stateIn(viewModelScope, whileVisible, AppBlockerAnalyticsState.Loading)
+
+    val positiveReinforcementSummaryFlow = todayFlow.flatMapLatest { day ->
+        PositiveReinforcementRepository.observeSummaryFlow { day.date }
+    }.catch { emit(PositiveReinforcementPolicy.Summary()) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, whileVisible, PositiveReinforcementPolicy.Summary())
 
     val dashboardSnapshotFlow = analyticsStates(todayFlow, dashboardRangeFlow, analyticsRetry) { range, day ->
         observeDashboardSnapshot(range, day.date, day.zoneId)

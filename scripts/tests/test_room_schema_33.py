@@ -75,12 +75,12 @@ class RoomSchema33Test(unittest.TestCase):
 
     def test_schema_33_has_a_non_destructive_upgrade_path(self):
         source = APP_DB.read_text(encoding="utf-8")
-        self.assertIn("version = 37", source)
+        self.assertIn("version = 38", source)
         self.assertIn("val MIGRATION_32_33", source)
         self.assertIn("Migration(32, 33)", source)
         self.assertIn("val MIGRATION_33_34 = object : Migration(33, 34)", source)
         self.assertIn("val MIGRATION_34_35 = object : Migration(34, 35)", source)
-        self.assertIn(".addMigrations(MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37)", source)
+        self.assertIn(".addMigrations(MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38)", source)
         self.assertNotIn("fallbackToDestructiveMigration", source)
         self.assertIn("last_usage_ended_at INTEGER DEFAULT NULL", source)
         self.assertIn("request_gap_ms INTEGER DEFAULT NULL", source)
@@ -119,15 +119,39 @@ class RoomSchema33Test(unittest.TestCase):
             remaining = db.execute("SELECT app_id FROM usage_guard_app_profile ORDER BY app_id").fetchall()
             self.assertEqual([("allow",), ("block",), ("custom",), ("json",)], remaining)
 
-    def test_app_blocker_window_totals_retention_and_overrides(self):
-        def queries(name):
-            source = (APP_DB.parent.parent / "data" / name).read_text(encoding="utf-8")
-            return {method: sql for sql, method in re.findall(
-                r'@Query\("(.*?)"\)\s+(?:suspend )?fun (\w+)', source.replace('"""', '"'), re.S
-            )}
+    @staticmethod
+    def queries(name):
+        source = (APP_DB.parent.parent / "data" / name).read_text(encoding="utf-8")
+        return {method: sql for sql, method in re.findall(
+            r'@Query\("(.*?)"\)\s+(?:suspend )?fun (\w+)', source.replace('"""', '"'), re.S
+        )}
 
-        usage = queries("AppBlockerUsageLog.kt")
-        overrides = queries("AppBlockerWindowOverride.kt")
+    def test_positive_reinforcement_queries_and_retention(self):
+        queries = self.queries("PositiveReinforcementEvent.kt")
+        table = "positive_reinforcement_event"
+        entity = self.table(self.load(38), table)
+        with closing(sqlite3.connect(":memory:")) as db:
+            for item in [entity, *entity["indices"]]:
+                db.execute(item["createSql"].replace("${TABLE_NAME}", table))
+            self.assertEqual((0,), db.execute(queries["sumSavedDurationMs"]).fetchone())
+            db.executemany(
+                "INSERT INTO positive_reinforcement_event VALUES "
+                "(NULL, ?, 'example', 'Example', 0, 5, 5, ?, ?)",
+                ((1, "2026-01-01", 1), (2, "2026-01-02", 2), (2, "2026-01-02", 2)),
+            )
+            self.assertEqual((3,), db.execute(queries["countAll"]).fetchone())
+            self.assertEqual((2,), db.execute(queries["countByType"], {"eventType": 2}).fetchone())
+            self.assertEqual((2,), db.execute(queries["countForLocalDate"], {"localDate": "2026-01-02"}).fetchone())
+            self.assertEqual((15,), db.execute(queries["sumSavedDurationMs"]).fetchone())
+            self.assertEqual([("2026-01-02",), ("2026-01-01",)], db.execute(queries["queryDistinctLocalDates"]).fetchall())
+            self.assertEqual([3, 2, 1], [row[0] for row in db.execute(queries["queryAllFlow"])])
+            self.assertEqual(1, db.execute(queries["deleteOlderThan"], {"cutoffEpochMs": 2}).rowcount)
+            self.assertEqual(1, db.execute(queries["deleteOldest"], {"limit": 1}).rowcount)
+            self.assertEqual([3], [row[0] for row in db.execute(queries["queryAllFlow"])])
+
+    def test_app_blocker_window_totals_retention_and_overrides(self):
+        usage = self.queries("AppBlockerUsageLog.kt")
+        overrides = self.queries("AppBlockerWindowOverride.kt")
         with closing(sqlite3.connect(":memory:")) as db:
             for table in ("app_blocker_usage_log", "app_blocker_window_override"):
                 entity = self.table(self.load(37), table)
@@ -184,7 +208,7 @@ class RoomSchema33Test(unittest.TestCase):
                 old.execute(f"INSERT INTO {table} VALUES ({','.join('?' for _ in values)})", values)
             source = APP_DB.read_text(encoding="utf-8")
             old.execute("INSERT INTO self_control_attempt VALUES ('app_blocker:example', 1, 123)")
-            for version in (32, 33, 34, 35, 36):
+            for version in range(32, 38):
                 migration = source.split(f"val MIGRATION_{version}_{version + 1} =")[1].split("\n}")[0]
                 for statement in re.findall(r'db.execSQL\("(.+?)"\)', migration):
                     old.execute(statement)

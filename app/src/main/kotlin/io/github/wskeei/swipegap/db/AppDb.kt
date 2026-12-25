@@ -17,6 +17,8 @@ import io.github.wskeei.swipegap.data.A11yEventLog
 import io.github.wskeei.swipegap.data.ActionLog
 import io.github.wskeei.swipegap.data.ActivityLog
 import io.github.wskeei.swipegap.data.AppBlockerLock
+import io.github.wskeei.swipegap.data.PositiveReinforcementDao
+import io.github.wskeei.swipegap.data.PositiveReinforcementEvent
 import io.github.wskeei.swipegap.data.AppConfig
 import io.github.wskeei.swipegap.data.AppGroup
 import io.github.wskeei.swipegap.data.UsageGuardAppProfile
@@ -53,7 +55,7 @@ import io.github.wskeei.swipegap.util.dbFolder
 import io.github.wskeei.swipegap.util.json
 
 @Database(
-    version = 37,
+    version = 38,
     entities = [
         SubsItem::class,
         Snapshot::class,
@@ -72,6 +74,7 @@ import io.github.wskeei.swipegap.util.json
         FocusRule::class,
         FocusSession::class,
         AppGroup::class,
+        PositiveReinforcementEvent::class,
         AppBlockerUsageLog::class,
         AppBlockerWindowOverride::class,
         BlockTimeRule::class,
@@ -143,6 +146,7 @@ abstract class AppDb : RoomDatabase() {
     abstract fun focusRuleDao(): FocusRule.FocusRuleDao
     abstract fun focusSessionDao(): FocusSession.FocusSessionDao
     abstract fun appGroupDao(): AppGroup.AppGroupDao
+    abstract fun positiveReinforcementDao(): PositiveReinforcementDao
     abstract fun appBlockerUsageLogDao(): AppBlockerUsageLogDao
     abstract fun appBlockerWindowOverrideDao(): AppBlockerWindowOverrideDao
     abstract fun blockTimeRuleDao(): BlockTimeRule.BlockTimeRuleDao
@@ -263,13 +267,22 @@ val MIGRATION_36_37 = object : Migration(36, 37) {
     }
 }
 
+val MIGRATION_37_38 = object : Migration(37, 38) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS `positive_reinforcement_event` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `event_type` INTEGER NOT NULL, `target_key` TEXT NOT NULL, `target_label` TEXT NOT NULL, `used_duration_ms` INTEGER NOT NULL, `saved_duration_ms` INTEGER NOT NULL, `planned_duration_ms` INTEGER NOT NULL, `local_date` TEXT NOT NULL, `occurred_at` INTEGER NOT NULL)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_positive_reinforcement_event_occurred_at` ON `positive_reinforcement_event` (`occurred_at`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_positive_reinforcement_event_local_date` ON `positive_reinforcement_event` (`local_date`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_positive_reinforcement_event_event_type_occurred_at` ON `positive_reinforcement_event` (`event_type`, `occurred_at`)")
+    }
+}
+
 object DbSet {
     private val db by lazy {
         Room.databaseBuilder(
             app,
             AppDb::class.java,
             dbFolder.resolve("gkd.db").absolutePath
-        ).addMigrations(MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37)
+        ).addMigrations(MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38)
             .build()
     }
     val subsItemDao get() = db.subsItemDao()
@@ -289,6 +302,7 @@ object DbSet {
     val focusRuleDao get() = db.focusRuleDao()
     val focusSessionDao get() = db.focusSessionDao()
     val appGroupDao get() = db.appGroupDao()
+    val positiveReinforcementDao get() = db.positiveReinforcementDao()
     val appBlockerUsageLogDao get() = db.appBlockerUsageLogDao()
     val appBlockerWindowOverrideDao get() = db.appBlockerWindowOverrideDao()
     val blockTimeRuleDao get() = db.blockTimeRuleDao()
