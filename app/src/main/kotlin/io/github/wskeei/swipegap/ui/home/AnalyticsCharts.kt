@@ -845,7 +845,10 @@ internal fun RhythmLineTrendChart(
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(xAxisHeightDp),
+                .height(xAxisHeightDp)
+                .semantics {
+                    contentDescription = axisTicks.map { presentation.points[it.index].label }.joinToString(", ")
+                },
         ) {
             val pointsCount = presentation.points.size
             if (pointsCount <= 0 || axisTicks.isEmpty()) return@Canvas

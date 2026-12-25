@@ -393,6 +393,9 @@ fun SelfControlWindowChart(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(xAxisLabelHeightDp)
+                        .semantics {
+                            contentDescription = visibleAxisIndices.map { points[it].label }.joinToString(", ")
+                        }
                         .drawWithCache {
                             val slotWidth = size.width / points.size.toFloat()
                             val minGapPx = 6.dp.toPx()

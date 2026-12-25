@@ -353,7 +353,10 @@ fun DigitalSelfDisciplineTrendChart(
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(axisHeightDp),
+                .height(axisHeightDp)
+                .semantics {
+                    contentDescription = axisTicks.map { presentation.points[it.index].label }.joinToString(", ")
+                },
         ) {
             val pointsCount = presentation.points.size
             if (pointsCount <= 0 || axisTicks.isEmpty()) return@Canvas
