@@ -135,7 +135,7 @@ This split matters. Not every restriction is a selector rule, and not every disa
 
 #### Decision replay
 
-Each synchronous foreground dispatch shares one clock sample and one decision across the handlers. Sleep takes priority except during a permitted call, followed by focus outside its whitelist, app blocking, a matched URL and usage requests without a valid grant. A HOME command stays explicit. Screen-off suppresses new lower-priority interventions. Locks protect edits and do not extend sessions. The handlers still maintain visits, cooldowns, grants and cleanup. Room completions, timer callbacks and browser events can produce separate snapshots. Permission checks, service acceptance and actual window attachment remain separate.
+Each synchronous foreground dispatch shares one clock sample and one decision across the handlers. Sleep takes priority except during a permitted call, followed by focus outside its whitelist, app blocking, a matched URL and usage requests without a valid grant. A HOME command stays explicit. Screen-off suppresses new lower-priority interventions. Locks protect edits and do not extend sessions. `InterventionArbiter` enforces one active blocking slot at a time with owner-generation, foreground-package, and visit-token fencing: equal-or-lower priority async launches are suppressed, strictly higher priority preempts the lower overlay cleanly, and mount failures or overlay teardown release the slot by launch token. Permission checks, service acceptance and actual window attachment remain separate.
 
 Start recording on the app blocker status card. Reproduce the issue, save to a location you control, and replay locally with JDK 21.
 
@@ -143,11 +143,11 @@ Start recording on the app blocker status card. Reproduce the issue, save to a l
 ./gradlew -q :core:policy:replayDecisions < swipegap-decisions.txt
 ```
 
-Each v1 row carries the local minute, relative wall-clock offset, remaining sleep and grant times, state flags and expected verdict. The JVM runner checks each row in order and stops at the first disagreement. Recording is off by default. Only the latest 256 rows are kept in memory. Discarding, exporting or process death clears them. Review traces before sharing. Timing can reveal routines. No trace contains app identifiers, Activity names, reasons, addresses, patterns or node content.
+Each v2 row carries a monotonic sequence number, anonymized visit sequence, bounded trigger source enum, local minute, relative wall-clock offset, remaining sleep and grant times, state flags, expected verdict and bounded execution outcome enum; v1 rows remain supported for replay. The JVM runner checks each row in order, verifies monotonic sequence numbers, and prints surrounding context rows at the first disagreement. Recording is off by default. Only the latest 256 rows are kept in memory. Discarding, exporting or process death clears them. Review traces before sharing. Timing can reveal routines. No trace contains app identifiers, Activity names, reasons, addresses, patterns or node content.
 
-This replays arbitration after upstream matching. It cannot reproduce a missed Android callback, original Room state, raw URL matching, service failures or OEM behavior. Exercise midnight and rollback with synthetic schedules in WeeklyWindowTest and ScheduleTransitionTest.
+This replays arbitration after upstream matching. It cannot reproduce a missed Android callback, original Room state, raw URL matching, service failures or OEM behavior. Exercise midnight and rollback with synthetic schedules in WeeklyWindowTest and ScheduleTransitionTest, and async interleaving in InterventionConcurrencyTest.
 
-The active ActivityRule owns a small event index. Only settled same-window content without selector candidates can bypass the queue. Raw watchers and browser evaluation run first. The browser rule index caches eligible rules for one local minute per immutable configuration and never stores the address. Package changes retain foreground correction. See the [device checklist](docs/testing/runtime-pipeline.md).
+The active ActivityRule owns a small event index. Only settled same-window content with no alive selector candidates (no rules or all rules finished/expired) can bypass the queue. Raw watchers and browser evaluation run first. The browser rule index caches eligible rules for one local minute per immutable configuration and never stores the address. Package changes retain foreground correction. See the [device checklist](docs/testing/runtime-pipeline.md).
 
 ### 4. Overlays and services
 
