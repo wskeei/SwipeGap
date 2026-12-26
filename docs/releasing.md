@@ -68,9 +68,9 @@ Draft Release：上传 APK/swipegap-update.json/SHA256SUMS
 
 ## 候选 APK 与重试
 
-CI 用 `-PswipegapCandidate=true :app:assembleRelease` 一次生成未签名的 R8 APK，提前使用版本文件中的稳定版本名和目标标签。关于页的提交时间取自实际编译的源码提交。相同 Git 树可能对应不同提交，发布证明绑定最终标签。正式签名前仍须通过标签、版本及祖先校验。
+CI 用 `-PswipegapCandidate=true :app:assembleRelease` 一次生成未签名的 R8 APK，提前使用版本文件中的稳定版本名和目标标签。正式 main 候选只复用相同提交 SHA、相同 Git 树且来自本仓库成功 main push 的产物；复用时和正式签名前核对 APK 中实际嵌入的 commitId、commitTime 与目标标签。PR 仅在同仓 head 的 Git 树与 PR 合并树一致时才复用该 head 的产物；最多等待两分钟，未就绪即完整构建。正式签名前仍须通过标签、版本及祖先校验。
 
-- `scripts/ci_candidate.py` 只接受本仓库成功的 `ci.yml` push 运行。工作流、Gradle、版本文件和源码都在完整 Git 树中，另核对 JDK、构建类型、GitHub 归档 SHA-256 和唯一文件名。PR 和 fork 产物不能用于跨运行复用。
+- `scripts/ci_candidate.py` 只接受本仓库成功的 `ci.yml` push 运行。工作流、Gradle、版本文件和源码都在完整 Git 树中，另核对 JDK、构建类型、GitHub 归档 SHA-256 和唯一文件名。PR 和 fork 产物不能用于跨运行复用。历史标签的手动签名验证仍可从新版 workflow 入口执行：保留原提交的 GKD 构建任务和测试、Lint，用内部测试签名编译，再用同一正式密钥重签并校验唯一签名者、原证书指纹及实际源码提交信息；已有正式 Release 仍不可替换。
 - PR、main 和手动运行分别执行双语冒烟。镜像准备与编译并行，冒烟只在临时副本上使用测试签名。模拟器失败时重跑失败的 job，保留同一运行中的候选 APK。候选保留 7 天。
 - 带标签的 Release 只接受目标提交本身成功的 main push CI 上传的候选。无标签试签单独构建，保留原有开发版本后缀规则。缺失、过期或查询不可用时，重新执行单测、Lint 和一次候选编译。摘要或归档结构异常时停止。正式签名、包名、版本、证书、校验和、证明和发布检查始终执行各自适用的步骤。
 

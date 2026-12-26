@@ -5,6 +5,8 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import shutil
+import xml.etree.ElementTree as ET
 import sys
 import time
 import zipfile
@@ -25,12 +27,13 @@ def metadata(path):
     return json.loads(api(path))
 
 
-def trusted(run, repo, release, head):
+def trusted(run, repo, require_main, head):
     return (run["event"] == "push" and run["conclusion"] == "success"
             and run["status"] == "completed" and run["path"] == ".github/workflows/ci.yml"
             and run["repository"]["full_name"] == repo
             and (run.get("head_repository") or {}).get("full_name") == repo
-            and (not release or (run["head_branch"] == "main" and run["head_sha"] == head)))
+            and run["head_sha"] == head
+            and (not require_main or run["head_branch"] == "main"))
 
 
 def unpack(data, digest):
@@ -48,42 +51,98 @@ def download(artifact):
     print(f"Verified artifact {artifact['id']} ({artifact['digest']})")
 
 
-def wait_for_push(repo, tree):
-    # A branch update often triggers both push and pull_request within seconds.
-    if os.environ["GITHUB_EVENT_NAME"] != "pull_request":
-        return
+def reuse_source(release, repo, tree):
+    head = git("HEAD")
+    require_main = release or os.environ.get("GITHUB_REF") == "refs/heads/main"
+    if release or os.environ.get("GITHUB_EVENT_NAME") != "pull_request":
+        return head, require_main
     pr = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())["pull_request"]
     sha = pr["head"]["sha"]
     if (pr["head"].get("repo") or {}).get("full_name") != repo or git(sha + "^{tree}") != tree:
+        return None
+    return sha, False
+
+
+def wait_for_push(sha):
+    # Bound the latency of optional reuse; always build if the branch is not ready.
+    if os.environ.get("GITHUB_EVENT_NAME") != "pull_request":
         return
-    for _ in range(60):
+    for _ in range(12):
         runs = metadata(f"actions/workflows/ci.yml/runs?event=push&head_sha={sha}&per_page=1")
         if not runs["workflow_runs"] or runs["workflow_runs"][0]["status"] == "completed":
             break
         time.sleep(10)
 
 
+ANDROID = "{http://schemas.android.com/apk/res/android}"
+
+
+def validate_manifest(xml, source_sha, commit_time, expected_tag=None):
+    root = ET.fromstring(xml)
+    if root.get("package") != "io.github.wskeei.swipegap":
+        raise ValueError("Unexpected candidate package")
+    required = {"commitId": source_sha, "commitTime": commit_time}
+    if expected_tag:
+        required["tagName"] = expected_tag
+    for name, value in required.items():
+        matches = [item.get(ANDROID + "value") for item in root.findall("application/meta-data")
+                   if item.get(ANDROID + "name") == name]
+        if matches != [value]:
+            raise ValueError(f"Candidate manifest {name} does not match expected source")
+
+
+def verify_identity(source_sha, expected_tag=None):
+    analyzer = shutil.which("apkanalyzer")
+    if analyzer is None:
+        analyzer = str(Path(os.environ["ANDROID_HOME"]) / "cmdline-tools/latest/bin/apkanalyzer")
+    xml = subprocess.check_output([analyzer, "manifest", "print", str(APK)], text=True)
+    commit_time = subprocess.check_output(
+        ["git", "show", "-s", "--format=%ct", source_sha], text=True
+    ).strip() + "000"
+    validate_manifest(xml, source_sha, commit_time, expected_tag)
+
+
+def stable_tag():
+    for line in Path("gradle/version.properties").read_text().splitlines():
+        if line.startswith("versionName="):
+            return "v" + line.split("=", 1)[1]
+    raise ValueError("Missing versionName")
+
+
 def restore(release, name, tree):
     repo = os.environ["GITHUB_REPOSITORY"]
-    head = git("HEAD")
+    source = reuse_source(release, repo, tree)
+    if source is None:
+        return None
+    head, require_main = source
     if not release:
-        wait_for_push(repo, tree)
+        wait_for_push(head)
     for item in metadata(f"actions/artifacts?name={name}&per_page=100")["artifacts"]:
         if item["expired"] or item["name"] != name or not item.get("workflow_run"):
             continue
         run = metadata(f"actions/runs/{item['workflow_run']['id']}")
-        if not trusted(run, repo, release, head):
+        if not trusted(run, repo, require_main, head):
             continue
         if metadata(f"git/commits/{run['head_sha']}")["tree"]["sha"] != tree:
             continue
         download(item)
-        return True
-    return False
+        try:
+            verify_identity(head, stable_tag())
+        except ValueError as e:
+            print(f"Ignoring candidate with mismatched source identity: {e}")
+            APK.unlink(missing_ok=True)
+            continue
+        return head
+    return None
 
 
 def main(mode):
-    if mode not in {"ci", "smoke", "release"}:
+    if mode not in {"ci", "smoke", "release", "verify"}:
         raise ValueError("Unknown candidate operation")
+    if mode == "verify":
+        verify_identity(os.environ.get("EXPECTED_SOURCE_SHA") or git("HEAD"),
+                        os.environ.get("EXPECTED_TAG"))
+        return
     if mode == "smoke":
         item = metadata(f"actions/artifacts/{int(os.environ['ARTIFACT_ID'])}")
         if str(item["workflow_run"]["id"]) != os.environ["GITHUB_RUN_ID"]:
@@ -95,13 +154,14 @@ def main(mode):
     platform = f"{os.environ['RUNNER_OS']}-{os.environ['RUNNER_ARCH']}"
     name = f"unsigned-release-{platform}-zulu{os.environ['JAVA_VERSION']}-{tree}"
     try:
-        hit = restore(mode == "release", name, tree)
+        source_sha = restore(mode == "release", name, tree)
     except subprocess.CalledProcessError:
         print("Candidate lookup unavailable, building locally")
-        hit = False
+        source_sha = None
     with open(os.environ["GITHUB_OUTPUT"], "a") as output:
         print(f"name={name}", file=output)
-        print(f"hit={str(hit).lower()}", file=output)
+        print(f"hit={str(source_sha is not None).lower()}", file=output)
+        print(f"source_sha={source_sha or git('HEAD')}", file=output)
 
 
 if __name__ == "__main__":

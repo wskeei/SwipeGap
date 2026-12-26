@@ -58,6 +58,23 @@ class CiQualityPolicyTest(unittest.TestCase):
         self.assertIn('--out signed.apk candidate.apk', release)
         self.assertNotIn("ORG_GRADLE_PROJECT_", release)
 
+    def test_historical_tag_build_is_verified_before_formal_signing(self):
+        release = (ROOT / ".github/workflows/release.yml").read_text()
+        # The verifier is preserved from the trusted workflow checkout, not the old tag.
+        self.assertLess(release.index('install -m 600 scripts/ci_candidate.py'),
+                        release.index('git checkout --detach'))
+        self.assertIn("steps.build_mode.outputs.legacy != 'true'", release)
+        legacy = release.split('if [[ "$LEGACY" == true ]]; then', 1)[1].split('else', 1)[0]
+        self.assertIn(":app:testGkdDebugUnitTest", legacy)
+        self.assertIn(":app:lintGkdDebug :app:lintPlayDebug", legacy)
+        self.assertIn(":app:assembleGkdRelease", legacy)
+        self.assertIn("app/build/outputs/apk/gkd/release/app-gkd-release.apk candidate.apk", legacy)
+        self.assertNotIn("GKD_STORE", legacy)
+        self.assertLess(release.index('swipegap-ci-candidate.py" verify'), release.index('secrets.GKD_'))
+        self.assertIn('[[ "$signer_count" == 1 ]]', release)
+        self.assertIn("RELEASE_CERT_SHA256", release)
+        self.assertIn("gh attestation verify", release)
+
     def test_direct_install_is_the_only_product(self):
         gradle = (ROOT / "app/build.gradle.kts").read_text()
         for obsolete in ("productFlavors", "flavorDimensions", "PLAY_STORE", '["channel"]'):

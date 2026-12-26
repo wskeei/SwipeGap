@@ -96,6 +96,9 @@ jobs:
             echo "publish=$publish"
           } >> "$GITHUB_OUTPUT"
 
+      - name: Preserve candidate verifier across historical tag checkout
+        run: install -m 600 scripts/ci_candidate.py "$RUNNER_TEMP/swipegap-ci-candidate.py"
+
       - name: Check out requested tag
         if: ${{ steps.context.outputs.release_tag != '' }}
         env:
@@ -138,8 +141,19 @@ jobs:
             bash scripts/verify-release-metadata.sh --no-tag
           fi
 
+      - name: Detect historical flavor-based build
+        id: build_mode
+        run: |
+          if [[ -f scripts/ci_candidate.py ]]; then
+            echo "legacy=false" >> "$GITHUB_OUTPUT"
+          else
+            # The historical tag owns its original source and task contract.
+            # Do not modify it or pass unsupported unsigned-build properties.
+            echo "legacy=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Restore verified main candidate for this exact commit
-        if: steps.context.outputs.release_tag != ''
+        if: steps.context.outputs.release_tag != '' && steps.build_mode.outputs.legacy != 'true'
         id: reuse
         env:
           GH_TOKEN: ${{ github.token }}
@@ -155,13 +169,22 @@ jobs:
       - name: Validate and build once on candidate miss
         if: steps.reuse.outputs.hit != 'true'
         run: |
-          args=(-PswipegapUnsigned=true)
-          if [[ -n "$RELEASE_TAG" ]]; then args+=(-PswipegapCandidate=true); fi
-          ./gradlew --configuration-cache --build-cache "${args[@]}" \
-            :selector:jvmTest :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
-          cp app/build/outputs/apk/release/app-release-unsigned.apk candidate.apk
+          if [[ "$LEGACY" == true ]]; then
+            # Historical GKD flavor uses the ordinary test/debug keystore.
+            # Formal release credentials remain confined to the signing step.
+            ./gradlew --configuration-cache --build-cache \
+              :selector:jvmTest :app:testGkdDebugUnitTest :app:lintGkdDebug :app:lintPlayDebug :app:assembleGkdRelease
+            cp app/build/outputs/apk/gkd/release/app-gkd-release.apk candidate.apk
+          else
+            args=(-PswipegapUnsigned=true)
+            if [[ -n "$RELEASE_TAG" ]]; then args+=(-PswipegapCandidate=true); fi
+            ./gradlew --configuration-cache --build-cache "${args[@]}" \
+              :selector:jvmTest :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
+            cp app/build/outputs/apk/release/app-release-unsigned.apk candidate.apk
+          fi
         env:
           RELEASE_TAG: ${{ steps.context.outputs.release_tag }}
+          LEGACY: ${{ steps.build_mode.outputs.legacy }}
 
       - name: Check candidate identity and alignment before signing
         env:
@@ -170,6 +193,7 @@ jobs:
           set -euo pipefail
           tools="$(dirname "$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)")"
           "$tools/zipalign" -c -P 16 4 candidate.apk
+          EXPECTED_TAG="$RELEASE_TAG" python3 "$RUNNER_TEMP/swipegap-ci-candidate.py" verify
           package="$("$tools/aapt" dump badging candidate.apk | sed -n '1p')"
           code="$(sed -n 's/^versionCode=//p' gradle/version.properties)"
           [[ "$package" == "package: name='io.github.wskeei.swipegap' versionCode='$code' "* ]]
@@ -227,6 +251,11 @@ jobs:
           apksigner_path="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner -print | sort -V | tail -n 1)"
           test -x "$apksigner_path"
           "$apksigner_path" verify --verbose --print-certs "$source_apk"
+          signer_count="$("$apksigner_path" verify --print-certs "$source_apk" | grep -Ec '^Signer #[0-9]+ certificate SHA-256 digest:')"
+          [[ "$signer_count" == 1 ]] || {
+            echo "Expected exactly one APK signer, got $signer_count" >&2
+            exit 1
+          }
           expected_fingerprint="$(printf '%s' "${RELEASE_CERT_SHA256:-}" | tr -d '[:space:]:')"
           [[ "$expected_fingerprint" =~ ^[0-9a-fA-F]{64}$ ]] || {
             echo "Missing or invalid release variable: RELEASE_CERT_SHA256" >&2
