@@ -161,7 +161,10 @@ object BehaviorFlowPolicy {
             val prev = sorted[i]
             val next = sorted[i + 1]
             val prevEnd = max(prev.startAt, prev.endAt)
-            val gapMs = (next.startAt - prevEnd).coerceAtLeast(0L)
+            // Overlapping activity (e.g. an interception during focus) does not prove a
+            // sequential transition or an app switch. Same-time event ordering is unknown.
+            if (next.startAt < prevEnd || next.startAt == prev.startAt) continue
+            val gapMs = next.startAt - prevEnd
             val isDirect = gapMs <= TRANSITION_WINDOW_MS
 
             // 1. General transitions (only direct transitions or explicit idle gap)

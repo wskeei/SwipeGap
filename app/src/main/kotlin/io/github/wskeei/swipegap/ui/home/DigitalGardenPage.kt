@@ -271,12 +271,13 @@ fun DigitalGardenPage(
                     withContext(Dispatchers.Default) {
                         val bmp = DigitalGardenRenderer.renderHdWallpaperBitmap(sceneForWallpaper)
                         try {
+                            if (!storeFlow.value.enableDigitalGarden) return@withContext
                             WallpaperManager.getInstance(host).setBitmap(bmp)
                         } finally {
                             bmp.recycle()
                         }
                     }
-                    toast(resources.getString(R.string.digital_garden_wallpaper_applied_toast))
+                    if (storeFlow.value.enableDigitalGarden) toast(resources.getString(R.string.digital_garden_wallpaper_applied_toast))
                     return@runCatching
                 }
                 val file = withContext(Dispatchers.Default) {

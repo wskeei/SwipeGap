@@ -197,6 +197,7 @@ fun AnnualReportPage(route: AnnualReportRoute = AnnualReportRoute()) {
                     val md = AnnualReportPolicy.toSanitizedMarkdown(
                         snapshot = report,
                         includeAppNames = includeAppNamesInExport,
+                        language = resources.configuration.locales[0].language,
                         title = "${resources.getString(R.string.viz2_yearbook_title)} · ${report.year}",
                     )
                     val dir = File(host.cacheDir, "digital_garden_exports").apply { mkdirs() }

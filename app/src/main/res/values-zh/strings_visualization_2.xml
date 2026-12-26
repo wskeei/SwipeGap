@@ -65,14 +65,14 @@
 
     <!-- 7.3 Annual Digital Life Map -->
     <string name="viz2_map_title">年度数字生活地图</string>
-    <string name="viz2_map_subtitle">全年 365 天矩阵视图，自由切换专注、申请频率、早退、连续使用、睡眠与预算</string>
+    <string name="viz2_map_subtitle">全年日期矩阵视图，切换专注、申请频率、早退、连续使用、睡眠与娱乐记录</string>
     <string name="viz2_map_metric_focus">专注时间</string>
     <string name="viz2_map_metric_requests">申请频率</string>
     <string name="viz2_map_metric_early_exits">主动提前结束</string>
     <string name="viz2_map_metric_consecutive">连续使用</string>
     <string name="viz2_map_metric_sleep">睡眠规律</string>
     <string name="viz2_map_metric_disables">规则临时关闭</string>
-    <string name="viz2_map_metric_budget">娱乐预算使用</string>
+    <string name="viz2_map_metric_budget">娱乐记录时长</string>
     <string name="viz2_map_legend_less">少</string>
     <string name="viz2_map_legend_more">多</string>
     <string name="viz2_map_stat_active_days">记录天数</string>
@@ -82,7 +82,7 @@
     <string name="viz2_map_day_open_river">在注意力河流中查看当日</string>
     <string name="viz2_map_day_empty">%1$s 该指标没有可靠记录。</string>
     <string name="viz2_map_monthly_table_title">按月汇总表（无障碍可读）</string>
-    <string name="viz2_map_retention_note">遵循现有本机数据保留期限展示，不扩大采集范围。</string>
+    <string name="viz2_map_retention_note">仅展示保留期限内的可用记录，空白不代表没有行为；历史娱乐预算未记录，不推算。</string>
     <string name="viz2_map_semantics">%1$d 年度数字生活地图，当前指标 %2$s，共 %3$d 天有记录。</string>
 
     <!-- 7.5 Annual Report / Yearbook -->

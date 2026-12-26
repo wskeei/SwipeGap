@@ -65,14 +65,14 @@
 
     <!-- 7.3 Annual Digital Life Map -->
     <string name="viz2_map_title">Annual Digital Life Map</string>
-    <string name="viz2_map_subtitle">365-day contribution matrix across focus, requests, early exits, sleep regularity, and budgets</string>
+    <string name="viz2_map_subtitle">Calendar heatmap across focus, requests, early exits, sleep regularity, and recorded entertainment</string>
     <string name="viz2_map_metric_focus">Focus Time</string>
     <string name="viz2_map_metric_requests">Requests</string>
     <string name="viz2_map_metric_early_exits">Early Exits</string>
     <string name="viz2_map_metric_consecutive">Consecutive Use</string>
     <string name="viz2_map_metric_sleep">Sleep Regularity</string>
     <string name="viz2_map_metric_disables">Rule Disables</string>
-    <string name="viz2_map_metric_budget">Entertainment Budget</string>
+    <string name="viz2_map_metric_budget">Recorded Entertainment Time</string>
     <string name="viz2_map_legend_less">Less</string>
     <string name="viz2_map_legend_more">More</string>
     <string name="viz2_map_stat_active_days">Active Days</string>
@@ -82,7 +82,7 @@
     <string name="viz2_map_day_open_river">Inspect Day in Attention River</string>
     <string name="viz2_map_day_empty">No recorded signal for this metric on %1$s.</string>
     <string name="viz2_map_monthly_table_title">Monthly Breakdown (Accessible Table)</string>
-    <string name="viz2_map_retention_note">Reflects existing local retention windows without expanding data collection.</string>
+    <string name="viz2_map_retention_note">Only retained records are shown; blank dates do not prove inactivity. Historical entertainment budgets are not available.</string>
     <string name="viz2_map_semantics">Annual digital life map for %1$d showing %2$s: %3$d active days.</string>
 
     <!-- 7.5 Annual Report / Yearbook -->

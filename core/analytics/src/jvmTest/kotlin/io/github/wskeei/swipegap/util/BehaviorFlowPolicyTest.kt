@@ -65,4 +65,15 @@ class BehaviorFlowPolicyTest {
             assertTrue(link.targetBottomFraction in link.targetTopFraction..1f)
         }
     }
+
+    @Test
+    fun `overlapping sessions do not invent sequential switches`() {
+        val events = listOf(
+            FlowEvent("1", minOffset(0), minOffset(20), "app:a", "A", NodeCategory.MANAGED_APP, isUsageRequest = true),
+            FlowEvent("2", minOffset(5), minOffset(10), "app:b", "B", NodeCategory.MANAGED_APP, isUsageRequest = true),
+        )
+        val snap = BehaviorFlowPolicy.analyze(events)
+        assertTrue(snap.diagramFor(FlowPerspective.APP_SWITCHING).isEmpty)
+        assertEquals(0, snap.consecutiveBurstCount)
+    }
 }

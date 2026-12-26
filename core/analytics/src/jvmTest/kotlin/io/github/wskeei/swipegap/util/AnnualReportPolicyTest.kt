@@ -106,5 +106,32 @@ class AnnualReportPolicyTest {
         assertFalse(anonMd.contains("VideoApp"))
         val namedMd = AnnualReportPolicy.toSanitizedMarkdown(report, includeAppNames = true)
         assertTrue(namedMd.contains("VideoApp"))
+        val zh = AnnualReportPolicy.toSanitizedMarkdown(report, language = "zh-CN")
+        assertTrue(zh.contains("专注时长"))
+        assertFalse(zh.contains("VideoApp"))
+    }
+
+    @Test
+    fun `cross-midnight overlapping focus is unioned and allocated to real dates and months`() {
+        val species = DigitalGardenEngine.PlantSpecies.CEDAR_PINE
+        val first = FocusSessionInput("a", ts(2026, 1, 31, 23), ts(2026, 2, 1, 1), "Focus", species, false)
+        val second = FocusSessionInput("b", ts(2026, 2, 1, 0), ts(2026, 2, 1, 2), "Focus", species, true)
+        val report = AnnualReportPolicy.buildReport(2026, zone, listOf(first, second), emptyList())
+        assertEquals(180L * 60_000L, report.totalFocusMs)
+        assertEquals(60L, report.focusByMonthMinutes[0])
+        assertEquals(120L, report.focusByMonthMinutes[1])
+        assertEquals(2, report.totalActiveDays)
+        assertEquals(1, report.completedFocusCount)
+    }
+
+    @Test
+    fun `intercept-only year is not empty and no unobserved calm window is invented`() {
+        val report = AnnualReportPolicy.buildReport(
+            2026, zone, emptyList(), emptyList(),
+            interceptionTimestamps = listOf(ts(2026, 3, 1, 22)),
+        )
+        assertFalse(report.isEmpty)
+        assertEquals(1, report.totalActiveDays)
+        assertEquals(null, report.stableLifePeriod)
     }
 }

@@ -10,6 +10,7 @@ import io.github.wskeei.swipegap.util.AttentionTimelinePolicy
 import io.github.wskeei.swipegap.util.BehaviorFlowPolicy
 import io.github.wskeei.swipegap.util.DigitalGardenEngine
 import io.github.wskeei.swipegap.util.ReopenHabitPolicy
+import io.github.wskeei.swipegap.util.RecordedIntervalBuckets
 import io.github.wskeei.swipegap.util.appInfoMapFlow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -47,7 +48,6 @@ object DigitalLifeVisualizationRepository {
         val positiveEvents: List<PositiveReinforcementEvent>,
         val blockerLogs: List<AppBlockerUsageLog>,
         val lifecycleEvents: List<RuleLifecycleEvent>,
-        val blockTimeRules: List<BlockTimeRule>,
     )
 
     private fun <T> Flow<T>.orDefault(default: T): Flow<T> = catch { emit(default) }
@@ -70,9 +70,8 @@ object DigitalLifeVisualizationRepository {
             DbSet.positiveReinforcementDao.queryByOccurredAtRange(startAt, endAt),
             DbSet.appBlockerUsageLogDao.queryByDateRange(startDate.toString(), endDate.toString()),
             DbSet.ruleLifecycleEventDao.queryAllFlow(),
-            DbSet.blockTimeRuleDao.queryEnabled(),
-        ) { positive, blocker, lifecycle, blockRules ->
-            Quad(positive, blocker, lifecycle, blockRules)
+        ) { positive, blocker, lifecycle ->
+            Triple(positive, blocker, lifecycle)
         }
         return combine(partA, partB) { a, b ->
             RawStreams(
@@ -83,7 +82,6 @@ object DigitalLifeVisualizationRepository {
                 positiveEvents = b.first,
                 blockerLogs = b.second,
                 lifecycleEvents = RuleLifecycleEvent.observedTransitions(b.third),
-                blockTimeRules = b.fourth,
             )
         }
     }
@@ -91,7 +89,7 @@ object DigitalLifeVisualizationRepository {
     private fun sleepForYearsFlow(years: Set<Int>): Flow<List<SleepEstimateDay>> = flow {
         val repo = SleepEstimateRepository(app)
         val combined = years.sorted().flatMap { year ->
-            runCatching { repo.loadYear(year) }.getOrDefault(emptyList())
+            repo.loadYear(year)
         }.distinctBy { it.wakeDate }
         emit(combined)
     }.flowOn(Dispatchers.IO)
@@ -256,7 +254,8 @@ object DigitalLifeVisualizationRepository {
                 positiveEvents = streams.positiveEvents,
                 defaultFocusLabel = defaultFocusLabel,
             )
-            val focusInputs = focusSpans.map { span ->
+            val logsById = streams.focusLogs.associateBy { "focus_log_${it.id}" }
+            val focusInputs = focusSpans.filterNot { it.id.startsWith("focus_pos_ent_") }.map { span ->
                 val cat = GardenEvent.classifyFocusCategory(span.title, span.durationMs)
                 val species = DigitalGardenEngine.resolveSpecies(
                     focusCategory = cat,
@@ -268,7 +267,11 @@ object DigitalLifeVisualizationRepository {
                     endedAt = span.endAt,
                     label = span.title,
                     species = species,
-                    completed = !span.isActiveNow && span.durationMs >= 60_000L,
+                    completed = logsById[span.id]?.let { log ->
+                        log.endedAt in startAt until endAt &&
+                            (log.endReason == FocusSessionLog.END_COMPLETED ||
+                                (log.endReason == FocusSessionLog.END_RULE_ENDED && log.endedAt >= log.plannedEndAt))
+                    } ?: span.id.startsWith("focus_pos_comp_"),
                 )
             }
 
@@ -276,9 +279,6 @@ object DigitalLifeVisualizationRepository {
                 .filter { it.requestedAt in startAt until endAt }
                 .map { rec ->
                     val label = rec.appName.ifBlank { resolver(rec.appId) ?: rec.appId }
-                    val endedEarly = rec.endReason == UsageGuardRecord.END_REASON_USER_TERMINATED &&
-                        rec.endedAt in rec.grantedAt until rec.expiresAt
-                    val savedMs = if (endedEarly) (rec.expiresAt - rec.endedAt).coerceAtLeast(0L) else 0L
                     AnnualReportPolicy.UsageRequestInput(
                         id = rec.id,
                         targetKey = rec.effectiveTargetKey,
@@ -286,11 +286,23 @@ object DigitalLifeVisualizationRepository {
                         requestedAt = rec.requestedAt,
                         grantedDurationMs = rec.requestedDurationMinutes * 60_000L,
                         requestGapMs = rec.requestGapMs,
-                        endedEarly = endedEarly,
-                        savedDurationMs = savedMs,
+                        // Early exits are aggregated independently at their actual end timestamp.
+                        endedEarly = false,
+                        savedDurationMs = 0L,
                     )
                 }
 
+            val usageEarlyExits = streams.usageRecords
+                .filter { rec -> rec.endReason == UsageGuardRecord.END_REASON_USER_TERMINATED &&
+                    rec.endedAt in rec.grantedAt until rec.expiresAt && rec.endedAt in startAt until endAt }
+                .map { rec ->
+                    AnnualReportPolicy.EarlyExitInput(
+                        targetKey = rec.effectiveTargetKey,
+                        appLabel = rec.appName.ifBlank { resolver(rec.appId) ?: rec.appId },
+                        occurredAt = rec.endedAt,
+                        savedDurationMs = rec.expiresAt - rec.endedAt,
+                    )
+                }
             val extraEarlyExits = streams.positiveEvents
                 .filter {
                     it.eventType == PositiveReinforcementEvent.TYPE_APP_BLOCKER_EARLY_END &&
@@ -339,7 +351,7 @@ object DigitalLifeVisualizationRepository {
                 zoneId = zoneId,
                 focusSessions = focusInputs,
                 usageRequests = requestInputs,
-                extraEarlyExits = extraEarlyExits,
+                extraEarlyExits = usageEarlyExits + extraEarlyExits,
                 interceptionTimestamps = interceptTs,
                 ruleChanges = ruleChanges,
                 sleepNights = sleepInputs,
@@ -390,17 +402,16 @@ object DigitalLifeVisualizationRepository {
             }
         }
 
-        // Sleep Mode entered markers -> pre-sleep ribbon (30m soft span or instant)
+        // Entering Sleep Mode is an observed marker, not evidence of actual sleep duration.
         streams.positiveEvents
             .filter { it.eventType == PositiveReinforcementEvent.TYPE_SLEEP_MODE_ENTERED && it.occurredAt in startAt until endAt }
             .forEach { ev ->
-                val dur = ev.plannedDurationMs.takeIf { it in 60_000L..60L * 60_000L } ?: 20L * 60_000L
                 out.add(
                     AttentionRiverPolicy.RiverInputEvent(
                         id = "presleep_${ev.id}",
                         kind = AttentionRiverPolicy.RiverKind.PRE_SLEEP,
                         startAt = ev.occurredAt,
-                        endAt = min(ev.occurredAt + dur, endAt),
+                        endAt = ev.occurredAt,
                         label = preSleepLabel,
                     ),
                 )
@@ -416,7 +427,7 @@ object DigitalLifeVisualizationRepository {
             positiveEvents = streams.positiveEvents,
             defaultFocusLabel = defaultFocusLabel,
         )
-        focusSpans.forEach { span ->
+        focusSpans.filterNot { it.id.startsWith("focus_pos_ent_") }.forEach { span ->
             out.add(
                 AttentionRiverPolicy.RiverInputEvent(
                     id = span.id,
@@ -454,10 +465,22 @@ object DigitalLifeVisualizationRepository {
                     endAt = rec.requestedAt,
                     label = label,
                     targetKey = rec.effectiveTargetKey,
-                    savedDurationMs = savedMs,
-                    endedEarly = endedEarly,
                 ),
             )
+            if (endedEarly) {
+                out.add(
+                    AttentionRiverPolicy.RiverInputEvent(
+                        id = "usage_early_${rec.id}",
+                        kind = AttentionRiverPolicy.RiverKind.VOLUNTARY_WIN,
+                        startAt = rec.endedAt,
+                        endAt = rec.endedAt,
+                        label = label,
+                        targetKey = rec.effectiveTargetKey,
+                        savedDurationMs = savedMs,
+                        endedEarly = true,
+                    ),
+                )
+            }
             if (e > s) {
                 coveredAppSpans.getOrPut(rec.appId) { mutableListOf() }.add(s to e)
                 out.add(
@@ -468,7 +491,6 @@ object DigitalLifeVisualizationRepository {
                         endAt = e,
                         label = label,
                         targetKey = rec.effectiveTargetKey,
-                        savedDurationMs = savedMs,
                         endedEarly = endedEarly,
                         isActiveNow = rec.endReason == UsageGuardRecord.END_REASON_ACTIVE && rec.expiresAt > nowEpochMs,
                     ),
@@ -477,28 +499,30 @@ object DigitalLifeVisualizationRepository {
         }
 
         // 4. App Blocker allowed-window usage (deduped against usage guard spans)
-        streams.blockerLogs.forEach { log ->
+        streams.blockerLogs.sortedBy { it.startedAt }.forEach { log ->
             if (log.endedAt <= log.startedAt || log.durationMs < 15_000L) return@forEach
-            val existing = coveredAppSpans[log.packageName].orEmpty()
-            val overlaps = existing.any { (es, ee) -> es < log.endedAt && ee > log.startedAt }
-            if (overlaps) return@forEach
+            val existing = coveredAppSpans.getOrPut(log.packageName) { mutableListOf() }
             val label = log.targetLabel.ifBlank { appNameResolver(log.packageName) ?: log.packageName }
             val kind = AttentionRiverPolicy.classifyUsageKind(label, log.packageName)
-            out.add(
-                AttentionRiverPolicy.RiverInputEvent(
-                    id = "blocker_${log.id}",
-                    kind = kind,
-                    startAt = log.startedAt,
-                    endAt = log.endedAt,
-                    label = label,
-                    targetKey = log.packageName,
-                ),
-            )
+            RecordedIntervalBuckets.uncovered(log.startedAt, log.endedAt, existing).forEachIndexed { index, (start, end) ->
+                existing.add(start to end)
+                out.add(
+                    AttentionRiverPolicy.RiverInputEvent(
+                        id = "blocker_${log.id}_$index",
+                        kind = kind,
+                        startAt = start,
+                        endAt = end,
+                        label = label,
+                        targetKey = log.packageName,
+                    ),
+                )
+            }
         }
 
         // 5. Interceptions & voluntary resists
         streams.attemptEvents.forEach { ev ->
-            val label = ev.subjectLabel.ifBlank { appNameResolver(ev.subjectId) ?: ev.subjectId }
+            val label = if (ev.eventKind == SelfControlAttempt.KIND_URL_INTERCEPT) app.getString(R.string.film_web)
+            else ev.subjectLabel.ifBlank { appNameResolver(ev.subjectId) ?: ev.subjectId }
             when {
                 SelfControlAttempt.isInterceptKind(ev.eventKind) -> out.add(
                     AttentionRiverPolicy.RiverInputEvent(
@@ -565,7 +589,7 @@ object DigitalLifeVisualizationRepository {
             positiveEvents = streams.positiveEvents,
             defaultFocusLabel = defaultFocusLabel,
         )
-        focusSpans.forEach { span ->
+        focusSpans.filterNot { it.id.startsWith("focus_pos_ent_") }.forEach { span ->
             events.add(
                 BehaviorFlowPolicy.FlowEvent(
                     id = span.id,
@@ -578,6 +602,7 @@ object DigitalLifeVisualizationRepository {
             )
         }
 
+        val flowAppSpans = mutableMapOf<String, MutableList<Pair<Long, Long>>>()
         streams.usageRecords
             .filter { it.requestedAt in startAt until endAt }
             .forEach { rec ->
@@ -596,6 +621,7 @@ object DigitalLifeVisualizationRepository {
                 }.coerceAtLeast(s)
                 val endedEarly = rec.endReason == UsageGuardRecord.END_REASON_USER_TERMINATED &&
                     rec.endedAt in s until rec.expiresAt
+                if (e > s) flowAppSpans.getOrPut(rec.appId) { mutableListOf() }.add(s to e)
                 events.add(
                     BehaviorFlowPolicy.FlowEvent(
                         id = "u_${rec.id}",
@@ -613,6 +639,7 @@ object DigitalLifeVisualizationRepository {
 
         streams.blockerLogs
             .filter { it.startedAt in startAt until endAt && it.durationMs >= 30_000L }
+            .sortedBy { it.startedAt }
             .forEach { log ->
                 val label = log.targetLabel.ifBlank { appNameResolver(log.packageName) ?: log.packageName }
                 val riverKind = AttentionRiverPolicy.classifyUsageKind(label, log.packageName)
@@ -621,23 +648,28 @@ object DigitalLifeVisualizationRepository {
                     AttentionRiverPolicy.RiverKind.SOCIAL -> BehaviorFlowPolicy.NodeCategory.SOCIAL
                     else -> BehaviorFlowPolicy.NodeCategory.MANAGED_APP
                 }
-                events.add(
-                    BehaviorFlowPolicy.FlowEvent(
-                        id = "b_${log.id}",
-                        startAt = log.startedAt,
-                        endAt = log.endedAt,
-                        nodeKey = "app:${log.packageName}",
-                        label = label,
-                        category = cat,
-                        isEntertainment = cat == BehaviorFlowPolicy.NodeCategory.ENTERTAINMENT,
-                    ),
-                )
+                val existing = flowAppSpans.getOrPut(log.packageName) { mutableListOf() }
+                RecordedIntervalBuckets.uncovered(log.startedAt, log.endedAt, existing).forEachIndexed { index, (start, end) ->
+                    existing.add(start to end)
+                    events.add(
+                        BehaviorFlowPolicy.FlowEvent(
+                            id = "b_${log.id}_$index",
+                            startAt = start,
+                            endAt = end,
+                            nodeKey = "app:${log.packageName}",
+                            label = label,
+                            category = cat,
+                            isEntertainment = cat == BehaviorFlowPolicy.NodeCategory.ENTERTAINMENT,
+                        ),
+                    )
+                }
             }
 
         streams.attemptEvents
             .filter { it.occurredAt in startAt until endAt }
             .forEach { ev ->
-                val label = ev.subjectLabel.ifBlank { appNameResolver(ev.subjectId) ?: ev.subjectId }
+                val label = if (ev.eventKind == SelfControlAttempt.KIND_URL_INTERCEPT) app.getString(R.string.film_web)
+            else ev.subjectLabel.ifBlank { appNameResolver(ev.subjectId) ?: ev.subjectId }
                 when {
                     SelfControlAttempt.isInterceptKind(ev.eventKind) -> events.add(
                         BehaviorFlowPolicy.FlowEvent(
@@ -693,12 +725,11 @@ object DigitalLifeVisualizationRepository {
         val yearStart = LocalDate.of(year, 1, 1).atStartOfDay(zoneId).toInstant().toEpochMilli()
         val yearEnd = LocalDate.of(year + 1, 1, 1).atStartOfDay(zoneId).toInstant().toEpochMilli()
 
-        val focusMinByDate = mutableMapOf<LocalDate, Int>()
         val requestByDate = mutableMapOf<LocalDate, Int>()
         val earlyByDate = mutableMapOf<LocalDate, Int>()
         val consecutiveByDate = mutableMapOf<LocalDate, Int>()
         val ruleDisableByDate = mutableMapOf<LocalDate, Int>()
-        val entertainmentMinByDate = mutableMapOf<LocalDate, Int>()
+        val entertainmentIntervals = mutableListOf<Pair<Long, Long>>()
 
         val focusSpans = AttentionTimelinePolicy.collectFocusSpans(
             dayStart = yearStart,
@@ -709,13 +740,10 @@ object DigitalLifeVisualizationRepository {
             positiveEvents = streams.positiveEvents,
             defaultFocusLabel = "",
         )
-        focusSpans.forEach { span ->
-            val date = Instant.ofEpochMilli(span.startAt).atZone(zoneId).toLocalDate()
-            if (date.year == year) {
-                val mins = (span.durationMs / 60_000L).toInt().coerceAtLeast(0)
-                focusMinByDate[date] = (focusMinByDate[date] ?: 0) + mins
-            }
-        }
+        val focusMinByDate = RecordedIntervalBuckets.byDay(
+            focusSpans.filterNot { it.id.startsWith("focus_pos_ent_") }.map { it.startAt to it.endAt },
+            year, zoneId,
+        ).mapValues { (_, duration) -> (duration / 60_000L).toInt() }
 
         streams.usageRecords
             .filter { it.requestedAt in yearStart until yearEnd }
@@ -726,21 +754,22 @@ object DigitalLifeVisualizationRepository {
                 if (gap != null && gap in 0L..ReopenHabitPolicy.DEFAULT_RAPID_THRESHOLD_MS) {
                     consecutiveByDate[date] = (consecutiveByDate[date] ?: 0) + 1
                 }
-                if (rec.endReason == UsageGuardRecord.END_REASON_USER_TERMINATED &&
-                    rec.endedAt in rec.grantedAt until rec.expiresAt
-                ) {
-                    val endDate = Instant.ofEpochMilli(rec.endedAt).atZone(zoneId).toLocalDate()
-                    if (endDate.year == year) {
-                        earlyByDate[endDate] = (earlyByDate[endDate] ?: 0) + 1
-                    }
-                }
-                val kind = AttentionRiverPolicy.classifyUsageKind(rec.appName, rec.appId, rec.tagNames)
-                if (kind == AttentionRiverPolicy.RiverKind.ENTERTAINMENT) {
-                    val end = if (rec.endedAt > 0L) rec.endedAt else min(rec.expiresAt, nowEpochMs)
-                    val durMin = ((end - (rec.grantedAt.takeIf { it > 0L } ?: rec.requestedAt)).coerceAtLeast(0L) / 60_000L).toInt()
-                    entertainmentMinByDate[date] = (entertainmentMinByDate[date] ?: 0) + durMin
-                }
             }
+
+        // End timestamps (not request dates) define early-exit days; include overlapping records.
+        streams.usageRecords.forEach { rec ->
+            if (rec.endReason == UsageGuardRecord.END_REASON_USER_TERMINATED &&
+                rec.endedAt in rec.grantedAt until rec.expiresAt && rec.endedAt in yearStart until yearEnd
+            ) {
+                val endDate = Instant.ofEpochMilli(rec.endedAt).atZone(zoneId).toLocalDate()
+                earlyByDate[endDate] = (earlyByDate[endDate] ?: 0) + 1
+            }
+            val kind = AttentionRiverPolicy.classifyUsageKind(rec.appName, rec.appId, rec.tagNames)
+            if (kind == AttentionRiverPolicy.RiverKind.ENTERTAINMENT) {
+                val end = if (rec.endedAt > 0L) rec.endedAt else min(rec.expiresAt, nowEpochMs)
+                entertainmentIntervals.add((rec.grantedAt.takeIf { it > 0L } ?: rec.requestedAt) to end)
+            }
+        }
 
         streams.positiveEvents
             .filter { it.eventType == PositiveReinforcementEvent.TYPE_APP_BLOCKER_EARLY_END && it.occurredAt in yearStart until yearEnd }
@@ -757,22 +786,18 @@ object DigitalLifeVisualizationRepository {
             }
 
         streams.blockerLogs
-            .filter { it.startedAt in yearStart until yearEnd && it.durationMs > 0L }
-            .forEach { log ->
-                val date = runCatching { LocalDate.parse(log.localDate) }.getOrNull()
-                    ?: Instant.ofEpochMilli(log.startedAt).atZone(zoneId).toLocalDate()
-                if (date.year == year) {
-                    val mins = (log.durationMs / 60_000L).toInt().coerceAtLeast(0)
-                    entertainmentMinByDate[date] = (entertainmentMinByDate[date] ?: 0) + mins
-                }
-            }
+            .filter { it.durationMs > 0L &&
+                AttentionRiverPolicy.classifyUsageKind(it.targetLabel, it.packageName) == AttentionRiverPolicy.RiverKind.ENTERTAINMENT }
+            .forEach { log -> entertainmentIntervals.add(log.startedAt to log.endedAt) }
+        val entertainmentMinByDate = RecordedIntervalBuckets.byDay(entertainmentIntervals, year, zoneId)
+            .mapValues { (_, duration) -> (duration / 60_000L).toInt() }
 
         // Sleep regularity relative to user's median bedtime & wake time across recorded nights
         val validSleep = sleepDays.filter { it.source != SleepEstimateSource.MISSING && (it.durationMinutes ?: 0L) > 0L }
         val bedList = validSleep.mapNotNull { d -> d.bedtime?.let { normalizedBedtimeMinutes(it, d.zoneId) } }.sorted()
         val wakeList = validSleep.mapNotNull { d -> d.wakeTime?.let { val z = it.atZone(d.zoneId); z.hour * 60 + z.minute } }.sorted()
-        val bedMedian = bedList.takeIf { it.isNotEmpty() }?.let { it[it.size / 2] }
-        val wakeMedian = wakeList.takeIf { it.isNotEmpty() }?.let { it[it.size / 2] }
+        val bedMedian = bedList.takeIf { it.size >= 3 }?.let { it[it.size / 2] }
+        val wakeMedian = wakeList.takeIf { it.size >= 3 }?.let { it[it.size / 2] }
         val sleepScoreByDate = mutableMapOf<LocalDate, Pair<Int, Int>>()
         validSleep.forEach { d ->
             val bedDev = d.bedtime?.let { bt -> bedMedian?.let { abs(normalizedBedtimeMinutes(bt, d.zoneId) - it).toLong() } }
@@ -780,13 +805,9 @@ object DigitalLifeVisualizationRepository {
                 val z = wt.atZone(d.zoneId)
                 wakeMedian?.let { abs((z.hour * 60 + z.minute) - it).toLong() }
             }
-            val score = AnnualLifeMapPolicy.computeSleepRegularityScore(bedDev, wakeDev) ?: 80
+            val score = AnnualLifeMapPolicy.computeSleepRegularityScore(bedDev, wakeDev) ?: return@forEach
             sleepScoreByDate[d.wakeDate] = score to (d.durationMinutes?.toInt() ?: 0)
         }
-
-        val dailyBudgetTotal = streams.blockTimeRules
-            .sumOf { it.allowedDurationMinutes.coerceAtLeast(0) }
-            .takeIf { it > 0 }
 
         val allDates = buildSet {
             addAll(focusMinByDate.keys)
@@ -810,7 +831,8 @@ object DigitalLifeVisualizationRepository {
                 sleepDurationMinutes = sleepPair?.second,
                 ruleTempDisableCount = ruleDisableByDate[date] ?: 0,
                 entertainmentMinutes = entertainmentMinByDate[date] ?: 0,
-                entertainmentBudgetMinutes = dailyBudgetTotal,
+                // Current rule configuration cannot establish a historical daily budget.
+                entertainmentBudgetMinutes = null,
             )
         }
     }

@@ -83,4 +83,14 @@ class AttentionRiverPolicyTest {
         assertEquals(RiverKind.ENTERTAINMENT, AttentionRiverPolicy.classifyUsageKind("Bilibili", "tv.danmaku.bili"))
         assertEquals(RiverKind.MANAGED_USAGE, AttentionRiverPolicy.classifyUsageKind("Banking", "com.example.bank"))
     }
+
+    @Test
+    fun `entering sleep mode is a marker not measured sleep`() {
+        val events = listOf(RiverInputEvent("sleep-mode", RiverKind.PRE_SLEEP, at(23), at(23), "Sleep mode"))
+        val snap = AttentionRiverPolicy.buildDayRiver(date, zone, events)
+        assertEquals(0L, snap.totalSleepMs)
+        assertEquals(0L, snap.coveredMs)
+        assertEquals(1, snap.segments.size)
+    }
+
 }

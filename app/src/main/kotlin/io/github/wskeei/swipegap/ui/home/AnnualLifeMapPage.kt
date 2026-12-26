@@ -45,6 +45,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -526,6 +528,9 @@ private fun AnnualContributionGrid(
     val highlightColor = MaterialTheme.colorScheme.onSurface
 
     val hScroll = rememberScrollState()
+    val resources = LocalResources.current
+    val selectableDates = remember(snapshot) { snapshot.weeks.flatMap { it.days }.filter { it.inTargetYear && !it.isFuture }.map { it.date } }
+    val selectedIndex = selectableDates.indexOfFirst { it == selectedDate }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         // Month header markers aligned to week columns
         Row(
@@ -561,7 +566,17 @@ private fun AnnualContributionGrid(
                 modifier = Modifier
                     .width(totalWidthDp)
                     .height(totalHeightDp)
-                    .semantics { contentDescription = semanticDescription }
+                    .semantics {
+                        contentDescription = semanticDescription
+                        customActions = buildList {
+                            selectableDates.getOrNull(if (selectedIndex < 0) selectableDates.lastIndex else selectedIndex - 1)?.let { date ->
+                                add(CustomAccessibilityAction(resources.getString(R.string.viz2_river_prev_day)) { onSelectDate(date); true })
+                            }
+                            selectableDates.getOrNull(if (selectedIndex < 0) 0 else selectedIndex + 1)?.let { date ->
+                                add(CustomAccessibilityAction(resources.getString(R.string.viz2_river_next_day)) { onSelectDate(date); true })
+                            }
+                        }
+                    }
                     .pointerInput(snapshot) {
                         detectTapGestures { offset ->
                             val stepPx = with(density) { stepDp.toPx() }

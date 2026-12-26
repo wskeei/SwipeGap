@@ -3,6 +3,7 @@ package io.github.wskeei.swipegap.service
 import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.service.wallpaper.WallpaperService
 import android.view.SurfaceHolder
 import io.github.wskeei.swipegap.data.GardenEvent
@@ -12,6 +13,8 @@ import io.github.wskeei.swipegap.ui.component.DigitalGardenRenderer
 import io.github.wskeei.swipegap.util.DigitalGardenEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -37,19 +40,27 @@ class DigitalGardenWallpaperService : WallpaperService() {
         private val handler = Handler(Looper.getMainLooper())
         private var visible = false
         private var phaseFraction = 0f
-        private var lastRefreshMs = 0L
+        private var lastRefreshMs: Long? = null
+        private var refreshJob: Job? = null
 
         @Volatile
         private var currentScene: DigitalGardenEngine.MonthGardenScene? = null
 
-        @Volatile
-        private var gardenEnabled: Boolean = true
-
-        private val drawRunnable = object : Runnable {
+         private val drawRunnable = object : Runnable {
             override fun run() {
                 if (!visible) return
-                val now = System.currentTimeMillis()
-                if (now - lastRefreshMs >= REFRESH_INTERVAL_MS || currentScene == null) {
+                val enabled = storeFlow.value.enableDigitalGarden
+                if (!enabled) {
+                    refreshJob?.cancel()
+                    refreshJob = null
+                    lastRefreshMs = null
+                    currentScene = null
+                    drawFrame()
+                    handler.postDelayed(this, DISABLED_POLL_MS)
+                    return
+                }
+                val now = SystemClock.elapsedRealtime()
+                if (lastRefreshMs?.let { now - it >= REFRESH_INTERVAL_MS } != false) {
                     refreshSceneAsync()
                 }
                 phaseFraction = (phaseFraction + PHASE_STEP) % 1f
@@ -62,8 +73,11 @@ class DigitalGardenWallpaperService : WallpaperService() {
             this.visible = visible
             handler.removeCallbacks(drawRunnable)
             if (visible) {
-                refreshSceneAsync()
+                lastRefreshMs = null
                 handler.post(drawRunnable)
+            } else {
+                refreshJob?.cancel()
+                refreshJob = null
             }
         }
 
@@ -76,6 +90,8 @@ class DigitalGardenWallpaperService : WallpaperService() {
             super.onSurfaceDestroyed(holder)
             visible = false
             handler.removeCallbacks(drawRunnable)
+            refreshJob?.cancel()
+            refreshJob = null
         }
 
         override fun onDestroy() {
@@ -86,14 +102,9 @@ class DigitalGardenWallpaperService : WallpaperService() {
         }
 
         private fun refreshSceneAsync() {
-            lastRefreshMs = System.currentTimeMillis()
-            scope.launch {
-                val enabled = storeFlow.value.enableDigitalGarden
-                gardenEnabled = enabled
-                if (!enabled) {
-                    currentScene = null
-                    return@launch
-                }
+            if (!storeFlow.value.enableDigitalGarden || refreshJob?.isActive == true) return
+            lastRefreshMs = SystemClock.elapsedRealtime()
+            refreshJob = scope.launch {
                 runCatching {
                     val zone = ZoneId.systemDefault()
                     val nowZdt = ZonedDateTime.now(zone)
@@ -107,13 +118,15 @@ class DigitalGardenWallpaperService : WallpaperService() {
                         .sumOf { it.usedDurationMs.coerceAtLeast(0L) }
                     val monthEvents = allYearEvents.filter { it.localDate >= monthStart }
                     val liveAtmosphere = DigitalGardenEngine.resolveHourAtmosphere(nowZdt.hour)
-                    currentScene = DigitalGardenEngine.buildMonthScene(
+                    val scene = DigitalGardenEngine.buildMonthScene(
                         events = monthEvents,
                         yearMonth = ym,
                         zoneId = zone,
                         cumulativeFocusBeforeMonthMs = priorFocusMs,
                         atmosphereOverride = liveAtmosphere,
                     )
+                    coroutineContext.ensureActive()
+                    if (storeFlow.value.enableDigitalGarden) currentScene = scene
                 }
             }
         }
@@ -127,7 +140,7 @@ class DigitalGardenWallpaperService : WallpaperService() {
                     val w = canvas.width.toFloat()
                     val h = canvas.height.toFloat()
                     val scene = currentScene
-                    if (!gardenEnabled || scene == null) {
+                    if (!storeFlow.value.enableDigitalGarden || scene == null) {
                         canvas.drawColor(Color.rgb(9, 11, 16))
                     } else {
                         DigitalGardenRenderer.drawMonthScene(
@@ -157,6 +170,7 @@ class DigitalGardenWallpaperService : WallpaperService() {
     private companion object {
         const val FRAME_DELAY_MS = 66L // ~15 fps gentle breathing animation
         const val PHASE_STEP = 0.0045f
+        const val DISABLED_POLL_MS = 500L
         const val REFRESH_INTERVAL_MS = 15L * 60_000L
     }
 }

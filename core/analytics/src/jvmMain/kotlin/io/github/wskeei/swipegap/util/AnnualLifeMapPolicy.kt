@@ -120,6 +120,7 @@ object AnnualLifeMapPolicy {
 
         val yearDates = (0 until Year.of(year).length()).map { jan1.plusDays(it.toLong()) }
         val nonZeroValues = yearDates.mapNotNull { d ->
+            if (d.isAfter(today)) return@mapNotNull null
             val m = dailyMetrics[d] ?: return@mapNotNull null
             extractValue(m, metric)?.takeIf { it > 0 }
         }.sorted()
@@ -135,7 +136,7 @@ object AnnualLifeMapPolicy {
                 val inYear = d.year == year
                 val isFuture = d.isAfter(today)
                 val metrics = dailyMetrics[d] ?: DailyLifeMetrics(date = d)
-                val value = if (inYear && !isFuture) extractValue(metrics, metric) else null
+                val value = if (inYear && !isFuture) dailyMetrics[d]?.let { extractValue(it, metric) } else null
                 val level = if (value == null || value <= 0) 0 else resolveLevel(value, thresholds)
                 DayCell(
                     date = d,

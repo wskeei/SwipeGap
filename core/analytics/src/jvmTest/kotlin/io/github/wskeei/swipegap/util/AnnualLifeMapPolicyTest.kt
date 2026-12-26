@@ -54,4 +54,13 @@ class AnnualLifeMapPolicyTest {
         assertTrue(moderate in 65..85)
         assertEquals(10, irregular)
     }
+
+    @Test
+    fun `no retained day is unknown not a recorded zero`() {
+        val d = LocalDate.of(2026, 2, 10)
+        val saved = mapOf(d to DailyLifeMetrics(d, requestCount = 1))
+        val snap = AnnualLifeMapPolicy.buildAnnualMap(2026, LifeMapMetric.FOCUS_MINUTES, saved, d.plusDays(1))
+        assertNull(snap.weeks.flatMap { it.days }.first { it.date == d.plusDays(1) }.metricValue)
+    }
+
 }

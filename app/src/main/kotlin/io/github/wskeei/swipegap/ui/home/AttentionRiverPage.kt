@@ -36,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -52,6 +53,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -600,7 +603,11 @@ private fun AttentionRiverCanvas(
         TextStyle(color = labelTextColor, fontSize = 12.sp, fontWeight = FontWeight.Medium)
     }
 
-    val currentViewport by remember(viewport) { mutableStateOf(viewport) }
+    val resources = LocalResources.current
+    val segmentIndex = snapshot.segments.indexOfFirst { it.id == selectedSegmentId }
+    val currentViewport by rememberUpdatedState(viewport)
+    val changeViewport by rememberUpdatedState(onViewportChange)
+    val selectSegment by rememberUpdatedState(onSegmentTap)
 
     Canvas(
         modifier = Modifier
@@ -608,14 +615,24 @@ private fun AttentionRiverCanvas(
             .height(460.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-            .semantics { contentDescription = semanticDescription }
-            .pointerInput(snapshot, currentViewport) {
+            .semantics {
+                contentDescription = semanticDescription
+                customActions = buildList {
+                    snapshot.segments.getOrNull(if (segmentIndex < 0) snapshot.segments.lastIndex else segmentIndex - 1)?.let { segment ->
+                        add(CustomAccessibilityAction(resources.getString(R.string.film_detail_prev)) { selectSegment(segment); true })
+                    }
+                    snapshot.segments.getOrNull(if (segmentIndex < 0) 0 else segmentIndex + 1)?.let { segment ->
+                        add(CustomAccessibilityAction(resources.getString(R.string.film_detail_next)) { selectSegment(segment); true })
+                    }
+                }
+            }
+            .pointerInput(snapshot) {
                 detectTransformGestures { centroid, pan, zoom, _ ->
                     val h = size.height.coerceAtLeast(1).toFloat()
                     val focalFrac = (centroid.y / h).coerceIn(0f, 1f)
                     val panFrac = pan.y / h
                     if (zoom != 1f || pan.y != 0f) {
-                        onViewportChange(
+                        changeViewport(
                             AttentionRiverPolicy.transformViewport(
                                 current = currentViewport,
                                 zoomFactor = zoom,
@@ -626,7 +643,7 @@ private fun AttentionRiverCanvas(
                     }
                 }
             }
-            .pointerInput(snapshot, currentViewport) {
+            .pointerInput(snapshot) {
                 detectTapGestures { offset ->
                     val h = size.height.coerceAtLeast(1).toFloat()
                     val viewFrac = (offset.y / h).coerceIn(0f, 1f)
@@ -636,7 +653,7 @@ private fun AttentionRiverCanvas(
                         worldFraction = worldFrac,
                         toleranceFraction = 0.022f / currentViewport.zoom.coerceAtLeast(1f),
                     )
-                    onSegmentTap(hit)
+                    selectSegment(hit)
                 }
             },
     ) {

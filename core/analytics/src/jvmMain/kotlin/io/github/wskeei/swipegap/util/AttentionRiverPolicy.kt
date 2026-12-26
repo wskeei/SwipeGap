@@ -241,7 +241,8 @@ object AttentionRiverPolicy {
                     }
                     coveredIntervals.add(s to e)
                     when (effectiveKind) {
-                        RiverKind.SLEEP, RiverKind.PRE_SLEEP -> sleepIntervals.add(s to e)
+                        RiverKind.SLEEP -> sleepIntervals.add(s to e)
+                        RiverKind.PRE_SLEEP -> Unit
                         RiverKind.DEEP_FOCUS -> {
                             focusIntervals.add(s to e)
                             deepFocusIntervals.add(s to e)

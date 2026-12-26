@@ -139,14 +139,13 @@ object AnnualReportPolicy {
         val annualGarden: DigitalGardenEngine.AnnualGardenScroll,
     ) {
         val isEmpty: Boolean
-            get() = completedFocusCount == 0 && totalRequests == 0 && totalEarlyExitCount == 0 &&
-                ruleEvolution.totalTransitions == 0 && annualGarden.isEmpty
+            get() = totalActiveDays == 0 && annualGarden.isEmpty
     }
 
     const val ACTION_ENABLED = 1
     const val ACTION_DISABLED = 2
     const val ACTION_AUTO_REENABLED = 3
-    private const val RAPID_REOPEN_MS = 15L * 60_000L
+    private const val RAPID_REOPEN_MS = 3L * 60_000L
 
     fun buildReport(
         year: Int,
@@ -162,7 +161,12 @@ object AnnualReportPolicy {
         val yearStart = LocalDate.of(year, 1, 1).atStartOfDay(zoneId).toInstant().toEpochMilli()
         val yearEnd = LocalDate.of(year + 1, 1, 1).atStartOfDay(zoneId).toInstant().toEpochMilli()
 
-        val yearFocus = focusSessions.filter { it.startedAt in yearStart until yearEnd && it.durationMs > 0L }
+        val yearFocus = focusSessions.mapNotNull { s ->
+            val start = maxOf(s.startedAt, yearStart)
+            val end = minOf(s.endedAt, yearEnd)
+            if (end <= start) null else s.copy(startedAt = start, endedAt = end,
+                completed = s.completed && s.endedAt in yearStart until yearEnd)
+        }
         val yearRequests = usageRequests.filter { it.requestedAt in yearStart until yearEnd }
         val yearExtraExits = extraEarlyExits.filter { it.occurredAt in yearStart until yearEnd }
         val yearIntercepts = interceptionTimestamps.filter { it in yearStart until yearEnd }
@@ -174,15 +178,18 @@ object AnnualReportPolicy {
         // 1. Focus metrics & longest continuous focus
         val completedFocus = yearFocus.filter { it.completed }
         val completedFocusCount = completedFocus.size
-        val totalFocusMs = yearFocus.sumOf { it.durationMs }
-        val focusByMonth = LongArray(12)
-        val speciesCounts = mutableMapOf<DigitalGardenEngine.PlantSpecies, Int>()
-        yearFocus.forEach { session ->
-            val zdt = Instant.ofEpochMilli(session.startedAt).atZone(zoneId)
-            activeDates.add(zdt.toLocalDate())
-            focusByMonth[zdt.monthValue - 1] += session.durationMs / 60_000L
-            speciesCounts[session.species] = (speciesCounts[session.species] ?: 0) + 1
+        val dailyFocus = RecordedIntervalBuckets.byDay(yearFocus.map { it.startedAt to it.endedAt }, year, zoneId)
+        val totalFocusMs = dailyFocus.values.sum()
+        val focusByMonthMs = LongArray(12)
+        dailyFocus.forEach { (date, duration) ->
+            activeDates.add(date)
+            focusByMonthMs[date.monthValue - 1] += duration
         }
+        val focusByMonth = focusByMonthMs.map { it / 60_000L }.toLongArray()
+        val speciesCounts = completedFocus.groupingBy { it.species }.eachCount()
+        yearIntercepts.forEach { activeDates.add(Instant.ofEpochMilli(it).atZone(zoneId).toLocalDate()) }
+        yearRuleChanges.forEach { activeDates.add(Instant.ofEpochMilli(it.occurredAt).atZone(zoneId).toLocalDate()) }
+        yearSleep.forEach { activeDates.add(it.wakeDate) }
         val longestSession = yearFocus.maxWithOrNull(
             compareBy<FocusSessionInput> { it.durationMs }.thenBy { it.startedAt },
         )?.let { best ->
@@ -282,7 +289,8 @@ object AnnualReportPolicy {
         snapshot: AnnualReportSnapshot,
         includeAppNames: Boolean = false,
         title: String = "SwipeGap ${snapshot.year} Digital Life Yearbook",
-    ): String = buildString {
+        language: String = "en",
+    ): String = if (language.startsWith("zh", ignoreCase = true)) chineseMarkdown(snapshot, includeAppNames, title) else buildString {
         appendLine("# $title")
         appendLine()
         appendLine("- Year: ${snapshot.year}")
@@ -297,7 +305,7 @@ object AnnualReportPolicy {
             appendLine()
             appendLine("## Top Voluntary Early-Exit Apps")
             snapshot.topEarlyExitApps.take(5).forEachIndexed { idx, app ->
-                appendLine("${idx + 1}. ${app.appLabel}: ${app.earlyExitCount} exits (${formatMinutes(app.totalSavedMs / 60_000L)} saved)")
+                appendLine("${idx + 1}. ${app.appLabel.replace('\n', ' ').replace('\r', ' ')}: ${app.earlyExitCount} exits (${formatMinutes(app.totalSavedMs / 60_000L)} saved)")
             }
         }
         snapshot.stableLifePeriod?.let { stable ->
@@ -328,7 +336,59 @@ object AnnualReportPolicy {
         appendLine("- Forest tier: ${snapshot.annualGarden.forestTier.name}")
         appendLine("- Total garden moments: ${snapshot.annualGarden.totalMoments}, blooms: ${snapshot.annualGarden.totalBlooms}, active garden days: ${snapshot.annualGarden.activeDayCount}")
         appendLine()
-        appendLine("_Generated locally on device by SwipeGap. No request reasons or raw URLs included._")
+        appendLine("_Generated locally on device by SwipeGap, using retained records only. No request reasons or raw URLs included._")
+    }
+
+
+    private fun chineseMarkdown(
+        snapshot: AnnualReportSnapshot,
+        includeAppNames: Boolean,
+        title: String,
+    ): String = buildString {
+        fun duration(ms: Long): String {
+            val minutes = ms / 60_000L
+            return "${minutes / 60} 小时 ${minutes % 60} 分钟"
+        }
+        appendLine("# $title")
+        appendLine()
+        appendLine("- 年份：${snapshot.year}")
+        appendLine("- 有记录的活跃天数：${snapshot.totalActiveDays}")
+        appendLine("- 已完成的专注：${snapshot.completedFocusCount} 次")
+        appendLine("- 专注时长：${duration(snapshot.totalFocusMs)}")
+        snapshot.longestFocusSession?.let { best ->
+            appendLine("- 最长连续专注：${duration(best.durationMs)}（${best.localDate}）")
+        }
+        appendLine("- 主动提前结束：${snapshot.totalEarlyExitCount} 次，节省 ${duration(snapshot.totalSavedMs)}")
+        if (includeAppNames && snapshot.topEarlyExitApps.isNotEmpty()) {
+            appendLine()
+            appendLine("## 主动提前结束的应用")
+            snapshot.topEarlyExitApps.take(5).forEachIndexed { idx, app ->
+                appendLine("${idx + 1}. ${app.appLabel.replace('\n', ' ').replace('\r', ' ')}：${app.earlyExitCount} 次，节省 ${duration(app.totalSavedMs)}")
+            }
+        }
+        snapshot.stableLifePeriod?.let { stable ->
+            appendLine()
+            appendLine("## 有记录的稳定时段")
+            appendLine("- 时段：%02d:00–%02d:00".format(stable.startHour, stable.endHourExclusive))
+            appendLine("- 专注：${stable.focusMinutesInWindow} 分钟")
+            appendLine("- 拦截及申请：${stable.interruptionCountInWindow} 次")
+            stable.averageSleepMinutes?.let { avg -> appendLine("- 平均记录睡眠：$avg 分钟") }
+        }
+        appendLine()
+        appendLine("## 规则变化")
+        appendLine("- 已记录变化：${snapshot.ruleEvolution.totalTransitions}；启用 ${snapshot.ruleEvolution.enabledCount}，关闭 ${snapshot.ruleEvolution.tempDisabledCount}，自动恢复 ${snapshot.ruleEvolution.autoReenabledCount}")
+        appendLine()
+        appendLine("## 季度申请节律")
+        snapshot.quarterlyShift.quarters.forEach { q ->
+            val gap = q.medianGapMs?.let { duration(it) } ?: "—"
+            appendLine("- 第 ${q.quarter} 季度：申请 ${q.requestCount} 次，间隔中位数 $gap，短时再次申请 ${q.rapidReopenCount} 次，专注 ${q.focusMinutes} 分钟")
+        }
+        snapshot.quarterlyShift.biggestShiftQuarter?.let { q -> appendLine("- 记录中节律变化最大的季度：第 $q 季度") }
+        appendLine()
+        appendLine("## 数字花园 ${snapshot.year}")
+        appendLine("- 花园记录 ${snapshot.annualGarden.totalMoments} 个，花朵 ${snapshot.annualGarden.totalBlooms} 朵，有记录 ${snapshot.annualGarden.activeDayCount} 天")
+        appendLine()
+        appendLine("_由 SwipeGap 在本机生成，仅反映保留数据，不包含申请理由或原始网址。_")
     }
 
     private fun computeMostStablePeriod(
@@ -343,12 +403,13 @@ object AnnualReportPolicy {
         }
         val focusByHour = LongArray(24)
         val focusDaysByHour = Array(24) { mutableSetOf<LocalDate>() }
-        focusSessions.forEach { s ->
-            val zdt = Instant.ofEpochMilli(s.startedAt).atZone(zoneId)
-            val h = zdt.hour.coerceIn(0, 23)
-            focusByHour[h] += s.durationMs / 60_000L
-            focusDaysByHour[h].add(zdt.toLocalDate())
+        val hourlyMs = RecordedIntervalBuckets.byHour(focusSessions.map { it.startedAt to it.endedAt }, zoneId)
+        hourlyMs.forEach { (key, duration) ->
+            val (date, hour) = key
+            focusByHour[hour] += duration
+            focusDaysByHour[hour].add(date)
         }
+        for (hour in focusByHour.indices) focusByHour[hour] /= 60_000L
         val interruptsByHour = IntArray(24)
         (requestTimestamps + interceptionTimestamps).forEach { ts ->
             val h = Instant.ofEpochMilli(ts).atZone(zoneId).hour.coerceIn(0, 23)
@@ -367,6 +428,8 @@ object AnnualReportPolicy {
             val intr = interruptsByHour[start] + interruptsByHour[start + 1] + interruptsByHour[start + 2]
             val days = (focusDaysByHour[start] + focusDaysByHour[start + 1] + focusDaysByHour[start + 2]).size
             // Prefer windows with real focus presence and low interruption friction
+            // Absence of recorded focus is not evidence of a calm window.
+            if (days == 0) continue
             val score = (fMin * 1.4) + (days * 18.0) - (intr * 14.0)
             if (score > bestScore || (score == bestScore && intr < bestInterrupts)) {
                 bestScore = score
@@ -377,6 +440,7 @@ object AnnualReportPolicy {
             }
         }
 
+        if (bestScore == Double.NEGATIVE_INFINITY) return null
         val avgSleep = sleepNights.takeIf { it.isNotEmpty() }?.let { nights ->
             nights.sumOf { it.durationMinutes } / nights.size
         }
