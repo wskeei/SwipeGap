@@ -1,31 +1,153 @@
-// Editorial copy for the website's illustrative examples, not Android UI strings.
+// Structured editorial copy for the redesigned SwipeGap homepage.
 export const edition = {
   "zh-CN": {
-    skip: "跳到正文", tryDemo: "试一次使用申请", guide: "上手指南", signal: "记录留在本机", project: "开源项目",
-    subline: "读完朋友发来的内容就离开，而不是顺手再刷半小时。",
-    chapters: ["给这次打开一个理由", "为一段时间留白", "给夜晚设一道边界", "看见两次打开之间的间隔"],
-    demo: { label: "互动示意 · 不会修改手机设置", reason: "我来找一份面包配方", intro: "假设你在 09:00 打开已设置使用申请的应用。", choose: "这次准备留多久？", unit: "分钟", until: "本次使用额度到", note: "这里演示的是使用申请，不会解除其他拦截规则。" },
-    focus: { title: "一个不被打断的工作时段", label: "保留工作需要的应用", allowed: "日历、笔记", other: "其他应用在这段时间暂停", sample: "时段示意" },
-    block: { sample: "规则示意", title: "睡前，先收起短视频", who: "短视频应用组", after: "次日", target: "目标", when: "拦截时段" },
-    review: { sample: "示例记录 · 并非个人数据", title: "三次申请之间，有多少空隙？", starts: ["09:00","12:20","17:40"], lengths: ["5 分钟","10 分钟","10 分钟"], total: "累计申请时长", amount: "25 分钟" },
-    resources: { kicker: "项目手册", heading: "先了解，再开启。", intro: "从一个应用、一条规则开始。不必第一天就把所有开关都打开。", links: [
-      ["01","开始使用","从哪里下载 APK，怎样建立第一条规则。","./start/#install"],
-      ["02","理解权限","按功能了解无障碍与悬浮窗的用途。","./start/#permissions"],
-      ["03","规则没起效？","先核对权限、适用范围和系统限制。","./start/#troubleshooting"]
-    ]}, source: "查看源码", fullGuide: "完整使用指南", report: "报告问题", releases: "版本记录"
+    skip: "跳到正文",
+    guide: "上手指南",
+    github: "GitHub 源码",
+    trust: ["GPL-3.0 开源", "零云端上传", "Android 8.0+"],
+    heroBadges: {
+      top: "已自动退出 · App 内短视频流",
+      bottom: "无障碍守护中 · 锁定防绕过",
+    },
+    demo: {
+      header: "使用申请",
+      gapLabel: "未使用间隔 1h 20m",
+      ratioLabel: "间用比",
+      ratios: { 5: "16.0×", 10: "8.0×", 15: "5.3×" },
+      question: "这次打开，是为了什么？",
+      tags: ["查资料", "回消息", "购物"],
+      choose: "选择本次使用时长",
+      unit: "分",
+      until: "本次授权截至",
+      ctaPrefix: "开始",
+      ctaSuffix: "分钟专注访问",
+      note: "点击时长按钮即可体验实时计算，不修改本机设置",
+    },
+    bento: {
+      kicker: "核心功能 · CORE FEATURES",
+      feed: {
+        keep: "购物与支付 · 正常保留",
+        block: "短视频 / 直播信息流",
+        action: "命中规则 · 打开即自动退出",
+        apps: ["淘宝视频", "多多视频", "京东逛", "支付宝盘友圈", "X 沉浸视频"],
+      },
+      rhythm: {
+        chips: ["间用比 8.0×", "数据仅留本机", "7 天趋势"],
+        metric: "今日申请 3 次 · 累计 25 分钟",
+      },
+      guard: {
+        items: [
+          ["时段锁定", "ON"],
+          ["无障碍守护", "已激活"],
+          ["定时自动重开", "每 15 秒巡检"],
+        ],
+      },
+      focus: {
+        window: "09:00 – 10:00",
+        allowedLabel: "白名单放行",
+        allowedApps: "日历 · 笔记 · 通讯",
+        blockedNote: "其余分心应用自动拦截，支持窗口锁定",
+      },
+    },
+    compare: {
+      kicker: "为什么选择 SwipeGap",
+      heading: "不止是“提醒一下”，而是真正管得住",
+      cols: ["能力维度", "系统自带数字健康", "常见订阅制拦截应用", "SwipeGap"],
+      rows: [
+        ["保留 App，仅退出内嵌短视频流", "不支持", "极少支持", "原生规则一键开启"],
+        ["打开前「使用申请 + 间用比」", "仅总时长上限", "多为简单倒计时", "标签 + 理由 + 间用比"],
+        ["硬核防绕过与权限守护", "一键即可延长", "多为付费高级功能", "时段锁定 + 权限守护 + 自动重开"],
+        ["价格与隐私", "免费", "常见年费数百元", "GPL-3.0 免费开源 · 100% 本机"],
+      ],
+    },
+    resources: {
+      kicker: "项目手册",
+      heading: "先了解，再开启。",
+      intro: "从一个应用、一条规则开始。不必第一天就把所有开关都打开。",
+      links: [
+        ["01", "开始使用", "从哪里下载 APK，怎样建立第一条规则。", "./start/#install"],
+        ["02", "理解权限", "按功能了解无障碍与悬浮窗的用途。", "./start/#permissions"],
+        ["03", "规则没起效？", "先核对权限、适用范围和系统限制。", "./start/#troubleshooting"],
+      ],
+    },
+    footerMeta: "SwipeGap · 基于 GPL-3.0 协议开源 · Android 专注与反沉迷工具",
+    source: "查看源码",
+    releases: "版本记录",
+    report: "报告问题",
   },
   en: {
-    skip: "Skip to content", tryDemo: "Try a usage request", guide: "Get started", signal: "On-device records", project: "Open source",
-    subline: "Read what a friend sent. Leave before one link turns into half an hour.",
-    chapters: ["Start with an intention", "Make room for one thing", "Give the evening an edge", "Notice the gaps"],
-    demo: { label: "Interactive example · No device settings changed", reason: "Find a bread recipe", intro: "Imagine opening an app with usage requests enabled at 09:00.", choose: "How long do you want to stay?", unit: "min", until: "Time allowance ends at", note: "This illustrates a usage request, not a way around a separate blocking rule." },
-    focus: { title: "An uninterrupted hour of work", label: "Apps you keep available", allowed: "Calendar, Notes", other: "Other apps are paused during this session", sample: "Example schedule" },
-    block: { sample: "Example rule", title: "Put short videos away for the night", who: "Short-video app group", after: "next day", target: "Target", when: "Blocked hours" },
-    review: { sample: "Illustrative records · Not personal data", title: "How far apart were these requests?", starts: ["09:00","12:20","17:40"], lengths: ["5 min","10 min","10 min"], total: "Total time requested", amount: "25 min" },
-    resources: { kicker: "Field guide", heading: "Know what you turn on.", intro: "One app and one rule are enough to start. Leave the rest until you need them.", links: [
-      ["01","Get started","Find the official APK and set up your first rule.","./start/#install"],
-      ["02","Understand permissions","Learn when Accessibility and display-over-apps access are used.","./start/#permissions"],
-      ["03","Troubleshoot a rule","Check permissions, rule scope and device restrictions.","./start/#troubleshooting"]
-    ]}, source: "View source", fullGuide: "Full user guide", report: "Report an issue", releases: "Release history"
+    skip: "Skip to content",
+    guide: "Get started",
+    github: "GitHub Source",
+    trust: ["GPL-3.0 Open Source", "Zero Cloud Upload", "Android 8.0+"],
+    heroBadges: {
+      top: "Auto-exited · In-app short videos",
+      bottom: "Guard active · Anti-bypass lock",
+    },
+    demo: {
+      header: "Usage Request",
+      gapLabel: "Unused gap 1h 20m",
+      ratioLabel: "Ratio",
+      ratios: { 5: "16.0×", 10: "8.0×", 15: "5.3×" },
+      question: "What brings you here?",
+      tags: ["Research", "Messages", "Shopping"],
+      choose: "Choose session length",
+      unit: "min",
+      until: "Session ends at",
+      ctaPrefix: "Start",
+      ctaSuffix: "min focused visit",
+      note: "Interactive preview · No device settings changed",
+    },
+    bento: {
+      kicker: "CORE CAPABILITIES",
+      feed: {
+        keep: "Shopping & Payments · Kept",
+        block: "Short-video / Endless feeds",
+        action: "Rule matched · Auto-exit on open",
+        apps: ["Taobao Video", "PDD Video", "JD Feed", "Alipay Feeds", "X Immersive Video"],
+      },
+      rhythm: {
+        chips: ["Ratio 8.0×", "On-device only", "7-day trend"],
+        metric: "3 requests today · 25 min total",
+      },
+      guard: {
+        items: [
+          ["Window Lock", "ON"],
+          ["Accessibility Guard", "ACTIVE"],
+          ["Auto-Reopen", "15s check"],
+        ],
+      },
+      focus: {
+        window: "09:00 – 10:00",
+        allowedLabel: "Allowed apps",
+        allowedApps: "Calendar · Notes · Calls",
+        blockedNote: "Distracting apps blocked with optional lock window",
+      },
+    },
+    compare: {
+      kicker: "WHY SWIPEGAP",
+      heading: "Built to hold the line when gentle nudges fail",
+      cols: ["Capability", "Built-in Digital Wellbeing", "Paid App Blockers", "SwipeGap"],
+      rows: [
+        ["Auto-exit in-app short-video feeds", "Not supported", "Rarely supported", "Built-in selector rules"],
+        ["Purpose prompt + gap-to-usage ratio", "Daily timer only", "Basic pause screen", "Tag + reason + live ratio"],
+        ["Anti-bypass & permission guardrails", "One tap to extend", "Often paywalled", "Lock window + guard + auto-reopen"],
+        ["Price & privacy", "Free", "Subscription paywall", "GPL-3.0 free · 100% on-device"],
+      ],
+    },
+    resources: {
+      kicker: "Field guide",
+      heading: "Know what you turn on.",
+      intro: "One app and one rule are enough to start. Leave the rest until you need them.",
+      links: [
+        ["01", "Get started", "Find the official APK and set up your first rule.", "./start/#install"],
+        ["02", "Understand permissions", "Learn when Accessibility and display-over-apps access are used.", "./start/#permissions"],
+        ["03", "Troubleshoot a rule", "Check permissions, rule scope and device restrictions.", "./start/#troubleshooting"],
+      ],
+    },
+    footerMeta: "SwipeGap · Open-source under GPL-3.0 · Android focus & anti-doomscroll tool",
+    source: "View source",
+    releases: "Release history",
+    report: "Report an issue",
   },
 };
