@@ -73,6 +73,15 @@ fun useAnalyticsPage(): ScaffoldExt {
     val (scrollBehavior, scrollState) = useScrollBehaviorState(scrollKey)
     var showMethodologyDialog by remember { mutableStateOf(false) }
 
+    val pendingAnalyticsToday by mainVm.pendingAnalyticsTodayFlow.collectAsState()
+    LaunchedEffect(pendingAnalyticsToday) {
+        if (pendingAnalyticsToday) {
+            mainVm.pendingAnalyticsTodayFlow.value = false
+            vm.updateDashboardRange(DigitalSelfDisciplineReviewPolicy.Range.Today)
+            vm.selectTimelineDate(LocalDate.now())
+        }
+    }
+
     LaunchedEffect(null) {
         mainVm.resetPageScrollEvent.collect {
             if (it == BottomNavItem.Analytics) {

@@ -1,5 +1,7 @@
 package io.github.wskeei.swipegap
 
+import io.github.wskeei.swipegap.widget.WidgetRefreshCoordinator
+import io.github.wskeei.swipegap.widget.RefreshScope
 import io.github.wskeei.swipegap.util.coreText
 
 import android.app.ActivityManager
@@ -258,6 +260,28 @@ class App : Application() {
         initAppState()
         initA11yFeat()
         initShizuku()
+        WidgetRefreshCoordinator.registerRefresher(RefreshScope.DAILY_RHYTHM, "daily-rhythm") {
+            io.github.wskeei.swipegap.widget.DailyRhythmWidget.refreshAll(it)
+        }
+        WidgetRefreshCoordinator.registerRefresher(RefreshScope.FOCUS, "focus-companion") {
+            io.github.wskeei.swipegap.widget.FocusCompanionWidget.refreshAll(it)
+        }
+        WidgetRefreshCoordinator.registerRefresher(RefreshScope.PAUSE_ANCHOR, "pause-anchor") {
+            io.github.wskeei.swipegap.widget.PauseAnchorWidget.refreshAll(it)
+        }
+        WidgetRefreshCoordinator.registerRefresher(RefreshScope.SLEEP, "sleep-guard") {
+            io.github.wskeei.swipegap.widget.SleepGuardWidget.refreshAll(it)
+        }
+        WidgetRefreshCoordinator.registerRefresher(RefreshScope.GARDEN, "digital-garden") {
+            io.github.wskeei.swipegap.widget.DigitalGardenWidget.refreshAll(it)
+        }
+        WidgetRefreshCoordinator.registerRefresher(RefreshScope.TILES, "quick-focus-tile") {
+            io.github.wskeei.swipegap.service.QuickFocusTileService.requestTileRefresh(it)
+        }
+        WidgetRefreshCoordinator.registerRefresher(RefreshScope.TILES, "sleep-mode-tile") {
+            io.github.wskeei.swipegap.service.SleepModeTileService.requestTileRefresh(it)
+        }
+        WidgetRefreshCoordinator.init(this)
         initSubsState()
         initA11yWhiteAppList()
         clearHttpSubs()

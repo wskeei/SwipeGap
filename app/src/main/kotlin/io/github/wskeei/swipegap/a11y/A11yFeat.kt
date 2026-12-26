@@ -1,5 +1,6 @@
 package io.github.wskeei.swipegap.a11y
 
+import io.github.wskeei.swipegap.widget.WidgetRefreshCoordinator
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -195,6 +196,9 @@ private fun initScheduleClock() {
         app,
         object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
+                if (intent.action == Intent.ACTION_TIME_CHANGED || intent.action == Intent.ACTION_TIMEZONE_CHANGED ||
+                    intent.action == Intent.ACTION_DATE_CHANGED
+                ) WidgetRefreshCoordinator.onClockOrDateChanged()
                 if (app.powerManager.isInteractive) {
                     scheduleClock.value = LocalDateTime.now()
                 } else {
@@ -205,6 +209,7 @@ private fun initScheduleClock() {
         IntentFilter().apply {
             addAction(Intent.ACTION_TIME_TICK)
             addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_DATE_CHANGED)
             addAction(Intent.ACTION_TIMEZONE_CHANGED)
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_USER_PRESENT)
@@ -233,6 +238,7 @@ private val screenStateReceiver = object : BroadcastReceiver() {
         AppBlockerEngine.onScreenInteractiveChanged(isInteractive)
         SleepModeEngine.onScreenInteractiveChanged(isInteractive)
         if (isInteractive) {
+            WidgetRefreshCoordinator.onScreenInteractive()
             val t = System.currentTimeMillis()
             if (t - appChangeTime > 500) { // 37.872(a11y) -> 38.228(onReceive)
                 A11yRuleEngine.onScreenForcedActive()

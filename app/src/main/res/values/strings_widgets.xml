@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Daily Rhythm · Guardian Overview Widget -->
+    <string name="widget_daily_rhythm_label">Daily Rhythm · Overview</string>
+    <string name="widget_daily_rhythm_desc">Compact home briefing with runtime status, restraint highlights, and today\'s 24-hour rhythm bar</string>
+    <string name="widget_daily_rhythm_title">Today\'s Rhythm</string>
+    <string name="widget_status_running">Running</string>
+    <string name="widget_status_paused">Matching paused · Tap to resume</string>
+    <string name="widget_status_repair_a11y">Service off · Tap to fix</string>
+    <string name="widget_status_repair_restricted">Restricted · Tap to fix</string>
+    <string name="widget_status_repair_shizuku">Shizuku off · Tap to fix</string>
+    <string name="widget_status_repair_overlay">Overlay needed · Tap to fix</string>
+    <string name="widget_rhythm_metric_saved_label">Time saved today</string>
+    <string name="widget_rhythm_metric_ratio_label">Today\'s pause-to-use ratio</string>
+    <string name="widget_rhythm_metric_wins_label">Resisted today</string>
+    <string name="widget_rhythm_metric_focus_label">Focused today</string>
+    <string name="widget_rhythm_metric_quiet_label">Quiet rhythm</string>
+    <string name="widget_rhythm_metric_quiet_value">Calm day</string>
+    <string name="widget_rhythm_sub_summary">Focus %1$s · Managed %2$s</string>
+    <string name="widget_rhythm_sub_ratio">Ratio %1$s · Focus %2$s</string>
+    <string name="widget_rhythm_sub_wins">%1$d resisted · %2$d intercepted</string>
+    <string name="widget_rhythm_bar_cd">Today\'s 24-hour rhythm: %1$d min focus, %2$d min managed use, %3$d interceptions, %4$d resisted</string>
+    <string name="widget_rhythm_wins_value">%1$d times</string>
+
+    <!-- Focus Companion · Dual-state Widget -->
+    <string name="widget_focus_companion_label">Focus Companion</string>
+    <string name="widget_focus_companion_desc">Pin quick-start focus presets when idle and switch to a live countdown card while focusing</string>
+    <string name="widget_focus_idle_title">Quick Focus</string>
+    <string name="widget_focus_active_tag">Focusing</string>
+    <string name="widget_focus_locked_badge">Locked</string>
+    <string name="widget_focus_end_btn">End</string>
+    <string name="widget_focus_empty_hint">Create a quick-start preset in Focus Mode to launch in one tap</string>
+    <string name="widget_focus_open_app">Open Focus Mode</string>
+    <string name="widget_focus_config_title">Pin Focus Presets</string>
+    <string name="widget_focus_config_subtitle">Choose up to 3 quick-start presets for this widget. Leave unselected to follow your default order.</string>
+    <string name="widget_focus_config_empty">No enabled quick-start focus presets yet. Add one in Focus Mode first.</string>
+    <string name="widget_focus_config_save">Save Widget</string>
+    <string name="widget_focus_toast_started">Focus started: %1$s (%2$s)</string>
+    <string name="widget_focus_toast_stopped">Focus session ended</string>
+    <string name="widget_focus_toast_locked">Focus session is locked and cannot be ended early</string>
+    <string name="widget_focus_toast_scheduled">Scheduled focus is active; manage it in Focus Mode</string>
+    <string name="widget_focus_toast_no_preset">No quick-start focus preset available yet</string>
+    <string name="widget_focus_cd_active">Focusing on %1$s, remaining %2$s%3$s</string>
+    <string name="widget_focus_cd_locked_suffix">, locked</string>
+
+    <!-- Pause Anchor · Single App / Group Widget -->
+    <string name="widget_pause_anchor_label">Pause Anchor</string>
+    <string name="widget_pause_anchor_desc">Place beside a distracting app to track elapsed pause time, 7-day average comparison, and remaining quota</string>
+    <string name="widget_pause_anchor_unconfigured_title">Set Pause Anchor</string>
+    <string name="widget_pause_anchor_unconfigured_hint">Tap to bind an app or app group</string>
+    <string name="widget_pause_anchor_elapsed_prefix">Paused</string>
+    <string name="widget_pause_anchor_no_activity">Clean slate</string>
+    <string name="widget_pause_anchor_cmp_above">Above 7d avg</string>
+    <string name="widget_pause_anchor_cmp_near">Near 7d avg</string>
+    <string name="widget_pause_anchor_cmp_below">Below 7d avg</string>
+    <string name="widget_pause_anchor_cmp_none">Building 7d baseline</string>
+    <string name="widget_pause_anchor_avg_short">7d avg %1$s</string>
+    <string name="widget_pause_anchor_quota_requests">%1$d/%2$d requests left</string>
+    <string name="widget_pause_anchor_quota_minutes">%1$d/%2$d min left</string>
+    <string name="widget_pause_anchor_quota_both">%1$d req · %2$d min left</string>
+    <string name="widget_pause_anchor_quota_exhausted">Today\'s quota reached</string>
+    <string name="widget_pause_anchor_quota_none">No daily quota limit</string>
+    <string name="widget_pause_anchor_group_badge">%1$d apps</string>
+    <string name="widget_pause_anchor_config_title">Choose Pause Anchor</string>
+    <string name="widget_pause_anchor_config_subtitle">Bind one high-frequency app or app group as a visual speed bump on your home screen.</string>
+    <string name="widget_pause_anchor_config_empty">No managed apps or app groups found yet. Configure Usage Guard or App Blocker first.</string>
+    <string name="widget_pause_anchor_config_group_tag">App group · %1$d apps</string>
+    <string name="widget_pause_anchor_config_app_tag">App</string>
+    <string name="widget_pause_anchor_cd">%1$s: %2$s, %3$s, %4$s</string>
+
+    <!-- Sleep Guard · Evening Wind-down Widget -->
+    <string name="widget_sleep_guard_label">Sleep Guard</string>
+    <string name="widget_sleep_guard_desc">Shows last night\'s sleep or bedtime countdown by day, and switches to a one-tap Sleep Mode card at night</string>
+    <string name="widget_sleep_day_title">Sleep Rhythm</string>
+    <string name="widget_sleep_night_title">Wind Down</string>
+    <string name="widget_sleep_active_title">Sleeping</string>
+    <string name="widget_sleep_last_night">Last night %1$s</string>
+    <string name="widget_sleep_no_record">Rest calmly tonight</string>
+    <string name="widget_sleep_bedtime_in">Bedtime in %1$s</string>
+    <string name="widget_sleep_target_at">Target %1$s</string>
+    <string name="widget_sleep_set_schedule">Set bedtime in Sleep</string>
+    <string name="widget_sleep_enter_btn">Enter Sleep Mode</string>
+    <string name="widget_sleep_until_label">Auto-exit at %1$s</string>
+    <string name="widget_sleep_locked_note">No early exit</string>
+    <string name="widget_sleep_cd_sleeping">Sleep Mode active until %1$s</string>
+    <string name="widget_sleep_cd_reminder">Bedtime window active. Tap to enter Sleep Mode until %1$s</string>
+    <string name="widget_sleep_cd_daytime">Sleep overview: %1$s, %2$s</string>
+
+    <!-- Quick Settings Tiles -->
+    <string name="tile_quick_focus_label">Quick Focus</string>
+    <string name="tile_quick_focus_subtitle_idle">Tap to start</string>
+    <string name="tile_quick_focus_subtitle_remaining">%1$d min left</string>
+    <string name="tile_quick_focus_subtitle_locked">%1$d min · Locked</string>
+    <string name="tile_sleep_mode_label">Sleep Mode</string>
+    <string name="tile_sleep_mode_subtitle_idle">Wind down</string>
+    <string name="tile_sleep_mode_subtitle_active">Until %1$s</string>
+    <string name="tile_sleep_mode_toast_active">Sleep Mode is active until %1$s and cannot be exited early</string>
+
+    <!-- Duration compact formatting -->
+    <string name="widget_dur_hm">%1$dh %2$dm</string>
+    <string name="widget_dur_h">%1$dh</string>
+    <string name="widget_dur_m">%1$dm</string>
+    <string name="widget_dur_lt_m">&lt;1m</string>
+    <string name="digital_garden_widget_cd">Digital Garden for %1$s</string>
+</resources>

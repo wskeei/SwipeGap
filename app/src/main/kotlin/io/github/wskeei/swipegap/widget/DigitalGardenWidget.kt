@@ -17,8 +17,8 @@ import io.github.wskeei.swipegap.ui.component.DigitalGardenRenderer
 import io.github.wskeei.swipegap.util.DigitalGardenEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.YearMonth
@@ -26,7 +26,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** A quiet home-screen widget; no alarms or additional data collection. */
+/** A quiet home-screen widget aligned with SwipeGap's unified card chrome; no alarms or extra collection. */
 class DigitalGardenWidget : AppWidgetProvider() {
     override fun onUpdate(
         context: Context,
@@ -75,7 +75,8 @@ private suspend fun updateDigitalGardenWidgets(
     if (appWidgetIds.isEmpty()) return@withLock
     val zone = ZoneId.systemDefault()
     val currentMonth = YearMonth.now(zone)
-    val enabled = storeFlow.value.enableDigitalGarden
+    val store = storeFlow.value
+    val enabled = store.enableDigitalGarden
     val events = if (enabled) {
         DbSet.positiveReinforcementDao.queryDateRange(
             currentMonth.atDay(1).toString(),
@@ -91,6 +92,15 @@ private suspend fun updateDigitalGardenWidgets(
         zoneId = zone,
     )
     val monthText = currentMonth.format(DateTimeFormatter.ofPattern("yyyy · MM", Locale.getDefault()))
+    val palette = WidgetVisualTheme.resolve(
+        context = context,
+        enableDarkTheme = store.enableDarkTheme,
+        enableDynamicColor = store.enableDynamicColor,
+        reduceTransparency = store.reduceTransparency,
+    )
+    val badgeBgColor = if (palette.reduceTransparency) 0xFF0E1618.toInt() else 0xB30B1416.toInt()
+    val borderColor = if (palette.reduceTransparency) 0xFF607478.toInt() else 0x45FFFFFF
+    val cdText = context.getString(R.string.digital_garden_widget_cd, monthText)
     val bitmap = DigitalGardenRenderer.renderMonthBitmap(scene, widthPx = 640, heightPx = 360)
     try {
         // If disabled while drawing, queue another blank update rather than disclose stale artwork.
@@ -102,6 +112,10 @@ private suspend fun updateDigitalGardenWidgets(
             val views = RemoteViews(context.packageName, R.layout.widget_digital_garden)
             views.setImageViewBitmap(R.id.digital_garden_widget_canvas, bitmap)
             views.setTextViewText(R.id.digital_garden_widget_month, monthText)
+            views.setContentDescription(R.id.digital_garden_widget_root, cdText)
+            views.setContentDescription(R.id.digital_garden_widget_canvas, cdText)
+            WidgetVisualTheme.applyTintedDrawable(views, R.id.digital_garden_widget_border, borderColor)
+            WidgetVisualTheme.applyTintedDrawable(views, R.id.digital_garden_widget_badge_bg, badgeBgColor)
             views.setOnClickPendingIntent(
                 R.id.digital_garden_widget_root,
                 PendingIntent.getActivity(

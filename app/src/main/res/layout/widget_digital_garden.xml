@@ -13,19 +13,41 @@
         android:contentDescription="@string/digital_garden_widget_label"
         android:scaleType="centerCrop" />
 
-    <TextView
-        android:id="@+id/digital_garden_widget_month"
+    <ImageView
+        android:id="@+id/digital_garden_widget_border"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_card_stroke" />
+
+    <FrameLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|start"
         android:layout_marginStart="12dp"
-        android:layout_marginBottom="10dp"
-        android:fontFamily="monospace"
-        android:shadowColor="#AA000000"
-        android:shadowDx="0"
-        android:shadowDy="1"
-        android:shadowRadius="4"
-        android:textColor="#CCF2F7F5"
-        android:textSize="11sp" />
+        android:layout_marginBottom="10dp">
+
+        <ImageView
+            android:id="@+id/digital_garden_widget_badge_bg"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:scaleType="fitXY"
+            android:src="@drawable/widget_pill_fill" />
+
+        <TextView
+            android:id="@+id/digital_garden_widget_month"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="monospace"
+            android:paddingStart="8dp"
+            android:paddingTop="3dp"
+            android:paddingEnd="8dp"
+            android:paddingBottom="3dp"
+            android:textColor="#FFF2F7F5"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+    </FrameLayout>
 
 </FrameLayout>

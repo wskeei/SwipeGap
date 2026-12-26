@@ -1,5 +1,7 @@
 package io.github.wskeei.swipegap.a11y
 
+import io.github.wskeei.swipegap.widget.WidgetRefreshCoordinator
+import io.github.wskeei.swipegap.widget.RefreshScope
 import io.github.wskeei.swipegap.policy.DecisionSource
 import io.github.wskeei.swipegap.policy.InterventionVerdict
 import io.github.wskeei.swipegap.policy.RuntimeSnapshot
@@ -57,6 +59,7 @@ object AppBlockerEngine {
                     if (valid.isNotEmpty()) DbSet.appBlockerWindowOverrideDao.upsertAll(valid)
                     pruneUsage()
                 }
+                if (logs.isNotEmpty()) WidgetRefreshCoordinator.requestRefresh(RefreshScope.DAILY_RHYTHM, RefreshScope.PAUSE_ANCHOR)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {

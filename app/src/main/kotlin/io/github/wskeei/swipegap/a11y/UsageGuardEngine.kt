@@ -1,5 +1,7 @@
 package io.github.wskeei.swipegap.a11y
 
+import io.github.wskeei.swipegap.widget.WidgetRefreshCoordinator
+import io.github.wskeei.swipegap.widget.RefreshScope
 import io.github.wskeei.swipegap.util.UsageGuardIntentReminderPolicy as Reminders
 import io.github.wskeei.swipegap.store.intentReminder
 import java.util.concurrent.ConcurrentHashMap
@@ -42,7 +44,6 @@ import io.github.wskeei.swipegap.util.appInfoMapFlow
 import io.github.wskeei.swipegap.util.LogUtils
 import io.github.wskeei.swipegap.util.PositiveReinforcementPolicy
 import io.github.wskeei.swipegap.util.systemUiAppId
-import io.github.wskeei.swipegap.widget.UsageGuardReviewWidget
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
@@ -277,7 +278,7 @@ object UsageGuardEngine {
                     val record = DbSet.usageGuardRecordDao.getActiveRecord(targetKey)
                     if (record != null && record.appId == appId && record.lastUsageEndedAt == null) {
                         leaveRecord(record, System.currentTimeMillis())
-                        UsageGuardReviewWidget.refreshAll(app)
+                        WidgetRefreshCoordinator.requestRefresh(RefreshScope.DAILY_RHYTHM, RefreshScope.PAUSE_ANCHOR)
                     }
                 }
                 syncAfterRequest(foreground)
@@ -292,7 +293,7 @@ object UsageGuardEngine {
                 id = recordId,
                 endReason = UsageGuardRecord.END_REASON_HOME_BUTTON,
             )
-            UsageGuardReviewWidget.refreshAll(app)
+            WidgetRefreshCoordinator.requestRefresh(RefreshScope.DAILY_RHYTHM, RefreshScope.PAUSE_ANCHOR)
         }
     }
 
@@ -311,7 +312,7 @@ object UsageGuardEngine {
                     endReason = UsageGuardRecord.END_REASON_USER_TERMINATED,
                 )
                 reminders.remove(recordId)
-                UsageGuardReviewWidget.refreshAll(app)
+                WidgetRefreshCoordinator.requestRefresh(RefreshScope.DAILY_RHYTHM, RefreshScope.PAUSE_ANCHOR)
                 cancelExpiryWatch(appId)
                 stopCountdownOverlay(appId = appId)
                 val homeSucceeded = A11yRuleEngine.performActionHome()
@@ -464,7 +465,7 @@ object UsageGuardEngine {
             UsageGuardRecordRepository.closeRecordFromActiveUse(record.id, now, UsageGuardRecord.END_REASON_EXPIRED)
         }
         if (changed == 0) return
-        UsageGuardReviewWidget.refreshAll(app)
+        WidgetRefreshCoordinator.requestRefresh(RefreshScope.DAILY_RHYTHM, RefreshScope.PAUSE_ANCHOR)
         if (away || blockingOverlayState.hasBlockingOverlay || !isCurrentRequest(record.appId, owner, token)) return
         cancelExpiryWatch(record.appId)
         val result = showTimeoutOverlay(record, owner, token)
@@ -584,7 +585,7 @@ object UsageGuardEngine {
             }
             if (rows > 0) changed = true
         }
-        if (changed) UsageGuardReviewWidget.refreshAll(app)
+        if (changed) WidgetRefreshCoordinator.requestRefresh(RefreshScope.DAILY_RHYTHM, RefreshScope.PAUSE_ANCHOR)
     }
 
     private suspend fun leaveRecord(active: UsageGuardRecord, endedAt: Long) =

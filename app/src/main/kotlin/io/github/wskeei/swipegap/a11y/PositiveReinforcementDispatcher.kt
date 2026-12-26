@@ -1,5 +1,7 @@
 package io.github.wskeei.swipegap.a11y
 
+import io.github.wskeei.swipegap.widget.WidgetRefreshCoordinator
+import io.github.wskeei.swipegap.widget.RefreshScope
 import io.github.wskeei.swipegap.app
 import io.github.wskeei.swipegap.appScope
 import io.github.wskeei.swipegap.data.PositiveReinforcementRepository
@@ -33,6 +35,7 @@ object PositiveReinforcementDispatcher {
                         usedDurationMs, savedDurationMs, plannedDurationMs, occurredAt, zoneId,
                     )
                 }
+                WidgetRefreshCoordinator.requestRefresh(RefreshScope.DAILY_RHYTHM, RefreshScope.GARDEN)
                 if (storeFlow.value.enableDigitalGarden &&
                     io.github.wskeei.swipegap.util.DigitalGardenEngine.isGardenEvent(eventType)
                 ) {

@@ -1,5 +1,7 @@
 package io.github.wskeei.swipegap.a11y
 
+import io.github.wskeei.swipegap.widget.WidgetRefreshCoordinator
+import io.github.wskeei.swipegap.widget.RefreshScope
 import io.github.wskeei.swipegap.policy.DecisionSource
 import io.github.wskeei.swipegap.policy.InterventionVerdict
 import io.github.wskeei.swipegap.policy.RuntimeSnapshot
@@ -154,6 +156,7 @@ object FocusModeEngine {
                                 endReason = FocusSessionLog.END_COMPLETED,
                             )
                         }
+                        WidgetRefreshCoordinator.requestRefresh(RefreshScope.FOCUS, RefreshScope.DAILY_RHYTHM, RefreshScope.TILES)
                         focusEndNotif.notifySelf()
                         val duration = (session.endTime - session.startTime).coerceAtLeast(0L)
                         PositiveReinforcementDispatcher.dispatch(
@@ -308,15 +311,16 @@ object FocusModeEngine {
         isLocked: Boolean = false,
         lockDurationMinutes: Int = 0,
         sessionName: String = "",
+        ruleId: Long? = null,
     ) {
         val now = System.currentTimeMillis()
-        val endTime = now + durationMinutes * 60 * 1000L
-        val lockEndTime = if (isLocked) now + lockDurationMinutes * 60 * 1000L else 0L
+        val endTime = now + durationMinutes * 60_000L
+        val lockEndTime = if (isLocked) now + lockDurationMinutes * 60_000L else 0L
 
         val session = FocusSession(
             id = 1,
             isActive = true,
-            ruleId = null,
+            ruleId = ruleId,
             startTime = now,
             endTime = endTime,
             whitelistApps = json.encodeToString(whitelistApps),
@@ -329,13 +333,14 @@ object FocusModeEngine {
         DbSet.focusSessionDao.insert(session)
         runCatching {
             FocusSessionLogRepository.recordSessionStarted(
-                ruleId = null,
+                ruleId = ruleId,
                 sessionLabel = sessionName.ifBlank { app.getString(R.string.i18n_overlay_focus_mode) },
                 isManual = true,
                 startedAt = now,
                 plannedEndAt = endTime,
             )
         }
+        WidgetRefreshCoordinator.requestRefresh(RefreshScope.FOCUS, RefreshScope.DAILY_RHYTHM, RefreshScope.TILES)
         LogUtils.d("Manual focus session started: ${durationMinutes}min, whitelist: ${whitelistApps.size} apps")
 
         // Room may not have emitted the new session yet. Use the values just persisted.
@@ -372,7 +377,7 @@ object FocusModeEngine {
     }
 
     suspend fun stopManualSession() {
-        val session = activeSessionFlow.value
+        val session = DbSet.focusSessionDao.getSessionNow()
         if (session?.isManual == true && !session.isCurrentlyLocked) {
             DbSet.focusSessionDao.deactivate()
             runCatching {
@@ -381,6 +386,7 @@ object FocusModeEngine {
                     endReason = FocusSessionLog.END_MANUAL_STOP,
                 )
             }
+            WidgetRefreshCoordinator.requestRefresh(RefreshScope.FOCUS, RefreshScope.DAILY_RHYTHM, RefreshScope.TILES)
             LogUtils.d("Manual focus session stopped")
         }
     }

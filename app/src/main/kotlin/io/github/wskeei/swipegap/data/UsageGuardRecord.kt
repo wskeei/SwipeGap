@@ -87,6 +87,19 @@ data class UsageGuardRecord(
 
     @Dao
     interface UsageGuardRecordDao {
+        @Query("""
+            SELECT MAX(MAX(requested_at, ended_at, COALESCE(last_usage_ended_at, 0)))
+            FROM usage_guard_record WHERE app_id IN (:packages)
+        """)
+        suspend fun latestActivityForPackages(packages: List<String>): Long?
+
+        @Query("""
+            SELECT request_gap_ms FROM usage_guard_record
+            WHERE app_id IN (:packages) AND requested_at BETWEEN :startAt AND :now
+              AND request_gap_ms > 0
+        """)
+        suspend fun requestGapsForPackages(packages: List<String>, startAt: Long, now: Long): List<Long>
+
         companion object {
             const val REVIEW_ROWS_QUERY_SQL = """
                 SELECT id, app_id, app_name, tag_names, requested_duration_minutes,

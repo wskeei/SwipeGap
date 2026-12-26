@@ -1,5 +1,7 @@
 package io.github.wskeei.swipegap.a11y
 
+import io.github.wskeei.swipegap.widget.WidgetRefreshCoordinator
+import io.github.wskeei.swipegap.widget.RefreshScope
 import io.github.wskeei.swipegap.policy.DecisionSource
 import io.github.wskeei.swipegap.policy.InterventionVerdict
 import io.github.wskeei.swipegap.policy.RuntimeSnapshot
@@ -174,6 +176,7 @@ object SleepModeEngine {
                 activeZoneId = session.activeZoneId,
             )
             if (sleepModeFlow.compareAndSet(current, updated)) {
+                WidgetRefreshCoordinator.requestRefresh(RefreshScope.SLEEP, RefreshScope.TILES)
                 // Reward only the first successful mount; restoring after a call returns above.
                 PositiveReinforcementDispatcher.dispatch(
                     eventType = PositiveReinforcementEvent.TYPE_SLEEP_MODE_ENTERED,
@@ -210,6 +213,7 @@ object SleepModeEngine {
                 allowPhoneCalls = allowPhoneCalls,
             )
             if (sleepModeFlow.compareAndSet(current, updated)) {
+                WidgetRefreshCoordinator.requestRefresh(RefreshScope.SLEEP, RefreshScope.TILES)
                 checkReminderAndExpiry()
                 return true
             }
@@ -343,6 +347,7 @@ object SleepModeEngine {
         }
         sdpRuntimeFeatureCoordinator.reconcileSchedule { true }
         lastCompletion.value = endMs
+        WidgetRefreshCoordinator.requestRefresh(RefreshScope.SLEEP, RefreshScope.TILES)
         runCatching {
             sleepCompleteNotif.notifySelf()
         }.onFailure {

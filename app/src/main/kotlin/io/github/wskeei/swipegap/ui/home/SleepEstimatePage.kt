@@ -149,6 +149,20 @@ fun SleepEstimatePage() {
         }
     }
 
+    val pendingSleepConfirm by mainVm.pendingSleepModeConfirmFlow.collectAsState()
+    LaunchedEffect(pendingSleepConfirm) {
+        if (pendingSleepConfirm) {
+            mainVm.pendingSleepModeConfirmFlow.value = false
+            if (!SleepModeEngine.isActiveNow()) {
+                if (Settings.canDrawOverlays(appContext)) {
+                    showSleepModeStartConfirm = true
+                } else {
+                    showOverlayPermissionDialog = true
+                }
+            }
+        }
+    }
+
     LaunchedEffect(lifecycleOwner, vm, languageTags, completedAt) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             SleepModeEngine.checkAndFinishIfExpired()

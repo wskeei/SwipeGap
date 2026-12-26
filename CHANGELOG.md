@@ -7,10 +7,12 @@ All notable SwipeGap changes are documented here. The format follows
 
 ### 中文
 
+- 重构桌面小组件与系统下拉快捷磁贴：移除旧版「快速启动专注」和「使用申请复盘」小组件，保留并统一「数字花园」圆角与高对比规范；新增「今日节律 · 守护概览」「专注入口 · 实时陪伴」「停顿间隔 · 戒断锚点」「夜间收心 · 睡眠守护」4 个桌面小组件及「快速专注」「睡眠模式」2 个系统下拉快捷磁贴。全部复用统一领域入口与分析口径、原生 Chronometer 省电计时与事件驱动按需刷新，支持深浅色、Material You 动态取色与降低透明度，并严格屏蔽申请理由、完整 URL、选择器与节点文本。
 - 使用申请新增意图提醒。默认按申请时长展开横幅，可改为固定间隔、居中确认卡或关闭。普通模式可在切回时提醒，支持直接提前结束。
 
 ### English
 
+- Redesigned home screen widgets and added Quick Settings tiles: removed legacy Focus Quick Start and Usage Guard Review widgets, aligned Digital Garden with unified rounded-card and high-contrast chrome, and added four widgets (Daily Rhythm Overview, dual-state Focus Companion, Pause Anchor for a bound app or app group, and Sleep Guard) plus Quick Focus and Sleep Mode Quick Settings tiles. All widgets reuse unified domain coordinators and analytics policies, rely on native Chronometer and event-driven refreshes, adapt to light/dark themes, Material You dynamic color, and Reduce Transparency, and never expose request reasons, full URLs, selectors, or node text.
 - Usage requests now show the original reason in a timed banner by default. Choose fixed intervals, a confirmation card or Off. Normal mode can also remind you on return. Both styles let you finish early.
 
 ## [26.1226.1] - 2026-12-26

@@ -1,5 +1,7 @@
 package io.github.wskeei.swipegap.data
 
+import io.github.wskeei.swipegap.widget.WidgetRefreshCoordinator
+import io.github.wskeei.swipegap.widget.RefreshScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
@@ -239,7 +241,9 @@ class SelfControlIntervalRepository(
                         event: SelfControlAttemptEvent,
                         continuingVisit: Boolean,
                     ): SelfControlAttempt.RecordedAttemptInsight =
-                        attemptDao.recordEventAndGetInsight(event, continuingVisit)
+                        attemptDao.recordEventAndGetInsight(event, continuingVisit).also {
+                            WidgetRefreshCoordinator.requestRefresh(RefreshScope.DAILY_RHYTHM, RefreshScope.PAUSE_ANCHOR)
+                        }
 
                     override fun queryByOccurredAtRange(
                         startAt: Long,
