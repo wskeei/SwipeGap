@@ -6,7 +6,11 @@ All notable SwipeGap changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [4.2.3] - 2026-12-26
+
 ### 中文
+
+**从 3.x 直接升级：**旧版「规则保护」的订阅全屏拦截开关不再生效。旧配置和历史记录保留，但不会自动转换。若要对订阅规则启用临时使用申请，请在「规则保护」中手动配置；临时放行仅影响获批的规则组。
 
 - Debug 版可在空白日预览模拟胶片，未完成首次配置或需要恢复服务时也可查看。演示记录不写入本机历史。
 
@@ -24,7 +28,12 @@ All notable SwipeGap changes are documented here. The format follows
 - 补齐底层数据采集与本地持久化（Room 数据库无损升级至 v39，新增 `focus_session_log` 专注会话历史表和 `rule_lifecycle_event` 规则启用/临时关闭/自动重开记录表），并兼容旧版本历史数据回溯。
 - 修复跨日提前结束统计、夏令时小时桶错位、重复时段和专注规则历史误归属；保留无法归属的总体统计。
 
+- 优化全屏激励动画状态读取，减少不必要的页面重组；减少动效或透明度时避免运行无用动画。修复首页胶片拖动与旧动画交错导致的跳变、详情随实时记录刷新意外关闭或切换；优化弹层滚动和触控目标。
+- 数字花园按实际已完成专注聚合，避免重复计时，保留历史总数及跨月记录；优化年度画卷与小组件刷新。旧版专注历史可能仅有估算，不能可靠归属到规则的记录仍计入总体统计。
+
 ### English
+
+**Upgrading directly from 3.x:** The old full-screen subscription block in Rule Protection no longer applies. Existing settings and history are retained but are not converted. To enable temporary requests for subscription rules, configure them in Rule Protection; a grant applies only to the approved rule group.
 
 - Debug builds can preview synthetic filmstrip events on empty days, including during setup and recovery. Samples stay out of local history.
 
@@ -41,6 +50,8 @@ All notable SwipeGap changes are documented here. The format follows
   - **Personal Weekly Report**: Added a Weekly Report reader (`WeeklyReportPage`) with week-by-week navigation, a 7-day behavior rhythm chart, week-over-week trend cards with sparklines, context highlights, and a filterable raw event explorer — intentionally omitting any composite self-discipline score.
 - Strengthened local behavioral data capture with non-destructive Room DB v39 migration adding `focus_session_log` (manual and scheduled focus session history) and `rule_lifecycle_event` (rule enable, temporary disable, and auto-reenable audit trail), with seamless pre-v39 history fallback.
 - Corrected cross-day early-exit counts, daylight-saving hour buckets, duplicate timeline intervals and focus-rule attribution; unattributed history remains in overall analytics.
+- Reduced unnecessary full-screen celebration recomposition and avoided needless animation under reduced motion or transparency. Fixed filmstrip drag jumps and detail sheets unexpectedly closing or changing on live event updates; improved sheet scrolling and touch targets.
+- Digital Garden aggregates actual completed focus without double counting, preserves historical totals and cross-month records, and improves annual artwork and widget refresh. Older focus history may be estimated; records without reliable rule attribution remain in overall statistics.
 
 ## [4.2.2] - 2026-12-26
 
@@ -584,7 +595,8 @@ since that base rather than repeating upstream release notes.
   when the required service permission is disabled.
 - Added screenshot protection for the usage reason overlay.
 
-[Unreleased]: https://github.com/wskeei/SwipeGap/compare/v4.2.2...HEAD
+[Unreleased]: https://github.com/wskeei/SwipeGap/compare/v4.2.3...HEAD
+[4.2.3]: https://github.com/wskeei/SwipeGap/compare/v4.2.2...v4.2.3
 [4.2.2]: https://github.com/wskeei/SwipeGap/compare/v4.2.1...v4.2.2
 [4.2.1]: https://github.com/wskeei/SwipeGap/compare/v4.2.0...v4.2.1
 [4.2.0]: https://github.com/wskeei/SwipeGap/compare/v4.1.0...v4.2.0
