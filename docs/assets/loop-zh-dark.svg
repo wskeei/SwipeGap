@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="294" viewBox="0 0 1200 294" role="img" aria-label="SwipeGap 核心停顿闭环：触发入口、制造停顿、边界生效、本机复盘">
+  <rect x="6" y="6" width="1188" height="282" rx="20" fill="#0c1014" stroke="#22322e" stroke-width="1.3"/>
+  <text x="34" y="38" fill="#849891" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" font-weight="600" letter-spacing="0.6">SWIPEGAP 核心停顿闭环 · 不删应用，只在分心发生前插入一次有意识的选择</text>
+  <g transform="translate(32, 62)">
+    <rect width="260" height="178" rx="16" fill="#13191e" stroke="#263934" stroke-width="1.3"/>
+    <rect x="18" y="18" width="38" height="24" rx="8" fill="#15322b"/>
+    <text x="37" y="34" text-anchor="middle" fill="#6aecc6" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" font-weight="700">01</text>
+    <text x="18" y="72" fill="#f2f6f4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="18.5" font-weight="700">触发分心入口</text>
+    <text x="18" y="100" fill="#95a5a0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="13.5">打开受控应用、浏览器</text>
+    <text x="18" y="120" fill="#95a5a0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="13.5">目标网址或沉浸视频页</text>
+    <rect x="18" y="138" width="224" height="24" rx="7" fill="#192226"/>
+    <text x="130" y="154" text-anchor="middle" fill="#b8cbc4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="11.5" font-weight="500">无障碍 · Shizuku 协同</text>
+  </g>
+  <g>
+    <line x1="296" y1="151" x2="314" y2="151" stroke="#3b7667" stroke-width="2" stroke-linecap="round"/>
+    <path d="M310 146 L318 151 L310 156" fill="none" stroke="#50e4bc" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <g transform="translate(324, 62)">
+    <rect width="260" height="178" rx="16" fill="#162623" stroke="#33695b" stroke-width="1.3"/>
+    <rect x="18" y="18" width="38" height="24" rx="8" fill="#2d1d14"/>
+    <text x="37" y="34" text-anchor="middle" fill="#ff9d66" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" font-weight="700">02</text>
+    <text x="18" y="72" fill="#f2f6f4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="18.5" font-weight="700">插入有意识停顿</text>
+    <text x="18" y="100" fill="#95a5a0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="13.5">弹出使用申请、专注拦截</text>
+    <text x="18" y="120" fill="#95a5a0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="13.5">时段阻断或自动退出页</text>
+    <rect x="18" y="138" width="224" height="24" rx="7" fill="#192226"/>
+    <text x="130" y="154" text-anchor="middle" fill="#b8cbc4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="11.5" font-weight="500">知止 · 规则与预设</text>
+  </g>
+  <g>
+    <line x1="588" y1="151" x2="606" y2="151" stroke="#3b7667" stroke-width="2" stroke-linecap="round"/>
+    <path d="M602 146 L610 151 L602 156" fill="none" stroke="#50e4bc" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <g transform="translate(616, 62)">
+    <rect width="260" height="178" rx="16" fill="#13191e" stroke="#263934" stroke-width="1.3"/>
+    <rect x="18" y="18" width="38" height="24" rx="8" fill="#15322b"/>
+    <text x="37" y="34" text-anchor="middle" fill="#6aecc6" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" font-weight="700">03</text>
+    <text x="18" y="72" fill="#f2f6f4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="18.5" font-weight="700">明确边界与守护</text>
+    <text x="18" y="100" fill="#95a5a0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="13.5">限时授权、悬浮倒计时</text>
+    <text x="18" y="120" fill="#95a5a0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="13.5">锁定窗口与自动重开</text>
+    <rect x="18" y="138" width="224" height="24" rx="7" fill="#192226"/>
+    <text x="130" y="154" text-anchor="middle" fill="#b8cbc4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="11.5" font-weight="500">防顺手关闭 · 权限守护</text>
+  </g>
+  <g>
+    <line x1="880" y1="151" x2="898" y2="151" stroke="#3b7667" stroke-width="2" stroke-linecap="round"/>
+    <path d="M894 146 L902 151 L894 156" fill="none" stroke="#50e4bc" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <g transform="translate(908, 62)">
+    <rect width="260" height="178" rx="16" fill="#13191e" stroke="#263934" stroke-width="1.3"/>
+    <rect x="18" y="18" width="38" height="24" rx="8" fill="#15322b"/>
+    <text x="37" y="34" text-anchor="middle" fill="#6aecc6" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" font-weight="700">04</text>
+    <text x="18" y="72" fill="#f2f6f4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="18.5" font-weight="700">纯本机节律复盘</text>
+    <text x="18" y="100" fill="#95a5a0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="13.5">查看时间胶片、间用比</text>
+    <text x="18" y="120" fill="#95a5a0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="13.5">间隔趋势与睡眠估计</text>
+    <rect x="18" y="138" width="224" height="24" rx="7" fill="#192226"/>
+    <text x="130" y="154" text-anchor="middle" fill="#b8cbc4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="11.5" font-weight="500">只看节律 · 不打分</text>
+  </g>
+  <text x="600" y="270" text-anchor="middle" fill="#758781" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12">全部记录与统计仅保存在本机 · 不上传云端 · 不含评分与焦虑排名</text>
+</svg>
