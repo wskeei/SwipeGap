@@ -52,13 +52,12 @@ object AccessibilityGuardPolicy {
      */
     fun sessionMode(
         featureEnabled: Boolean,
-        strictChannelAvailable: Boolean,
         useA11yMode: Boolean,
         a11yEnabled: Boolean,
         temporaryShutdownExpected: Boolean,
         currentAppBlocked: Boolean,
     ): SessionMode {
-        if (!featureEnabled || !useA11yMode || !strictChannelAvailable) {
+        if (!featureEnabled || !useA11yMode) {
             return SessionMode.RESET
         }
         // The marker is persisted immediately before disableSelf(). During
@@ -117,7 +116,6 @@ object AccessibilityGuardPolicy {
     /** Convenience predicate used by the coordinator when beginning a session. */
     fun shouldGuard(
         featureEnabled: Boolean,
-        strictChannelAvailable: Boolean,
         useA11yMode: Boolean,
         a11yEnabled: Boolean,
         temporaryShutdownExpected: Boolean,
@@ -125,7 +123,6 @@ object AccessibilityGuardPolicy {
     ): Boolean {
         return sessionMode(
             featureEnabled = featureEnabled,
-            strictChannelAvailable = strictChannelAvailable,
             useA11yMode = useA11yMode,
             a11yEnabled = a11yEnabled,
             temporaryShutdownExpected = temporaryShutdownExpected,

@@ -23,7 +23,7 @@ SwipeGap 使用 Semantic Versioning 2.0：
 
 禁止创建字面量为 `latest` 的滚动 tag 或 Release。GitHub Release 的“Latest”标记只指向最新稳定版，不是一个名为 `latest` 的版本。Nightly 是 Actions Artifact，不是正式版本，也不能替代版本号或 Release 历史。
 
-Nightly 通过 [`nightly.yml`](../.github/workflows/nightly.yml) 在 `main` 成功提交后构建 debug keystore 签名的非发布 APK。它不读取 release Environment，不创建 tag/Release，不覆盖任何历史资产，Artifact 保留 7 天。
+Nightly 通过 [`nightly.yml`](../.github/workflows/nightly.yml) 按日或手动触发，构建 debug keystore 签名的非发布 APK。它不读取 release Environment，不创建 tag/Release，不覆盖任何历史资产，Artifact 保留 7 天。
 
 The first SwipeGap release uses a new Android application ID and a distinct
 `swipegap-update.json` asset. Do not rename historical assets or publish the new
@@ -57,7 +57,7 @@ PR CI + dependency review + CodeQL
         ↓
 Actions 在已验证的 main 提交创建 annotated `vX.Y.Z` tag
         ↓
-Release workflow：测试、Lint、签名、验签、checksum、attestation
+Release workflow：核对候选来源与摘要、签名、验签、checksum、attestation
         ↓
 Draft Release：上传 APK/swipegap-update.json/SHA256SUMS
         ↓
@@ -66,11 +66,19 @@ Draft Release：上传 APK/swipegap-update.json/SHA256SUMS
 
 正式发布不强推 tag、不覆盖已发布资产、不把 main 的每次提交写成 Release。Tag 必须与 `versionName` 完全匹配，稳定 SemVer 和 `versionCode` 都必须相对历史版本单调递增；若已发布版本有问题，创建下一个稳定 PATCH 版本，并在旧版本说明中标注已知问题。发布工作流发现同名 Release 已存在时会停止，不覆盖历史资产。
 
+## 候选 APK 与重试
+
+CI 用 `-PswipegapCandidate=true :app:assembleRelease` 一次生成未签名的 R8 APK，提前使用版本文件中的稳定版本名和目标标签。关于页的提交时间取自实际编译的源码提交。相同 Git 树可能对应不同提交，发布证明绑定最终标签。正式签名前仍须通过标签、版本及祖先校验。
+
+- `scripts/ci_candidate.py` 只接受本仓库成功的 `ci.yml` push 运行。工作流、Gradle、版本文件和源码都在完整 Git 树中，另核对 JDK、构建类型、GitHub 归档 SHA-256 和唯一文件名。PR 和 fork 产物不能用于跨运行复用。
+- PR、main 和手动运行分别执行双语冒烟。镜像准备与编译并行，冒烟只在临时副本上使用测试签名。模拟器失败时重跑失败的 job，保留同一运行中的候选 APK。候选保留 7 天。
+- 带标签的 Release 只接受目标提交本身成功的 main push CI 上传的候选。无标签试签单独构建，保留原有开发版本后缀规则。缺失、过期或查询不可用时，重新执行单测、Lint 和一次候选编译。摘要或归档结构异常时停止。正式签名、包名、版本、证书、校验和、证明和发布检查始终执行各自适用的步骤。
+
 ## Signing safety
 
 Release signing secrets 只放在 GitHub `release` Environment：`GKD_STORE_FILE_BASE64`、`GKD_STORE_PASSWORD`、`GKD_KEY_ALIAS`、`GKD_KEY_PASSWORD`。不要把 keystore、密码、base64 或临时 `gradle.properties` 提交到 Git、Issue、日志或 Artifact。
 
-维护者还要在 `release` Environment/repository variable 中设置 `RELEASE_CERT_SHA256`，并从可信本机记录证书指纹。工作流把 keystore 解码到 `$RUNNER_TEMP`，通过 `ORG_GRADLE_PROJECT_*` 仅向当前 Gradle 进程提供配置，完成后无论成功失败都会清理临时文件。证书指纹必须与 `RELEASE_CERT_SHA256` 对照；指纹变化必须停止发布并调查。维护者应在本地加密保存至少两份离线 keystore 副本，记录 alias、创建日期和指纹，不记录密码到仓库。
+维护者还要在 `release` Environment/repository variable 中设置 `RELEASE_CERT_SHA256`，并从可信本机记录证书指纹。工作流把 keystore 解码到 `$RUNNER_TEMP`，通过环境变量向 `apksigner` 提供密码，Gradle 不接触正式签名密钥，完成后无论成功失败都会清理临时文件。证书指纹必须与 `RELEASE_CERT_SHA256` 对照；指纹变化必须停止发布并调查。维护者应在本地加密保存至少两份离线 keystore 副本，记录 alias、创建日期和指纹，不记录密码到仓库。
 
 手动触发 `Release` workflow 时必须选择受保护的 `main` ref，默认 `publish=false`：它仍会签名、验签并上传 7 天 Artifact，但不会创建 Release。真实 tag 或明确 `publish=true` 的手动运行只会创建并上传稳定 Draft Release；维护者检查三项资产、notes、checksum 和 attestation 后，再在 GitHub UI 或 `gh release edit <tag> --draft=false --prerelease=false --latest` 手动发布。只有已有的、与 `versionName` 匹配的稳定 tag 才允许手动发布；常规发布见下方自动流程；来自 feature branch 的运行不会接触签名 Environment。手动发布用于明确的应急/恢复场景。
 

@@ -203,7 +203,7 @@
 | **包名 (`applicationId`)** | `io.github.wskeei.swipegap`（Debug 应用名：`SwipeGap`） |
 | **SDK 目标** | `minSdk`: 26 · `compileSdk` / `targetSdk`: 37 |
 | **核心技术栈** | Kotlin · Android / Jetpack Compose · Compose Destinations · Room · Kotlinx Serialization · Ktor · Shizuku |
-| **`app`** | Android 主应用（`gkd` 与 `play` 两个 product flavor） |
+| **`app`** | Android 主应用（开发用 debug，GitHub Releases 分发单一 release APK） |
 | **`selector`** | Kotlin Multiplatform 选择器解析与匹配逻辑 |
 | **`hidden_api`** | 隐藏 API 编译桩 |
 
@@ -213,16 +213,16 @@
 Unix-like shell：
 
 ```bash
-./gradlew :app:assembleGkdDebug
-./gradlew :app:testGkdDebugUnitTest
+./gradlew :app:assembleDebug
+./gradlew :app:testDebugUnitTest
 ./gradlew :selector:jvmTest
 ```
 
 Windows PowerShell：
 
 ```powershell
-.\gradlew.bat :app:assembleGkdDebug
-.\gradlew.bat :app:testGkdDebugUnitTest
+.\gradlew.bat :app:assembleDebug
+.\gradlew.bat :app:testDebugUnitTest
 .\gradlew.bat :selector:jvmTest
 ```
 

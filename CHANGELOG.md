@@ -8,6 +8,8 @@ All notable SwipeGap changes are documented here. The format follows
 
 ### 中文
 
+- 统一为 GitHub 直装版，移除 Play 专用界面和无障碍守护的渠道限制。继续检查用户授权、运行模式、权限和锁定状态。
+
 - Debug 版可在空白日预览模拟胶片，未完成首次配置或需要恢复服务时也可查看。演示记录不写入本机历史。
 
 - 首页在保护正常时显示时间胶片，支持最近七天按日浏览、拖动定位、查看相邻记录间隔及跳转今日分析。专注入口移至「知止」，进行中的专注与权限修复仍优先显示。
@@ -25,6 +27,8 @@ All notable SwipeGap changes are documented here. The format follows
 - 修复跨日提前结束统计、夏令时小时桶错位、重复时段和专注规则历史误归属；保留无法归属的总体统计。
 
 ### English
+
+- Consolidated distribution into a single GitHub APK. Removed Play-specific UI and the distribution check for Accessibility Guard. Consent, runtime mode, permission and lock checks remain in place.
 
 - Debug builds can preview synthetic filmstrip events on empty days, including during setup and recovery. Samples stay out of local history.
 

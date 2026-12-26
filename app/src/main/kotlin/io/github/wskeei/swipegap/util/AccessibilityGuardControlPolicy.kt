@@ -12,7 +12,6 @@ import java.time.ZoneId
 object AccessibilityGuardControlPolicy {
     enum class EnableDecision {
         ALLOW,
-        UNAVAILABLE_CHANNEL,
         REQUIRE_A11Y_MODE,
     }
 
@@ -50,11 +49,9 @@ object AccessibilityGuardControlPolicy {
 
     @Suppress("UNUSED_PARAMETER")
     fun enableDecision(
-        strictChannelAvailable: Boolean,
         useA11yMode: Boolean,
         accessibilityComponentEnabled: Boolean,
     ): EnableDecision {
-        if (!strictChannelAvailable) return EnableDecision.UNAVAILABLE_CHANNEL
         if (!useA11yMode) return EnableDecision.REQUIRE_A11Y_MODE
         return EnableDecision.ALLOW
     }
@@ -73,23 +70,20 @@ object AccessibilityGuardControlPolicy {
     }
 
     fun shouldAutoReenable(
-        strictChannelAvailable: Boolean,
         useA11yMode: Boolean,
         armed: Boolean,
         currentlyEnabled: Boolean,
         selfLockActive: Boolean = false,
-    ): Boolean = strictChannelAvailable &&
-        useA11yMode &&
+    ): Boolean = useA11yMode &&
         (armed || selfLockActive) &&
         !currentlyEnabled
 
     fun canSwitchAutomatorMode(
-        strictChannelAvailable: Boolean,
         targetUseA11yMode: Boolean,
         guardLockEndTime: Long,
         nowEpochMs: Long,
     ): Boolean {
-        if (!strictChannelAvailable || targetUseA11yMode) return true
+        if (targetUseA11yMode) return true
         return !isSelfLocked(guardLockEndTime, nowEpochMs)
     }
 }

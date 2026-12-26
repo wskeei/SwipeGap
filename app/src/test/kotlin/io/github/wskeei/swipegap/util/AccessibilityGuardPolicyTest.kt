@@ -101,7 +101,6 @@ class AccessibilityGuardPolicyTest {
             AccessibilityGuardPolicy.SessionMode.SUPPRESSED_TEMPORARY,
             AccessibilityGuardPolicy.sessionMode(
                 featureEnabled = true,
-                strictChannelAvailable = true,
                 useA11yMode = true,
                 a11yEnabled = false,
                 temporaryShutdownExpected = true,
@@ -112,7 +111,6 @@ class AccessibilityGuardPolicyTest {
             AccessibilityGuardPolicy.SessionMode.TRACK,
             AccessibilityGuardPolicy.sessionMode(
                 featureEnabled = true,
-                strictChannelAvailable = true,
                 useA11yMode = true,
                 a11yEnabled = false,
                 temporaryShutdownExpected = false,
@@ -122,7 +120,6 @@ class AccessibilityGuardPolicyTest {
         assertTrue(
             AccessibilityGuardPolicy.shouldGuard(
                 featureEnabled = true,
-                strictChannelAvailable = true,
                 useA11yMode = true,
                 a11yEnabled = false,
                 temporaryShutdownExpected = false,
@@ -133,7 +130,6 @@ class AccessibilityGuardPolicyTest {
             AccessibilityGuardPolicy.SessionMode.TRACK,
             AccessibilityGuardPolicy.sessionMode(
                 featureEnabled = true,
-                strictChannelAvailable = true,
                 useA11yMode = true,
                 a11yEnabled = false,
                 temporaryShutdownExpected = true,
@@ -144,7 +140,6 @@ class AccessibilityGuardPolicyTest {
             AccessibilityGuardPolicy.SessionMode.RESET,
             AccessibilityGuardPolicy.sessionMode(
                 featureEnabled = false,
-                strictChannelAvailable = true,
                 useA11yMode = true,
                 a11yEnabled = false,
                 temporaryShutdownExpected = false,
@@ -155,7 +150,6 @@ class AccessibilityGuardPolicyTest {
             AccessibilityGuardPolicy.SessionMode.RESET,
             AccessibilityGuardPolicy.sessionMode(
                 featureEnabled = true,
-                strictChannelAvailable = true,
                 useA11yMode = false,
                 a11yEnabled = false,
                 temporaryShutdownExpected = false,
@@ -170,7 +164,6 @@ class AccessibilityGuardPolicyTest {
             AccessibilityGuardPolicy.SessionMode.SUPPRESSED_TEMPORARY,
             AccessibilityGuardPolicy.sessionMode(
                 featureEnabled = true,
-                strictChannelAvailable = true,
                 useA11yMode = true,
                 a11yEnabled = true,
                 temporaryShutdownExpected = true,
@@ -180,37 +173,11 @@ class AccessibilityGuardPolicyTest {
     }
 
     @Test
-    fun strictChannelUnavailableDisablesTheGuard() {
-        assertEquals(
-            AccessibilityGuardPolicy.SessionMode.RESET,
-            AccessibilityGuardPolicy.sessionMode(
-                featureEnabled = true,
-                strictChannelAvailable = false,
-                useA11yMode = true,
-                a11yEnabled = false,
-                temporaryShutdownExpected = false,
-                currentAppBlocked = false,
-            ),
-        )
-        assertFalse(
-            AccessibilityGuardPolicy.shouldGuard(
-                featureEnabled = true,
-                strictChannelAvailable = false,
-                useA11yMode = true,
-                a11yEnabled = false,
-                temporaryShutdownExpected = false,
-                currentAppBlocked = false,
-            )
-        )
-    }
-
-    @Test
     fun recoveredAccessibilityPermissionResetsTheGuardSession() {
         assertEquals(
             AccessibilityGuardPolicy.SessionMode.RESET,
             AccessibilityGuardPolicy.sessionMode(
                 featureEnabled = true,
-                strictChannelAvailable = true,
                 useA11yMode = true,
                 a11yEnabled = true,
                 temporaryShutdownExpected = false,
@@ -220,7 +187,6 @@ class AccessibilityGuardPolicyTest {
         assertFalse(
             AccessibilityGuardPolicy.shouldGuard(
                 featureEnabled = true,
-                strictChannelAvailable = true,
                 useA11yMode = true,
                 a11yEnabled = true,
                 temporaryShutdownExpected = false,

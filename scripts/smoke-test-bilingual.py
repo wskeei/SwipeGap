@@ -186,7 +186,7 @@ def device(args):
         tap(locate(zh(review, month)), month)
         tap(locate(zh(month, home), selected=month, tab_ids={home: TAB_IDS["首页"]}), home)
 
-        # Both test APKs are clean installations. The card deliberately replaces
+        # The test APK starts with a clean installation. The card deliberately replaces
         # the visible texts with a localized TalkBack summary in its semantics.
         summary = re.sub(r"%[123]\$d", "0", tr["home_overview_briefing_a11y_summary"])
         summary += " " + tr["home_overview_briefing_empty_hint"]

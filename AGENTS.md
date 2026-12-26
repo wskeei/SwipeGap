@@ -58,8 +58,7 @@ SwipeGap 是基于上游 GKD 的非官方 Android fork。项目保留选择器�
 
 - Gradle 构建和 GitHub Actions 使用 JDK 21；应用编译为 Java/JVM 11 bytecode。
 - `applicationId` 为 `io.github.wskeei.swipegap`；`minSdk=26`，`compileSdk/targetSdk=37`。
-- Android 有 `gkd` 与 `play` 两个 product flavor。共享代码至少要保证两者可编译；
-  严格无障碍能力可能只在 `gkd` 生效，不能用 `gkd` 的假设破坏 `play`。
+- Android 只保留 debug 和 release。GitHub Releases 仅分发一个正式 APK，守护按运行模式和实际权限判断。
 - 依赖版本集中在 `gradle/libs.versions.toml`。不要在源码、workflow 或文档中再硬编码
   一套版本；新增或升级依赖前说明必要性、许可证、APK/构建影响和安全影响。
 - 默认由 GitHub Actions 执行编译、测试与 Lint。本地 JDK 21 + Android SDK 用于按需调试。
@@ -71,13 +70,13 @@ SwipeGap 是基于上游 GKD 的非官方 Android fork。项目保留选择器�
 # 检查本机 JDK 21 / Android SDK 状态
 bash scripts/verify-local.sh --doctor
 
-# 开发迭代期间快速验证（启用 Gradle 配置缓存，git diff --check + 单元测试 + gkd/play debug 编译）
+# 开发迭代期间快速验证（启用 Gradle 配置缓存，git diff --check + 单元测试 + debug 编译）
 bash scripts/verify-local.sh --fast
 
 # 运行任意定向 Gradle 任务（可附加 --offline）
-bash scripts/verify-local.sh --gradlew :app:testGkdDebugUnitTest
+bash scripts/verify-local.sh --gradlew :app:testDebugUnitTest
 
-# 可选：本地复现 CI quality 和四种 APK 构建
+# 可选：本地复现 CI quality 和两种 APK 构建
 bash scripts/verify-local.sh --full
 # 若本机已安装 Android emulator 与 cmdline-tools，可附加 --smoke 运行 API 35 release 冒烟测试
 ```
@@ -91,16 +90,13 @@ bash scripts/test-generate-update-manifest.sh
 bash scripts/generate-security-dependency-report.sh
 ./gradlew \
   :selector:jvmTest \
-  :app:testGkdDebugUnitTest \
-  :app:lintGkdDebug \
-  :app:lintPlayDebug
+  :app:testDebugUnitTest \
+  :app:lintDebug
 python3 scripts/verify-security-dependency-report.py \
   --report build/reports/security-dependencies.txt
 ./gradlew \
-  :app:assembleGkdDebug \
-  :app:assemblePlayDebug \
-  :app:assembleGkdRelease \
-  :app:assemblePlayRelease
+  :app:assembleDebug \
+  :app:assembleRelease
 ```
 
 本地执行 `git diff --check`，提交前执行 `git diff --cached --check` 并检查暂存文件和敏感信息。
@@ -145,7 +141,7 @@ python3 scripts/verify-security-dependency-report.py \
    “距离上一次”。活动理由从记录读取，不能在 Overlay 维护另一个可编辑副本。
 7. 含倒计时和申请理由的悬浮条必须继续使用 `FLAG_SECURE`。截图/录屏结果受 Android/OEM
    影响，只能在真机验证，不能承诺恢复被遮挡的第三方像素。
-8. 无障碍守护仅在适用的 `gkd`/A11y 场景启用，但用户可在无障碍服务关闭时开启守护。
+8. 无障碍守护仅在 A11y 模式启用，但用户可在无障碍服务关闭时开启守护。
    生产提醒累计时间固定为 `[15, 25, 30, 33, 35, 36]` 分钟；不要把调试秒级配置带入
    release，也不要改成 FCM、WorkManager、exact alarm 或 full-screen notification。
 9. 首页无障碍开关是单向保护：开启/修复可从应用触发，关闭只能引导到系统设置，禁止
@@ -198,7 +194,7 @@ python3 scripts/verify-security-dependency-report.py \
 - 无障碍、通知、前台/后台 Service、Overlay、`FLAG_SECURE`、Shizuku、系统导航、Doze、
   OEM 行为：真实 Android 设备验证；JVM 测试不能替代。
 - 运行时相关变更至少回归使用申请、应用拦截、Self Control/选择器拦截、URL 拦截、锁定、
-  自动重开和无障碍守护中受影响的链路，并检查 `gkd`/`play` flavor 边界。
+  自动重开和无障碍守护中受影响的链路，并检查 A11y 与 Automation 模式边界。
 
 测试失败先找根因；不要删除测试、放宽断言、吞异常或给生产逻辑加无条件 bypass。
 如果环境没有设备，明确写“未执行真机验证”，不要声称功能在真机通过。
@@ -212,7 +208,7 @@ python3 scripts/verify-security-dependency-report.py \
 - 除非用户或任务明确授权远端操作，不自行 push、创建 PR、合并或发布。远端流程在范围内
   时，禁止直接推送或强推 `main`；通过 PR 合并。
 - 使用 `codex/**`、`feat/**`、`fix/**` 或 `chore/**` 分支。获授权后直接推送，按最新 SHA
-  跟踪 CI。功能分支按变更范围运行 quality 和四种 APK 构建，PR、main 和手动运行保留模拟器冒烟。
+  跟踪 CI。功能分支按范围运行 quality 和 release 候选构建，PR、main 和手动运行保留双语模拟器冒烟。debug APK 由 Nightly 或手动按需构建。
   可异步交接运行链接和状态。失败时读日志、修复并重新推送，最新提交的适用检查通过后再提 PR。
 - PR 描述要写明目的、影响范围、明确未改内容、验证命令、Actions 链接、真机证据和未验证项。
 - PR 必须等待 `quality`、`build`、`dependency-review` 以及 CodeQL 的适用检查完成。失败
@@ -249,7 +245,7 @@ gh pr view <number> --json state,mergeStateStatus,statusCheckRollup,url
 4. 发布 PR 通过 CI 并合并，确认合并后 `main` CI 绿色，再在该合并提交创建 annotated
    `vX.Y.Z` tag；运行带 `--tag` 的验证后推送 tag。新公开 `alpha`、`beta`、`rc` 版本被禁止，
    日常测试使用 Nightly Artifact。
-5. 标签触发 `.github/workflows/release.yml`。它负责测试、Lint、release 编译、签名、验签、
+5. 标签触发 `.github/workflows/release.yml`。它只复用同一提交成功的 main CI 候选，未命中时执行测试、Lint 和 release 编译。随后完成签名、验签、
    `swipegap-update.json`、`SHA256SUMS.txt`、provenance attestation 和 Draft Release。
 6. 下载 Draft 资产，核对版本、包名、大小、SHA-256、签名/证书和 attestation；按
    [`docs/testing/release-smoke-checklist.md`](docs/testing/release-smoke-checklist.md) 记录发布后
@@ -276,7 +272,7 @@ Room migration、Manifest/权限、两种运行模式和全部数字自律链路
 - Overlay 失败或重复启动是否仍错误写入成功状态、冷却或历史事件。
 - 是否存在绕过锁定、每日关闭额度、自动重开或首页单向无障碍保护的入口。
 - Room 升级是否缺 migration/schema/test，或可能清空、错配用户数据。
-- `gkd` 专属能力是否破坏 `play` 编译或运行。
+- 直装更新权限、无障碍声明及 debug 和 release 编译是否正常。
 - Coroutine 生命周期、事件去重和配置保存后重算是否引入竞态或遗漏。
 - 图表/倒计时是否缺少文字替代，敏感 Overlay 是否丢失 `FLAG_SECURE`。
 - 日志、测试数据、通知、更新清单或 Release 资产是否泄露敏感信息或绕过供应链检查。

@@ -13,7 +13,14 @@ def scopes(paths):
         shared = path in {b'.github/ci/scope.py', b'.github/workflows/changes.yml',
                           b'.github/ci/test_scope.py'}
         website |= site or shared
-        android |= not site
+        docs = (path in {b'README.md', b'README.en.md', b'README_DEV.md', b'AGENTS.md',
+                         b'CONTRIBUTING.md', b'CODE_OF_CONDUCT.md', b'GOVERNANCE.md',
+                         b'SUPPORT.md', b'SUPPORT.en.md', b'SECURITY.md', b'PRIVACY.md',
+                         b'PRIVACY.en.md', b'UPSTREAM.md', b'CHANGELOG.md'}
+                or (path.startswith(b'docs/') and
+                    path.lower().endswith((b'.md', b'.png', b'.jpg', b'.jpeg', b'.webp',
+                                           b'.gif', b'.svg', b'.pdf'))))
+        android |= not (site or docs)
         actions |= path.startswith((b'.github/workflows/', b'.github/actions/'))
     return android, website, actions or android
 
@@ -28,6 +35,11 @@ def identify(event, event_name, head):
     else:
         base = event['before']
         sep = '..'
+        if base == '0' * 40 and event.get('created') and event.get('ref') != 'refs/heads/main':
+            base = subprocess.check_output(
+                ['git', 'rev-parse', 'refs/remotes/origin/main'], text=True
+            ).strip()
+            sep = '...'
     if not all(re.fullmatch('[a-f0-9]{40}', x) and x != '0' * 40 for x in (base, head)):
         return True, True, True
     paths = subprocess.check_output(

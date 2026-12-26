@@ -32,7 +32,7 @@
 | review alignment | requestedAt 与 lastUsageEndedAt 不同 | `DigitalSelfDisciplineReviewPolicyTest` | 复盘使用冻结 `requestGapMs`，不再用相邻 requestedAt 配对 | 同上 |
 | privacy | selector/url/reason/node text 作为输入 | `InterceptionSourcePresentationTest`、事件实体契约测试 | 持久化和语义不含敏感文本或 URL | 同上 |
 | Room compatibility | schema 32 → 33 新列 | `scripts/tests/test_room_schema_33.py`、Room processor | 仅新增可空/默认字段，32 不变，无 destructive migration | 同上 |
-| flavor parity | gkd/play 共享源码 | CI `:app:lintGkdDebug :app:lintPlayDebug`、双 flavor assemble | 两 flavor 编译/Lint 通过 | 同上 |
+| 构建检查 | 共享源码 | CI `:app:lintDebug :app:assembleRelease`、Nightly `:app:assembleDebug` | 编译与 Lint 通过 | 同上 |
 
 ## 分析与复盘回归
 

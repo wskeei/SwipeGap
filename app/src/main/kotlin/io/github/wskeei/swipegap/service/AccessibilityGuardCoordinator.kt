@@ -22,7 +22,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import io.github.wskeei.swipegap.META
 import io.github.wskeei.swipegap.app
 import io.github.wskeei.swipegap.permission.canDrawOverlaysState
 import io.github.wskeei.swipegap.permission.notificationState
@@ -321,7 +320,6 @@ class AccessibilityGuardCoordinator(
 
         val mode = AccessibilityGuardPolicy.sessionMode(
             featureEnabled = store.accessibilityGuardEnabled,
-            strictChannelAvailable = META.isGkdChannel,
             useA11yMode = store.useA11y,
             a11yEnabled = a11yEnabled,
             temporaryShutdownExpected = sessionBefore.temporaryShutdownExpected,
@@ -489,7 +487,6 @@ class AccessibilityGuardCoordinator(
         val currentSession = sessionStateFlow.value
         val mode = AccessibilityGuardPolicy.sessionMode(
             featureEnabled = store.accessibilityGuardEnabled,
-            strictChannelAvailable = META.isGkdChannel,
             useA11yMode = store.useA11y,
             a11yEnabled = a11yServiceEnabledFlow.value,
             temporaryShutdownExpected = currentSession.temporaryShutdownExpected,

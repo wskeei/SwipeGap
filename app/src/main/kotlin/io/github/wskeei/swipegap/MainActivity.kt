@@ -401,7 +401,7 @@ class MainActivity : ComponentActivity() {
                         ShizukuErrorDialog(mainVm.shizukuErrorFlow)
                         AuthDialog(mainVm.authReasonFlow)
                         BuildDialog(mainVm.dialogFlow)
-                        mainVm.updateStatus?.UpgradeDialog()
+                        mainVm.updateStatus.UpgradeDialog()
                         SubsSheet(mainVm, mainVm.sheetSubsIdFlow)
                         mainVm.inputSubsLinkOption.ContentDialog()
                         mainVm.ruleGroupState.Render()
@@ -424,7 +424,7 @@ class MainActivity : ComponentActivity() {
         LogUtils.d()
         activityVisibleCountFlow.update { it + 1 }
         AccessibilityGuardRuntime.onAppVisible()
-        if (META.isGkdChannel && storeFlow.value.accessibilityGuardEnabled &&
+        if (storeFlow.value.accessibilityGuardEnabled &&
             !canDrawOverlaysState.updateAndGet()
         ) {
             toast(localizedCoreText(R.string.i18n_core_accessibility_guard_needs_permission_to_display_over_other_apps))

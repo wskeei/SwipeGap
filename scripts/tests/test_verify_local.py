@@ -48,12 +48,11 @@ class VerifyLocalScriptTest(unittest.TestCase):
             "git diff --check",
             "--configuration-cache",
             ":selector:jvmTest",
-            ":app:testGkdDebugUnitTest",
-            ":app:assembleGkdDebug",
-            ":app:assemblePlayDebug",
+            ":app:testDebugUnitTest",
+            ":app:assembleDebug",
         ):
             self.assertIn(token, result.stdout)
-        self.assertNotIn(":app:assembleGkdRelease", result.stdout)
+        self.assertNotIn(":app:assembleRelease", result.stdout)
 
     def test_quality_mode_dry_run_matches_ci_quality_steps(self):
         result = self._run("--quality", "--dry-run")
@@ -64,25 +63,21 @@ class VerifyLocalScriptTest(unittest.TestCase):
             "scripts/test-generate-update-manifest.sh",
             "scripts/generate-security-dependency-report.sh",
             ":selector:jvmTest",
-            ":app:testGkdDebugUnitTest",
-            ":app:lintGkdDebug",
-            ":app:lintPlayDebug",
+            ":app:testDebugUnitTest",
+            ":app:lintDebug",
             "scripts/verify-security-dependency-report.py",
         ):
             self.assertIn(token, result.stdout)
 
-    def test_full_mode_dry_run_covers_quality_and_all_four_variants(self):
+    def test_full_mode_dry_run_covers_quality_and_both_build_types(self):
         result = self._run("--full", "--dry-run")
         self.assertEqual(result.returncode, 0, msg=result.stderr)
         for token in (
             "git diff --check",
             "scripts/generate-security-dependency-report.sh",
-            ":app:lintGkdDebug",
-            ":app:lintPlayDebug",
-            ":app:assembleGkdDebug",
-            ":app:assemblePlayDebug",
-            ":app:assembleGkdRelease",
-            ":app:assemblePlayRelease",
+            ":app:lintDebug",
+            ":app:assembleDebug",
+            ":app:assembleRelease",
         ):
             self.assertIn(token, result.stdout)
         self.assertNotIn("run-release-apk-smoke-emulator.sh", result.stdout)
@@ -91,9 +86,9 @@ class VerifyLocalScriptTest(unittest.TestCase):
         result = self._run("--full", "--smoke", "--offline", "--dry-run")
         self.assertEqual(result.returncode, 0, msg=result.stderr)
         self.assertIn("--offline", result.stdout)
+        self.assertIn("SWIPEGAP_BILINGUAL_SMOKE=1", result.stdout)
         self.assertIn("scripts/run-release-apk-smoke-emulator.sh", result.stdout)
-        self.assertIn("app/build/outputs/apk/gkd/release/app-gkd-release.apk", result.stdout)
-        self.assertIn("app/build/outputs/apk/play/release/app-play-release.apk", result.stdout)
+        self.assertIn("app/build/outputs/apk/release/app-release.apk", result.stdout)
 
     def test_gradlew_passthrough_dry_run(self):
         result = self._run("--offline", "--dry-run", "--gradlew", ":selector:jvmTest")
@@ -110,7 +105,7 @@ class VerifyLocalScriptTest(unittest.TestCase):
 
             result = self._run("--full", "--dry-run", env={**os.environ, "JAVA_HOME": directory})
             self.assertEqual(result.returncode, 0, msg=result.stderr)
-            self.assertIn(":app:assemblePlayRelease", result.stdout)
+            self.assertIn(":app:assembleRelease", result.stdout)
             self.assertFalse((jdk / "probed").exists())
 
     def test_doctor_uses_explicit_java_21_and_android_sdk(self):

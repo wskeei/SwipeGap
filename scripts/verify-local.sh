@@ -21,9 +21,9 @@ Run local verification and builds without waiting on GitHub Actions during devel
 Optional for debugging. Push a development branch to run CI on GitHub Actions.
 
 Modes:
-  --mode fast       (default) git diff --check + unit tests + GKD/Play debug builds with configuration cache
+  --mode fast       (default) git diff --check + unit tests + debug build with configuration cache
   --mode quality    CI quality parity: Python/shell contract tests, security floor audit, unit tests, lint
-  --mode build      Build all 4 APK variants (gkd/play x debug/release)
+  --mode build      Build debug and release APKs
   --mode full       Full local check: git diff --check + quality + build
 
 Shorthand flags:
@@ -338,9 +338,8 @@ run_fast() {
   run_diff_check
   run_gradlew --configuration-cache \
     :selector:jvmTest \
-    :app:testGkdDebugUnitTest \
-    :app:assembleGkdDebug \
-    :app:assemblePlayDebug
+    :app:testDebugUnitTest \
+    :app:assembleDebug
 }
 
 run_quality() {
@@ -351,31 +350,27 @@ run_quality() {
     echo "Note: scripts/generate-security-dependency-report.sh runs Gradle without --offline."
   fi
   run_cmd bash scripts/generate-security-dependency-report.sh
-  run_gradlew \
+  run_gradlew --configuration-cache \
     :selector:jvmTest \
-    :app:testGkdDebugUnitTest \
-    :app:lintGkdDebug \
-    :app:lintPlayDebug
+    :app:testDebugUnitTest \
+    :app:lintDebug
   run_cmd python3 scripts/verify-security-dependency-report.py \
     --report build/reports/security-dependencies.txt
 }
 
 run_build() {
-  run_gradlew \
-    :app:assembleGkdDebug \
-    :app:assemblePlayDebug \
-    :app:assembleGkdRelease \
-    :app:assemblePlayRelease
+  run_gradlew --configuration-cache \
+    :app:assembleDebug \
+    :app:assembleRelease
 }
 
 run_smoke() {
   if [[ "$SMOKE" != "true" ]]; then
     return 0
   fi
-  run_cmd bash scripts/run-release-apk-smoke-emulator.sh \
+  run_cmd env SWIPEGAP_BILINGUAL_SMOKE=1 bash scripts/run-release-apk-smoke-emulator.sh \
     --api 35 \
-    --apk app/build/outputs/apk/gkd/release/app-gkd-release.apk \
-    --apk app/build/outputs/apk/play/release/app-play-release.apk
+    --apk app/build/outputs/apk/release/app-release.apk
 }
 
 cd "$REPO_ROOT"
