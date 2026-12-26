@@ -5,19 +5,23 @@ All notable SwipeGap changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [26.1226.1] - 2026-12-26
+
 ### 中文
 
-- 修复首页时间胶片中由订阅规则触发的拦截与规则申请记录显示为“未知应用”的问题：还原对应被拦截应用图标与名称，并在描述中标明触发拦截的规则名称。
-- 正式版本号改用北京时间日期版规则 `YY.MMDD.R`；保留历史版本与 Android 安装序号连续递增，内部构建不占版本序号。
+**从 3.x 直接升级：**旧版「规则保护」的订阅全屏拦截开关不再生效。旧配置和历史记录保留，但不会自动转换。若要对订阅规则启用临时使用申请，请在「规则保护」中手动配置；临时放行仅影响获批的规则组。
 
+- 修复首页时间胶片中由订阅规则触发的拦截与规则申请记录显示为“未知应用”的问题：还原对应被拦截应用图标与名称，并在描述中标明触发拦截的规则名称。
+- 正式版本号改用北京时间日期版规则 `YY.MMDD.R`（本版起可从 4.x 同签名覆盖安装）；保留历史版本与 Android 安装序号连续递增，内部构建不占版本序号。
 - 统一睡眠、专注、应用、网址与使用申请的决策优先级，增加可选的脱敏决策回放。跳过无有效规则的部分查询，拆分长页面，优化历史滚动与庆祝动画，并加入启动和滚动预编译配置。
 - 统一为 GitHub 直装版，移除 Play 专用界面和无障碍守护的渠道限制。继续检查用户授权、运行模式、权限和锁定状态。
 
 ### English
 
-- Fixed subscription-rule interceptions and rule requests appearing as "Unknown app" in the Home time filmstrip: now resolves the targeted app icon and name and describes which rule triggered the block.
-- Adopt Beijing-time CalVer `YY.MMDD.R` for future formal releases, preserving historical tags and monotonically increasing Android version codes; internal builds do not consume release numbers.
+**Upgrading directly from 3.x:** The old full-screen subscription block in Rule Protection no longer applies. Existing settings and history are retained but are not converted. To enable temporary requests for subscription rules, configure them in Rule Protection; a grant applies only to the approved rule group.
 
+- Fixed subscription-rule interceptions and rule requests appearing as "Unknown app" in the Home time filmstrip: now resolves the targeted app icon and name and describes which rule triggered the block.
+- Adopted Beijing-time CalVer `YY.MMDD.R` for formal releases (installs directly over existing 4.x builds with the same signing key), preserving historical tags and monotonically increasing Android version codes; internal builds do not consume release numbers.
 - Unified intervention priority and added opt-in decision replay. Skipped inactive browser queries, split large pages, deferred history and animation work, and added a startup and scrolling Baseline Profile.
 - Consolidated distribution into a single GitHub APK. Removed Play-specific UI and the distribution check for Accessibility Guard. Consent, runtime mode, permission and lock checks remain in place.
 
@@ -610,7 +614,8 @@ since that base rather than repeating upstream release notes.
   when the required service permission is disabled.
 - Added screenshot protection for the usage reason overlay.
 
-[Unreleased]: https://github.com/wskeei/SwipeGap/compare/v4.2.3...HEAD
+[Unreleased]: https://github.com/wskeei/SwipeGap/compare/v26.1226.1...HEAD
+[26.1226.1]: https://github.com/wskeei/SwipeGap/compare/v4.2.3...v26.1226.1
 [4.2.3]: https://github.com/wskeei/SwipeGap/compare/v4.2.2...v4.2.3
 [4.2.2]: https://github.com/wskeei/SwipeGap/compare/v4.2.1...v4.2.2
 [4.2.1]: https://github.com/wskeei/SwipeGap/compare/v4.2.0...v4.2.1
