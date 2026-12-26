@@ -1,5 +1,8 @@
 package io.github.wskeei.swipegap.ui
 
+import io.github.wskeei.swipegap.util.UsageGuardIntentReminderPolicy
+import io.github.wskeei.swipegap.util.UsageGuardIntentReminderPolicy.ReminderConfig
+import io.github.wskeei.swipegap.store.intentReminder
 import io.github.wskeei.swipegap.util.UsageGuardRequestWindowPolicy
 import io.github.wskeei.swipegap.util.UsageGuardRequestWindowPolicy.AllowedRequestWindow
 import io.github.wskeei.swipegap.util.UsageGuardRequestWindowPolicy.WINDOW_MODE_ALWAYS_BLOCK
@@ -136,6 +139,23 @@ class UsageGuardVm : BaseViewModel() {
         }
         storeFlow.update { it.copy(usageGuardDefaultGrantMode = grantMode) }
         profiles.deleteUnusedProfiles(grantMode)
+    }
+
+    fun updateIntentReminderConfig(next: ReminderConfig) = mutate(allowGlobalLock = true) { now ->
+        val end = DbSet.usageGuardLockDao.getLockNow()?.takeIf { it.isLocked }?.lockEndTime ?: 0L
+        val locked = UsageGuardLockPolicy.canModifyGlobalConfig(end, now) != LockCheckResult.Allowed
+        val config = next.normalized()
+        if (!canSaveReminder(storeFlow.value.intentReminder, config, locked)) return@mutate blocked()
+        storeFlow.update {
+            it.copy(
+                usageGuardIntentReminderMode = config.mode,
+                usageGuardIntentReminderIntervalMinutes = config.intervalMinutes,
+                usageGuardIntentReminderStyle = config.style,
+                usageGuardIntentReminderOnReturn = config.remindOnReturn,
+                usageGuardIntentReminderAutoDismissSeconds = config.autoDismissSeconds,
+            )
+        }
+        toast(pagesText(R.string.intent_reminder_saved))
     }
 
     fun updateMinReasonLength(minLength: Int) = mutate {
@@ -375,6 +395,9 @@ class UsageGuardVm : BaseViewModel() {
     }
 
     companion object {
+        internal fun canSaveReminder(old: ReminderConfig, next: ReminderConfig, locked: Boolean) =
+            !locked || !UsageGuardIntentReminderPolicy.isConfigRelaxation(old, next.normalized())
+
         val presetTags = listOf("联系工作", "回复消息", "查资料", "支付", "其他")
 
         // Unknown persisted modes inherit defaults just like FOLLOW_DEFAULT.

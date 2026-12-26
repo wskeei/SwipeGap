@@ -5,6 +5,14 @@ All notable SwipeGap changes are documented here. The format follows
 
 ## [Unreleased]
 
+### 中文
+
+- 使用申请新增意图提醒。默认按申请时长展开横幅，可改为固定间隔、居中确认卡或关闭。普通模式可在切回时提醒，支持直接提前结束。
+
+### English
+
+- Usage requests now show the original reason in a timed banner by default. Choose fixed intervals, a confirmation card or Off. Normal mode can also remind you on return. Both styles let you finish early.
+
 ## [26.1226.1] - 2026-12-26
 
 ### 中文

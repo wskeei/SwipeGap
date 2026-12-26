@@ -52,7 +52,9 @@ class UsageGuardCountdownOverlayCaptureController {
         isTerminal = true
     }
 
-    fun snapshotForHide(): UsageGuardCountdownOverlaySession? {
+    fun snapshotForHide(): UsageGuardCountdownOverlaySession? = mountedSession()
+
+    fun mountedSession(): UsageGuardCountdownOverlaySession? {
         if (isTerminal || !isMounted) return null
         return currentSession
     }

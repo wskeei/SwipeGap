@@ -60,7 +60,9 @@ Without the necessary permission, a feature should show its limitation or fail s
 
 ## Screenshots and secure windows
 
-The countdown pill is a secure window that protects the countdown and request reason. You can hide it for ten seconds from Usage Control: this only removes the pill, does not pause the session or change the record, and attempts to restore it afterward. Capture protection depends on each window's flags and Android/OEM behavior; do not assume every overlay or underlying app can be captured or hidden. Protected apps may appear blank or black or refuse capture altogether.
+Intent reminders show the current request's labels, reason and remaining time above the active app by default; people nearby may see them. You can turn them off in the usage request policy. Reminders reuse the original request record and countdown window, and reminder deduplication state is held only in process memory.
+
+The countdown pill, including intent reminders, uses `FLAG_SECURE` to protect the countdown and request reason. You can hide it for ten seconds from Usage Control: this only removes the pill, does not pause the session or change the record, and attempts to restore it afterward. Capture protection depends on each window's flags and Android/OEM behavior; do not assume every overlay or underlying app can be captured or hidden. Protected apps may appear blank or black or refuse capture altogether.
 
 ## Control and retention
 
