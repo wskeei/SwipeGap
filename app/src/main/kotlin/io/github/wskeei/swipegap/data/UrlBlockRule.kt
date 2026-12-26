@@ -41,6 +41,9 @@ data class UrlBlockRule(
     @ColumnInfo(name = "lock_end_time", defaultValue = "0") val lockEndTime: Long = 0,
 ) {
     companion object {
+        internal fun normalize(value: String) =
+            value.lowercase().removePrefix("http://").removePrefix("https://").removePrefix("www.")
+
         const val MATCH_TYPE_DOMAIN = 0  // 域名匹配
         const val MATCH_TYPE_PREFIX = 1  // 前缀匹配
         const val DEFAULT_REDIRECT_URL = "https://www.google.com"
@@ -57,8 +60,8 @@ data class UrlBlockRule(
      */
     fun matches(url: String): Boolean {
         if (!enabled) return false
-        val normalizedUrl = url.lowercase().removePrefix("http://").removePrefix("https://").removePrefix("www.")
-        val normalizedPattern = pattern.lowercase().removePrefix("http://").removePrefix("https://").removePrefix("www.")
+        val normalizedUrl = normalize(url)
+        val normalizedPattern = normalize(pattern)
 
         return when (matchType) {
             MATCH_TYPE_DOMAIN -> {

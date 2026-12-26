@@ -1050,4 +1050,20 @@
     <string name="app_blocker_group_shared_label">共享累计计时</string>
     <string name="app_blocker_edit_rule_hint">点击规则可编辑时长与时段</string>
     <string name="focus_enter_sleep_mode">睡眠模式</string>
+    <string name="intent_reminder_title">意图提醒</string>
+    <string name="intent_reminder_saved">已保存意图提醒设置</string>
+    <string name="intent_reminder_off">关闭</string>
+    <string name="intent_reminder_smart">智能节点</string>
+    <string name="intent_reminder_interval">固定间隔</string>
+    <string name="intent_reminder_every">每 %1$d 分钟</string>
+    <string name="intent_reminder_seconds">%1$d 秒</string>
+    <string name="intent_reminder_banner">轻浮横幅</string>
+    <string name="intent_reminder_card">居中确认卡</string>
+    <string name="intent_reminder_collapse">自动收起</string>
+    <string name="intent_reminder_return">普通模式下，离开至少 30 秒后切回时提醒</string>
+    <string name="intent_reminder_smart_hint">3 分钟内不提醒。较短申请在过半时提醒，10 分钟起增加临近结束提醒，30 分钟起改为分三次提醒。</string>
+    <string name="intent_reminder_off_hint">只显示倒计时胶囊，点按可查看理由。</string>
+    <string name="intent_reminder_interval_hint">从授权开始按固定间隔提醒，最后 45 秒不提醒。</string>
+    <string name="intent_reminder_card_hint">确认卡会保留到你选择继续或提前结束，或授权到期。</string>
+    <string name="intent_reminder_example">示例 · 查一下明天的列车时刻</string>
 </resources>

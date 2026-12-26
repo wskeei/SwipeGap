@@ -1053,4 +1053,20 @@
     <string name="app_blocker_group_shared_label">Shared timer</string>
     <string name="app_blocker_edit_rule_hint">Tap any rule to edit schedule or duration</string>
     <string name="focus_enter_sleep_mode">Sleep mode</string>
+    <string name="intent_reminder_title">Intent reminders</string>
+    <string name="intent_reminder_saved">Intent reminders saved</string>
+    <string name="intent_reminder_off">Off</string>
+    <string name="intent_reminder_smart">Smart</string>
+    <string name="intent_reminder_interval">Interval</string>
+    <string name="intent_reminder_every">Every %1$d min</string>
+    <string name="intent_reminder_seconds">%1$d s</string>
+    <string name="intent_reminder_banner">Banner</string>
+    <string name="intent_reminder_card">Confirmation card</string>
+    <string name="intent_reminder_collapse">Auto-collapse</string>
+    <string name="intent_reminder_return">In normal mode, remind me when I return after at least 30 seconds</string>
+    <string name="intent_reminder_smart_hint">No scheduled reminders for up to 3 minutes. Longer sessions get a halfway reminder, plus one near the end from 10 minutes. Sessions of 30 minutes or more get three reminders.</string>
+    <string name="intent_reminder_off_hint">Only show the countdown pill. Tap it to review your reason.</string>
+    <string name="intent_reminder_interval_hint">Repeat from the start of the grant. No reminders in the last 45 seconds.</string>
+    <string name="intent_reminder_card_hint">The card stays until you continue, end early, or the grant expires.</string>
+    <string name="intent_reminder_example">Example · Check tomorrow’s train times</string>
 </resources>

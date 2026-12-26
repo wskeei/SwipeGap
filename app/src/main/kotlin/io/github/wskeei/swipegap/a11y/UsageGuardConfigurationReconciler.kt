@@ -1,5 +1,7 @@
 package io.github.wskeei.swipegap.a11y
 
+import io.github.wskeei.swipegap.util.UsageGuardIntentReminderPolicy.ReminderConfig
+import io.github.wskeei.swipegap.store.intentReminder
 import io.github.wskeei.swipegap.util.UsageGuardRequestWindowPolicy
 import io.github.wskeei.swipegap.data.UsageGuardAppProfile
 import io.github.wskeei.swipegap.store.SettingsStore
@@ -14,6 +16,7 @@ internal data class UsageGuardRuntimeConfiguration(
     val scopeMode: Int,
     val defaultGrantMode: Int,
     val profiles: List<AppProfile>,
+    val intentReminder: ReminderConfig = ReminderConfig(),
     val defaultDailyMaxRequests: Int? = null,
     val defaultDailyMaxMinutes: Int? = null,
     val defaultAllowedRequestWindows: List<UsageGuardRequestWindowPolicy.AllowedRequestWindow> = emptyList(),
@@ -35,6 +38,7 @@ internal data class UsageGuardRuntimeConfiguration(
             profiles: List<UsageGuardAppProfile>,
         ): UsageGuardRuntimeConfiguration {
             return UsageGuardRuntimeConfiguration(
+                intentReminder = settings.intentReminder,
                 enabled = settings.usageGuardEnabled,
                 scopeMode = settings.usageGuardScopeMode,
                 defaultGrantMode = settings.usageGuardDefaultGrantMode,

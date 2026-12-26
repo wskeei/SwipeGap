@@ -4,6 +4,7 @@ import io.github.wskeei.swipegap.data.AppBlockerWindowOverride
 import io.github.wskeei.swipegap.data.AppGroup
 import io.github.wskeei.swipegap.data.BlockTimeRule
 import io.github.wskeei.swipegap.data.parseTimeOrNull
+import io.github.wskeei.swipegap.policy.matchesWeeklyWindow
 import java.time.LocalDateTime
 import java.time.ZoneId
 
@@ -41,26 +42,77 @@ sealed interface AppBlockerDecision {
 
 /** Pure, deterministic application blocker decision logic. */
 object AppBlockerDecisionPolicy {
+    internal class Candidate(val rule: BlockTimeRule) {
+        private val start = parseTimeOrNull(rule.startTime)?.let { it.hour * 60 + it.minute } ?: -1
+        private val end = parseTimeOrNull(rule.endTime)?.let { it.hour * 60 + it.minute } ?: -1
+        private val days = rule.getDaysOfWeekList()
+        val valid = start >= 0 && end >= 0 && hasValidDays(rule.daysOfWeek)
+
+        fun blocks(now: LocalDateTime) = valid && matchesWeeklyWindow(
+            now.dayOfWeek.value, now.hour * 60 + now.minute,
+            start, end, days, rule.isAllowMode,
+        )
+    }
+
+    data class Plan(val rules: List<BlockTimeRule>, val groups: List<AppGroup>) {
+        internal class Targets(val groups: List<AppGroup>, val candidates: List<Candidate>)
+
+        private val targets: Map<String, Targets>
+
+        init {
+            class Builder {
+                val groups = mutableListOf<AppGroup>()
+                val candidates = mutableListOf<Candidate>()
+            }
+
+            val builders = mutableMapOf<String, Builder>()
+            val packages = mutableMapOf<String, MutableSet<String>>()
+            for (group in groups) {
+                for (pkg in group.getAppList().distinct()) {
+                    builders.getOrPut(pkg, ::Builder).groups.add(group)
+                    if (group.enabled) packages.getOrPut(group.id.toString()) { mutableSetOf() }.add(pkg)
+                }
+            }
+            // Direct rules precede group rules. Preserve DAO order within both tiers.
+            for (rule in rules) {
+                if (rule.targetType == BlockTimeRule.TARGET_TYPE_APP) {
+                    builders.getOrPut(rule.targetId, ::Builder).candidates.add(Candidate(rule))
+                }
+            }
+            for (rule in rules) {
+                if (rule.targetType != BlockTimeRule.TARGET_TYPE_GROUP) continue
+                val members = packages[rule.targetId] ?: continue
+                val candidate = Candidate(rule)
+                for (pkg in members) builders.getValue(pkg).candidates.add(candidate)
+            }
+            targets = builders.mapValues { (_, value) -> Targets(value.groups, value.candidates) }
+        }
+
+        internal fun targetsFor(pkg: String) = targets[pkg]
+    }
+
     data class Snapshot(
-        val rules: List<BlockTimeRule> = emptyList(),
-        val groups: List<AppGroup> = emptyList(),
+        val plan: Plan,
         val usageByWindowKey: Map<String, Long> = emptyMap(),
         val windowOverrides: List<AppBlockerWindowOverride> = emptyList(),
     ) {
-        // Built on the existing IO collector and published with the same snapshot.
-        private val groupsByPackage = buildMap<String, MutableList<AppGroup>> {
-            for (group in groups) {
-                for (pkg in group.getAppList().distinct()) {
-                    getOrPut(pkg) { mutableListOf() }.add(group)
-                }
-            }
-        }
-        private val appRules = rules.filter { it.targetType == BlockTimeRule.TARGET_TYPE_APP }
-            .groupBy { it.targetId }
-        internal val groupRules = rules.filter { it.targetType == BlockTimeRule.TARGET_TYPE_GROUP }
+        constructor(
+            rules: List<BlockTimeRule> = emptyList(),
+            groups: List<AppGroup> = emptyList(),
+            usageByWindowKey: Map<String, Long> = emptyMap(),
+            windowOverrides: List<AppBlockerWindowOverride> = emptyList(),
+        ) : this(Plan(rules, groups), usageByWindowKey, windowOverrides)
 
-        internal fun groupsFor(pkg: String): List<AppGroup> = groupsByPackage[pkg].orEmpty()
-        internal fun rulesFor(pkg: String): List<BlockTimeRule> = appRules[pkg].orEmpty()
+        val rules get() = plan.rules
+        val groups get() = plan.groups
+        internal fun groupsFor(pkg: String): List<AppGroup> = plan.targetsFor(pkg)?.groups.orEmpty()
+
+        fun copy(groups: List<AppGroup>) = copy(plan = Plan(rules, groups))
+        fun copy(
+            rules: List<BlockTimeRule>,
+            groups: List<AppGroup> = this.groups,
+            windowOverrides: List<AppBlockerWindowOverride> = this.windowOverrides,
+        ) = Snapshot(rules, groups, usageByWindowKey, windowOverrides)
     }
 
     fun decide(
@@ -71,27 +123,37 @@ object AppBlockerDecisionPolicy {
         zoneId: ZoneId = ZoneId.systemDefault(),
     ): AppBlockerDecision {
         if (!enabled) return AppBlockerDecision.EngineDisabled
+        val targets = snapshot.plan.targetsFor(packageName) ?: return AppBlockerDecision.NoMatchingTarget
         if (packageName.isBlank()) return AppBlockerDecision.NoMatchingTarget
 
-        val matchingGroups = snapshot.groupsFor(packageName)
-        val appRules = snapshot.rulesFor(packageName)
-        if (matchingGroups.isEmpty() && appRules.isEmpty()) return AppBlockerDecision.NoMatchingTarget
-
-        val allTargetRules = snapshot.matchingRules(packageName)
-        if (allTargetRules.isEmpty()) {
+        val candidates = targets.candidates
+        if (candidates.isEmpty()) {
+            val groups = targets.groups
             return when {
-                matchingGroups.any { !it.enabled } -> AppBlockerDecision.GroupDisabled
+                groups.isEmpty() -> AppBlockerDecision.NoMatchingTarget
+                groups.any { !it.enabled } -> AppBlockerDecision.GroupDisabled
                 else -> AppBlockerDecision.NoEnabledRule
             }
         }
 
-        val enabledRules = allTargetRules.filter { it.enabled }
-        if (enabledRules.isEmpty()) return AppBlockerDecision.NoEnabledRule
-
-        val (validRules, invalidRules) = enabledRules.partition(::hasValidSchedule)
-        val blockingRule = validRules.asSequence()
-            .filter { it.isActiveAt(now) }
-            .maxByOrNull { it.createdAt }
+        var blockingRule: BlockTimeRule? = null
+        var enabledRule = false
+        var invalid = false
+        var checkWindows = false
+        for (candidate in candidates) {
+            val rule = candidate.rule
+            if (!rule.enabled) continue
+            enabledRule = true
+            if (!candidate.valid) {
+                invalid = true
+                continue
+            }
+            if (rule.allowedDurationMinutes > 0 || snapshot.windowOverrides.isNotEmpty()) checkWindows = true
+            if ((blockingRule == null || rule.createdAt > blockingRule.createdAt) && candidate.blocks(now)) {
+                blockingRule = rule
+            }
+        }
+        if (!enabledRule) return AppBlockerDecision.NoEnabledRule
         if (blockingRule != null) {
             return AppBlockerDecision.Block(
                 ruleId = blockingRule.id,
@@ -99,37 +161,34 @@ object AppBlockerDecisionPolicy {
                 ruleSnapshot = blockingRule,
             )
         }
-        val epoch = now.atZone(zoneId).toInstant().toEpochMilli()
-        for (rule in validRules) {
-            val window = AppBlockerAllowedWindowPolicy.resolveAllowedWindow(rule, now, zoneId) ?: continue
-            val key = usageKey(rule.targetType, rule.targetId, window.windowKey)
-            val reason = when {
-                snapshot.windowOverrides.any {
-                    it.targetType == rule.targetType && it.targetId == rule.targetId && it.ruleId == rule.id &&
-                        it.windowKey == window.windowKey && epoch < it.suppressedUntil
-                } -> AppBlockerBlockReason.WINDOW_ENDED_EARLY
-                rule.allowedDurationMinutes > 0 &&
-                    (snapshot.usageByWindowKey[key] ?: 0L) >= rule.allowedDurationMinutes * 60_000L ->
-                    AppBlockerBlockReason.QUOTA_EXHAUSTED
-                else -> continue
+        if (checkWindows) {
+            val epoch = now.atZone(zoneId).toInstant().toEpochMilli()
+            for (candidate in candidates) {
+                val rule = candidate.rule
+                if (!rule.enabled || !candidate.valid) continue
+                if (rule.allowedDurationMinutes <= 0 && snapshot.windowOverrides.isEmpty()) continue
+                val window = AppBlockerAllowedWindowPolicy.resolveAllowedWindow(rule, now, zoneId) ?: continue
+                val key = usageKey(rule.targetType, rule.targetId, window.windowKey)
+                val reason = when {
+                    snapshot.windowOverrides.any {
+                        it.targetType == rule.targetType && it.targetId == rule.targetId && it.ruleId == rule.id &&
+                            it.windowKey == window.windowKey && epoch < it.suppressedUntil
+                    } -> AppBlockerBlockReason.WINDOW_ENDED_EARLY
+                    rule.allowedDurationMinutes > 0 &&
+                        (snapshot.usageByWindowKey[key] ?: 0L) >= rule.allowedDurationMinutes * 60_000L ->
+                        AppBlockerBlockReason.QUOTA_EXHAUSTED
+                    else -> continue
+                }
+                return AppBlockerDecision.Block(rule.id, rule.interceptMessage, rule, reason)
             }
-            return AppBlockerDecision.Block(rule.id, rule.interceptMessage, rule, reason)
         }
-        if (invalidRules.isNotEmpty()) return AppBlockerDecision.InvalidRule(invalidRules.map { it.id })
+        if (invalid) return AppBlockerDecision.InvalidRule(
+            candidates.filter { it.rule.enabled && !it.valid }.map { it.rule.id },
+        )
         return AppBlockerDecision.OutsideSchedule
     }
 
     fun usageKey(targetType: Int, targetId: String, windowKey: String) = "$targetType:$targetId:$windowKey"
-
-    private fun Snapshot.matchingRules(packageName: String): List<BlockTimeRule> {
-        val matchingGroups = groupsFor(packageName)
-        val appRules = rulesFor(packageName)
-        val groupIds = matchingGroups.filter { it.enabled }.mapTo(mutableSetOf()) { it.id.toString() }
-        // Preserve DAO order across groups when creation times tie.
-        return if (groupIds.isEmpty()) appRules else {
-            appRules + groupRules.filter { it.targetId in groupIds }
-        }
-    }
 
     fun resolveActiveAllowedTargets(
         packageName: String,
@@ -141,7 +200,8 @@ object AppBlockerDecisionPolicy {
         if (decide(packageName, snapshot, now, zoneId = zoneId) != AppBlockerDecision.OutsideSchedule) {
             return emptyList()
         }
-        return snapshot.matchingRules(packageName).mapNotNull { rule ->
+        return snapshot.plan.targetsFor(packageName)?.candidates.orEmpty().mapNotNull { candidate ->
+            val rule = candidate.rule
             val window = AppBlockerAllowedWindowPolicy.resolveAllowedWindow(rule, now, zoneId)
                 ?: return@mapNotNull null
             val label = if (rule.targetType == BlockTimeRule.TARGET_TYPE_GROUP) {
@@ -161,11 +221,6 @@ object AppBlockerDecisionPolicy {
             .thenByDescending { it.targetType == BlockTimeRule.TARGET_TYPE_GROUP }
             .thenBy { it.window.windowEndEpochMs },
     )
-
-    private fun hasValidSchedule(rule: BlockTimeRule): Boolean =
-        parseTimeOrNull(rule.startTime) != null &&
-            parseTimeOrNull(rule.endTime) != null &&
-            hasValidDays(rule.daysOfWeek)
 
     private fun hasValidDays(value: String): Boolean {
         if (value.isBlank()) return false

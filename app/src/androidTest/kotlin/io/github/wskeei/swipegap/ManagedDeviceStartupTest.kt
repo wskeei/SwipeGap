@@ -21,8 +21,16 @@ class ManagedDeviceStartupTest {
         val intent = targetContext.packageManager.getLaunchIntentForPackage(targetContext.packageName)
             ?: error("No launcher activity registered for ${targetContext.packageName}")
 
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-        targetContext.startActivity(intent)
+        // Some OEMs deny background activity starts from an instrumentation process.
+        // Launch the resolved entry as the test driver, then verify the visible package.
+        val launcher = requireNotNull(intent.component)
+        assertEquals(targetContext.packageName, launcher.packageName)
+        val result = device.executeShellCommand(
+            "am start -W -a ${Intent.ACTION_MAIN} -c ${Intent.CATEGORY_LAUNCHER} " +
+                "-f ${Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK} " +
+                "-n ${launcher.flattenToString()}",
+        )
+        assertTrue("Launcher start failed", result.lineSequence().any { it.trim() == "Status: ok" })
         assertTrue(
             "Launcher activity did not become visible",
             device.wait(Until.hasObject(By.pkg(targetContext.packageName)), 10_000L),

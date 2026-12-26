@@ -1,5 +1,16 @@
 package io.github.wskeei.swipegap.service
 
+import io.github.wskeei.swipegap.util.UsageGuardIntentReminderPolicy as Reminders
+import io.github.wskeei.swipegap.store.intentReminder
+import io.github.wskeei.swipegap.store.storeFlow
+import android.view.HapticFeedbackConstants
+import androidx.compose.animation.core.Animatable
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import io.github.wskeei.swipegap.app
 import android.content.Intent
 import android.graphics.PixelFormat
@@ -95,8 +106,17 @@ internal val USAGE_GUARD_COUNTDOWN_OVERLAY_FLAGS =
         WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
         WindowManager.LayoutParams.FLAG_SECURE
 
+private sealed interface OverlayDisplayState {
+    data object Pill : OverlayDisplayState
+    data object TerminateConfirm : OverlayDisplayState
+    data class IntentReminder(val milestone: Reminders.Milestone, val config: Reminders.ReminderConfig) : OverlayDisplayState
+}
+
 class UsageGuardCountdownOverlayService : LifecycleService(), SavedStateRegistryOwner {
     companion object {
+        const val EXTRA_GRANTED_AT = "grantedAt"
+        const val EXTRA_TAG_NAMES = "tagNames"
+        const val EXTRA_TRIGGER_RETURN_REMINDER = "returnReminder"
         const val EXTRA_TARGET_KEY = "targetKey"
         const val EXTRA_DISPLAY_TITLE = "displayTitle"
         const val EXTRA_REASON_TEXT = "reasonText"
@@ -125,7 +145,10 @@ class UsageGuardCountdownOverlayService : LifecycleService(), SavedStateRegistry
     private var reasonTextState by mutableStateOf(
         UsageGuardCountdownOverlayPolicy.MISSING_REASON_TEXT,
     )
-    private var showTerminateConfirm by mutableStateOf(false)
+    private var displayState by mutableStateOf<OverlayDisplayState>(OverlayDisplayState.Pill)
+    private var grantedAt = 0L
+    private var tags by mutableStateOf(emptyList<String>())
+    private var returning = false
 
     override fun onCreate() {
         super.onCreate()
@@ -173,6 +196,11 @@ class UsageGuardCountdownOverlayService : LifecycleService(), SavedStateRegistry
             return START_NOT_STICKY
         }
 
+        grantedAt = intent?.getLongExtra(EXTRA_GRANTED_AT, 0L) ?: 0L
+        tags = intent?.getStringArrayListExtra(EXTRA_TAG_NAMES).orEmpty()
+        if (incomingOverlayLeaseId != overlayLeaseId) {
+            returning = intent?.getBooleanExtra(EXTRA_TRIGGER_RETURN_REMINDER, false) == true
+        }
         targetKey = intent?.getStringExtra(EXTRA_TARGET_KEY).orEmpty().ifBlank { incomingAppId }
         displayTitleState = intent?.getStringExtra(EXTRA_DISPLAY_TITLE).orEmpty()
         appId = incomingAppId
@@ -189,7 +217,7 @@ class UsageGuardCountdownOverlayService : LifecycleService(), SavedStateRegistry
             UsageGuardCountdownOverlayCaptureController.StartAction.RESET_AND_MOUNT -> {
                 restoreOverlayJob?.cancel()
                 restoreOverlayJob = null
-                showTerminateConfirm = false
+                displayState = OverlayDisplayState.Pill
                 savedPillPosition = null
                 resetPosition()
             }
@@ -221,13 +249,15 @@ class UsageGuardCountdownOverlayService : LifecycleService(), SavedStateRegistry
                         expiresAt = expiresAtState,
                         reasonText = reasonTextState,
                         maxPillWidthPx = maxPillWidthPx,
-                        showTerminateConfirm = showTerminateConfirm,
+                        displayState = displayState,
+                        tags = tags,
+                        onTick = ::checkReminder,
                         appId = appIdState,
                         appName = resolvedAppName,
-                        onPillTap = { showTerminateConfirmScreen() },
+                        onPillTap = { switchDisplay(OverlayDisplayState.TerminateConfirm) },
                         onDrag = { dx, dy -> updatePosition(dx, dy) },
                         onExpired = { stopSelf() },
-                        onDismissTerminate = { hideTerminateConfirm() },
+                        onDismissTerminate = { switchDisplay(OverlayDisplayState.Pill) },
                         onHideForScreenshot = { hideOverlayForScreenshot() },
                         onConfirmTerminate = {
                             UsageGuardEngine.terminateActiveUsage(targetKey, recordId)
@@ -307,7 +337,7 @@ class UsageGuardCountdownOverlayService : LifecycleService(), SavedStateRegistry
         val shouldScheduleRestore = captureController.onHideResult(hidden, removed)
         if (!shouldScheduleRestore) return
 
-        showTerminateConfirm = false
+        displayState = OverlayDisplayState.Pill
         restorePillLayoutParams(params)
         restoreOverlayJob?.cancel()
         restoreOverlayJob = lifecycleScope.launch {
@@ -342,41 +372,54 @@ class UsageGuardCountdownOverlayService : LifecycleService(), SavedStateRegistry
         }
     }
 
-    private fun showTerminateConfirmScreen() {
-        if (!captureController.isMounted || showTerminateConfirm) return
-        val params = layoutParams ?: return
-        val overlayView = view ?: return
-        savedPillPosition = UsageGuardCountdownOverlayLayoutPolicy.Position(
-            x = params.x,
-            y = params.y,
-        )
-        params.width = WindowManager.LayoutParams.MATCH_PARENT
-        params.height = WindowManager.LayoutParams.MATCH_PARENT
-        params.x = 0
-        params.y = 0
-        showTerminateConfirm = true
-        runCatching {
-            windowManager.updateViewLayout(overlayView, params)
-        }.onFailure {
-            stopSelf()
+    private fun checkReminder(now: Long) {
+        val session = captureController.mountedSession() ?: return
+        if (!UsageGuardEngine.canRestoreCountdownOverlay(session)) return
+        val config = storeFlow.value.intentReminder
+        val active = displayState as? OverlayDisplayState.IntentReminder
+        if (active != null) {
+            if (config.mode == Reminders.MODE_OFF) {
+                switchDisplay(OverlayDisplayState.Pill)
+            } else if (active.config != config) {
+                switchDisplay(active.copy(config = config))
+            }
+            return
+        }
+        if (displayState != OverlayDisplayState.Pill || grantedAt <= 0) return
+        val milestone = UsageGuardEngine.nextIntentReminder(session, grantedAt, returning, now)
+        returning = false
+        if (milestone == null) return
+        if (!switchDisplay(OverlayDisplayState.IntentReminder(milestone, config))) return
+        UsageGuardEngine.onIntentReminderFired(session, milestone.key, now)
+        if (storeFlow.value.enablePositiveHaptics) {
+            view?.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
         }
     }
 
-    private fun hideTerminateConfirm() {
-        if (!captureController.isMounted || !showTerminateConfirm) return
-        showTerminateConfirm = false
-        val params = layoutParams ?: return
-        val overlayView = view ?: return
-        restorePillLayoutParams(params)
-        runCatching {
-            windowManager.updateViewLayout(overlayView, params)
-        }.onFailure {
-            stopSelf()
+    private fun switchDisplay(next: OverlayDisplayState): Boolean {
+        if (!captureController.isMounted || displayState == next) return false
+        val params = layoutParams ?: return false
+        val overlayView = view ?: return false
+        if (displayState == OverlayDisplayState.Pill) {
+            savedPillPosition = UsageGuardCountdownOverlayLayoutPolicy.Position(params.x, params.y)
         }
+        if (next == OverlayDisplayState.Pill) {
+            restorePillLayoutParams(params)
+        } else {
+            val banner = next is OverlayDisplayState.IntentReminder && next.config.style == Reminders.STYLE_BANNER
+            params.width = WindowManager.LayoutParams.MATCH_PARENT
+            params.height = if (banner) WindowManager.LayoutParams.WRAP_CONTENT else WindowManager.LayoutParams.MATCH_PARENT
+            params.x = 0
+            params.y = if (banner) getInitialPosition().y else 0
+        }
+        return runCatching {
+            windowManager.updateViewLayout(overlayView, params)
+            displayState = next
+        }.onFailure { stopSelf() }.isSuccess
     }
 
     private fun updatePosition(dx: Float, dy: Float) {
-        if (showTerminateConfirm || !captureController.isMounted) return
+        if (displayState != OverlayDisplayState.Pill || !captureController.isMounted) return
         val params = layoutParams ?: return
         val overlayView = view ?: return
         val screenWidth = ScreenUtils.getScreenWidth()
@@ -460,16 +503,18 @@ class UsageGuardCountdownOverlayService : LifecycleService(), SavedStateRegistry
         expiresAt = 0L
         expiresAtState = 0L
         reasonTextState = UsageGuardCountdownOverlayPolicy.MISSING_REASON_TEXT
-        showTerminateConfirm = false
+        displayState = OverlayDisplayState.Pill
     }
 }
 
 @Composable
-internal fun UsageGuardCountdownOverlayContent(
+private fun UsageGuardCountdownOverlayContent(
     expiresAt: Long,
     reasonText: String,
     maxPillWidthPx: Int,
-    showTerminateConfirm: Boolean,
+    displayState: OverlayDisplayState,
+    tags: List<String>,
+    onTick: (Long) -> Unit,
     appId: String = "",
     appName: String = "",
     initialNow: Long? = null,
@@ -492,6 +537,7 @@ internal fun UsageGuardCountdownOverlayContent(
                     onExpired()
                     break
                 }
+                onTick(now)
                 delay(1_000L)
             }
         }
@@ -499,7 +545,11 @@ internal fun UsageGuardCountdownOverlayContent(
     val remainingMs = (expiresAt - now).coerceAtLeast(0L)
     val remainingText = UsageGuardCountdownOverlayPolicy.formatRemainingText(expiresAt, now)
 
-    if (showTerminateConfirm) {
+    if (displayState is OverlayDisplayState.IntentReminder) {
+        UsageGuardIntentReminderCard(
+            displayState, remainingText, tags, reasonText, onPillTap, onDismissTerminate, onConfirmTerminate,
+        )
+    } else if (displayState == OverlayDisplayState.TerminateConfirm) {
         UsageGuardTerminateConfirmScreen(
             appId = appId,
             appName = appName,
@@ -742,5 +792,113 @@ private fun UsageGuardTerminateConfirmScreen(
                 }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun UsageGuardIntentReminderCard(
+    reminder: OverlayDisplayState.IntentReminder,
+    remaining: String,
+    tags: List<String>,
+    reason: String,
+    onRead: () -> Unit,
+    onContinue: () -> Unit,
+    onFinish: () -> Unit,
+) {
+    val banner = reminder.config.style == Reminders.STYLE_BANNER
+    val colors = MaterialTheme.colorScheme
+    val title = stringResource(R.string.intent_reminder_title)
+    val subtitle = when (reminder.milestone.kind) {
+        Reminders.TriggerKind.HALFWAY -> R.string.intent_reminder_half
+        Reminders.TriggerKind.NEAR_END -> R.string.intent_reminder_end
+        Reminders.TriggerKind.RETURN_TO_APP -> R.string.intent_reminder_returned
+        else -> R.string.intent_reminder_check
+    }
+    val progress = remember(reminder) { Animatable(1f) }
+    var touching by remember(reminder) { mutableStateOf(false) }
+    val container = if (banner) {
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+    } else {
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.56f))
+            .windowInsetsPadding(WindowInsets.safeDrawing).padding(20.dp)
+    }
+    Box(container, contentAlignment = Alignment.Center) {
+        val interaction = if (banner) {
+            Modifier.pointerInput(reminder) {
+                try {
+                    awaitPointerEventScope {
+                        while (true) {
+                            touching = awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed }
+                        }
+                    }
+                } finally {
+                    touching = false
+                }
+            }.clickable(onClickLabel = stringResource(R.string.intent_reminder_read), onClick = onRead)
+        } else Modifier
+        LiquidGlassOverlayCard(
+            modifier = Modifier.semantics { paneTitle = title }.then(interaction),
+            maxWidth = if (banner) 380.dp else 520.dp,
+        ) {
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(if (banner) 16.dp else 22.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(subtitle), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                    Surface(shape = CircleShape, color = colors.primaryContainer) {
+                        Text(remaining, Modifier.padding(horizontal = 10.dp, vertical = 5.dp), fontWeight = FontWeight.Bold)
+                    }
+                }
+                if (banner) {
+                    UsageGuardIntentReminderBannerProgress(progress, reminder.config.autoDismissSeconds, touching, onContinue)
+                }
+                if (tags.isNotEmpty()) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        tags.forEach {
+                            Surface(shape = CircleShape, color = colors.secondaryContainer) {
+                                Text(it, Modifier.padding(horizontal = 10.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    }
+                }
+                OverlayInsetPanel(padding = 12.dp) {
+                    Text(reason, maxLines = if (banner) 4 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    LiquidGlassTonalButton(onClick = onContinue, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                        Text(stringResource(R.string.intent_reminder_continue))
+                    }
+                    LiquidGlassDestructiveButton(onClick = onFinish, modifier = Modifier.weight(1.4f).heightIn(min = 48.dp)) {
+                        Text(stringResource(R.string.intent_reminder_finish))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UsageGuardIntentReminderBannerProgress(
+    progress: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>,
+    seconds: Int,
+    touching: Boolean,
+    onContinue: () -> Unit,
+) {
+    LaunchedEffect(progress, touching) {
+        if (!touching) {
+            // System animation scale must not change the time available to read the reason.
+            val initial = progress.value
+            val start = withFrameNanos { it }
+            while (progress.value > 0f) {
+                val elapsed = withFrameNanos { it } - start
+                progress.snapTo((initial - elapsed / (seconds * 1_000_000_000f)).coerceAtLeast(0f))
+            }
+            onContinue()
+        }
+    }
+    Box(Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)) {
+        Box(Modifier.fillMaxWidth(progress.value).height(3.dp).background(MaterialTheme.colorScheme.primary))
     }
 }

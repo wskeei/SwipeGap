@@ -1,5 +1,6 @@
 package io.github.wskeei.swipegap.ui
 
+import io.github.wskeei.swipegap.store.intentReminder
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalResources
 import io.github.wskeei.swipegap.R
@@ -149,6 +150,10 @@ internal fun UsageGuardDialogsHost(
                 )
             },
         )
+
+        UsageGuardPolicySheet.IntentReminder -> IntentReminderSheet(
+            settings.intentReminder, isGloballyLocked, onDismissPolicySheet,
+        ) { vm.updateIntentReminderConfig(it) }
 
         UsageGuardPolicySheet.MinReason -> MinReasonLengthSheet(
             currentMinLength = settings.usageGuardMinReasonLength,

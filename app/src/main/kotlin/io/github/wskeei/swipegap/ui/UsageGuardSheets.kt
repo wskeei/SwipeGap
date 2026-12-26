@@ -1,5 +1,8 @@
 package io.github.wskeei.swipegap.ui
 
+import io.github.wskeei.swipegap.util.UsageGuardIntentReminderPolicy as Reminders
+import io.github.wskeei.swipegap.ui.component.LiquidGlassSegmentedControl
+import io.github.wskeei.swipegap.ui.component.PerfSwitch
 import android.app.TimePickerDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -1577,6 +1580,98 @@ internal fun TagLibrarySheet(
                 }
             }
             Spacer(modifier = Modifier.height(12.dp))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+internal fun IntentReminderSheet(
+    current: Reminders.ReminderConfig,
+    locked: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (Reminders.ReminderConfig) -> Unit,
+) {
+    val res = LocalResources.current
+    var draft by remember(current) { mutableStateOf(current) }
+    val allowed = UsageGuardVm.canSaveReminder(current, draft, locked)
+    LiquidGlassModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding()
+                .padding(horizontal = 24.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text(res.getString(R.string.intent_reminder_title), style = MaterialTheme.typography.titleLarge)
+            LiquidGlassSegmentedControl(
+                items = listOf(R.string.intent_reminder_off, R.string.intent_reminder_smart, R.string.intent_reminder_interval),
+                selectedIndex = draft.mode,
+                labelProvider = { res.getString(it) },
+                onSelect = { index, _ -> draft = draft.copy(mode = index) },
+            )
+            val hint = when (draft.mode) {
+                Reminders.MODE_OFF -> R.string.intent_reminder_off_hint
+                Reminders.MODE_INTERVAL -> R.string.intent_reminder_interval_hint
+                else -> R.string.intent_reminder_smart_hint
+            }
+            Text(res.getString(hint), style = MaterialTheme.typography.bodySmall)
+            if (draft.mode == Reminders.MODE_INTERVAL) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Reminders.intervals.forEach { minutes ->
+                        LiquidGlassChip(
+                            label = res.getString(R.string.intent_reminder_every, minutes),
+                            selected = draft.intervalMinutes == minutes,
+                            onClick = { draft = draft.copy(intervalMinutes = minutes) },
+                        )
+                    }
+                }
+            }
+            if (draft.mode != Reminders.MODE_OFF) {
+                LiquidGlassSegmentedControl(
+                    items = listOf(R.string.intent_reminder_banner, R.string.intent_reminder_card),
+                    selectedIndex = draft.style,
+                    labelProvider = { res.getString(it) },
+                    onSelect = { index, _ -> draft = draft.copy(style = index) },
+                )
+                if (draft.style == Reminders.STYLE_BANNER) {
+                    Text(res.getString(R.string.intent_reminder_collapse))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Reminders.dismissTimes.forEach { seconds ->
+                            LiquidGlassChip(
+                                label = res.getString(R.string.intent_reminder_seconds, seconds),
+                                selected = draft.autoDismissSeconds == seconds,
+                                onClick = { draft = draft.copy(autoDismissSeconds = seconds) },
+                            )
+                        }
+                    }
+                } else {
+                    Text(res.getString(R.string.intent_reminder_card_hint), style = MaterialTheme.typography.bodySmall)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(res.getString(R.string.intent_reminder_return), Modifier.weight(1f))
+                    PerfSwitch(checked = draft.remindOnReturn, onCheckedChange = { draft = draft.copy(remindOnReturn = it) })
+                }
+                androidx.compose.material3.Surface(
+                    shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("05:00 · " + res.getString(R.string.intent_reminder_check), style = MaterialTheme.typography.labelLarge)
+                        Text(res.getString(R.string.intent_reminder_example))
+                        Text(
+                            res.getString(R.string.intent_reminder_continue) + "   ·   " + res.getString(R.string.intent_reminder_finish),
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+            }
+            if (!allowed) Text(res.getString(R.string.i18n_pages_usage_config_locked), color = MaterialTheme.colorScheme.error)
+            LiquidGlassButton(
+                enabled = allowed,
+                onClick = { onSave(draft); onDismiss() },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text(res.getString(R.string.i18n_pages_save)) }
         }
     }
 }

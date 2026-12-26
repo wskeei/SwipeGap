@@ -338,7 +338,7 @@ class A11yRuleEngine(val service: A11yCommonImpl) {
                     sameRules = rules.ruleSummary === ruleSummaryFlow.value,
                     matchingEnabled = storeFlow.value.enableMatch,
                     pendingEvents = pendingEvents.value,
-                    hasAliveRules = !rules.skipConsumeEvent,
+                    hasAliveRules = { !rules.skipConsumeEvent },
                 )
             ) return
         }
@@ -356,7 +356,7 @@ class A11yRuleEngine(val service: A11yCommonImpl) {
         }
     }
 
-    private val queryEvents = mutableListOf<A11yEvent>()
+    private val queryEvents = QueryEventBatch(A11yEvent::sameAs)
     private suspend fun consumeEvent(
         headEvent: A11yEvent,
         owner: SdpRuntimeFeatureCoordinator.RuntimeOwner,
@@ -370,10 +370,11 @@ class A11yRuleEngine(val service: A11yCommonImpl) {
         val consumedEvents = synchronized(eventDeque) {
             val first = eventDeque.firstOrNull() ?: return
             if (first.owner !== owner || first.event !== headEvent) return
-            val consumed = mutableListOf<A11yEvent>()
+            val consumed = ArrayDeque<A11yEvent>(2)
             while (true) {
                 val next = eventDeque.firstOrNull() ?: break
                 if (next.owner !== owner || !next.event.sameAs(headEvent)) break
+                if (consumed.size == 2) consumed.removeFirst()
                 consumed += eventDeque.removeFirst().event
             }
             consumed
@@ -416,7 +417,7 @@ class A11yRuleEngine(val service: A11yCommonImpl) {
             return
         }
         if (!sdpRuntimeFeatureCoordinator.isCurrent(owner)) return
-        synchronized(queryEvents) { queryEvents.addAll(consumedEvents) }
+        synchronized(queryEvents) { consumedEvents.forEach(queryEvents::add) }
         a11yContext.interruptKey++
         startQueryJob(byEvent = latestEvent)
     }
@@ -537,9 +538,7 @@ class A11yRuleEngine(val service: A11yCommonImpl) {
                     return
                 }
                 // Only compare immutable metadata here. Resolve and compare nodes outside the lock.
-                queryEvents.querySourceCandidates(A11yEvent::sameAs).also {
-                    queryEvents.clear()
-                }
+                queryEvents.drain()
             }
         }
         val activityRule = synchronized(topActivityFlow) { activityRuleFlow.value }

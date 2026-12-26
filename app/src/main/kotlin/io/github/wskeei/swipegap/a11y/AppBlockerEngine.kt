@@ -139,15 +139,18 @@ object AppBlockerEngine {
             val totals = scheduleClock.map { it.toLocalDate() }.distinctUntilChanged().flatMapLatest {
                 DbSet.appBlockerUsageLogDao.queryWindowTotalsSince(System.currentTimeMillis() - 48L * 3_600_000)
             }
-            combine(
+            val plans = combine(
                 DbSet.blockTimeRuleDao.queryAll(),
                 DbSet.appGroupDao.queryAll(),
+            ) { rules, groups -> AppBlockerDecisionPolicy.Plan(rules, groups) }
+            combine(
+                plans,
                 totals,
                 DbSet.appBlockerWindowOverrideDao.queryAll(),
                 enabledFlow,
-            ) { rules, groups, usage, overrides, enabled ->
+            ) { plan, usage, overrides, enabled ->
                 AppBlockerDecisionPolicy.Snapshot(
-                    rules, groups, usage.associate {
+                    plan, usage.associate {
                         AppBlockerDecisionPolicy.usageKey(it.targetType, it.targetId, it.windowKey) to it.totalMs
                     }, overrides,
                 ) to enabled
