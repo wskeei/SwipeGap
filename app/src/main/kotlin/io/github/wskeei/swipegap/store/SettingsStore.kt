@@ -1,5 +1,7 @@
 package io.github.wskeei.swipegap.store
 
+import io.github.wskeei.swipegap.util.UsageGuardIntentReminderPolicy
+import io.github.wskeei.swipegap.util.UsageGuardIntentReminderPolicy.ReminderConfig
 import io.github.wskeei.swipegap.util.UsageGuardRequestWindowPolicy
 import io.github.wskeei.swipegap.R
 import io.github.wskeei.swipegap.util.localizedCoreText
@@ -79,6 +81,11 @@ data class SettingsStore(
     val usageGuardEnabled: Boolean = false,
     val usageGuardScopeMode: Int = UsageGuardPolicy.SCOPE_SELECTED_ONLY,
     val usageGuardDefaultGrantMode: Int = UsageGuardPolicy.GRANT_MODE_RESUMABLE,
+    val usageGuardIntentReminderMode: Int = UsageGuardIntentReminderPolicy.MODE_SMART,
+    val usageGuardIntentReminderIntervalMinutes: Int = 5,
+    val usageGuardIntentReminderStyle: Int = UsageGuardIntentReminderPolicy.STYLE_BANNER,
+    val usageGuardIntentReminderOnReturn: Boolean = true,
+    val usageGuardIntentReminderAutoDismissSeconds: Int = 8,
     val usageGuardMinReasonLength: Int = 8,
     val usageGuardDurationOptionsMinutes: List<Int> = UsageGuardUiStatePolicy.defaultDurationOptions,
     val accessibilityGuardEnabled: Boolean = false,
@@ -88,3 +95,12 @@ data class SettingsStore(
     val useA11y get() = automatorMode == AutomatorModeOption.A11yMode.value
     val useAutomation get() = automatorMode == AutomatorModeOption.AutomationMode.value
 }
+
+internal val SettingsStore.intentReminder: ReminderConfig
+    get() = ReminderConfig(
+        usageGuardIntentReminderMode,
+        usageGuardIntentReminderIntervalMinutes,
+        usageGuardIntentReminderStyle,
+        usageGuardIntentReminderOnReturn,
+        usageGuardIntentReminderAutoDismissSeconds,
+    ).normalized()

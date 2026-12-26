@@ -293,4 +293,11 @@
     <string name="positive_reinforcement_dismiss_default">Keep going</string>
     <string name="positive_reinforcement_dismiss_sleep">Goodnight</string>
     <string name="positive_reinforcement_dismiss_hint">Tap anywhere to dismiss</string>
+    <string name="intent_reminder_half">Halfway · Check your original goal</string>
+    <string name="intent_reminder_end">Almost done · Check your goal</string>
+    <string name="intent_reminder_returned">Welcome back · Check your goal</string>
+    <string name="intent_reminder_check">Still working on your original goal?</string>
+    <string name="intent_reminder_read">Read the full reason and manage usage</string>
+    <string name="intent_reminder_continue">Continue</string>
+    <string name="intent_reminder_finish">Done, end early</string>
 </resources>
