@@ -5,17 +5,13 @@
 
 ## Version policy
 
-SwipeGap 使用 Semantic Versioning 2.0：
+SwipeGap 新正式版采用 CalVer：`vYY.MMDD.R`（如 `v26.1225.1`）。`YY` 是北京时间年份末两位（2000–2099），`MMDD` 固定四位，前导零不得省略；`R` 是同一北京时间日期内正式发布的序号，从 1 开始。下一天重新从 1 开始。闰年、实际日期与正整数序号均由工具校验。
 
-- `MAJOR`：不兼容的产品、数据、权限、更新或运行时契约变化；
-- `MINOR`：向后兼容的用户可见功能或较大兼容性重构；
-- `PATCH`：向后兼容的 bug 修复、UI 修正、性能、安全、文档或发布工具维护。
-
-一个版本包含多类变更时，使用影响最高的一类。公开版本只使用稳定的 `X.Y.Z`，不再创建新的 `alpha`、`beta` 或 `rc` tag/Release；日常测试统一使用 Nightly Artifact。历史 `v2.0.0-beta.1` 至 `v2.0.0-beta.6` 保持原样，用于升级兼容与版本递增校验。稳定版本线从 `v2.1.0`、Android `versionCode=99` 开始。
+历史 SemVer（含 4.x、以前的 alpha/beta/rc）保持原样，仅用于更新兼容和历史检查；新正式版不使用 SemVer 或预发布 tag。日常开发、测试和 Nightly Artifact 不消耗正式版本序号或 Android 安装序号。版本名的大小不代表兼容程度；不兼容变更仍必须在双语说明中标注并验证升级。
 
 每一个出现在 Releases 页面并供用户安装的版本都必须拥有：
 
-- 唯一的稳定 `vX.Y.Z` annotated tag；
+- 唯一的稳定 `vYY.MMDD.R` annotated tag；
 - 大于所有历史 SwipeGap 版本且不可复用的 Android `versionCode`；
 - `gradle/version.properties` 中的 `versionName`；
 - `CHANGELOG.md` 对应版本段和日期；
@@ -25,26 +21,14 @@ SwipeGap 使用 Semantic Versioning 2.0：
 
 Nightly 通过 [`nightly.yml`](../.github/workflows/nightly.yml) 按日或手动触发，构建 debug keystore 签名的非发布 APK。它不读取 release Environment，不创建 tag/Release，不覆盖任何历史资产，Artifact 保留 7 天。
 
-The first SwipeGap release uses a new Android application ID and a distinct
-`swipegap-update.json` asset. Do not rename historical assets or publish the new
-APK under the old `update.json` channel. Before the first public SwipeGap
-release, use a new MAJOR tag and a strictly higher Android version code.
+历史签名、applicationId 和更新资产 `swipegap-update.json` 保持不变。首次 CalVer 版须可覆盖安装已有 4.x。旧版更新器只能解析无前导零的 SemVer 格式：10–12 月的 CalVer（如 `26.1225.1`）可由旧客户端按 versionCode 正常更新，而 1–9 月（如 `27.0101.1`）的前导零无法被已安装旧客户端识别。此时从官方 GitHub Releases 下载同签名 APK 覆盖安装，无需卸载。升级至支持 CalVer 的客户端后，后续日期均可自动识别。
 
 ## 每次发版怎么定版本
 
-1. **从上一个正式版算起。** 从 GitHub Releases 找最新的公开稳定版，比较该 tag 与候选提交的全部变更，不只看最后一个 PR。只实现一个修复或合并一个 PR，不代表必须发版。
-2. **按影响最大的一项进位。** 不能覆盖安装、旧配置或更新渠道不再兼容：升主版本，后两位归零。兼容地增加用户可见能力：升次版本，补丁位归零。只有兼容修复、性能、安全或工程维护：升补丁版本。不因改动行数多、依赖升级或改名本身而升主版本，先判断兼容性。有疑问时先验证旧版安装和数据迁移。
-3. **Android 安装序号独立递增。** `gradle/version.properties` 是唯一版本来源。每个新正式版的 `versionCode` 默认取所有历史发布标签（含历史预发布、已打标签但构建失败的版本）中最大值 + 1，且必须大于 `upstreamVersionCode`；若上游值更高，取两者最大值 + 1。不把 `3.1.0` 编码成 `310`，不复用或回退序号。未同步上游时，不改两项上游元数据。
-4. **在发布 PR 中落地，不在打 tag 时临时改。** 一次改 `versionName`、`versionCode`、`CHANGELOG.md` 的版本和日期，将本次发布的条目从 `[Unreleased]` 移入正式版，并保留空的 `[Unreleased]`。合并前验证元数据、PR CI，合并后保持 main 不变，直到自动发布流程建立与 `versionName` 一致的 annotated tag。标签已推送就不移动；只遇到临时构建故障时原样重跑，需要改代码时用新的补丁版本及更大的序号。
-
-以当前版本线为例：
-
-| 待发变更 | 版本迭代示例 |
-| --- | --- |
-| 更换 Android application ID，不能覆盖安装 | `2.3.0 → 3.0.0`（`versionCode: 105 → 106`） |
-| 只修复快速重进时漏拦，保持兼容 | `3.0.0 → 3.0.1` |
-| 兼容地增加可选拦截规则 | `3.0.0 → 3.1.0` |
-| 再次引入无法兼容的安装、数据或更新变化 | `3.0.0 → 4.0.0` |
+1. 查询 GitHub Releases 与所有 tag，确认上一日/同日公开版本以及已保留的候选 tag。只在用户要求时正式发版。
+2. 在最新 main 上运行 `python3 scripts/release_version.py next . <upstreamVersionCode>`，以北京时间当天计算版本名与 Android versionCode。例如 `v26.1225.1`、当天再发 `v26.1225.2`、次日 `v26.1226.1`；`versionCode` 与日期无关，严格取 `max(上游序号, 所有历史 tag 序号) + 1`（含已打 tag 但失败的候选）。
+3. 仅正式发布 PR 中修改 `gradle/version.properties` 和 CHANGELOG；将 Unreleased 的更新移入准确日期的双语版本段，普通提交不改版本。发布 PR 和主分支 CI、CodeQL 均通过后，自动打 annotated tag。
+4. 当天已有未公开的 tag 时，必须先恢复同一 tag 并发布，禁止直接发下一序号。内部构建、尚未打 tag 的候选失败不消耗序号，可重新切版。已打 tag 但因故跨午夜则保留原 tag，禁止把过期日期伪装为正式发布日期；次日重新 .1 并递增安装序号。若同日 tag 已不能恢复（必须修改代码），等待次日而非移动标签或跳过尚未发布的日序号。
 
 ## Release flow
 
@@ -55,7 +39,7 @@ PR CI + dependency review + CodeQL
         ↓
 合并 main，等待同一提交的 main CI + CodeQL
         ↓
-Actions 在已验证的 main 提交创建 annotated `vX.Y.Z` tag
+Actions 在已验证的 main 提交创建 annotated `vYY.MMDD.R` tag
         ↓
 Release workflow：核对候选来源与摘要、签名、验签、checksum、attestation
         ↓
@@ -64,7 +48,7 @@ Draft Release：上传 APK/swipegap-update.json/SHA256SUMS
 回下载核对资产、SHA-256 和构建证明后自动发布
 ```
 
-正式发布不强推 tag、不覆盖已发布资产、不把 main 的每次提交写成 Release。Tag 必须与 `versionName` 完全匹配，稳定 SemVer 和 `versionCode` 都必须相对历史版本单调递增；若已发布版本有问题，创建下一个稳定 PATCH 版本，并在旧版本说明中标注已知问题。发布工作流发现同名 Release 已存在时会停止，不覆盖历史资产。
+正式发布不强推 tag、不覆盖已发布资产、不把 main 的每次提交写成 Release。Tag 必须与 `versionName` 完全匹配，CalVer 日期及当日序号和 `versionCode` 必须相对历史版本单调递增；若已发布版本有问题，选择下一个日期序号，并在旧版本说明中标注已知问题。发布工作流发现同名 Release 已存在时会停止，不覆盖历史资产。
 
 ## 候选 APK 与重试
 
@@ -80,7 +64,7 @@ Release signing secrets 只放在 GitHub `release` Environment：`GKD_STORE_FILE
 
 维护者还要在 `release` Environment/repository variable 中设置 `RELEASE_CERT_SHA256`，并从可信本机记录证书指纹。工作流把 keystore 解码到 `$RUNNER_TEMP`，通过环境变量向 `apksigner` 提供密码，Gradle 不接触正式签名密钥，完成后无论成功失败都会清理临时文件。证书指纹必须与 `RELEASE_CERT_SHA256` 对照；指纹变化必须停止发布并调查。维护者应在本地加密保存至少两份离线 keystore 副本，记录 alias、创建日期和指纹，不记录密码到仓库。
 
-手动触发 `Release` workflow 时必须选择受保护的 `main` ref，默认 `publish=false`：它仍会签名、验签并上传 7 天 Artifact，但不会创建 Release。真实 tag 或明确 `publish=true` 的手动运行只会创建并上传稳定 Draft Release；维护者检查三项资产、notes、checksum 和 attestation 后，再在 GitHub UI 或 `gh release edit <tag> --draft=false --prerelease=false --latest` 手动发布。只有已有的、与 `versionName` 匹配的稳定 tag 才允许手动发布；常规发布见下方自动流程；来自 feature branch 的运行不会接触签名 Environment。手动发布用于明确的应急/恢复场景。
+手动触发 `Release` workflow 时必须选择受保护的 `main` ref，默认 `publish=false`：它仍会签名、验签并上传 7 天 Artifact，但不会创建 Release。真实 tag 或明确 `publish=true` 的手动运行只会创建并上传稳定 Draft Release；维护者检查三项资产、notes、checksum 和 attestation 后，先运行下述北京时间发布预检，再通过 `gh release edit <tag> --draft=false --prerelease=false --latest` 手动发布。仅已有的、与 `versionName` 匹配且日期为今天的 CalVer tag 才允许手动发布；历史稳定 tag 可从 main 运行 `publish=false` 试签验证，不重新公开旧版本；常规发布见下方自动流程；来自 feature branch 的运行不会接触签名 Environment。手动发布用于明确的应急/恢复场景。
 
 ## 自动发布规则
 
@@ -88,7 +72,9 @@ Release signing secrets 只放在 GitHub `release` Environment：`GKD_STORE_FILE
 
 自动流程只监听本仓库 main 的 CI 和 CodeQL 成功事件，且两套检查必须对同一提交全绿。只有这个提交相对第一父提交变更了稳定的 `versionName`，或使用下述显式重切流程，且仍为 main 顶端，才创建首次出现的 annotated tag。不要在发版 PR 合并以后、自动标签产生以前合并下一批 PR。GitHub Actions 用 `GITHUB_TOKEN` 建标签，因此显式触发签名工作流，不依赖 tag push 触发。签名、证书指纹和包信息校验不变；上传草稿后回下载、比对三项资产、验证校验和及 APK 证明，才发布并标记为 Latest。签名期间可以合并普通变更，但新版本切版会阻止旧候选自动公开。
 
-已有 tag 不重打、不移动；如果打 tag 后派发失败，可从对应 tag 手动派发 `Release`，填写 `tag=vX.Y.Z`、`publish=true`、`automatic=true`，仅可针对已通过 main CI 的同一提交。如果签名构建留下草稿，先排查失败，核对它确实未公开，再按下文处理，不能盲目覆盖。若尚未打 tag 就有更新提交抢先进入 main，可以通过发版 PR 重新切版：把本次更新移入正式双语说明，确认目标 tag 不存在，保留 `versionName`，提高 `versionCode` 并新增 `releaseRetry=<versionName>`。只有新增该标记的提交能恢复自动发版，且仍须现任 main 的 CI 与 CodeQL 全绿；下次正常升版时移除标记。不允许自动给已非 main 顶端的提交补标签。
+已有 tag 不重打、不移动；如果派发失败，可从对应 tag 重新派发 Release（`publish=true`、`automatic=true`、`tag=vYY.MMDD.R`）且仍满足当天日期、main CI 与签名检查。若尚未打 tag 就有普通提交抢先进 main，可保留同一天的 `versionName` 和 `versionCode`，通过新发布 PR 更新双语说明并增加或递增 `releaseRetry=<versionName>:1`（再次重试用 `:2` 等），下次正常升版移除此标记。未打 tag 且跨日时改日期/日序号、保留尚未占用的安装序号。普通提交保留 marker 不触发发布。
+
+打 tag 和真正公开 Release 之前分别验证北京时间日期及同日上一序号已正式公开；临近北京时间午夜两分钟停止新 tag/公开动作。公开请求限制执行时间；若请求超时，先核对 GitHub Release 的实际 `publishedAt`，勿盲目重试。不得绕过这些检查直接使用 GitHub UI 发布过期候选。手动恢复 draft 前运行 `python3 scripts/release_version.py require-publish-window <tag>`，并确认 `python3 scripts/release_version.py predecessor <tag>` 返回的上一日内 tag 已正式发布、日期正确。
 
 ## Release notes
 
@@ -102,9 +88,9 @@ GitHub Release 是静态正文，同时展示两段。更新清单保留双语 `
 
 ## Failure and recovery
 
-- tag workflow 因临时平台故障失败且代码、提交和 tag 均不变：从同一 tag 重新运行；需要修改代码时使用下一个稳定 PATCH 和更大的 `versionCode`，不移动已推送 tag。
+- tag workflow 因临时平台故障失败且代码、提交和 tag 均不变：从同一 tag 重新运行；已打 tag 如果需要修改代码，待下一北京时间日期重新切版；不移动标签。
 - Draft Release 失败：确认没有公开资产后只清理对应 draft；不得删除或替换已发布 Release。
-- 已发布 Release 出现问题：不覆盖 tag/资产，发布下一个稳定 PATCH。
+- 已发布 Release 出现问题：不覆盖 tag/资产，按当天下一日序号或下一日 .1 正常发布。
 - 签名失败或证书指纹不一致：停止发布，检查 Environment 和离线 keystore，不得绕过验签。
 - GitHub API/Actions 暂时故障：保留待发布状态，恢复后从同一个已确认 commit 重新运行；不要移动已经公开的 tag。
 

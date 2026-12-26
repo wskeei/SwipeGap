@@ -158,6 +158,38 @@ class GitHubReleaseUpdateSourceTest {
         assertThrows { GitHubReleaseUpdateSource.parseManifest(wrongRepository, release) }
     }
 
+    @Test
+    fun calverOrdersByCalendarAndDailySequenceAheadOfHistoricalTags() {
+        val releases = listOf(
+            release("v4.2.3"),
+            release("v26.1231.5"),
+            release("v27.0101.1"),
+            release("v27.0101.10"),
+            release("v27.0101.2"),
+            release("v27.0230.1"),
+            release("v27.0229.1"),
+            release("v27.0101.0"),
+            release("v27.0101.01"),
+            release("v27.0102.1", draft = true),
+            release("v27.0103.1-beta.1", prerelease = true),
+        )
+        assertEquals("v27.0101.10", GitHubReleaseUpdateSource.selectLatest(releases, beta = false)?.tagName)
+        assertEquals("v27.0101.10", GitHubReleaseUpdateSource.selectLatest(releases, beta = true)?.tagName)
+        assertEquals("v28.0229.1", GitHubReleaseUpdateSource.selectLatest(listOf(release("v28.0229.1")), false)?.tagName)
+    }
+
+    @Test
+    fun calverManifestKeepsLeadingZeroAndUpdatesLegacyInstallByCode() {
+        val tag = "v27.0101.1"
+        val asset = apkAsset(tag)
+        val manifest = manifestJson(asset.browserDownloadUrl!!).replace("2.0.0-beta.1", "27.0101.1")
+            .replace("\"versionCode\": 93", "\"versionCode\": 120")
+        val parsed = GitHubReleaseUpdateSource.parseManifest(manifest, release(tag))
+        assertEquals("27.0101.1", parsed.versionName)
+        assertTrue(GitHubReleaseUpdateSource.isNewer(parsed, 119))
+        assertFalse(GitHubReleaseUpdateSource.isNewer(parsed, 120))
+    }
+
     private fun release(
         tagName: String,
         draft: Boolean = false,

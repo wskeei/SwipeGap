@@ -17,7 +17,7 @@ on:
         default: false
         type: boolean
       tag:
-        description: Existing vX.Y.Z tag for signing and verification
+        description: Existing vYY.MMDD.R or historical tag for signing and verification
         required: false
         type: string
 
@@ -78,7 +78,7 @@ jobs:
             publish="${MANUAL_PUBLISH:-false}"
           fi
           if [[ "$publish" == "true" && -z "$release_tag" ]]; then
-            echo "Manual publishing requires an existing vX.Y.Z tag." >&2
+            echo "Manual publishing requires an existing CalVer tag." >&2
             exit 1
           fi
           if [[ "$AUTOMATIC" == "true" && ( "$GITHUB_EVENT_NAME" != "workflow_dispatch" ||
@@ -87,17 +87,24 @@ jobs:
             echo "Automatic publishing requires a dispatch on the matching stable tag." >&2
             exit 1
           fi
-          if [[ -n "$release_tag" && ! "$release_tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-            echo "Invalid release tag: $release_tag" >&2
-            exit 1
+          if [[ -n "$release_tag" ]]; then
+            python3 scripts/release_version.py validate-tag "$release_tag"
+            if [[ "$publish" == "true" ]]; then
+              python3 scripts/release_version.py assert-publish-date "$release_tag"
+            fi
           fi
           {
             echo "release_tag=$release_tag"
             echo "publish=$publish"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Preserve candidate verifier across historical tag checkout
-        run: install -m 600 scripts/ci_candidate.py "$RUNNER_TEMP/swipegap-ci-candidate.py"
+      - name: Preserve candidate and release verifiers across historical tag checkout
+        run: |
+          install -m 600 scripts/ci_candidate.py "$RUNNER_TEMP/swipegap-ci-candidate.py"
+          mkdir -p "$RUNNER_TEMP/swipegap-release-tools"
+          for script in verify-release-metadata.sh generate-update-manifest.sh release-notes.py release_version.py; do
+            install -m 700 "scripts/$script" "$RUNNER_TEMP/swipegap-release-tools/$script"
+          done
 
       - name: Check out requested tag
         if: ${{ steps.context.outputs.release_tag != '' }}
@@ -118,7 +125,7 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -n "$RELEASE_TAG" ]]; then
-            bash scripts/verify-release-metadata.sh --tag "$RELEASE_TAG"
+            RELEASE_ROOT="$PWD" bash "$RUNNER_TEMP/swipegap-release-tools/verify-release-metadata.sh" --tag "$RELEASE_TAG"
             git fetch --force --tags origin main
             tag_commit="$(git rev-list -n 1 "${RELEASE_TAG}^{commit}")"
             tag_object_type="$(git cat-file -t "refs/tags/${RELEASE_TAG}")"
@@ -138,7 +145,7 @@ jobs:
               bash scripts/verify-auto-release-input.sh "$tag_commit"
             fi
           else
-            bash scripts/verify-release-metadata.sh --no-tag
+            RELEASE_ROOT="$PWD" bash "$RUNNER_TEMP/swipegap-release-tools/verify-release-metadata.sh" --no-tag
           fi
 
       - name: Detect historical flavor-based build
@@ -300,7 +307,7 @@ jobs:
           APK_PATH: ${{ steps.assets.outputs.apk_path }}
         run: |
           set -euo pipefail
-          bash scripts/generate-update-manifest.sh \
+          RELEASE_ROOT="$PWD" bash "$RUNNER_TEMP/swipegap-release-tools/generate-update-manifest.sh" \
             --apk "$APK_PATH" \
             --tag "$RELEASE_TAG" \
             --output release/swipegap-update.json
@@ -371,7 +378,15 @@ jobs:
             --source-ref "refs/tags/$RELEASE_TAG" --source-digest "$GITHUB_SHA"
           git fetch origin main
           bash scripts/verify-auto-release-input.sh "$GITHUB_SHA"
-          gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+          python3 scripts/release_version.py assert-publish-date "$RELEASE_TAG"
+          predecessor="$(python3 scripts/release_version.py predecessor "$RELEASE_TAG")"
+          if [[ -n "$predecessor" ]]; then
+            published="$(gh release view "$predecessor" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,publishedAt --jq 'select(.isDraft == false and .isPrerelease == false) | .publishedAt // empty')"
+            [[ -n "$published" ]]
+            python3 scripts/release_version.py assert-published-predecessor "$predecessor" "$published"
+          fi
+          python3 scripts/release_version.py require-publish-window "$RELEASE_TAG"
+          timeout 60s gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
             --verify-tag --draft=false --latest
 
       - name: Upload signed dry-run artifact

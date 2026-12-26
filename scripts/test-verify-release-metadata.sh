@@ -78,6 +78,7 @@ assert_failure "versionCode below the upstream baseline" --no-tag
 write_version "2.1.0" 99
 write_changelog "2.1.0"
 commit_fixture
+git -C "$TEST_ROOT" tag v2.1.0
 
 assert_success "valid metadata without a tag" --no-tag
 assert_success "matching tag" --tag v2.1.0
@@ -131,14 +132,27 @@ write_version "2.0.0-beta.6" 98
 write_changelog "2.0.0-beta.6"
 commit_fixture
 git -C "$TEST_ROOT" tag v2.0.0-beta.6
-write_version "2.1.0" 99
-write_changelog "2.1.0"
-commit_fixture
-assert_success "stable metadata follows historical prerelease tags" --no-tag
-assert_success "stable tag follows historical prerelease tags" --tag v2.1.0
+write_version "26.0802.1" 99
+write_calver_changelog() {
+    cat > "$TEST_ROOT/CHANGELOG.md" <<EOF
+## [$1] - $2
 
-write_version "2.1.0" 98
-write_changelog "2.1.0"
+### 中文
+
+- 更新。
+
+### English
+
+- Update.
+EOF
+}
+write_calver_changelog "26.0802.1" "2026-08-02"
+commit_fixture
+assert_success "CalVer metadata follows historical prerelease tags" --no-tag
+assert_success "CalVer tag follows historical prerelease tags" --tag v26.0802.1
+
+write_version "26.0802.1" 98
+write_calver_changelog "26.0802.1" "2026-08-02"
 commit_fixture
 assert_failure "release PR rejects a reused versionCode" --no-tag
 
@@ -157,6 +171,39 @@ write_version "2.1.0" 99
 write_changelog "2.1.0"
 commit_fixture
 git -C "$TEST_ROOT" tag v1.12.1
+git -C "$TEST_ROOT" tag v2.1.0
 assert_success "upstream v1 tags are ignored" --no-tag
 
+reset_repo
+write_version "4.2.3" 119
+write_calver_changelog "4.2.3" "2026-12-26"
+commit_fixture
+git -C "$TEST_ROOT" tag v4.2.3
+write_version "28.0229.1" 120
+write_calver_changelog "28.0229.1" "2028-02-29"
+assert_success "valid leap day and leading zero" --no-tag
+write_calver_changelog "28.0229.1" "2028-02-28"
+assert_failure "changelog date mismatch" --no-tag
+write_calver_changelog "28.0229.1" "2028-02-29"
+write_version "28.0229.1" 121
+assert_failure "skipping versionCode" --no-tag
+write_version "25.0229.1" 120
+write_calver_changelog "25.0229.1" "2025-02-29"
+assert_failure "invalid leap day" --no-tag
+write_version "28.0229.1" 120
+write_calver_changelog "28.0229.1" "2028-02-29"
+commit_fixture
+git -C "$TEST_ROOT" tag v28.0229.1
+write_version "28.0229.2" 121
+write_calver_changelog "28.0229.2" "2028-02-29"
+assert_success "second same-day version" --no-tag
+write_version "28.0229.3" 121
+write_calver_changelog "28.0229.3" "2028-02-29"
+assert_failure "skipping daily sequence" --no-tag
+write_version "28.0301.1" 121
+write_calver_changelog "28.0301.1" "2028-03-01"
+assert_success "new day resets release sequence" --no-tag
+write_version "28.0301.0" 121
+write_calver_changelog "28.0301.0" "2028-03-01"
+assert_failure "zero release sequence" --no-tag
 printf 'PASS: release metadata verifier tests\n'

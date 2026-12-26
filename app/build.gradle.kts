@@ -1,5 +1,6 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.util.Properties
+import java.time.LocalDate
 
 val sdpVersionFile = rootProject.file("gradle/version.properties")
 require(sdpVersionFile.isFile) {
@@ -36,8 +37,16 @@ val sdpVersionName = requiredSdpVersionProperty("versionName")
 val sdpVersionCodeText = requiredSdpVersionProperty("versionCode")
 val sdpUpstreamBase = requiredSdpVersionProperty("upstreamBase")
 val sdpUpstreamVersionCodeText = requiredSdpVersionProperty("upstreamVersionCode")
-require(sdpVersionName.matches(Regex("^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"))) {
-    "Invalid stable SwipeGap versionName: $sdpVersionName"
+val calVerMatch = Regex("^([0-9]{2})\\.([0-9]{4})\\.([1-9][0-9]*)$").matchEntire(sdpVersionName)
+val validCalVer = calVerMatch?.let { match ->
+    val (year, mmdd, serial) = match.destructured
+    serial.toIntOrNull() != null && runCatching {
+        LocalDate.of(2000 + year.toInt(), mmdd.take(2).toInt(), mmdd.takeLast(2).toInt())
+    }.isSuccess
+} == true
+val historicalStable = sdpVersionName.matches(Regex("^[0-4]\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"))
+require(validCalVer || historicalStable) {
+    "Invalid stable SwipeGap versionName (CalVer YY.MMDD.R or historical SemVer): $sdpVersionName"
 }
 require(sdpVersionCodeText.matches(Regex("^[1-9][0-9]*$"))) {
     "Invalid SwipeGap versionCode: $sdpVersionCodeText"

@@ -118,7 +118,7 @@ object GitHubReleaseUpdateSource {
         releases
             .asSequence()
             .filter { !it.draft && (beta || !it.prerelease) }
-            .filter { it.tagName.toReleaseVersion() != null }
+            .filter { it.tagName.toReleaseVersion()?.let { version -> beta || version.prerelease.isEmpty() } == true }
             .sortedWith(releaseComparator.reversed())
             .toList()
 
@@ -128,8 +128,8 @@ object GitHubReleaseUpdateSource {
     fun parseManifest(raw: String, release: GitHubRelease): NewVersion {
         val manifest = json.decodeFromString<NewVersion>(raw)
         require(manifest.versionCode > 0) { "swipegap-update.json versionCode must be positive" }
-        require(manifest.versionName.matches(SEMVER_REGEX)) {
-            "swipegap-update.json versionName is not valid SemVer"
+        require("v${manifest.versionName}".toReleaseVersion() != null) {
+            "swipegap-update.json versionName is not valid CalVer or historical SemVer"
         }
         require(release.tagName == "v${manifest.versionName}") {
             "swipegap-update.json versionName does not match release tag ${release.tagName}"
@@ -193,13 +193,14 @@ object GitHubReleaseUpdateSource {
     }
 
     private data class ReleaseVersion(
+        val calendar: Boolean,
         val major: Int,
         val minor: Int,
         val patch: Int,
         val prerelease: List<PreReleaseIdentifier>,
     ) : Comparable<ReleaseVersion> {
         override fun compareTo(other: ReleaseVersion): Int {
-            compareValuesBy(this, other, ReleaseVersion::major, ReleaseVersion::minor, ReleaseVersion::patch)
+            compareValuesBy(this, other, ReleaseVersion::calendar, ReleaseVersion::major, ReleaseVersion::minor, ReleaseVersion::patch)
                 .takeIf { it != 0 }
                 ?.let { return it }
             if (prerelease.isEmpty() && other.prerelease.isNotEmpty()) return 1
@@ -230,6 +231,13 @@ object GitHubReleaseUpdateSource {
     }
 
     private fun String.toReleaseVersion(): ReleaseVersion? {
+        CALVER_TAG_REGEX.matchEntire(this)?.let { match ->
+            val (year, mmdd, sequence) = match.destructured
+            val serial = sequence.toIntOrNull() ?: return null
+            val date = runCatching { java.time.LocalDate.of(2000 + year.toInt(), mmdd.take(2).toInt(), mmdd.takeLast(2).toInt()) }
+                .getOrNull() ?: return null
+            return ReleaseVersion(calendar = true, major = date.year, minor = date.monthValue * 100 + date.dayOfMonth, patch = serial, prerelease = emptyList())
+        }
         val match = RELEASE_TAG_REGEX.matchEntire(this) ?: return null
         val major = match.groups[1]?.value?.toIntOrNull() ?: return null
         val minor = match.groups[2]?.value?.toIntOrNull() ?: return null
@@ -239,6 +247,7 @@ object GitHubReleaseUpdateSource {
                 ?: PreReleaseIdentifier.Text(part)
         } ?: emptyList()
         return ReleaseVersion(
+            calendar = false,
             major = major,
             minor = minor,
             patch = patch,
@@ -251,8 +260,7 @@ object GitHubReleaseUpdateSource {
     }
 
     private val RELEASE_TAG_REGEX =
-        Regex("^v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:-((?:alpha|beta|rc)\\.(0|[1-9][0-9]*)))?$")
-    private val SEMVER_REGEX =
-        Regex("^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-(alpha|beta|rc)\\.(0|[1-9][0-9]*))?$")
+        Regex("^v([0-4])\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:-((?:alpha|beta|rc)\\.(0|[1-9][0-9]*)))?$")
+    private val CALVER_TAG_REGEX = Regex("^v([0-9]{2})\\.([0-9]{4})\\.([1-9][0-9]*)$")
     private val SHA256_REGEX = Regex("^[0-9a-fA-F]{64}$")
 }

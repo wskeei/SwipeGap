@@ -11,19 +11,18 @@ class StableReleasePolicyTest(unittest.TestCase):
 
     def test_metadata_verifier_requires_stable_version_names(self) -> None:
         source = self.read("scripts/verify-release-metadata.sh")
-        self.assertIn("versionName must be stable SemVer X.Y.Z", source)
+        self.assertIn('release_version.py" validate-name', source)
+        self.assertIn('version_args=(verify', source)
 
     def test_update_manifest_requires_stable_tags(self) -> None:
         source = self.read("scripts/generate-update-manifest.sh")
-        self.assertIn("tag must be stable vX.Y.Z", source)
+        self.assertIn('release_version.py" validate-tag', source)
 
     def test_android_build_requires_a_stable_version_name(self) -> None:
         source = self.read("app/build.gradle.kts")
-        version_guard = next(
-            line for line in source.splitlines()
-            if "require(sdpVersionName.matches" in line
-        )
-        self.assertNotRegex(version_guard, r"alpha|beta|rc")
+        self.assertIn("require(validCalVer || historicalStable)", source)
+        self.assertIn("LocalDate.of", source)
+        self.assertNotRegex(source.split("val historicalStable", 1)[1].split("require(", 1)[0], r"alpha|beta|rc")
 
     def test_release_workflow_creates_a_plain_stable_draft(self) -> None:
         workflow = self.read(".github/workflows/release.yml")
@@ -36,6 +35,8 @@ class StableReleasePolicyTest(unittest.TestCase):
         self.assertIn("--draft=false --latest", auto)
         self.assertLess(auto.index("sha256sum --strict --check"), auto.index("gh release edit"))
         self.assertLess(auto.index("gh attestation verify"), auto.index("gh release edit"))
+        self.assertLess(auto.index("require-publish-window"), auto.index("gh release edit"))
+        self.assertIn("assert-published-predecessor", auto)
 
     def test_release_guide_marks_latest_only_when_publishing(self) -> None:
         guide = self.read("docs/releasing.md")
