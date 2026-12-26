@@ -79,13 +79,13 @@ fun AccessibilityNodeInfo.setGeneratedTime(): AccessibilityNodeInfo {
     return this
 }
 
-fun AccessibilityNodeInfo.isExpired(expiryMillis: Long): Boolean {
+fun AccessibilityNodeInfo.isExpired(): Boolean {
     val generatedTime = extras.getLong(A11Y_NODE_TIME_KEY, -1)
     if (generatedTime == -1L) {
         // https://github.com/gkd-kit/gkd/issues/759
         return true
     }
-    return (System.currentTimeMillis() - generatedTime) > expiryMillis
+    return nodeExpired(System.currentTimeMillis() - generatedTime) { text != null }
 }
 
 val typeInfo by lazy {

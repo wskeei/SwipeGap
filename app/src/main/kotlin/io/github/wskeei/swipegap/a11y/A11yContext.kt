@@ -29,12 +29,7 @@ private const val MAX_CACHE_SIZE = MAX_DESCENDANTS_SIZE
 
 private val AccessibilityNodeInfo?.notExpiredNode: AccessibilityNodeInfo?
     get() {
-        if (this != null) {
-            val expiryMillis = if (text == null) 2000L else 1000L
-            if (isExpired(expiryMillis)) {
-                return null
-            }
-        }
+        if (this != null && isExpired()) return null
         return this
     }
 

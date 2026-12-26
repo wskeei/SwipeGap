@@ -7,6 +7,7 @@ import io.github.wskeei.swipegap.data.FocusSession
 import io.github.wskeei.swipegap.data.UrlBlockRule
 import io.github.wskeei.swipegap.data.UrlRuleGroup
 import io.github.wskeei.swipegap.data.UrlTimeRule
+import io.github.wskeei.swipegap.util.AppBlockerDecision
 import io.github.wskeei.swipegap.util.AppBlockerDecisionPolicy
 import io.github.wskeei.swipegap.util.AutomatorModeOption
 import kotlinx.coroutines.CoroutineScope
@@ -32,6 +33,61 @@ class ScheduleTransitionTest {
         id = 1, targetType = BlockTimeRule.TARGET_TYPE_APP, targetId = appId,
         startTime = "22:00", endTime = "23:59", daysOfWeek = "1", isAllowMode = true,
     )
+
+    @Test
+    fun focusIndexChecksExactDeadlinesRollbackAndConfigIdentity() {
+        val index = FocusIndex()
+        val rule = FocusRule(name = "scheduled", startTime = "22:00", endTime = "23:59", daysOfWeek = "1")
+        val rules = listOf(rule)
+        val session = FocusSession(isActive = true, startTime = 2, endTime = 10)
+        assertEquals(rule, index.resolve(session, rules, monday, 1).rule)
+        assertEquals(session, index.resolve(session, rules, monday, 2).session)
+        val edited = session.copy(whitelistApps = """["synthetic","synthetic"]""")
+        assertEquals(setOf("synthetic"), index.resolve(edited, rules, monday, 9).whitelistSet)
+        assertEquals(rule, index.resolve(edited, rules, monday, 10).rule)
+        assertFalse(index.resolve(edited, emptyList(), monday, 10).active)
+        assertEquals(session, index.resolve(session, rules, monday, 8).session)
+        assertFalse(index.resolve(null, rules, midnight, 11).active)
+        assertEquals(rule, index.resolve(null, rules, monday, 12).rule)
+    }
+
+    @Test
+    fun indexedBrowserMatchesLinearOrderAcrossTypesCollisionsAndTimeChanges() {
+        val long = "a".repeat(30)
+        val patterns = listOf("HTTPS://WWW.Example.org", "sub.example.org/path", "example.org",
+            "sub.example.org", long + "x", long + "y", "x$long", "y$long", "", "org")
+        val rules = patterns.flatMapIndexed { i, pattern ->
+            List(2) { type -> UrlBlockRule((2 * i + type).toLong(), pattern, type) }
+        }
+        val time = UrlTimeRule(targetType = UrlTimeRule.TARGET_TYPE_RULE, targetId = 0,
+            startTime = "00:00", endTime = "01:00", daysOfWeek = "2")
+        val schedule = UrlSchedule(emptyList(), listOf(time))
+        for (offset in rules.indices) {
+            val ordered = rules.drop(offset) + rules.take(offset)
+            val index = BrowserRuleIndex(ordered, schedule)
+            for (now in listOf(monday, midnight, monday)) {
+                for (url in listOf("https://SUB.example.org/path?q", "www.example.org?q", "notexample.org",
+                    "y$long", long + "y/path", "example.org:123", "x.", "", "other.invalid")) {
+                    assertEquals(schedule.match(ordered, url, now), index.match(now) { url })
+                }
+            }
+        }
+    }
+
+    @Test
+    fun usageUpdatesReuseCompiledPlanAndScheduleMatchesEveryMinuteOfWeek() {
+        for (inverse in listOf(false, true)) {
+            val rule = allow.copy(startTime = "23:15", endTime = "01:30", daysOfWeek = "1,3,7", isAllowMode = inverse)
+            val initial = AppBlockerDecisionPolicy.Snapshot(listOf(rule))
+            val snapshot = initial.copy(usageByWindowKey = mapOf("synthetic" to 1L))
+            assertTrue(snapshot.plan === initial.plan)
+            repeat(7 * 1440) {
+                val now = midnight.plusMinutes(it.toLong())
+                val decision = AppBlockerDecisionPolicy.decide(appId, snapshot, now)
+                assertEquals(rule.isActiveAt(now), decision is AppBlockerDecision.Block)
+            }
+        }
+    }
 
     @Test
     fun sameForegroundGetsOneNewDecisionAtMidnightAndOnClockRollback() = runBlocking {
