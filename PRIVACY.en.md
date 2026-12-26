@@ -30,6 +30,8 @@ The action log trims in batches of 100 to the latest 500 rows (up to 599 between
 
 Digital Garden derives monthly/yearly artwork and a home-screen widget from existing reinforcement events, without additional activity tracking or including app names or request reasons. User-initiated PNG exports contain an abstract image, period and aggregate metrics. The launcher can display the current month when the widget is installed. Turning Digital Garden off hides the artwork without deleting underlying records.
 
+The Home filmstrip displays local app names, icons, event times, types and requested durations for the last seven days. These may be visible when sharing your screen. URL blocks use a generic web label. The filmstrip does not query reasons, URLs or rule content, add storage or extend retention.
+
 ## Network, local HTTP and sharing
 
 SwipeGap may fetch configured subscriptions or rules, open help or third-party tool documentation you choose and contact public GitHub APIs and release assets to check versions and download APKs. It does not embed a GitHub token or reuse your cookies or authorization headers to check for updates. Services may receive your IP address, request time and user agent. Subscription providers, CDNs and documentation hosts may log requests under their own policies.

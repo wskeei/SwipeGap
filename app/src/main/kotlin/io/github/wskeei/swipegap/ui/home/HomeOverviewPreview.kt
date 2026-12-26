@@ -1,5 +1,9 @@
 package io.github.wskeei.swipegap.ui.home
 
+import io.github.wskeei.swipegap.data.FilmRecord
+import io.github.wskeei.swipegap.ui.LocalDay
+import java.time.LocalDate
+import java.time.ZoneOffset
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -278,6 +282,7 @@ private fun HomeOverviewPreviewFrame(
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
                 HomeOverviewPreviewTopBar(
+                    film = state.layoutMode == HomeOverviewLayoutMode.BriefingHero,
                     inlineTitleAlpha = collapseFraction,
                     onOpenRuntimeDetails = {},
                 )
@@ -289,6 +294,22 @@ private fun HomeOverviewPreviewFrame(
             HomeOverviewContent(
                 state = state,
                 actions = HomeOverviewActions(),
+                film = {
+                    val week = FilmWeek(LocalDay(LocalDate.of(2026, 12, 26), ZoneOffset.UTC), 0)
+                    val page = when (val brief = state.todayBriefing) {
+                        HomeTodayBriefingUiState.Error -> FilmPage.Error(week)
+                        is HomeTodayBriefingUiState.Ready -> {
+                            val records = if (brief.showEmptyHint) emptyList() else listOf(
+                                FilmRecord(1, week.start + 39_600_000, "sample.chat", 0, 10),
+                                FilmRecord(2, week.start + 41_400_000, "sample.news", 1, 0),
+                                FilmRecord(3, week.start + 42_600_000, "sample.video", 5, 0),
+                            )
+                            FilmPage.Ready(week, FilmStrip(records))
+                        }
+                        else -> FilmPage.Loading(week)
+                    }
+                    HomeFilm(page, {}, {}, {})
+                },
                 scrollState = scrollState,
                 contentPadding = contentPadding,
                 largeTitleCollapse = collapseFraction,
@@ -299,6 +320,7 @@ private fun HomeOverviewPreviewFrame(
 
 @Composable
 private fun HomeOverviewPreviewTopBar(
+    film: Boolean,
     inlineTitleAlpha: () -> Float,
     onOpenRuntimeDetails: () -> Unit,
 ) {
@@ -319,7 +341,7 @@ private fun HomeOverviewPreviewTopBar(
                 actionIconContentColor = MaterialTheme.colorScheme.onSurface,
             ),
             title = {
-                val titleAlpha = inlineTitleAlpha().coerceIn(0f, 1f)
+                val titleAlpha = if (film) 1f else inlineTitleAlpha().coerceIn(0f, 1f)
                 if (titleAlpha > 0.01f) {
                     Box(
                         modifier = Modifier.graphicsLayer {
@@ -327,7 +349,7 @@ private fun HomeOverviewPreviewTopBar(
                         },
                     ) {
                         Text(
-                            text = stringResource(R.string.i18n_home_home),
+                            text = stringResource(if (film) R.string.app_name else R.string.i18n_home_home),
                             style = MaterialTheme.typography.titleLarge.copy(
                                 fontWeight = FontWeight.SemiBold,
                             ),
@@ -342,7 +364,7 @@ private fun HomeOverviewPreviewTopBar(
                     modifier = Modifier.padding(end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    HomeRuntimeDetailsActionPill(onClick = onOpenRuntimeDetails)
+                    HomeRuntimeDetailsActionPill(onClick = onOpenRuntimeDetails, protectionReady = film)
                 }
             },
         )

@@ -184,6 +184,21 @@ class HomeVm : BaseViewModel() {
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, whileVisible, HomeOverviewPolicy.Configuration.Unknown)
 
+    private val filmOffset = MutableStateFlow(0)
+    private val filmRetry = MutableStateFlow(0)
+
+    internal fun selectFilmDay(offset: Int) {
+        filmOffset.value = offset.coerceIn(0, FilmWeek.LAST_DAY)
+    }
+
+    internal fun retryFilm() { filmRetry.value++ }
+
+    internal val filmFlow by lazy {
+        filmDays(todayFlow, filmOffset, filmRetry) { start, end ->
+            DbSet.usageGuardRecordDao.filmRecords(start, end)
+        }.flowOn(Dispatchers.Default).stateIn(viewModelScope, whileVisible, null)
+    }
+
     internal val briefFlow = homeBriefs(
         days = todayDashboardRefreshes(todayFlow, dashboardRangeFlow),
         retry = briefRetry,

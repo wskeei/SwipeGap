@@ -58,9 +58,6 @@
 
     <string name="home_overview_briefing_title">"Today's summary"</string>
     <string name="home_overview_briefing_view_details">"Details"</string>
-    <string name="home_overview_briefing_metric_blocks">"Blocks shown"</string>
-    <string name="home_overview_briefing_metric_requests">"Requests"</string>
-    <string name="home_overview_briefing_metric_cancelled">"Cancelled"</string>
     <string name="home_overview_briefing_counts">"%1$d requests · %2$d cancelled · %3$d blocks shown"</string>
     <string name="home_overview_briefing_a11y_summary">"Today's summary: %1$d requests, %2$d cancelled, %3$d blocks shown."</string>
     <string name="home_overview_briefing_open_today_analytics">"Open today's analytics"</string>
@@ -71,4 +68,33 @@
     <string name="home_overview_briefing_error_body">"Could not read today's records. Protection and the actions on this screen remain available."</string>
     <string name="home_overview_briefing_retry">"Retry"</string>
     <string name="home_overview_briefing_retry_label">"Retry loading today's summary"</string>
+    <string name="film_loading">"Loading timeline…"</string>
+    <string name="film_previous">"Previous day"</string>
+    <string name="film_next">"Next day"</string>
+    <string name="film_today">"Today · %1$s"</string>
+    <string name="film_error">"Records unavailable for this day"</string>
+    <string name="film_empty">"No requests, cancellations or blocks for this day"</string>
+    <string name="film_unknown">"Unknown app"</string>
+    <string name="film_web">"Web"</string>
+    <string name="film_details">"Show event details"</string>
+    <string name="film_tap">"Tap the icon for details"</string>
+    <string name="film_drag">"Slide the film or tap for details"</string>
+    <string name="film_latest">"Latest"</string>
+    <string name="film_records">"Daily records"</string>
+    <string name="film_all">"All (%1$d)"</string>
+    <string name="film_gap">"Since previous event · %1$d min %2$d s"</string>
+    <string name="film_gap_hours">"Since previous event · %1$d h %2$d min"</string>
+    <string name="film_first">"First event of the day"</string>
+    <string name="film_hint">"Events are in chronological order. Long gaps are compressed."</string>
+    <string name="film_frame_index">"%1$d of %2$d"</string>
+    <string name="film_days_title">"Last 7 days"</string>
+    <string name="film_summary_counts">"%1$d granted · %2$d cancelled · %3$d blocked"</string>
+    <string name="film_detail_prev">"Previous"</string>
+    <string name="film_detail_next">"Next"</string>
+    <string name="film_grant">"Granted · %1$d min"</string>
+    <string name="film_cancel">"Request cancelled"</string>
+    <string name="film_app">"App blocked"</string>
+    <string name="film_focus">"Blocked by focus mode"</string>
+    <string name="film_url">"URL blocked"</string>
+    <string name="film_selector">"Page blocked"</string>
 </resources>

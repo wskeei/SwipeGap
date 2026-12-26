@@ -10,7 +10,7 @@
 
 The bottom tabs are Home, Pause, Analytics, and Settings, from left to right.
 
-Home shows runtime conditions and the next action. Open runtime details to check the service, change modes or investigate recent triggers. Manage the persistent notification in Settings and rules, subscriptions and installation monitoring in Pause. The daily summary opens Analytics for today. The Analytics tab keeps the last selected range.
+Home shows runtime conditions and the next action. Open runtime details to check the service, change modes or investigate recent triggers. Manage the persistent notification in Settings and rules, subscriptions and installation monitoring in Pause. When protection is ready and no focus session is active, browse the last seven local dates on the Home filmstrip. Drag to scrub through requests, cancellations and blocks. Tap the center icon for details or the date to switch days. Longer gaps are compressed. Start focus in Pause. The Today link and the daily summary open Analytics for today. The Analytics tab keeps the last selected range.
 
 Install the stable APK, open Home and follow the [accessibility setup](docs/guide.en.md#accessibility). Pick one distracting app or feed. Set a block schedule if you do not need it then, or require a usage request if you still need occasional access. Test a normal page that should stay available. You can revoke permissions at any time in Android Settings.
 

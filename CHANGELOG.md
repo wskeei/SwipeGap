@@ -8,6 +8,10 @@ All notable SwipeGap changes are documented here. The format follows
 
 ### 中文
 
+- Debug 版可在空白日预览模拟胶片，未完成首次配置或需要恢复服务时也可查看。演示记录不写入本机历史。
+
+- 首页在保护正常时显示时间胶片，支持最近七天按日浏览、拖动定位、查看相邻记录间隔及跳转今日分析。专注入口移至「知止」，进行中的专注与权限修复仍优先显示。
+
 - 新增可关闭的「数字花园」月度画作、年度画卷和桌面小组件；依据已完成的专注、提前退出、主动放弃申请及进入睡眠模式的本机记录生成，可按日查看并自行导出 PNG。
 
 - 将正向激励悬浮窗与设置预览升级为全屏沉浸式庆祝舞台：采用全屏主题氛围背景（支持 Android 12+ 跨窗口模糊、柔和光束、双层全屏扩散光环与睡眠星海夜空）、多波次全屏礼花与立体翻转卷曲彩带（中心爆发、左右礼炮交叉发射、二次高空礼花与顶部持续彩带飘落，并区分为前景/背景景深层），并同步精细调校多段触觉震动编排以匹配礼炮与彩带节奏；轻触屏幕任意位置即可立即收起。
@@ -21,6 +25,10 @@ All notable SwipeGap changes are documented here. The format follows
 - 修复跨日提前结束统计、夏令时小时桶错位、重复时段和专注规则历史误归属；保留无法归属的总体统计。
 
 ### English
+
+- Debug builds can preview synthetic filmstrip events on empty days, including during setup and recovery. Samples stay out of local history.
+
+- Home now shows a draggable filmstrip with daily records from the last seven days, event gaps and a link to today’s analysis. Start focus from Pause. Active sessions and runtime recovery still take priority.
 
 - Added an optional Digital Garden with monthly artwork, annual scrolls and a home-screen widget. Drawn from local completed focus, early exits, resisted requests and Sleep Mode entries, with daily details and user-initiated PNG export.
 

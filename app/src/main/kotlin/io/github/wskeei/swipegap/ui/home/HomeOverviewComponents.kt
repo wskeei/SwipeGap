@@ -173,8 +173,11 @@ private val AttentionDarkContent = Color(0xFFFFD08A)
 fun HomeRuntimeDetailsActionPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    protectionReady: Boolean = false,
 ) {
-    val label = stringResource(R.string.home_overview_runtime_details)
+    val label = stringResource(
+        if (protectionReady) R.string.home_overview_ready_title else R.string.home_overview_runtime_details,
+    )
     val clickLabel = stringResource(R.string.home_overview_open_runtime_details)
     Box(
         modifier = modifier
@@ -195,22 +198,35 @@ fun HomeRuntimeDetailsActionPill(
             elevation = 6.dp,
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-            )
+            Row(
+                Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (protectionReady) {
+                    PerfIcon(
+                        PerfIcon.VerifiedUser,
+                        modifier = Modifier.size(17.dp),
+                        tint = MaterialTheme.colorScheme.primary,
+                        contentDescription = null,
+                    )
+                }
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
 
 /**
- * Pure presentation content for the Plan B ("Today's Briefing First") Home screen.
+ * Presentation for the four home states.
  * Morphs visual structure by state instead of wrapping every state in the same card:
- * - BriefingHero (Normal): 1-line status strip -> Today's Briefing Hero -> Single primary CTA
+ * - BriefingHero (Normal): status strip -> interactive daily film
  * - FocusHero (Focusing): 1-line status strip -> Focus Countdown Hero & CTA -> Compact Today's Briefing
  * - SetupHero (Unconfigured): 1-line status strip -> First Rule Setup Hero & CTA -> Compact Today's Briefing
  * - RecoveryHero (Abnormal/Transition): Elevated Recovery Hero & 1-tap fix CTA -> Contextual rows -> Compact Briefing
@@ -221,6 +237,7 @@ fun HomeRuntimeDetailsActionPill(
 fun HomeOverviewContent(
     state: HomeOverviewUiState,
     actions: HomeOverviewActions,
+    film: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     scrollState: ScrollState = rememberScrollState(),
     contentPadding: PaddingValues = PaddingValues(),
@@ -232,21 +249,20 @@ fun HomeOverviewContent(
         modifier = modifier
             .fillMaxWidth()
             .verticalScroll(scrollState)
-            .padding(
-                top = contentPadding.calculateTopPadding() + 4.dp,
-                start = itemHorizontalPadding,
-                end = itemHorizontalPadding,
-            ),
+            .padding(top = contentPadding.calculateTopPadding() + 4.dp),
         contentAlignment = Alignment.TopCenter,
     ) {
         Column(
             modifier = Modifier.liquidGlassContentWidth(),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            LiquidGlassLargeTitle(
-                title = stringResource(R.string.i18n_home_home),
-                collapseFraction = largeTitleCollapse,
-            )
+            if (state.layoutMode != HomeOverviewLayoutMode.BriefingHero) {
+                LiquidGlassLargeTitle(
+                    title = stringResource(R.string.i18n_home_home),
+                    collapseFraction = largeTitleCollapse,
+                    modifier = Modifier.padding(horizontal = itemHorizontalPadding),
+                )
+            }
 
             AnimatedContent(
                 targetState = state.layoutMode,
@@ -259,37 +275,25 @@ fun HomeOverviewContent(
                 label = "home_layout_mode",
             ) { mode ->
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                    modifier = Modifier.fillMaxWidth().padding(
+                        horizontal = if (mode == HomeOverviewLayoutMode.BriefingHero) 0.dp else itemHorizontalPadding,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(
+                        if (mode == HomeOverviewLayoutMode.BriefingHero) 4.dp else 20.dp,
+                    ),
                 ) {
                     when (mode) {
                         HomeOverviewLayoutMode.BriefingHero -> {
-                            HomeCompactStatusStrip(
-                                tone = state.statusTone,
-                                text = state.compactStatusText,
-                                clickLabel = state.compactStatusClickLabel,
-                                onClick = actions.onCompactStatusClick,
-                            )
-
-                            if (state.todayBriefing !is HomeTodayBriefingUiState.Hidden) {
-                                HomeTodayBriefingHero(
-                                    briefing = state.todayBriefing,
-                                    onOpenTodayAnalytics = actions.onOpenTodayAnalytics,
-                                    onRetry = actions.onRetryTodayBriefing,
+                            if (state.statusTone != HomeOverviewStatusTone.Ready) {
+                                HomeCompactStatusStrip(
+                                    tone = state.statusTone,
+                                    text = state.compactStatusText,
+                                    clickLabel = state.compactStatusClickLabel,
+                                    onClick = actions.onCompactStatusClick,
+                                    modifier = Modifier.padding(horizontal = itemHorizontalPadding),
                                 )
                             }
-
-                            HomePrimaryActionButton(
-                                primaryAction = state.primaryAction,
-                                onClick = actions.onPrimaryActionClick,
-                            )
-
-                            if (state.secondaryActions.isNotEmpty()) {
-                                HomeInlineSecondaryActions(
-                                    items = state.secondaryActions,
-                                    onItemClick = actions.onSecondaryActionClick,
-                                )
-                            }
+                            film()
                         }
 
                         HomeOverviewLayoutMode.FocusHero -> {
@@ -393,6 +397,14 @@ fun HomeOverviewContent(
                 }
             }
 
+            // Debug builds can exercise the film without granting device permissions.
+            if (PREVIEW_FILM_BEFORE_SETUP &&
+                (state.layoutMode == HomeOverviewLayoutMode.RecoveryHero ||
+                    state.layoutMode == HomeOverviewLayoutMode.SetupHero)
+            ) {
+                film()
+            }
+
             Spacer(modifier = Modifier.height(contentPadding.calculateBottomPadding() + 24.dp))
         }
     }
@@ -471,7 +483,7 @@ fun HomeCompactStatusStrip(
     }
 }
 
-// Both layouts expose the same actionable local-day summary to assistive technologies.
+// Compact summaries expose the full local-day counts to assistive technologies.
 @Composable
 private fun HomeTodayBriefingUiState.Ready.accessibilitySummary(emptyHint: String): String {
     val counts = stringResource(
@@ -479,297 +491,6 @@ private fun HomeTodayBriefingUiState.Ready.accessibilitySummary(emptyHint: Strin
         requestCount, cancelledCount, shownBlockCount,
     )
     return if (showEmptyHint) "$counts $emptyHint" else counts
-}
-
-/**
- * Plan B visual focal unit for normal protection: leads with today's real local counts and
- * drills straight into Today's Analytics. Clearly distinguishes empty records (0/0/0) from
- * read failures (Error + Retry), and reserves stable height during loading.
- */
-@Composable
-fun HomeTodayBriefingHero(
-    briefing: HomeTodayBriefingUiState,
-    onOpenTodayAnalytics: () -> Unit,
-    onRetry: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val largeFont = LocalDensity.current.fontScale >= 1.3f
-
-    when (briefing) {
-        HomeTodayBriefingUiState.Hidden -> Unit
-
-        HomeTodayBriefingUiState.Loading -> {
-            val reduceMotion = LocalLiquidGlassAccessibility.current.reduceMotion
-            Card(
-                modifier = modifier
-                    .fillMaxWidth()
-                    .semantics(mergeDescendants = true) {},
-                shape = LiquidGlassShapes.Card,
-                colors = surfaceCardColors,
-                border = liquidGlassContentBorder(),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 144.dp)
-                        .padding(20.dp),
-                    verticalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = stringResource(R.string.home_overview_briefing_title),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier.semantics { heading() },
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        if (reduceMotion) {
-                            PerfIcon(
-                                imageVector = PerfIcon.Schedule,
-                                tint = cs.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
-                                contentDescription = null,
-                            )
-                        } else {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                                color = cs.onSurfaceVariant,
-                            )
-                        }
-                        Text(
-                            text = stringResource(R.string.home_overview_briefing_loading),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-        }
-
-        is HomeTodayBriefingUiState.Ready -> {
-            val openLabel = stringResource(R.string.home_overview_briefing_open_today_analytics)
-            val emptyTitle = stringResource(R.string.home_overview_briefing_empty_title)
-            val emptyHint = stringResource(R.string.home_overview_briefing_empty_hint)
-            val a11ySummary = briefing.accessibilitySummary(emptyHint)
-
-            Card(
-                modifier = modifier
-                    .fillMaxWidth()
-                    .semantics(mergeDescendants = true) {
-                        onClick(label = openLabel, action = null)
-                    },
-                shape = LiquidGlassShapes.Card,
-                colors = surfaceCardColors,
-                border = liquidGlassContentBorder(),
-                onClick = onOpenTodayAnalytics,
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clearAndSetSemantics {
-                            contentDescription = a11ySummary
-                        }
-                        .padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.home_overview_briefing_title),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = cs.onSurfaceVariant,
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.home_overview_briefing_view_details),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = cs.primary,
-                            )
-                            PerfIcon(
-                                imageVector = PerfIcon.KeyboardArrowRight,
-                                tint = cs.primary,
-                                modifier = Modifier.size(18.dp),
-                                contentDescription = null,
-                            )
-                        }
-                    }
-
-                    if (briefing.showEmptyHint) {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                text = emptyTitle,
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = cs.onSurface,
-                            )
-                            Text(
-                                text = emptyHint,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = cs.onSurfaceVariant,
-                            )
-                        }
-                    } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                text = briefing.shownBlockCount.toString(),
-                                style = MaterialTheme.typography.displaySmall.copy(
-                                    fontFeatureSettings = "tnum",
-                                ),
-                                fontWeight = FontWeight.Bold,
-                                color = cs.onSurface,
-                            )
-                            Text(
-                                text = stringResource(R.string.home_overview_briefing_metric_blocks),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = cs.onSurfaceVariant,
-                            )
-                        }
-
-                        HorizontalDivider(
-                            color = cs.outlineVariant.copy(alpha = 0.45f),
-                        )
-
-                        if (largeFont) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                HomeBriefingSubMetric(
-                                    label = stringResource(R.string.home_overview_briefing_metric_requests),
-                                    count = briefing.requestCount,
-                                )
-                                HomeBriefingSubMetric(
-                                    label = stringResource(R.string.home_overview_briefing_metric_cancelled),
-                                    count = briefing.cancelledCount,
-                                )
-                            }
-                        } else {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(24.dp),
-                            ) {
-                                HomeBriefingSubMetric(
-                                    label = stringResource(R.string.home_overview_briefing_metric_requests),
-                                    count = briefing.requestCount,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                HomeBriefingSubMetric(
-                                    label = stringResource(R.string.home_overview_briefing_metric_cancelled),
-                                    count = briefing.cancelledCount,
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        HomeTodayBriefingUiState.Error -> {
-            val isDark = LocalDarkTheme.current
-            val warningTint = if (isDark) AttentionDarkContent else AttentionLightContent
-            val retryClickLabel = stringResource(R.string.home_overview_briefing_retry_label)
-            Card(
-                modifier = modifier.fillMaxWidth(),
-                shape = LiquidGlassShapes.Card,
-                colors = surfaceCardColors,
-                border = liquidGlassContentBorder(),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 144.dp)
-                        .padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.home_overview_briefing_title),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = cs.onSurfaceVariant,
-                    )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .semantics(mergeDescendants = true) {},
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            PerfIcon(
-                                imageVector = PerfIcon.WarningAmber,
-                                tint = warningTint,
-                                modifier = Modifier.size(18.dp),
-                                contentDescription = null,
-                            )
-                            Text(
-                                text = stringResource(R.string.home_overview_briefing_error_title),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = cs.onSurface,
-                            )
-                        }
-                        Text(
-                            text = stringResource(R.string.home_overview_briefing_error_body),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurfaceVariant,
-                        )
-                    }
-                    LiquidGlassTonalButton(
-                        onClick = onRetry,
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .semantics {
-                                onClick(label = retryClickLabel, action = null)
-                            },
-                    ) {
-                        Text(
-                            text = stringResource(R.string.home_overview_briefing_retry),
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun HomeBriefingSubMetric(
-    label: String,
-    count: Int,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Text(
-            text = count.toString(),
-            style = MaterialTheme.typography.titleLarge.copy(
-                fontFeatureSettings = "tnum",
-            ),
-            fontWeight = FontWeight.SemiBold,
-            color = cs.onSurface,
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall,
-            color = cs.onSurfaceVariant,
-        )
-    }
 }
 
 /**
