@@ -67,12 +67,33 @@ data class RuleLifecycleEvent(
             "selector_intercept:$subsId:$appId:$groupKey"
         fun subscriptionKey(subsId: Long): String = "subs:$subsId"
 
+        /**
+         * A recorded state transition must alternate enabled/disabled. Repeated writes of
+         * the same state (for example stale UI snapshots or overlapping auto scans) do
+         * not establish another observed transition. Never delete the source audit rows.
+         */
+        fun observedTransitions(events: List<RuleLifecycleEvent>): List<RuleLifecycleEvent> {
+            val previous = mutableMapOf<String, Boolean>()
+            return events.sortedWith(compareBy<RuleLifecycleEvent> { it.occurredAt }.thenBy { it.id })
+                .filter { event ->
+                    val enabled = when (event.action) {
+                        ACTION_DISABLED -> false
+                        ACTION_ENABLED, ACTION_AUTO_REENABLED -> true
+                        else -> return@filter false
+                    }
+                    previous.put(event.ruleKey, enabled) != enabled
+                }
+        }
+
         fun sanitizeLabel(rawLabel: String, fallback: String): String {
             val trimmed = rawLabel.trim()
             if (trimmed.isEmpty()) return fallback.take(48)
+            if (trimmed.contains("://")) {
+                // URL labels may include userinfo, path, credentials or query parameters.
+                val host = runCatching { java.net.URI(trimmed).host }.getOrNull()
+                return host?.takeIf { it.isNotBlank() }?.take(48) ?: fallback.take(48)
+            }
             val withoutScheme = trimmed
-                .removePrefix("https://")
-                .removePrefix("http://")
                 .substringBefore("?")
                 .substringBefore("#")
             val hostOrText = if (withoutScheme.contains("/") && !withoutScheme.contains(" ")) {

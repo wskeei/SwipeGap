@@ -88,7 +88,7 @@ object AnalyticsInsightsRepository {
                 activeFocus = p.fourth,
                 positiveEvents = s.first,
                 blockerUsageLogs = s.second,
-                lifecycleEvents = s.third,
+                lifecycleEvents = RuleLifecycleEvent.observedTransitions(s.third),
             )
         }
     }

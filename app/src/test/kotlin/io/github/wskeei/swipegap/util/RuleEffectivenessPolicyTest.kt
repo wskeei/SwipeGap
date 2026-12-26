@@ -146,6 +146,7 @@ class RuleEffectivenessPolicyTest {
             "example.com",
             RuleLifecycleEvent.sanitizeLabel("https://example.com/private/feed?token=secret#top", "fallback"),
         )
+        assertEquals("example.com", RuleLifecycleEvent.sanitizeLabel("HTTPS://user:secret@example.com/private", "fallback"))
     }
 
     @Test
@@ -178,6 +179,26 @@ class RuleEffectivenessPolicyTest {
         )
         assertEquals(1, catalog.rules.single { it.ruleKey == "focus_rule:1" }.interceptCount)
         assertEquals(0, catalog.rules.single { it.ruleKey == "focus_rule:2" }.interceptCount)
+    }
+
+
+    @Test
+    fun repeatedRecordedStatesDoNotInflateObservedDisableOrReenableCounts() {
+        val key = "focus_rule:1"
+        val a = RuleLifecycleEvent.ACTION_ENABLED
+        val d = RuleLifecycleEvent.ACTION_DISABLED
+        val r = RuleLifecycleEvent.ACTION_AUTO_REENABLED
+        val raw = listOf(a, d, d, r, r, d, a).mapIndexed { index, action ->
+            RuleLifecycleEvent(
+                id = index.toLong() + 1L, ruleKey = key,
+                ruleKind = RuleLifecycleEvent.KIND_FOCUS_RULE,
+                ruleLabel = "Focus", targetId = "1", action = action,
+                occurredAt = 1_000L + index * 100L,
+            )
+        }
+        val transitions = RuleLifecycleEvent.observedTransitions(raw)
+        assertEquals(listOf(a, d, r, d, a), transitions.map { it.action })
+        assertEquals(7, raw.size)
     }
 
 }
