@@ -2,6 +2,9 @@
   "name": "swipegap-site",
   "private": true,
   "scripts": {
+    "demo": "cd .. && ./gradlew -PwebsiteOnly=true --build-cache :core:analytics:websiteDemo",
+    "predev": "npm run demo",
+    "prebuild": "npm run demo",
     "dev": "next dev",
     "build": "next build",
     "test": "node check.cjs"

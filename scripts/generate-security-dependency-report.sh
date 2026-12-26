@@ -9,20 +9,28 @@ if [[ ! -x ./gradlew ]]; then
   chmod +x ./gradlew
 fi
 
-# Resolve all seven reports in one Gradle invocation. Only mark a complete
+# Resolve all module reports in one Gradle invocation. Only mark a complete
 # report when both Gradle and the section check succeed (pipefail).
 ./gradlew --console=plain --no-parallel \
   :buildEnvironment :app:buildEnvironment :hidden_api:buildEnvironment :selector:buildEnvironment \
-  :app:dependencies :hidden_api:dependencies :selector:dependencies |
+  :core:policy:buildEnvironment :core:analytics:buildEnvironment :core:designsystem:buildEnvironment \
+  :app:dependencies :hidden_api:dependencies :selector:dependencies \
+  :core:policy:dependencies :core:analytics:dependencies :core:designsystem:dependencies |
   awk '
     BEGIN {
       section[":buildEnvironment"] = "root-build-environment"
       section[":app:buildEnvironment"] = "app-build-environment"
       section[":hidden_api:buildEnvironment"] = "hidden-api-build-environment"
       section[":selector:buildEnvironment"] = "selector-build-environment"
+      section[":core:policy:buildEnvironment"] = "core-policy-build-environment"
+      section[":core:analytics:buildEnvironment"] = "core-analytics-build-environment"
+      section[":core:designsystem:buildEnvironment"] = "core-designsystem-build-environment"
       section[":app:dependencies"] = "app-dependencies"
       section[":hidden_api:dependencies"] = "hidden-api-dependencies"
       section[":selector:dependencies"] = "selector-dependencies"
+      section[":core:policy:dependencies"] = "core-policy-dependencies"
+      section[":core:analytics:dependencies"] = "core-analytics-dependencies"
+      section[":core:designsystem:dependencies"] = "core-designsystem-dependencies"
     }
     /^> Task / && ($3 in section) && NF == 3 {
       print "SECURITY_DEPENDENCY_SECTION=" section[$3]

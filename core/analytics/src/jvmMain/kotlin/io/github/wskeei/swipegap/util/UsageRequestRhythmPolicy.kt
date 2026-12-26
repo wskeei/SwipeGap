@@ -1,7 +1,5 @@
 package io.github.wskeei.swipegap.util
 
-import io.github.wskeei.swipegap.R
-
 import java.math.BigDecimal
 import java.math.RoundingMode
 
@@ -16,15 +14,8 @@ object UsageRequestRhythmPolicy {
         val durationMinutes: Int,
     )
 
-    enum class FormulaUnit(
-        val divisorMs: Long,
-        private val labelText: () -> String,
-    ) {
-        SECONDS(1_000L, { localizedCoreText(R.string.i18n_core_s_2) }),
-        MINUTES(MINUTE_MS, { localizedCoreText(R.string.i18n_core_min_5) }),
-        HOURS(HOUR_MS, { localizedCoreText(R.string.i18n_core_h_2) });
-
-        val label: String get() = labelText()
+    enum class FormulaUnit(val divisorMs: Long) {
+        SECONDS(1_000L), MINUTES(MINUTE_MS), HOURS(HOUR_MS)
     }
 
     data class Formula(
@@ -34,25 +25,15 @@ object UsageRequestRhythmPolicy {
         val ratio: Double,
     )
 
-    fun gapMs(lastUsageEndedAt: Long?, requestedAt: Long): Long? {
-        if (lastUsageEndedAt == null || lastUsageEndedAt < 0L || requestedAt < 0L) return null
-        if (requestedAt < lastUsageEndedAt) return null
-        return BigDecimal.valueOf(requestedAt)
-            .subtract(BigDecimal.valueOf(lastUsageEndedAt))
-            .min(BigDecimal.valueOf(Long.MAX_VALUE))
-            .toLong()
-    }
+    fun gapMs(lastUsageEndedAt: Long?, requestedAt: Long): Long? =
+        usageGap(lastUsageEndedAt, requestedAt)
 
-    fun ratio(gapMs: Long?, durationMinutes: Int): Double? {
-        if (gapMs == null || gapMs < 0L || durationMinutes <= 0) return null
-        val durationMs = BigDecimal.valueOf(durationMinutes.toLong()).multiply(
-            BigDecimal.valueOf(MINUTE_MS),
-        )
-        val value = BigDecimal.valueOf(gapMs)
-            .divide(durationMs, RATIO_SCALE, RoundingMode.HALF_UP)
-            .toDouble()
-        return value.takeIf { it.isFinite() }
-    }
+    fun ratio(gapMs: Long?, durationMinutes: Int): Double? =
+        usageRatio(gapMs, durationMinutes) { gap, duration ->
+            BigDecimal.valueOf(gap)
+                .divide(BigDecimal.valueOf(duration), RATIO_SCALE, RoundingMode.HALF_UP)
+                .toDouble()
+        }
 
     fun currentRatio(gapMs: Long?, durationMinutes: Int): Double? =
         ratio(gapMs, durationMinutes)

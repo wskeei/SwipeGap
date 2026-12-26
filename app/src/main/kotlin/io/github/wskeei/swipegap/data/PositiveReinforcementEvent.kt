@@ -20,25 +20,25 @@ import kotlinx.coroutines.flow.Flow
 )
 data class PositiveReinforcementEvent(
     @PrimaryKey(autoGenerate = true)
-    @ColumnInfo(name = "id") val id: Long = 0L,
-    @ColumnInfo(name = "event_type") val eventType: Int,
+    @ColumnInfo(name = "id") override val id: Long = 0L,
+    @ColumnInfo(name = "event_type") override val eventType: Int,
     @ColumnInfo(name = "target_key") val targetKey: String,
     @ColumnInfo(name = "target_label") val targetLabel: String,
-    @ColumnInfo(name = "used_duration_ms") val usedDurationMs: Long = 0L,
-    @ColumnInfo(name = "saved_duration_ms") val savedDurationMs: Long = 0L,
+    @ColumnInfo(name = "used_duration_ms") override val usedDurationMs: Long = 0L,
+    @ColumnInfo(name = "saved_duration_ms") override val savedDurationMs: Long = 0L,
     @ColumnInfo(name = "planned_duration_ms") val plannedDurationMs: Long = 0L,
-    @ColumnInfo(name = "local_date") val localDate: String,
-    @ColumnInfo(name = "occurred_at") val occurredAt: Long,
-) {
+    @ColumnInfo(name = "local_date") override val localDate: String,
+    @ColumnInfo(name = "occurred_at") override val occurredAt: Long,
+) : GardenEvent {
     companion object {
-        const val TYPE_APP_BLOCKER_EARLY_END = 1
-        const val TYPE_USAGE_GUARD_APP_EARLY_EXIT = 2
-        const val TYPE_USAGE_GUARD_RULE_EARLY_EXIT = 3
-        const val TYPE_USAGE_GUARD_REQUEST_RESISTED = 4
-        const val TYPE_RULE_REQUEST_RESISTED = 5
-        const val TYPE_FOCUS_SESSION_COMPLETED = 6
-        const val TYPE_FOCUS_MODE_ENTERED = 7
-        const val TYPE_SLEEP_MODE_ENTERED = 8
+        const val TYPE_APP_BLOCKER_EARLY_END = GardenEvent.TYPE_APP_BLOCKER_EARLY_END
+        const val TYPE_USAGE_GUARD_APP_EARLY_EXIT = GardenEvent.TYPE_USAGE_GUARD_APP_EARLY_EXIT
+        const val TYPE_USAGE_GUARD_RULE_EARLY_EXIT = GardenEvent.TYPE_USAGE_GUARD_RULE_EARLY_EXIT
+        const val TYPE_USAGE_GUARD_REQUEST_RESISTED = GardenEvent.TYPE_USAGE_GUARD_REQUEST_RESISTED
+        const val TYPE_RULE_REQUEST_RESISTED = GardenEvent.TYPE_RULE_REQUEST_RESISTED
+        const val TYPE_FOCUS_SESSION_COMPLETED = GardenEvent.TYPE_FOCUS_SESSION_COMPLETED
+        const val TYPE_FOCUS_MODE_ENTERED = GardenEvent.TYPE_FOCUS_MODE_ENTERED
+        const val TYPE_SLEEP_MODE_ENTERED = GardenEvent.TYPE_SLEEP_MODE_ENTERED
         const val RETENTION_DAYS = 365L
         const val RETENTION_MS = RETENTION_DAYS * 24L * 60L * 60L * 1_000L
         const val MAX_EVENT_ROWS = 20_000

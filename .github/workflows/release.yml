@@ -179,7 +179,7 @@ jobs:
             args=(-PswipegapUnsigned=true)
             if [[ -n "$RELEASE_TAG" ]]; then args+=(-PswipegapCandidate=true); fi
             ./gradlew --configuration-cache --build-cache "${args[@]}" \
-              :selector:jvmTest :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
+              :selector:jvmTest :core:policy:jvmTest :core:analytics:jvmTest :core:designsystem:jvmTest :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
             cp app/build/outputs/apk/release/app-release-unsigned.apk candidate.apk
           fi
         env:
