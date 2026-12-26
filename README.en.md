@@ -93,6 +93,7 @@ The bottom tabs are **Home**, **Pause**, **Analytics**, and **Settings**, from l
 <details>
 <summary><strong>Trigger History, Activity Reviews, Sleep Estimates & Installation Monitor</strong></summary>
 
+- **Decision replay:** Start recording in the app blocker status card, reproduce the issue, then save or discard. Recording is off by default. See [replay limits](README_DEV.md#decision-replay).
 - **Trigger history:** See where a match came from: the subscription, group, and exact rule when available, or the app/URL rule source. History distinguishes an action from an interception and records a selector interception only after its overlay attaches. Source statistics are local and do not add copies of node text, selectors, URL patterns, actual URLs, or reasons.
 - **Activity reviews:** Compare requests and interceptions over today, seven, or thirty days. A request's gap-to-use ratio is the time since the last confirmed end divided by the requested duration, in matching units. Switch between ratios and gaps, or inspect intervals shown at each block. See current and previous averages, sample coverage, distributions, and the ten latest items. Invalid or unknown values are not displayed as zero. Analytics counts successful requests, cancellations, and displayed blocks separately. Total authorized time includes time away and counts overlapping grants separately by request date. Select a time bucket or ranked target to see up to ten matching records. Dates without valid averages leave gaps. Failed queries can be retried. Request reasons and raw screen or URL details are not included in review copy.
 - **Installation monitor:** A local 90-day heatmap counts each app once per device-local date, including the day it is uninstalled. Tap a date for event times and reinstalls. Check the recipient before exporting a CSV containing names, packages, and installation history.
@@ -135,7 +136,7 @@ Use [selectors](docs/guide.en.md#selectors) to identify controls and [subscripti
 | :--- | :--- |
 | **Package** | `io.github.wskeei.swipegap` |
 | **Android SDK** | `minSdk`: 26 · `compileSdk` / `targetSdk`: 37 |
-| **Stack & Modules** | Kotlin, Jetpack Compose, Room, Kotlinx Serialization, Ktor · `app` (Android), `selector` (KMP), `hidden_api` (compile-time stubs) |
+| **Stack & Modules** | Kotlin, Jetpack Compose, Room, Kotlinx Serialization, Ktor · `app` (Android), `selector` and `core:{policy,analytics,designsystem}` (KMP), `hidden_api` (compile-time stubs) |
 
 <details>
 <summary><strong>Build & Unit Test Commands (Unix / Windows PowerShell)</strong></summary>
@@ -145,7 +146,7 @@ On Unix run the following, or replace `./gradlew` with `.\gradlew.bat` in Window
 ```sh
 ./gradlew :app:assembleDebug
 ./gradlew :app:testDebugUnitTest
-./gradlew :selector:jvmTest
+./gradlew :selector:jvmTest :core:policy:jvmTest :core:analytics:jvmTest :core:designsystem:jvmTest
 ```
 
 [CI](https://github.com/wskeei/SwipeGap/actions) checks Android builds and PRs. See the [developer guide](README_DEV.md) before changing interconnected accessibility, blocking, usage-request, or recovery logic.
