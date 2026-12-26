@@ -527,13 +527,45 @@ fun useAnalyticsPage(): ScaffoldExt {
                     summary = positiveSummary,
                 )
 
-                if (digitalGardenEnabled) {
-                    CompactEntryCard(
-                        icon = PerfIcon.Eco,
-                        title = homeResources.getString(R.string.digital_garden_title),
-                        subtitle = homeResources.getString(R.string.digital_garden_entry_subtitle),
-                        onClick = { mainVm.navigatePage(DigitalGardenRoute) },
-                    )
+                // Unified Digital Life Visualization 2.0 Hub (7.1–7.5)
+                AnalyticsSectionCard(
+                    title = homeResources.getString(R.string.viz2_hub_title),
+                    subtitle = homeResources.getString(R.string.viz2_hub_subtitle),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        CompactEntryCard(
+                            icon = PerfIcon.Schedule,
+                            title = homeResources.getString(R.string.viz2_river_title),
+                            subtitle = homeResources.getString(R.string.viz2_river_subtitle),
+                            onClick = { mainVm.navigatePage(AttentionRiverRoute()) },
+                        )
+                        CompactEntryCard(
+                            icon = PerfIcon.Autorenew,
+                            title = homeResources.getString(R.string.viz2_flow_title),
+                            subtitle = homeResources.getString(R.string.viz2_flow_subtitle),
+                            onClick = { mainVm.navigatePage(BehaviorFlowRoute) },
+                        )
+                        CompactEntryCard(
+                            icon = PerfIcon.GridApps,
+                            title = homeResources.getString(R.string.viz2_map_title),
+                            subtitle = homeResources.getString(R.string.viz2_map_subtitle),
+                            onClick = { mainVm.navigatePage(AnnualLifeMapRoute()) },
+                        )
+                        if (digitalGardenEnabled) {
+                            CompactEntryCard(
+                                icon = PerfIcon.Eco,
+                                title = homeResources.getString(R.string.digital_garden_title),
+                                subtitle = homeResources.getString(R.string.digital_garden_entry_subtitle),
+                                onClick = { mainVm.navigatePage(DigitalGardenRoute) },
+                            )
+                        }
+                        CompactEntryCard(
+                            icon = PerfIcon.Subscriptions,
+                            title = homeResources.getString(R.string.viz2_yearbook_title),
+                            subtitle = homeResources.getString(R.string.viz2_yearbook_subtitle),
+                            onClick = { mainVm.navigatePage(AnnualReportRoute()) },
+                        )
+                    }
                 }
 
                 // Compact single-row Sleep Estimates entry (always accessible)

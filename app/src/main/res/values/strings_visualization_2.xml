@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Unified Visualization 2.0 Hub -->
+    <string name="viz2_hub_title">Digital Life Visualization 2.0</string>
+    <string name="viz2_hub_subtitle">Unified on-device lens across daily attention flow, behavior transitions, annual rhythm, garden, and yearbook</string>
+
+    <!-- 7.1 Attention River -->
+    <string name="viz2_river_title">Attention River</string>
+    <string name="viz2_river_subtitle">Continuous 24-hour stream of managed focus, usage, sleep, and calm intervals; unrecorded spans stay blank</string>
+    <string name="viz2_river_entry_cta">Open full-day stream</string>
+    <string name="viz2_river_zoom_hint">Pinch to zoom (1×–6×) · drag to pan · tap any band to inspect</string>
+    <string name="viz2_river_reset_zoom">Reset 1×</string>
+    <string name="viz2_river_prev_day">Previous day</string>
+    <string name="viz2_river_next_day">Next day</string>
+    <string name="viz2_river_today">Today</string>
+    <string name="viz2_river_mode_stream">River</string>
+    <string name="viz2_river_mode_list">Accessible List</string>
+    <string name="viz2_river_blank_note">Blank stretches mark periods without reliable local records and are never fabricated.</string>
+    <string name="viz2_river_empty_day">No reliable managed records on this day. The 24-hour stream remains blank.</string>
+    <string name="viz2_river_covered_meta">Recorded %1$s · Blank %2$s</string>
+    <string name="viz2_river_kind_sleep">Sleep</string>
+    <string name="viz2_river_kind_wake">Wake Estimate</string>
+    <string name="viz2_river_kind_focus">Focus</string>
+    <string name="viz2_river_kind_deep_focus">Deep Focus</string>
+    <string name="viz2_river_kind_request">Usage Request</string>
+    <string name="viz2_river_kind_entertainment">Entertainment</string>
+    <string name="viz2_river_kind_social">Social</string>
+    <string name="viz2_river_kind_managed">Managed Use</string>
+    <string name="viz2_river_kind_interception">Intercepted</string>
+    <string name="viz2_river_kind_voluntary">Voluntary Restraint</string>
+    <string name="viz2_river_kind_pre_sleep">Pre-Sleep</string>
+    <string name="viz2_river_drill_title">Segment Detail</string>
+    <string name="viz2_river_drill_span">%1$s – %2$s · %3$s</string>
+    <string name="viz2_river_drill_saved">Ended early · saved %1$s</string>
+    <string name="viz2_river_drill_open_review">Open related review</string>
+    <string name="viz2_river_semantics">Attention river for %1$s: %2$d segments, %3$s focused, %4$d requests, %5$s blank.</string>
+
+    <!-- 7.2 Behavior Flow Sankey -->
+    <string name="viz2_flow_title">Behavior Flow</string>
+    <string name="viz2_flow_subtitle">Sankey transition map with table &amp; text alternatives showing how managed activities connect</string>
+    <string name="viz2_flow_tab_all">All Flows</string>
+    <string name="viz2_flow_tab_entertainment">Into Entertainment</string>
+    <string name="viz2_flow_tab_switching">App Switching</string>
+    <string name="viz2_flow_tab_after_usage">After Usage</string>
+    <string name="viz2_flow_tab_consecutive">Consecutive Triggers</string>
+    <string name="viz2_flow_range_7d">7D</string>
+    <string name="viz2_flow_range_30d">30D</string>
+    <string name="viz2_flow_range_90d">90D</string>
+    <string name="viz2_flow_state_idle">Quiet Gap</string>
+    <string name="viz2_flow_state_early_exit">Ended Early</string>
+    <string name="viz2_flow_state_focus">Entered Focus</string>
+    <string name="viz2_flow_state_sleep">Pre-Sleep / Bed</string>
+    <string name="viz2_flow_state_consecutive">Consecutive Request</string>
+    <string name="viz2_flow_empty">Not enough consecutive managed events in this range to form transitions yet.</string>
+    <string name="viz2_flow_tap_hint">Tap a node to highlight connected flows. Table &amp; text summary below.</string>
+    <string name="viz2_flow_clear_filter">Clear highlight</string>
+    <string name="viz2_flow_summary_title">Plain-Language Summary</string>
+    <string name="viz2_flow_table_title">Accessible Transition Table</string>
+    <string name="viz2_flow_col_from">From</string>
+    <string name="viz2_flow_col_to">To</string>
+    <string name="viz2_flow_col_count">Count</string>
+    <string name="viz2_flow_col_share">Share</string>
+    <string name="viz2_flow_summary_line">%1$s → %2$s occurred %3$d times (%4$d%%), median gap %5$s.</string>
+    <string name="viz2_flow_semantics">Sankey behavior flow diagram with %1$d total transitions across %2$d links.</string>
+
+    <!-- 7.3 Annual Digital Life Map -->
+    <string name="viz2_map_title">Annual Digital Life Map</string>
+    <string name="viz2_map_subtitle">365-day contribution matrix across focus, requests, early exits, sleep regularity, and budgets</string>
+    <string name="viz2_map_metric_focus">Focus Time</string>
+    <string name="viz2_map_metric_requests">Requests</string>
+    <string name="viz2_map_metric_early_exits">Early Exits</string>
+    <string name="viz2_map_metric_consecutive">Consecutive Use</string>
+    <string name="viz2_map_metric_sleep">Sleep Regularity</string>
+    <string name="viz2_map_metric_disables">Rule Disables</string>
+    <string name="viz2_map_metric_budget">Entertainment Budget</string>
+    <string name="viz2_map_legend_less">Less</string>
+    <string name="viz2_map_legend_more">More</string>
+    <string name="viz2_map_stat_active_days">Active Days</string>
+    <string name="viz2_map_stat_total">Annual Total</string>
+    <string name="viz2_map_stat_avg">Daily Avg</string>
+    <string name="viz2_map_stat_peak">Peak Day</string>
+    <string name="viz2_map_day_open_river">Inspect Day in Attention River</string>
+    <string name="viz2_map_day_empty">No recorded signal for this metric on %1$s.</string>
+    <string name="viz2_map_monthly_table_title">Monthly Breakdown (Accessible Table)</string>
+    <string name="viz2_map_retention_note">Reflects existing local retention windows without expanding data collection.</string>
+    <string name="viz2_map_semantics">Annual digital life map for %1$d showing %2$s: %3$d active days.</string>
+
+    <!-- 7.5 Annual Report / Yearbook -->
+    <string name="viz2_yearbook_title">Annual Digital Life Yearbook</string>
+    <string name="viz2_yearbook_subtitle">Your complete on-device yearly chronicle of focus, calm windows, rule evolution, and garden</string>
+    <string name="viz2_yearbook_kicker">LOCAL YEARBOOK · %1$d</string>
+    <string name="viz2_yearbook_local_badge">100% On-Device</string>
+    <string name="viz2_yearbook_empty">Not enough local records in %1$d yet. Your yearbook builds quietly on this device as you use SwipeGap.</string>
+    <string name="viz2_yearbook_ch1_title">Focus Harvest</string>
+    <string name="viz2_yearbook_ch1_completed">%1$d completed sessions · %2$s total</string>
+    <string name="viz2_yearbook_ch1_longest">Longest continuous focus: %1$s on %2$s</string>
+    <string name="viz2_yearbook_ch2_title">Most Voluntarily Ended Apps</string>
+    <string name="viz2_yearbook_ch2_summary">%1$d early exits · %2$s reclaimed</string>
+    <string name="viz2_yearbook_ch2_empty">No voluntary early exits recorded in this year yet.</string>
+    <string name="viz2_yearbook_ch3_title">Most Stable Life Period</string>
+    <string name="viz2_yearbook_ch3_window">%1$02d:00 – %2$02d:00</string>
+    <string name="viz2_yearbook_ch3_meta">%1$s focused · %2$d interruptions across %3$d active days</string>
+    <string name="viz2_yearbook_ch3_sleep">Avg recorded sleep %1$s · regularity %2$d%%</string>
+    <string name="viz2_yearbook_ch4_title">Rule Evolution</string>
+    <string name="viz2_yearbook_ch4_summary">%1$d transitions · %2$d enabled · %3$d temp disabled · %4$d auto-reenabled</string>
+    <string name="viz2_yearbook_ch4_top_rule">Most adjusted rule: %1$s (%2$d changes)</string>
+    <string name="viz2_yearbook_ch5_title">Quarterly Request Rhythm Shift</string>
+    <string name="viz2_yearbook_ch5_biggest">Largest shift in Q%1$d vs Q%2$d (%3$s requests)</string>
+    <string name="viz2_yearbook_ch5_need_more">Collect records across at least two quarters to compare rhythm shifts.</string>
+    <string name="viz2_yearbook_ch6_title">Full-Year Digital Garden</string>
+    <string name="viz2_yearbook_ch6_playback_cta">Watch Annual Growth Replay</string>
+    <string name="viz2_yearbook_export_section">Local Export (You Decide)</string>
+    <string name="viz2_yearbook_export_include_apps">Include app names in exported report</string>
+    <string name="viz2_yearbook_export_poster">Save Yearbook Poster PNG</string>
+    <string name="viz2_yearbook_export_markdown">Share Markdown Summary</string>
+    <string name="viz2_yearbook_export_privacy_note">Exports never include usage request reasons, raw URLs, or screen text.</string>
+</resources>

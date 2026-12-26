@@ -5,6 +5,24 @@ All notable SwipeGap changes are documented here. The format follows
 
 ## [Unreleased]
 
+### 中文
+
+- 新增「数字生活可视化 2.0」统一视觉体系（入口位于「分析」页）：
+  - **一天的注意力河流**：连续 24 小时呈现睡眠、起床估计、专注、深度专注、申请使用、娱乐/社交/受管使用与睡前片段；支持双指缩放（1×–6×）、拖动、按事件钻取、跨日查看与无障碍列表模式，无可靠记录的时段保持空白。
+  - **行为流向图**：采用交互式 Sankey 流向图展示进入娱乐、应用切换、用后去向与连续申请诱因等转换路径，并同步提供文字摘要与结构化明细表以保障无障碍可读性。
+  - **年度数字生活地图**：以 GitHub 风格 365 天矩阵汇聚全年活动，支持在专注时间、申请频率、主动提前结束、连续使用、睡眠规律、规则临时关闭与娱乐预算使用 7 个维度之间切换，可点击单日钻取并直达当日注意力河流。
+  - **数字花园 2.0**：新增四季粒子与实时昼夜光影切换、不同专注类型生长为对应植物（雪松/翠竹/银杏/静莲/常青）、长期专注累积为多层森林林冠、支持回看过去某一天花园状态与年度花园生长回放，并新增高清手机壁纸导出（1440×3200）、直接设为系统壁纸与 Android 动态壁纸服务；保持休息或中断专注不削弱已有成果的原则。
+  - **年度报告（数字生活年鉴）**：100% 在本机生成年度专注收获、最常主动结束使用的应用、最稳定生活时段、规则演进、最长连续专注、季度申请节律变化与全年数字花园，支持由用户主动选择是否导出高清年鉴海报或脱敏 Markdown 摘要。
+
+### English
+
+- Added **Digital Life Visualization 2.0** as a unified on-device visual suite under Analytics:
+  - **Attention River**: continuous 24-hour stream covering sleep, wake estimates, focus, deep focus, usage requests, entertainment/social/managed usage, and pre-sleep; supports pinch-to-zoom (1×–6×), panning, event drill-down, cross-day browsing, and an accessible list mode while leaving unrecorded intervals blank.
+  - **Behavior Flow**: interactive Sankey transition diagram highlighting paths into entertainment, app switching, post-usage outcomes, and consecutive request triggers, paired with plain-language summaries and an accessible transition table.
+  - **Annual Digital Life Map**: 365-day contribution matrix switchable across 7 metrics (focus time, request frequency, early exits, consecutive use, sleep regularity, rule temporary disables, and entertainment budget), with per-day inspection and direct jump to Attention River.
+  - **Digital Garden 2.0**: adds seasonal drift particles and live day/night lighting, distinct plant species per focus category (Cedar, Bamboo, Ginkgo, Lotus, Evergreen), cumulative multi-layer forest canopy tiers from long-term focus, past-day time-travel review, annual growth timelapse playback, HD phone wallpaper export (1440×3200), direct wallpaper apply, and an Android Live Wallpaper service — preserving all grown plants across rest days without guilt or decay.
+  - **Annual Digital Life Yearbook**: generated 100% on-device with focus harvest, top voluntary early-exit apps, most stable life period, rule evolution, longest continuous focus, quarterly request rhythm shifts, and the full-year digital garden, with optional user-controlled PNG poster or sanitized Markdown export.
+
 ## [26.1226.1] - 2026-12-26
 
 ### 中文

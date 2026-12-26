@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Unified Visualization 2.0 Hub -->
+    <string name="viz2_hub_title">数字生活可视化 2.0</string>
+    <string name="viz2_hub_subtitle">统一呈现全天注意力河流、行为流向、年度地图、数字花园 2.0 与本机年度年鉴</string>
+
+    <!-- 7.1 Attention River -->
+    <string name="viz2_river_title">一天的注意力河流</string>
+    <string name="viz2_river_subtitle">连续时间流呈现睡眠、专注、申请使用与娱乐片段，无可靠记录时段保持空白</string>
+    <string name="viz2_river_entry_cta">展开全天河流</string>
+    <string name="viz2_river_zoom_hint">支持双指缩放（1×–6×）、左右拖动与点击事件钻取</string>
+    <string name="viz2_river_reset_zoom">重置 1×</string>
+    <string name="viz2_river_prev_day">前一天</string>
+    <string name="viz2_river_next_day">后一天</string>
+    <string name="viz2_river_today">今天</string>
+    <string name="viz2_river_mode_stream">时间河流</string>
+    <string name="viz2_river_mode_list">无障碍列表</string>
+    <string name="viz2_river_blank_note">空白区间代表该时段没有可靠本机记录，绝不臆造或插值填充。</string>
+    <string name="viz2_river_empty_day">这一天没有可靠的受管行为记录，24 小时河流保持空白。</string>
+    <string name="viz2_river_covered_meta">有记录 %1$s · 空白 %2$s</string>
+    <string name="viz2_river_kind_sleep">睡眠</string>
+    <string name="viz2_river_kind_wake">起床估计</string>
+    <string name="viz2_river_kind_focus">专注</string>
+    <string name="viz2_river_kind_deep_focus">深度专注</string>
+    <string name="viz2_river_kind_request">申请使用</string>
+    <string name="viz2_river_kind_entertainment">娱乐</string>
+    <string name="viz2_river_kind_social">社交</string>
+    <string name="viz2_river_kind_managed">受管使用</string>
+    <string name="viz2_river_kind_interception">规则拦截</string>
+    <string name="viz2_river_kind_voluntary">主动克制</string>
+    <string name="viz2_river_kind_pre_sleep">睡前</string>
+    <string name="viz2_river_drill_title">事件钻取</string>
+    <string name="viz2_river_drill_span">%1$s – %2$s · %3$s</string>
+    <string name="viz2_river_drill_saved">主动提前结束 · 省下 %1$s</string>
+    <string name="viz2_river_drill_open_review">查看相关复盘</string>
+    <string name="viz2_river_semantics">%1$s 注意力河流：共 %2$d 个片段，专注 %3$s，申请 %4$d 次，空白 %5$s。</string>
+
+    <!-- 7.2 Behavior Flow Sankey -->
+    <string name="viz2_flow_title">行为流向图</string>
+    <string name="viz2_flow_subtitle">Sankey 流向图与无障碍表格，直观看到受管行为之间的真实转换路径</string>
+    <string name="viz2_flow_tab_all">全部流向</string>
+    <string name="viz2_flow_tab_entertainment">进入娱乐</string>
+    <string name="viz2_flow_tab_switching">应用切换</string>
+    <string name="viz2_flow_tab_after_usage">用后去向</string>
+    <string name="viz2_flow_tab_consecutive">连续申请</string>
+    <string name="viz2_flow_range_7d">近 7 天</string>
+    <string name="viz2_flow_range_30d">近 30 天</string>
+    <string name="viz2_flow_range_90d">近 90 天</string>
+    <string name="viz2_flow_state_idle">静默间隔</string>
+    <string name="viz2_flow_state_early_exit">主动提前结束</string>
+    <string name="viz2_flow_state_focus">进入专注</string>
+    <string name="viz2_flow_state_sleep">进入睡前/睡眠</string>
+    <string name="viz2_flow_state_consecutive">连续申请</string>
+    <string name="viz2_flow_empty">当前时间范围内还没有足够连续的受管事件来形成流向。</string>
+    <string name="viz2_flow_tap_hint">点击任意节点可高亮关联流向，下方同步提供文字摘要与结构化表格。</string>
+    <string name="viz2_flow_clear_filter">取消高亮</string>
+    <string name="viz2_flow_summary_title">文字替代摘要</string>
+    <string name="viz2_flow_table_title">流向明细表（无障碍可读）</string>
+    <string name="viz2_flow_col_from">来源</string>
+    <string name="viz2_flow_col_to">去向</string>
+    <string name="viz2_flow_col_count">次数</string>
+    <string name="viz2_flow_col_share">占比</string>
+    <string name="viz2_flow_summary_line">%1$s → %2$s 共 %3$d 次（占 %4$d%%），中位间隔 %5$s。</string>
+    <string name="viz2_flow_semantics">行为流向 Sankey 图，共 %1$d 次转换，包含 %2$d 条主要流向。</string>
+
+    <!-- 7.3 Annual Digital Life Map -->
+    <string name="viz2_map_title">年度数字生活地图</string>
+    <string name="viz2_map_subtitle">全年 365 天矩阵视图，自由切换专注、申请频率、早退、连续使用、睡眠与预算</string>
+    <string name="viz2_map_metric_focus">专注时间</string>
+    <string name="viz2_map_metric_requests">申请频率</string>
+    <string name="viz2_map_metric_early_exits">主动提前结束</string>
+    <string name="viz2_map_metric_consecutive">连续使用</string>
+    <string name="viz2_map_metric_sleep">睡眠规律</string>
+    <string name="viz2_map_metric_disables">规则临时关闭</string>
+    <string name="viz2_map_metric_budget">娱乐预算使用</string>
+    <string name="viz2_map_legend_less">少</string>
+    <string name="viz2_map_legend_more">多</string>
+    <string name="viz2_map_stat_active_days">记录天数</string>
+    <string name="viz2_map_stat_total">全年累计</string>
+    <string name="viz2_map_stat_avg">活跃日均</string>
+    <string name="viz2_map_stat_peak">单日峰值</string>
+    <string name="viz2_map_day_open_river">在注意力河流中查看当日</string>
+    <string name="viz2_map_day_empty">%1$s 该指标没有可靠记录。</string>
+    <string name="viz2_map_monthly_table_title">按月汇总表（无障碍可读）</string>
+    <string name="viz2_map_retention_note">遵循现有本机数据保留期限展示，不扩大采集范围。</string>
+    <string name="viz2_map_semantics">%1$d 年度数字生活地图，当前指标 %2$s，共 %3$d 天有记录。</string>
+
+    <!-- 7.5 Annual Report / Yearbook -->
+    <string name="viz2_yearbook_title">年度报告 · 数字生活年鉴</string>
+    <string name="viz2_yearbook_subtitle">完全在本机生成的个人年度数字生活回顾，由你决定是否导出</string>
+    <string name="viz2_yearbook_kicker">本机年度年鉴 · %1$d</string>
+    <string name="viz2_yearbook_local_badge">全部本机生成</string>
+    <string name="viz2_yearbook_empty">%1$d 年暂时还没有足够记录。随着日常使用，你的数字生活年鉴会在本机自然累积。</string>
+    <string name="viz2_yearbook_ch1_title">年度专注收获</string>
+    <string name="viz2_yearbook_ch1_completed">完成 %1$d 次专注 · 累计 %2$s</string>
+    <string name="viz2_yearbook_ch1_longest">最长连续专注：%1$s（%2$s）</string>
+    <string name="viz2_yearbook_ch2_title">最常主动结束使用的应用</string>
+    <string name="viz2_yearbook_ch2_summary">共主动提前结束 %1$d 次 · 省下 %2$s</string>
+    <string name="viz2_yearbook_ch2_empty">这一年暂时还没有记录到主动提前结束的应用使用。</string>
+    <string name="viz2_yearbook_ch3_title">最稳定的生活时段</string>
+    <string name="viz2_yearbook_ch3_window">%1$02d:00 – %2$02d:00</string>
+    <string name="viz2_yearbook_ch3_meta">该时段累计专注 %1$s · 仅 %2$d 次打断 · 覆盖 %3$d 天</string>
+    <string name="viz2_yearbook_ch3_sleep">记录平均睡眠 %1$s · 规律度 %2$d%%</string>
+    <string name="viz2_yearbook_ch4_title">过去一年的规则变化</string>
+    <string name="viz2_yearbook_ch4_summary">共 %1$d 次状态变更 · 开启 %2$d 次 · 临时关闭 %3$d 次 · 自动重开 %4$d 次</string>
+    <string name="viz2_yearbook_ch4_top_rule">调整最频繁规则：%1$s（%2$d 次）</string>
+    <string name="viz2_yearbook_ch5_title">季度申请节律变化</string>
+    <string name="viz2_yearbook_ch5_biggest">第 %1$d 季度相对第 %2$d 季度节律变化最大（申请 %3$s 次）</string>
+    <string name="viz2_yearbook_ch5_need_more">跨至少两个季度积累记录后，即可对比季度节律变化。</string>
+    <string name="viz2_yearbook_ch6_title">一整年的数字花园</string>
+    <string name="viz2_yearbook_ch6_playback_cta">观看年度花园生长回放</string>
+    <string name="viz2_yearbook_export_section">本地导出（由你决定）</string>
+    <string name="viz2_yearbook_export_include_apps">导出内容包含应用名称</string>
+    <string name="viz2_yearbook_export_poster">保存年度年鉴高清图</string>
+    <string name="viz2_yearbook_export_markdown">导出 Markdown 年鉴文本</string>
+    <string name="viz2_yearbook_export_privacy_note">导出内容绝不包含申请理由、原始网址或屏幕文本。</string>
+</resources>
