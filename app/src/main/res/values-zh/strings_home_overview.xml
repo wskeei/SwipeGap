@@ -83,8 +83,14 @@
     <string name="film_records">"当日记录"</string>
     <string name="film_all">"全部 %1$d 条"</string>
     <string name="film_gap">"距上一条记录 %1$d 分 %2$d 秒"</string>
+    <string name="film_gap_hours">"距上一条记录 %1$d 小时 %2$d 分"</string>
     <string name="film_first">"这是当天的第一条记录"</string>
     <string name="film_hint">"胶片按时间排列，较长的间隔已压缩。"</string>
+    <string name="film_frame_index">"第 %1$d / %2$d 条"</string>
+    <string name="film_days_title">"最近 7 天"</string>
+    <string name="film_summary_counts">"申请 %1$d · 取消 %2$d · 拦截 %3$d"</string>
+    <string name="film_detail_prev">"上一条"</string>
+    <string name="film_detail_next">"下一条"</string>
     <string name="film_grant">"申请成功 · %1$d 分钟"</string>
     <string name="film_cancel">"取消申请"</string>
     <string name="film_app">"应用拦截"</string>

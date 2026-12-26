@@ -2,10 +2,13 @@ package io.github.wskeei.swipegap.ui.home
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
@@ -74,13 +77,18 @@ internal fun WithFilmSample(page: FilmPage, content: @Composable (FilmPage) -> U
     }
     val enabled by sampleEnabled.collectAsState()
     val zh = LocalConfiguration.current.locales[0].language == "zh"
-    TextButton(onClick = { sampleEnabled.value = !enabled }) {
+    TextButton(
+        onClick = { sampleEnabled.value = !enabled },
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+    ) {
         Text(
-            if (enabled) {
+            text = if (enabled) {
                 if (zh) "模拟数据 · 关闭演示" else "Sample data · Hide demo"
             } else {
                 if (zh) "查看模拟数据" else "Show sample data"
             },
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
     if (!enabled) {

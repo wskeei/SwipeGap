@@ -83,8 +83,14 @@
     <string name="film_records">"Daily records"</string>
     <string name="film_all">"All (%1$d)"</string>
     <string name="film_gap">"Since previous event · %1$d min %2$d s"</string>
+    <string name="film_gap_hours">"Since previous event · %1$d h %2$d min"</string>
     <string name="film_first">"First event of the day"</string>
     <string name="film_hint">"Events are in chronological order. Long gaps are compressed."</string>
+    <string name="film_frame_index">"%1$d of %2$d"</string>
+    <string name="film_days_title">"Last 7 days"</string>
+    <string name="film_summary_counts">"%1$d granted · %2$d cancelled · %3$d blocked"</string>
+    <string name="film_detail_prev">"Previous"</string>
+    <string name="film_detail_next">"Next"</string>
     <string name="film_grant">"Granted · %1$d min"</string>
     <string name="film_cancel">"Request cancelled"</string>
     <string name="film_app">"App blocked"</string>

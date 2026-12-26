@@ -1,6 +1,7 @@
 package io.github.wskeei.swipegap.ui.home
 
 import io.github.wskeei.swipegap.data.FilmRecord
+import io.github.wskeei.swipegap.data.SelfControlAttempt
 import io.github.wskeei.swipegap.ui.LocalDay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
@@ -78,5 +79,77 @@ class FilmWeekTest {
         assertEquals(today.date, pages.last().week.date)
         job.cancelAndJoin()
         assertEquals(0, days.subscriptionCount.value)
+    }
+
+    @Test
+    fun rubberBandOverscrollIsMonotonicBoundedAndInvertible() {
+        val end = 320f
+        assertEquals(120f, FilmPhysics.rubberBand(120f, end), 0.001f)
+        assertEquals(0f, FilmPhysics.rubberBand(0f, end), 0.001f)
+        assertEquals(end, FilmPhysics.rubberBand(end, end), 0.001f)
+
+        // Pulling further past either edge strictly increases visible displacement without drifting backward.
+        val pull1 = FilmPhysics.rubberBand(-20f, end)
+        val pull2 = FilmPhysics.rubberBand(-80f, end)
+        val pull3 = FilmPhysics.rubberBand(-400f, end)
+        assertTrue(pull1 < 0f && pull2 < pull1 && pull3 < pull2)
+        assertTrue(pull3 > -FilmPhysics.MAX_OVERSCROLL_DP)
+
+        val endPull1 = FilmPhysics.rubberBand(end + 20f, end)
+        val endPull2 = FilmPhysics.rubberBand(end + 120f, end)
+        assertTrue(endPull1 > end && endPull2 > endPull1 && endPull2 < end + FilmPhysics.MAX_OVERSCROLL_DP)
+
+        // Round-trip inversion allows re-grabbing mid-overscroll without jumping.
+        assertEquals(-80f, FilmPhysics.inverseRubberBand(pull2, end), 0.05f)
+        assertEquals(end + 120f, FilmPhysics.inverseRubberBand(endPull2, end), 0.05f)
+    }
+
+    @Test
+    fun stickerPoseRespectsFocusPerspectiveAndReducedMotionFallback() {
+        val center = FilmPhysics.stickerPose(index = 3, offsetDp = 0f, isSelected = true, velocityDpPerSec = 0f, reduced = false)
+        val side = FilmPhysics.stickerPose(index = 3, offsetDp = 96f, isSelected = false, velocityDpPerSec = 0f, reduced = false)
+        assertTrue(center.scale > side.scale)
+        assertTrue(center.elevationDp > side.elevationDp)
+        assertTrue(center.liftDp > side.liftDp)
+        assertEquals(0f, center.rotationZ, 0.001f)
+        assertEquals(0f, center.rotationY, 0.001f)
+        assertTrue(side.rotationY < 0f)
+
+        // Reduced motion removes rotation/perspective while keeping clear static selection hierarchy.
+        val reducedSelected = FilmPhysics.stickerPose(index = 3, offsetDp = 0f, isSelected = true, velocityDpPerSec = 900f, reduced = true)
+        val reducedIdle = FilmPhysics.stickerPose(index = 3, offsetDp = 96f, isSelected = false, velocityDpPerSec = 900f, reduced = true)
+        assertEquals(0f, reducedSelected.rotationZ, 0f)
+        assertEquals(0f, reducedSelected.rotationY, 0f)
+        assertEquals(0f, reducedIdle.rotationZ, 0f)
+        assertEquals(0f, reducedIdle.rotationY, 0f)
+        assertTrue(reducedSelected.scale > reducedIdle.scale)
+        assertTrue(reducedSelected.elevationDp > reducedIdle.elevationDp)
+    }
+
+    @Test
+    fun rollDirectionGapFormattingEdgeCodesAndDaySummaryHandleBoundaries() {
+        assertEquals(1, FilmPhysics.rollDirection(previousIndex = 2, currentIndex = 3))
+        assertEquals(1, FilmPhysics.rollDirection(previousIndex = 2, currentIndex = 2))
+        assertEquals(-1, FilmPhysics.rollDirection(previousIndex = 3, currentIndex = 2))
+
+        assertEquals(FilmGap(0, 0, 0), FilmGap.between(10_000L, 5_000L))
+        assertEquals(FilmGap(0, 4, 35), FilmGap.between(0L, 275_000L))
+        assertEquals(FilmGap(2, 15, 3), FilmGap.between(0L, (2 * 3600 + 15 * 60 + 3) * 1000L))
+
+        assertEquals(null, FilmPhysics.edgeCodeLabel(-1))
+        assertEquals("▶ 01", FilmPhysics.edgeCodeLabel(0))
+        assertEquals("01A", FilmPhysics.edgeCodeLabel(1))
+        assertEquals("▶ 02", FilmPhysics.edgeCodeLabel(2))
+
+        val summary = FilmDaySummary.from(
+            listOf(
+                FilmRecord(1, 1000L, "a", FilmRecord.GRANTED, 10),
+                FilmRecord(2, 2000L, "b", SelfControlAttempt.KIND_USAGE_GUARD_CANCELLED, 0),
+                FilmRecord(3, 3000L, "c", SelfControlAttempt.KIND_APP_BLOCKER, 0),
+                FilmRecord(4, 4000L, "", SelfControlAttempt.KIND_URL_INTERCEPT, 0),
+                FilmRecord(5, 5000L, "d", SelfControlAttempt.KIND_FOCUS_INTERCEPT, 0),
+            ),
+        )
+        assertEquals(FilmDaySummary(total = 5, granted = 1, cancelled = 1, blocked = 3), summary)
     }
 }
