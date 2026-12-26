@@ -24,6 +24,8 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import io.github.wskeei.swipegap.data.RuleLifecycleEvent
+import io.github.wskeei.swipegap.data.RuleLifecycleRepository
 import io.github.wskeei.swipegap.data.UsageGuardAppProfile
 import io.github.wskeei.swipegap.data.UsageGuardTag
 import io.github.wskeei.swipegap.db.DbSet
@@ -34,6 +36,7 @@ import io.github.wskeei.swipegap.ui.share.BaseViewModel
 import io.github.wskeei.swipegap.util.UsageGuardHistoryPolicy
 import io.github.wskeei.swipegap.util.UsageGuardPolicy
 import io.github.wskeei.swipegap.util.UsageGuardUiStatePolicy
+import io.github.wskeei.swipegap.util.appInfoMapFlow
 import io.github.wskeei.swipegap.util.toast
 
 class UsageGuardVm : BaseViewModel() {
@@ -102,7 +105,18 @@ class UsageGuardVm : BaseViewModel() {
 
     fun updateEnabled(enabled: Boolean) = mutate(allowGlobalLock = enabled) { now ->
         if (!enabled && profiles.getAllNow().any { it.isCurrentlyLocked(now) }) return@mutate blocked()
+        val previous = storeFlow.value.usageGuardEnabled
         storeFlow.update { it.copy(usageGuardEnabled = enabled) }
+        if (previous != enabled) {
+            RuleLifecycleRepository.record(
+                ruleKey = RuleLifecycleEvent.usageGuardGlobalKey(),
+                ruleKind = RuleLifecycleEvent.KIND_USAGE_GUARD_GLOBAL,
+                ruleLabel = pagesText(R.string.i18n_pages_usage_requests),
+                targetId = "global",
+                action = if (enabled) RuleLifecycleEvent.ACTION_ENABLED else RuleLifecycleEvent.ACTION_DISABLED,
+                occurredAt = now,
+            )
+        }
     }
 
     fun updateScopeMode(scopeMode: Int) = mutate { now ->
@@ -161,12 +175,44 @@ class UsageGuardVm : BaseViewModel() {
             UsageGuardLockPolicy.isLimitRelaxation(old.maxMinutes, next.maxMinutes)
 
     fun saveSelectedTargets(appIds: List<String>) = mutate { now ->
-        if (profiles.getAllNow().any { it.isCurrentlyLocked(now) && it.selectedTarget && it.appId !in appIds }) {
+        val existing = profiles.getAllNow()
+        if (existing.any { it.isCurrentlyLocked(now) && it.selectedTarget && it.appId !in appIds }) {
             return@mutate blocked()
         }
+        val beforeSelected = existing.filter { it.selectedTarget }.map { it.appId }.toSet()
+        val afterSelected = appIds.toSet()
         saveProfileFlags(appIds, { p, selected -> p.copy(selectedTarget = selected, updatedAt = now) }) {
             newProfile(it).copy(selectedTarget = true)
         }
+        val added = afterSelected - beforeSelected
+        val removed = beforeSelected - afterSelected
+        val events = buildList {
+            added.forEach { appId ->
+                add(
+                    RuleLifecycleEvent(
+                        ruleKey = RuleLifecycleEvent.usageGuardAppKey(appId),
+                        ruleKind = RuleLifecycleEvent.KIND_USAGE_GUARD_APP,
+                        ruleLabel = appInfoMapFlow.value[appId]?.name ?: appId,
+                        targetId = appId,
+                        action = RuleLifecycleEvent.ACTION_ENABLED,
+                        occurredAt = now,
+                    ),
+                )
+            }
+            removed.forEach { appId ->
+                add(
+                    RuleLifecycleEvent(
+                        ruleKey = RuleLifecycleEvent.usageGuardAppKey(appId),
+                        ruleKind = RuleLifecycleEvent.KIND_USAGE_GUARD_APP,
+                        ruleLabel = appInfoMapFlow.value[appId]?.name ?: appId,
+                        targetId = appId,
+                        action = RuleLifecycleEvent.ACTION_DISABLED,
+                        occurredAt = now,
+                    ),
+                )
+            }
+        }
+        RuleLifecycleRepository.recordBatch(events, now)
         toast(pagesText(R.string.i18n_pages_controlled_apps_saved))
     }
 

@@ -55,6 +55,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.wskeei.swipegap.R
+import io.github.wskeei.swipegap.store.storeFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import io.github.wskeei.swipegap.ui.ActionLogRoute
 import io.github.wskeei.swipegap.ui.AppBlockerRoute
 import io.github.wskeei.swipegap.ui.ReviewMetric
@@ -78,6 +81,7 @@ import io.github.wskeei.swipegap.ui.style.liquidGlassContentBorder
 import io.github.wskeei.swipegap.ui.style.surfaceCardColors
 import io.github.wskeei.swipegap.util.DigitalSelfDisciplineReviewPolicy
 import io.github.wskeei.swipegap.util.throttle
+import java.time.LocalDate
 
 @Composable
 fun useAnalyticsPage(): ScaffoldExt {
@@ -105,6 +109,10 @@ fun useAnalyticsPage(): ScaffoldExt {
     val state by vm.dashboardSnapshotFlow.collectAsState()
     val appBlockerAnalyticsState by vm.appBlockerAnalyticsFlow.collectAsState()
     val positiveSummary by vm.positiveReinforcementSummaryFlow.collectAsState()
+    val digitalGardenEnabled by remember {
+        storeFlow.map { it.enableDigitalGarden }.distinctUntilChanged()
+    }.collectAsState(initial = storeFlow.value.enableDigitalGarden)
+    val insightsState by vm.analyticsInsightsFlow.collectAsState()
     val readySnapshot = (state.forRange(selectedRange) as? DashboardState.Ready)?.snapshot
 
     if (showMethodologyDialog) {
@@ -191,6 +199,104 @@ fun useAnalyticsPage(): ScaffoldExt {
                     labelProvider = { it.label },
                     onSelect = { _, range -> vm.updateDashboardRange(range) },
                 )
+
+                // Reinvented Question-Driven Insights (Weekly Report, Attention Timeline, Reopen Habits, Rule Review)
+                when (val insights = insightsState) {
+                    AnalyticsInsightsState.Loading -> Unit
+                    AnalyticsInsightsState.Error -> {
+                        AnalyticsSectionCard(
+                            title = homeResources.getString(R.string.analytics_weekly_report_title),
+                            subtitle = homeResources.getString(R.string.analytics_insights_load_error),
+                        ) {
+                            TextButton(onClick = { vm.retryDashboard(selectedRange) }) {
+                                Text(homeResources.getString(R.string.analytics_retry_insights))
+                            }
+                        }
+                    }
+
+                    is AnalyticsInsightsState.Ready -> {
+                        val bundle = insights.bundle
+                        val todayDate = bundle.dayStrip.lastOrNull()?.date ?: LocalDate.now()
+
+                        // 0. Personal Weekly Report Banner (Apple Health / Oura style, no composite score)
+                        WeeklyReportHeroCard(
+                            report = bundle.weeklyReportPreview,
+                            palette = palette,
+                            onOpenReport = { mainVm.navigatePage(WeeklyReportRoute(initialWeekOffset = 0)) },
+                        )
+
+                        // 1. When is my attention most easily interrupted? (Daily Behavior Timeline)
+                        AttentionTimelineCard(
+                            dayStrip = bundle.dayStrip,
+                            timeline = bundle.dailyTimeline,
+                            today = todayDate,
+                            palette = palette,
+                            onSelectDate = { date -> vm.selectTimelineDate(date) },
+                            onOpenFullReview = {
+                                mainVm.navigatePage(
+                                    UsageGuardReviewRoute(
+                                        selectedRange,
+                                        ReviewMetric.USAGE_GAP,
+                                    ),
+                                )
+                            },
+                        )
+
+                        // 2. What repeated app-reopening habits do I have?
+                        ReopenHabitCard(
+                            snapshot = bundle.reopenHabit,
+                            palette = palette,
+                            onOpenAppReview = { targetKey ->
+                                val matchingRule = bundle.ruleCatalog.rules.firstOrNull {
+                                    it.targetId == targetKey || it.ruleKey == targetKey ||
+                                        it.ruleKey == "usage_guard_app:$targetKey"
+                                }
+                                if (matchingRule != null) {
+                                    mainVm.navigatePage(RuleReviewRoute(matchingRule.ruleKey, selectedRange))
+                                } else {
+                                    mainVm.navigatePage(
+                                        UsageGuardReviewRoute(
+                                            selectedRange,
+                                            ReviewMetric.USAGE_GAP,
+                                        ),
+                                    )
+                                }
+                            },
+                        )
+
+                        // 3. Which rules are helping me? (Per-rule drill-down review)
+                        RuleEffectivenessSectionCard(
+                            catalog = bundle.ruleCatalog,
+                            palette = palette,
+                            onOpenRuleReview = { ruleKey ->
+                                mainVm.navigatePage(
+                                    RuleReviewRoute(
+                                        ruleKey = ruleKey,
+                                        initialRange = selectedRange,
+                                    ),
+                                )
+                            },
+                        )
+                    }
+                }
+
+                // Deeper Period & Historical Exploration Header
+                Column(
+                    modifier = Modifier.padding(top = 6.dp, start = 4.dp, end = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = homeResources.getString(R.string.analytics_deeper_exploration_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = homeResources.getString(R.string.analytics_deeper_exploration_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
 
                 val current = state.forRange(selectedRange)
                 if (current !is DashboardState.Ready) {
@@ -442,9 +548,7 @@ fun useAnalyticsPage(): ScaffoldExt {
                     summary = positiveSummary,
                 )
 
-                // Optional quiet Digital Garden entry (hidden when disabled in Settings)
-                val digitalGardenEnabled by io.github.wskeei.swipegap.store.storeFlow.collectAsState()
-                if (digitalGardenEnabled.enableDigitalGarden) {
+                if (digitalGardenEnabled) {
                     CompactEntryCard(
                         icon = PerfIcon.Eco,
                         title = homeResources.getString(R.string.digital_garden_title),

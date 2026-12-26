@@ -12,12 +12,15 @@ import io.github.wskeei.swipegap.data.AppBlockerAnalyticsRepository
 import io.github.wskeei.swipegap.data.AppBlockerLock
 import io.github.wskeei.swipegap.data.AppGroup
 import io.github.wskeei.swipegap.data.BlockTimeRule
+import io.github.wskeei.swipegap.data.RuleLifecycleEvent
+import io.github.wskeei.swipegap.data.RuleLifecycleRepository
 import io.github.wskeei.swipegap.db.DbSet
 import io.github.wskeei.swipegap.ui.share.BaseViewModel
 import io.github.wskeei.swipegap.util.AppBlockerDecisionPolicy
 import io.github.wskeei.swipegap.util.AutoReenableDisableGuard
 import io.github.wskeei.swipegap.util.DigitalSelfDisciplineReviewPolicy.Range
 import io.github.wskeei.swipegap.util.json
+import io.github.wskeei.swipegap.util.appInfoMapFlow
 import io.github.wskeei.swipegap.util.toast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
@@ -186,7 +189,15 @@ class AppBlockerVm : BaseViewModel() {
                     return@withTransaction
                 }
             }
-            DbSet.appGroupDao.update(current.copy(enabled = !current.enabled))
+            val nextEnabled = !current.enabled
+            DbSet.appGroupDao.update(current.copy(enabled = nextEnabled))
+            RuleLifecycleRepository.record(
+                ruleKey = RuleLifecycleEvent.appGroupKey(current.id),
+                ruleKind = RuleLifecycleEvent.KIND_APP_GROUP,
+                ruleLabel = current.name,
+                targetId = current.id.toString(),
+                action = if (nextEnabled) RuleLifecycleEvent.ACTION_ENABLED else RuleLifecycleEvent.ACTION_DISABLED,
+            )
         }
     }
 
@@ -305,18 +316,31 @@ class AppBlockerVm : BaseViewModel() {
             isAllowMode = ruleIsAllowMode,
         )
 
-        val saved = DbSet.withTransaction {
-            if (ruleProtected(rule)) return@withTransaction false
+        val savedId = DbSet.withTransaction {
+            if (ruleProtected(rule)) return@withTransaction null
             if (rule.id != 0L) {
-                val original = DbSet.blockTimeRuleDao.getById(rule.id) ?: return@withTransaction false
-                if (original != editingRule || ruleProtected(original)) return@withTransaction false
+                val original = DbSet.blockTimeRuleDao.getById(rule.id) ?: return@withTransaction null
+                if (original != editingRule || ruleProtected(original)) return@withTransaction null
             }
             DbSet.blockTimeRuleDao.insert(rule)
-            true
         }
-        if (!saved) {
+        if (savedId == null) {
             toast(pagesText(R.string.i18n_pages_this_rule_is_locked_and_cannot))
             return@launch
+        }
+        if (editingRule == null && rule.enabled) {
+            val label = if (rule.targetType == BlockTimeRule.TARGET_TYPE_GROUP) {
+                rule.targetId.toLongOrNull()?.let { DbSet.appGroupDao.getById(it)?.name } ?: rule.targetId
+            } else {
+                appInfoMapFlow.value[rule.targetId]?.name ?: rule.targetId
+            }
+            RuleLifecycleRepository.record(
+                ruleKey = RuleLifecycleEvent.appBlockerRuleKey(savedId),
+                ruleKind = RuleLifecycleEvent.KIND_APP_BLOCKER_RULE,
+                ruleLabel = label,
+                targetId = rule.targetId,
+                action = RuleLifecycleEvent.ACTION_ENABLED,
+            )
         }
         toast(if (editingRule != null) pagesText(R.string.i18n_pages_rule_updated) else pagesText(R.string.i18n_pages_rule_added))
         resetRuleForm()
@@ -377,7 +401,20 @@ class AppBlockerVm : BaseViewModel() {
                     return@withTransaction
                 }
             }
-            DbSet.blockTimeRuleDao.update(current.copy(enabled = !current.enabled))
+            val nextEnabled = !current.enabled
+            DbSet.blockTimeRuleDao.update(current.copy(enabled = nextEnabled))
+            val label = if (current.targetType == BlockTimeRule.TARGET_TYPE_GROUP) {
+                current.targetId.toLongOrNull()?.let { DbSet.appGroupDao.getById(it)?.name } ?: current.targetId
+            } else {
+                appInfoMapFlow.value[current.targetId]?.name ?: current.targetId
+            }
+            RuleLifecycleRepository.record(
+                ruleKey = RuleLifecycleEvent.appBlockerRuleKey(current.id),
+                ruleKind = RuleLifecycleEvent.KIND_APP_BLOCKER_RULE,
+                ruleLabel = label,
+                targetId = current.targetId,
+                action = if (nextEnabled) RuleLifecycleEvent.ACTION_ENABLED else RuleLifecycleEvent.ACTION_DISABLED,
+            )
         }
     }
 

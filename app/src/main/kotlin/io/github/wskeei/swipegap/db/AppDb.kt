@@ -38,7 +38,11 @@ import io.github.wskeei.swipegap.data.ConstraintConfig
 import io.github.wskeei.swipegap.data.FocusLock
 import io.github.wskeei.swipegap.data.FocusRule
 import io.github.wskeei.swipegap.data.FocusSession
+import io.github.wskeei.swipegap.data.FocusSessionLog
+import io.github.wskeei.swipegap.data.FocusSessionLogDao
 import io.github.wskeei.swipegap.data.InterceptConfig
+import io.github.wskeei.swipegap.data.RuleLifecycleEvent
+import io.github.wskeei.swipegap.data.RuleLifecycleEventDao
 import io.github.wskeei.swipegap.data.Snapshot
 import io.github.wskeei.swipegap.data.SubsConfig
 import io.github.wskeei.swipegap.data.SubsItem
@@ -55,7 +59,7 @@ import io.github.wskeei.swipegap.util.dbFolder
 import io.github.wskeei.swipegap.util.json
 
 @Database(
-    version = 38,
+    version = 39,
     entities = [
         SubsItem::class,
         Snapshot::class,
@@ -73,6 +77,8 @@ import io.github.wskeei.swipegap.util.json
         BrowserConfig::class,
         FocusRule::class,
         FocusSession::class,
+        FocusSessionLog::class,
+        RuleLifecycleEvent::class,
         AppGroup::class,
         PositiveReinforcementEvent::class,
         AppBlockerUsageLog::class,
@@ -145,6 +151,8 @@ abstract class AppDb : RoomDatabase() {
     abstract fun browserConfigDao(): BrowserConfig.BrowserConfigDao
     abstract fun focusRuleDao(): FocusRule.FocusRuleDao
     abstract fun focusSessionDao(): FocusSession.FocusSessionDao
+    abstract fun focusSessionLogDao(): FocusSessionLogDao
+    abstract fun ruleLifecycleEventDao(): RuleLifecycleEventDao
     abstract fun appGroupDao(): AppGroup.AppGroupDao
     abstract fun positiveReinforcementDao(): PositiveReinforcementDao
     abstract fun appBlockerUsageLogDao(): AppBlockerUsageLogDao
@@ -276,13 +284,26 @@ val MIGRATION_37_38 = object : Migration(37, 38) {
     }
 }
 
+val MIGRATION_38_39 = object : Migration(38, 39) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS `focus_session_log` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `rule_id` INTEGER, `session_label` TEXT NOT NULL, `is_manual` INTEGER NOT NULL, `started_at` INTEGER NOT NULL, `planned_end_at` INTEGER NOT NULL, `ended_at` INTEGER NOT NULL, `end_reason` INTEGER NOT NULL)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_focus_session_log_started_at` ON `focus_session_log` (`started_at`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_focus_session_log_ended_at` ON `focus_session_log` (`ended_at`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_focus_session_log_rule_id_started_at` ON `focus_session_log` (`rule_id`, `started_at`)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS `rule_lifecycle_event` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `rule_key` TEXT NOT NULL, `rule_kind` INTEGER NOT NULL, `rule_label` TEXT NOT NULL, `target_id` TEXT NOT NULL, `action` INTEGER NOT NULL, `occurred_at` INTEGER NOT NULL)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_rule_lifecycle_event_rule_key_occurred_at` ON `rule_lifecycle_event` (`rule_key`, `occurred_at`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_rule_lifecycle_event_action_occurred_at` ON `rule_lifecycle_event` (`action`, `occurred_at`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_rule_lifecycle_event_occurred_at` ON `rule_lifecycle_event` (`occurred_at`)")
+    }
+}
+
 object DbSet {
     private val db by lazy {
         Room.databaseBuilder(
             app,
             AppDb::class.java,
             dbFolder.resolve("gkd.db").absolutePath
-        ).addMigrations(MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38)
+        ).addMigrations(MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39)
             .build()
     }
     val subsItemDao get() = db.subsItemDao()
@@ -301,6 +322,8 @@ object DbSet {
     val browserConfigDao get() = db.browserConfigDao()
     val focusRuleDao get() = db.focusRuleDao()
     val focusSessionDao get() = db.focusSessionDao()
+    val focusSessionLogDao get() = db.focusSessionLogDao()
+    val ruleLifecycleEventDao get() = db.ruleLifecycleEventDao()
     val appGroupDao get() = db.appGroupDao()
     val positiveReinforcementDao get() = db.positiveReinforcementDao()
     val appBlockerUsageLogDao get() = db.appBlockerUsageLogDao()

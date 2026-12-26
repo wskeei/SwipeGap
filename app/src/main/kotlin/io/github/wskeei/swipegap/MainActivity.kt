@@ -156,8 +156,12 @@ import io.github.wskeei.swipegap.ui.home.AppBlockerAnalyticsPage
 import io.github.wskeei.swipegap.ui.home.AppBlockerAnalyticsRoute
 import io.github.wskeei.swipegap.ui.home.DigitalGardenPage
 import io.github.wskeei.swipegap.ui.home.DigitalGardenRoute
+import io.github.wskeei.swipegap.ui.home.RuleReviewPage
+import io.github.wskeei.swipegap.ui.home.RuleReviewRoute
 import io.github.wskeei.swipegap.ui.home.SleepEstimatePage
 import io.github.wskeei.swipegap.ui.home.SleepEstimateRoute
+import io.github.wskeei.swipegap.ui.home.WeeklyReportPage
+import io.github.wskeei.swipegap.ui.home.WeeklyReportRoute
 import io.github.wskeei.swipegap.ui.share.FixedWindowInsets
 import io.github.wskeei.swipegap.ui.share.LocalMainViewModel
 import io.github.wskeei.swipegap.ui.style.AppTheme
@@ -335,6 +339,8 @@ class MainActivity : ComponentActivity() {
                             entry<UrlBlockRoute> { UrlBlockPage() }
                             entry<AppBlockerRoute> { AppBlockerPage() }
                             entry<AppBlockerAnalyticsRoute> { AppBlockerAnalyticsPage(it) }
+                            entry<WeeklyReportRoute> { WeeklyReportPage(it) }
+                            entry<RuleReviewRoute> { RuleReviewPage(it) }
                             entry<UsageGuardRoute> { UsageGuardPage() }
                             entry<UsageGuardReviewRoute> { UsageGuardReviewPage(it) }
                             entry<SleepEstimateRoute> { SleepEstimatePage() }
