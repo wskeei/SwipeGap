@@ -44,7 +44,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -414,25 +413,6 @@ fun PositiveReinforcementFullScreenStage(
     val backgroundParticles = remember(particles) { particles.filter { !it.foreground } }
     val foregroundParticles = remember(particles) { particles.filter { it.foreground } }
 
-    val ambientTransition = rememberInfiniteTransition(label = "positive_fullscreen_ambient")
-    val ambientBreath by ambientTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = if (calmStarlight) 4_400 else 2_800, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "ambient_breath",
-    )
-    val rayRotationDeg by ambientTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 28_000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "ray_rotation",
-    )
 
     val badgeText = resolveBadgeText(snapshot)
     val headlineText = resolveHeadlineText(snapshot)
@@ -499,8 +479,6 @@ fun PositiveReinforcementFullScreenStage(
             backdropAlpha = backdropAlpha.value,
             haloProgress = haloProgress.value,
             secondaryHaloProgress = secondaryHaloProgress.value,
-            ambientBreath = ambientBreath,
-            rayRotationDeg = rayRotationDeg,
             modifier = Modifier.fillMaxSize(),
         )
 
@@ -1075,8 +1053,6 @@ private fun FullScreenCelebrationBackdrop(
     backdropAlpha: Float,
     haloProgress: Float,
     secondaryHaloProgress: Float,
-    ambientBreath: Float,
-    rayRotationDeg: Float,
     modifier: Modifier = Modifier,
 ) {
     val scrimAlpha = when {
@@ -1100,13 +1076,42 @@ private fun FullScreenCelebrationBackdrop(
     ) {
         if (!reduceTransparency) {
             val rayPath = remember { Path() }
+            // Keep ambient state reads in the draw phase: the achievement card does not
+            // need to recompose every frame of the background animation.
+            val ambientTransition = if (!reduceMotion) {
+                rememberInfiniteTransition(label = "positive_fullscreen_ambient")
+            } else {
+                null
+            }
+            val ambientBreath = ambientTransition?.animateFloat(
+                initialValue = 0f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = if (calmStarlight) 4_400 else 2_800, easing = FastOutSlowInEasing),
+                    repeatMode = RepeatMode.Reverse,
+                ),
+                label = "ambient_breath",
+            )
+            val rayRotation = if (!calmStarlight) {
+                ambientTransition?.animateFloat(
+                    initialValue = 0f,
+                    targetValue = 360f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(durationMillis = 28_000, easing = LinearEasing),
+                        repeatMode = RepeatMode.Restart,
+                    ),
+                    label = "ray_rotation",
+                )
+            } else {
+                null
+            }
             Canvas(modifier = Modifier.fillMaxSize()) {
                 if (size.width <= 1f || size.height <= 1f) return@Canvas
                 val w = size.width
                 val h = size.height
                 val focal = Offset(w * 0.5f, h * 0.34f)
                 val maxDim = maxOf(w, h)
-                val breathe = if (reduceMotion) 0.5f else ambientBreath
+                val breathe = ambientBreath?.value ?: 0.5f
 
                 // Primary hero radial bloom spanning the viewport
                 val primaryGlowAlpha = (
@@ -1165,7 +1170,7 @@ private fun FullScreenCelebrationBackdrop(
                     val rayAlpha = (if (isMilestone) 0.12f else 0.075f) * backdropAlpha * (0.85f + 0.15f * breathe)
                     val rayHalfAngle = if (isMilestone) 9.5f else 8.0f
                     for (i in 0 until rayCount) {
-                        val centerDeg = rayRotationDeg + (360f / rayCount) * i
+                        val centerDeg = (rayRotation?.value ?: 0f) + (360f / rayCount) * i
                         val a1 = (centerDeg - rayHalfAngle) * (PI / 180.0)
                         val a2 = (centerDeg + rayHalfAngle) * (PI / 180.0)
                         rayPath.reset()
