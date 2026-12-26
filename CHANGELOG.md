@@ -5,7 +5,11 @@ All notable SwipeGap changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [26.1227.1] - 2026-12-27
+
 ### 中文
+
+**从 3.x 直接升级：**旧版「规则保护」的订阅全屏拦截开关不再生效。旧配置和历史记录保留，但不会自动转换。若要对订阅规则启用临时使用申请，请在「规则保护」中手动配置；临时放行仅影响获批的规则组。
 
 - 重构桌面小组件与系统下拉快捷磁贴：移除旧版「快速启动专注」和「使用申请复盘」小组件（升级后需重新添加新组件），保留并统一「数字花园」圆角与高对比规范；新增「今日节律 · 守护概览」「专注入口 · 实时陪伴」「停顿间隔 · 戒断锚点」「夜间收心 · 睡眠守护」4 个桌面小组件及「快速专注」「睡眠模式」2 个系统下拉快捷磁贴。全部复用统一领域入口与分析口径、原生 Chronometer 省电计时与事件驱动按需刷新，支持深浅色、Material You 动态取色与降低透明度，并严格屏蔽申请理由、完整 URL、选择器与节点文本。
 
@@ -18,7 +22,14 @@ All notable SwipeGap changes are documented here. The format follows
   - **数字花园 2.0**：新增四季粒子与实时昼夜光影切换、不同专注类型生长为对应植物（雪松/翠竹/银杏/静莲/常青）、长期专注累积为多层森林林冠、支持回看过去某一天花园状态与年度花园生长回放，并新增高清手机壁纸导出（1440×3200）、直接设为系统壁纸与 Android 动态壁纸服务；保持休息或中断专注不削弱已有成果的原则。
   - **年度报告（数字生活年鉴）**：100% 在本机生成年度专注收获、最常主动结束使用的应用、最稳定生活时段、规则演进、最长连续专注、季度申请节律变化与全年数字花园，支持由用户主动选择是否导出高清年鉴海报或脱敏 Markdown 摘要。
 
+- 优化无障碍运行时：预编译应用拦截目标、索引网址规则、缓存分钟级调度结果、减少空闲查询与不必要的节点文本读取，限制事件批次并保留混合事件的根节点回退。新增回归、设备回放与 Perfetto 性能分析工具；真机 CPU、帧率及耗电变化尚未量化。
+- 修复旧小组件操作可能覆盖或结束新专注会话的问题；锁屏下快捷专注需解锁，配置页校验组件归属，停用使用申请后不再显示其额度，减少数字花园重复刷新。
+- 改善可视化数据口径：按实际本地日期和时段统计，避免重叠记录重复计时；未知或无法确认的历史不编造数据。年度 Markdown 默认不含应用名称，动态壁纸关闭后隐藏画作。
+- 更新发布验签流程，兼容 Android Build-Tools 37 的证书输出，继续执行唯一签名者、证书指纹、校验和与构建证明验证。
+
 ### English
+
+**Upgrading directly from 3.x:** The old full-screen subscription block in Rule Protection no longer applies. Existing settings and history are retained but are not converted. To enable temporary requests for subscription rules, configure them in Rule Protection; a grant applies only to the approved rule group.
 
 - Redesigned home screen widgets and added Quick Settings tiles: removed legacy Focus Quick Start and Usage Guard Review widgets (add replacement widgets after upgrading), aligned Digital Garden with unified rounded-card and high-contrast chrome, and added four widgets (Daily Rhythm Overview, dual-state Focus Companion, Pause Anchor for a bound app or app group, and Sleep Guard) plus Quick Focus and Sleep Mode Quick Settings tiles. All widgets reuse unified domain coordinators and analytics policies, rely on native Chronometer and event-driven refreshes, adapt to light/dark themes, Material You dynamic color, and Reduce Transparency, and never expose request reasons, full URLs, selectors, or node text.
 
@@ -30,6 +41,11 @@ All notable SwipeGap changes are documented here. The format follows
   - **Annual Digital Life Map**: 365/366-day contribution matrix switchable across 7 metrics (focus time, request frequency, early exits, consecutive use, sleep regularity, rule temporary disables, and recorded entertainment time), with per-day inspection and direct jump to Attention River.
   - **Digital Garden 2.0**: adds seasonal drift particles and live day/night lighting, distinct plant species per focus category (Cedar, Bamboo, Ginkgo, Lotus, Evergreen), cumulative multi-layer forest canopy tiers from long-term focus, past-day time-travel review, annual growth timelapse playback, HD phone wallpaper export (1440×3200), direct wallpaper apply, and an Android Live Wallpaper service — preserving all grown plants across rest days without guilt or decay.
   - **Annual Digital Life Yearbook**: generated 100% on-device with focus harvest, top voluntary early-exit apps, most stable life period, rule evolution, longest continuous focus, quarterly request rhythm shifts, and the full-year digital garden, with optional user-controlled PNG poster or sanitized Markdown export.
+
+- Optimized the accessibility runtime: precompiled app-blocking targets, indexed URL rules, cached minute-level schedule matches, reduced idle queries and unnecessary node-text reads, and bounded event batches while retaining root fallback for mixed events. Added regression tests, device replay and Perfetto tooling; physical-device CPU, frame rate and battery changes have not yet been quantified.
+- Prevented stale widget actions from replacing or ending newer focus sessions; Quick Focus requires unlocking on the lock screen, configuration screens validate widget ownership, disabled usage requests no longer contribute a displayed quota, and redundant Garden refreshes are reduced.
+- Improved visualization accuracy using actual local dates and intervals, avoiding double-counted overlaps and invented history where evidence is insufficient. Annual Markdown excludes app names by default, and turning off Digital Garden hides live wallpaper artwork.
+- Updated release signature verification to support Android Build-Tools 37 certificate output while retaining single-signer, certificate-fingerprint, checksum and build-attestation checks.
 
 ## [26.1226.1] - 2026-12-26
 
