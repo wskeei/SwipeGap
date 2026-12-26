@@ -76,7 +76,7 @@ jobs:
 
       - name: Run unit tests and lint
         run: |
-          tasks=(:selector:jvmTest :app:testDebugUnitTest :app:lintDebug)
+          tasks=(:selector:jvmTest :core:policy:jvmTest :core:analytics:jvmTest :core:designsystem:jvmTest :app:testDebugUnitTest :app:lintDebug)
           if [[ "$DEBUG_APK" == true ]]; then tasks+=(:app:assembleDebug); fi
           ./gradlew --configuration-cache --build-cache "${tasks[@]}"
         env:
@@ -110,6 +110,8 @@ jobs:
             app/build/reports/
             app/build/test-results/
             app/schemas/
+            core/*/build/reports/
+            core/*/build/test-results/
             selector/build/reports/
             selector/build/test-results/
 

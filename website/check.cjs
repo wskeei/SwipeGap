@@ -124,6 +124,9 @@ async function checkDownload(page) {
 async function checkDemo(page) {
   const demo = page.locator("[data-request-demo]");
   await demo.waitFor();
+  for (const [duration, expected] of [[5, "16.0×"], [10, "8.0×"], [15, "5.3×"]]) {
+    assert.equal(await demo.locator(`[data-demo-ratio="${duration}"]`).textContent(), expected);
+  }
   const choices = demo.locator('input[type=radio][name=example-duration]');
   assert.equal(await choices.count(), 3);
   const choose = (value) => demo.locator('input[name=example-duration][value="' + value + '"]');

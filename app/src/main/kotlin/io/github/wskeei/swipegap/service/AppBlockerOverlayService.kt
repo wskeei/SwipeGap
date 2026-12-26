@@ -46,6 +46,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import io.github.wskeei.swipegap.a11y.A11yRuleEngine
 import io.github.wskeei.swipegap.a11y.AppBlockerEngine
+import io.github.wskeei.swipegap.a11y.InterventionExecutor
+import io.github.wskeei.swipegap.policy.InterventionVerdict
 import io.github.wskeei.swipegap.a11y.launcherAppId
 import io.github.wskeei.swipegap.a11y.topActivityFlow
 import io.github.wskeei.swipegap.appScope
@@ -91,6 +93,7 @@ class AppBlockerOverlayService : LifecycleService(), SavedStateRegistryOwner {
 
     private val windowManager by lazy { getSystemService(WINDOW_SERVICE) as WindowManager }
     private var view: ComposeView? = null
+    private var launchToken: Long = 0L
     private var dailyCounts by mutableStateOf<SelfControlAttempt.DailyCounts?>(null)
     private var layoutParams: WindowManager.LayoutParams? = null
     private val blurController = LiquidGlassOverlayBlurController()
@@ -115,6 +118,7 @@ class AppBlockerOverlayService : LifecycleService(), SavedStateRegistryOwner {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
         if (view != null) return START_NOT_STICKY
+        launchToken = intent?.getLongExtra(InterventionExecutor.EXTRA_LAUNCH_TOKEN, 0L) ?: 0L
         dailyCounts = null
 
         val message = intent?.getStringExtra(EXTRA_MESSAGE) ?: app.getString(R.string.i18n_overlay_does_this_really_matter_right_now)
@@ -295,6 +299,7 @@ class AppBlockerOverlayService : LifecycleService(), SavedStateRegistryOwner {
             view = null
             layoutParams = null
             LogUtils.d("app blocker overlay mount rejected", error::class.java.simpleName)
+            InterventionExecutor.release(InterventionVerdict.BlockApp, launchToken, mountFailed = true)
             AppBlockerEngine.onBlockerDismissed(blockedApp, visitId)
             stopSelf()
         }
@@ -303,6 +308,9 @@ class AppBlockerOverlayService : LifecycleService(), SavedStateRegistryOwner {
 
     override fun onDestroy() {
         super.onDestroy()
+        val token = launchToken
+        launchToken = 0L
+        InterventionExecutor.release(InterventionVerdict.BlockApp, token)
         blurController.detach(windowManager)
         view?.let { runCatching { windowManager.removeView(it) } }
         view = null

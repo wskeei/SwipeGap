@@ -8,10 +8,12 @@ All notable SwipeGap changes are documented here. The format follows
 
 ### 中文
 
+- 统一睡眠、专注、应用、网址与使用申请的决策优先级，增加可选的脱敏决策回放。跳过无有效规则的部分查询，拆分长页面，优化历史滚动与庆祝动画，并加入启动和滚动预编译配置。
 - 统一为 GitHub 直装版，移除 Play 专用界面和无障碍守护的渠道限制。继续检查用户授权、运行模式、权限和锁定状态。
 
 ### English
 
+- Unified intervention priority and added opt-in decision replay. Skipped inactive browser queries, split large pages, deferred history and animation work, and added a startup and scrolling Baseline Profile.
 - Consolidated distribution into a single GitHub APK. Removed Play-specific UI and the distribution check for Accessibility Guard. Consent, runtime mode, permission and lock checks remain in place.
 
 ## [4.2.3] - 2026-12-26

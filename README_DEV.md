@@ -42,7 +42,7 @@ The protected `main` branch enforces `quality`, `build`, and `dependency-review`
 plus CodeQL where applicable:
 
 - `quality` runs the Python contract tests, release tooling checks, security
-  dependency floor audit, `:selector:jvmTest`, `:app:testDebugUnitTest`, and
+  dependency floor audit, `:selector:jvmTest :core:policy:jvmTest :core:analytics:jvmTest :core:designsystem:jvmTest`, `:app:testDebugUnitTest`, and
   `:app:lintDebug`.
 - `build` requires the unsigned R8 candidate and, on PRs, main and manual runs,
   API 35 cold start and bilingual checks. Image preparation runs in parallel.
@@ -58,6 +58,9 @@ plus CodeQL where applicable:
 ## Repository Shape
 
 - [`app`](app): main Android application
+- [`core:policy`](core/policy) contains the common weekly window, intervention verdict and replay codec.
+- [`core:analytics`](core/analytics) shares interval arithmetic with the static website. JVM sources retain java.time for sleep and garden generation and BigDecimal for ratio presentation. Garden inputs implement a small interface without Android dependencies.
+- [`core:designsystem`](core/designsystem) shares glass policy and film physics. Composables and sensors remain Android adapters.
 - [`selector`](selector): selector parser/matcher shared logic, Kotlin Multiplatform
 - [`hidden_api`](hidden_api): compile-only Android hidden API stubs used by Shizuku/refine code
 - [`docs/plans`](docs/plans): implementation handoff notes and AI-oriented plans
@@ -129,6 +132,22 @@ do not retain URLs. Usage grants and manual focus sessions recheck their stored 
 after clock or wake signals.
 
 This split matters. Not every restriction is a selector rule, and not every disable/enable action goes through the subscription system.
+
+#### Decision replay
+
+Each synchronous foreground dispatch shares one clock sample and one decision across the handlers. Sleep takes priority except during a permitted call, followed by focus outside its whitelist, app blocking, a matched URL and usage requests without a valid grant. A HOME command stays explicit. Screen-off suppresses new lower-priority interventions. Locks protect edits and do not extend sessions. `InterventionArbiter` enforces one active blocking slot at a time with owner-generation, foreground-package, and visit-token fencing: equal-or-lower priority async launches are suppressed, strictly higher priority preempts the lower overlay cleanly, and mount failures or overlay teardown release the slot by launch token. Permission checks, service acceptance and actual window attachment remain separate.
+
+Start recording on the app blocker status card. Reproduce the issue, save to a location you control, and replay locally with JDK 21.
+
+```sh
+./gradlew -q :core:policy:replayDecisions < swipegap-decisions.txt
+```
+
+Each v2 row carries a monotonic sequence number, anonymized visit sequence, bounded trigger source enum, local minute, relative wall-clock offset, remaining sleep and grant times, state flags, expected verdict and bounded execution outcome enum; v1 rows remain supported for replay. The JVM runner checks each row in order, verifies monotonic sequence numbers, and prints surrounding context rows at the first disagreement. Recording is off by default. Only the latest 256 rows are kept in memory. Discarding, exporting or process death clears them. Review traces before sharing. Timing can reveal routines. No trace contains app identifiers, Activity names, reasons, addresses, patterns or node content.
+
+This replays arbitration after upstream matching. It cannot reproduce a missed Android callback, original Room state, raw URL matching, service failures or OEM behavior. Exercise midnight and rollback with synthetic schedules in WeeklyWindowTest and ScheduleTransitionTest, and async interleaving in InterventionConcurrencyTest.
+
+The active ActivityRule owns a small event index. Only settled same-window content with no alive selector candidates (no rules or all rules finished/expired) can bypass the queue. Raw watchers and browser evaluation run first. The browser rule index caches eligible rules for one local minute per immutable configuration and never stores the address. Package changes retain foreground correction. See the [device checklist](docs/testing/runtime-pipeline.md).
 
 ### 4. Overlays and services
 
@@ -453,7 +472,7 @@ Equivalent direct Gradle commands when `JAVA_HOME` (JDK 21) and `ANDROID_HOME` (
 ```bash
 ./gradlew :app:assembleDebug
 ./gradlew :app:testDebugUnitTest
-./gradlew :selector:jvmTest
+./gradlew :selector:jvmTest :core:policy:jvmTest :core:analytics:jvmTest :core:designsystem:jvmTest
 ```
 
 For Windows PowerShell, use:
@@ -461,7 +480,7 @@ For Windows PowerShell, use:
 ```powershell
 .\gradlew.bat :app:assembleDebug
 .\gradlew.bat :app:testDebugUnitTest
-.\gradlew.bat :selector:jvmTest
+.\gradlew.bat :selector:jvmTest :core:policy:jvmTest :core:analytics:jvmTest :core:designsystem:jvmTest
 ```
 
 Other useful tasks:

@@ -46,6 +46,8 @@ SwipeGap 是基于上游 GKD 的非官方 Android fork。项目保留选择器�
   - `app/src/main/kotlin/io/github/wskeei/swipegap/shizuku/`：Shizuku/Binder 特权能力。
   - `app/src/test/`：JVM 单元与契约测试。
   - `app/schemas/`：必须进入版本控制的 Room schema 历史。
+- `core/policy`、`core/analytics`、`core/designsystem` 分别维护确定性仲裁与回放、分析和视觉算法。
+  共用代码放在 commonMain，依赖 java.time 和 BigDecimal 的算法放在 jvmMain。禁止向这些模块引入 Android、Room 或应用上下文。
 - `selector/`：Kotlin Multiplatform 选择器解析和匹配逻辑。
 - `hidden_api/`：仅用于编译的 Android hidden API stubs，不是独立运行模块。
 - `gradle/`：版本目录、自有版本元数据和依赖安全下限。
@@ -89,7 +91,7 @@ bash scripts/test-verify-release-metadata.sh
 bash scripts/test-generate-update-manifest.sh
 bash scripts/generate-security-dependency-report.sh
 ./gradlew \
-  :selector:jvmTest \
+  :selector:jvmTest :core:policy:jvmTest :core:analytics:jvmTest :core:designsystem:jvmTest \
   :app:testDebugUnitTest \
   :app:lintDebug
 python3 scripts/verify-security-dependency-report.py \
@@ -126,6 +128,8 @@ python3 scripts/verify-security-dependency-report.py \
 1. `SdpRuntimeFeatureCoordinator` 是数字自律功能的进程级统一入口。Accessibility 与
    Automation/Shizuku 模式都会通过 `A11yRuleEngine` 连接 owner；禁止只在
    `A11yService` 增加功能 hook。
+   同步回调共用 ForegroundFrame。异步读取后复核 owner、前台应用与授权。决策回放只允许输出
+   DecisionReplay 定义的脱敏字段，不得序列化 RuntimeSnapshot 或系统事件。
 2. 前台应用检测以无障碍事件为主、Shizuku task-stack 为修正路径。改动后要覆盖有/无
    Shizuku、同一应用重新判定、配置保存后重算和 runtime owner 切换。
 3. 自律 Overlay 通过 `SelfControlOverlayLauncher` 启停。调用方只能在

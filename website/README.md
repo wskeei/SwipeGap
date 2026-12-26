@@ -8,9 +8,9 @@ A static Next.js export. The homepage leads with an interactive on-phone usage r
 
 ## 本地预览 / Local preview
 
-在此目录使用 Node.js 24。需要桌面 Chrome（也可以设置 `CHROME_BIN` 指向 Chromium 可执行文件）和 Python 3 来运行生产版浏览器检查。
+在此目录使用 Node.js 24 和 JDK 21。启动和导出前会自动编译 Kotlin/JS 间用比演示，仅加载 `:core:analytics`，无需 Android SDK。需要桌面 Chrome（也可以设置 `CHROME_BIN` 指向 Chromium 可执行文件）和 Python 3 来运行生产版浏览器检查。
 
-From this directory, use Node.js 24. For the production browser checks, install Chrome (or set `CHROME_BIN` to a Chromium executable) and Python 3.
+Use Node.js 24 and JDK 21. The dev and build scripts compile the Kotlin/JS interval demo from `:core:analytics` without loading Android projects. For the production browser checks, install Chrome (or set `CHROME_BIN` to a Chromium executable) and Python 3.
 
 ```sh
 npm ci

@@ -1,5 +1,8 @@
 package io.github.wskeei.swipegap.a11y
 
+import io.github.wskeei.swipegap.policy.DecisionSource
+import io.github.wskeei.swipegap.policy.InterventionVerdict
+import io.github.wskeei.swipegap.policy.RuntimeSnapshot
 import io.github.wskeei.swipegap.app
 import io.github.wskeei.swipegap.R
 import android.content.Intent
@@ -32,7 +35,9 @@ object UrlBlockerEngine {
         val rules: List<UrlBlockRule>,
         val browsers: Map<String, BrowserConfig>,
         val schedule: UrlSchedule,
-    )
+    ) {
+        val index = BrowserRuleIndex(rules, schedule)
+    }
 
     @Volatile
     private var snapshot: Snapshot? = null
@@ -114,8 +119,9 @@ object UrlBlockerEngine {
         val browser = current.browsers[packageName] ?: return
         val last = cooldownMap[packageName]
         if (last != null && SystemClock.elapsedRealtime() - last < COOLDOWN_MS) return
-        val url = tryReadUrl(engine, browser, scheduled) ?: return
-        val rule = current.schedule.match(current.rules, url, LocalDateTime.now()) ?: return
+        if (!isInteractive || pendingMap.containsKey(packageName)) return
+        if (InterventionExecutor.isOccupiedAtOrAbove(InterventionVerdict.BlockUrl)) return
+        val rule = current.index.match(LocalDateTime.now()) { tryReadUrl(engine, browser, scheduled) } ?: return
         if (snapshot !== current || !isOwnerCurrent(owner)) return
         if (scheduled && topActivityFlow.value.appId != packageName) return
         if (pendingMap.putIfAbsent(packageName, true) != null) return
@@ -204,9 +210,17 @@ object UrlBlockerEngine {
         appScope.launch(Dispatchers.Main) {
             try {
                 if (!isOwnerCurrent(owner)) return@launch
-                if (scheduled && topActivityFlow.value.appId != packageName) return@launch
+                if (topActivityFlow.value.appId != packageName) return@launch
+                if (InterventionExecutor.isOccupiedAtOrAbove(InterventionVerdict.BlockUrl)) return@launch
+                val current = snapshot ?: return@launch
+                val frame = ForegroundFrame(packageName, DecisionSource.Browser)
+                if (rule !in current.rules || !current.schedule.active(rule, frame.localTime)) return@launch
+                val initialSnapshot = frame.snapshot.copy(urlMatched = true)
+                val verdict = InterventionExecutor.evaluate(initialSnapshot, DecisionSource.Browser)
+                if (verdict != InterventionVerdict.BlockUrl) return@launch
                 // 1. 先跳转到安全页面
                 var redirectAccepted = false
+                var usedFallbackBrowser = false
                 try {
                     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(rule.redirectUrl)).apply {
                         setPackage(packageName)
@@ -218,13 +232,14 @@ object UrlBlockerEngine {
                 } catch (e: Exception) {
                     LogUtils.d("URL redirect rejected", "package=$packageName", "ruleId=${rule.id}", e::class.java.simpleName)
                     // 如果无法在同一浏览器打开，尝试用默认浏览器
-                    if (!isOwnerCurrent(owner)) return@launch
+                    if (!isOwnerCurrent(owner) || topActivityFlow.value.appId != packageName) return@launch
                     try {
                         val fallbackIntent = Intent(Intent.ACTION_VIEW, Uri.parse(rule.redirectUrl)).apply {
                             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         }
                         io.github.wskeei.swipegap.app.startActivity(fallbackIntent)
                         redirectAccepted = true
+                        usedFallbackBrowser = true
                     } catch (e2: Exception) {
                         LogUtils.d("URL fallback redirect rejected", "package=$packageName", "ruleId=${rule.id}", e2::class.java.simpleName)
                     }
@@ -235,7 +250,24 @@ object UrlBlockerEngine {
                     // 延迟一点显示全屏拦截，让跳转先完成
                     kotlinx.coroutines.delay(300)
                     if (!isOwnerCurrent(owner)) return@launch
-                    showInterceptOverlay(rule) == OverlayLaunchResult.Accepted
+                    val foreground = topActivityFlow.value.appId
+                    val stillInTarget = if (usedFallbackBrowser) {
+                        foreground.isNotBlank() && foreground != launcherAppId && foreground != META.appId
+                    } else {
+                        foreground == packageName
+                    }
+                    if (!stillInTarget) return@launch
+                    val latest = ForegroundFrame(foreground, DecisionSource.Browser)
+                    if (snapshot !== current || !current.schedule.active(rule, latest.localTime)) return@launch
+                    val confirmedSnapshot = latest.snapshot.copy(urlMatched = true)
+                    val confirmed = InterventionExecutor.evaluate(confirmedSnapshot, DecisionSource.Browser)
+                    showInterceptOverlay(
+                        rule = rule,
+                        owner = owner,
+                        verdict = confirmed,
+                        expectedPackage = foreground,
+                        snapshot = confirmedSnapshot,
+                    ) == OverlayLaunchResult.Accepted
                 } else {
                     redirectAccepted
                 }
@@ -258,7 +290,13 @@ object UrlBlockerEngine {
     /**
      * 显示全屏拦截界面
      */
-    private fun showInterceptOverlay(rule: UrlBlockRule): OverlayLaunchResult {
+    private fun showInterceptOverlay(
+        rule: UrlBlockRule,
+        owner: SdpRuntimeFeatureCoordinator.RuntimeOwner?,
+        verdict: InterventionVerdict,
+        expectedPackage: String,
+        snapshot: RuntimeSnapshot,
+    ): OverlayLaunchResult {
         val intent = Intent(io.github.wskeei.swipegap.app, InterceptOverlayService::class.java).apply {
             putExtra(InterceptOverlayService.EXTRA_SUBS_ID, -2L)  // URL 拦截使用特殊 ID (-2 区别于默认的 -1)
             putExtra(InterceptOverlayService.EXTRA_GROUP_KEY, 0)
@@ -280,7 +318,15 @@ object UrlBlockerEngine {
             putExtra(InterceptOverlayService.EXTRA_URL_RULE_ID, rule.id)
             putExtra(InterceptOverlayService.EXTRA_URL_RULE_NAME, rule.name)
         }
-        return selfControlOverlayLauncher.launch(intent)
+        return InterventionExecutor.launch(
+            verdict = verdict,
+            expected = InterventionVerdict.BlockUrl,
+            owner = owner,
+            intent = intent,
+            expectedPackage = expectedPackage,
+            snapshot = snapshot,
+            source = DecisionSource.Browser,
+        )
     }
 
     /**

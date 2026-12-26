@@ -54,6 +54,8 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import io.github.wskeei.swipegap.a11y.A11yRuleEngine
 import io.github.wskeei.swipegap.a11y.FocusModeEngine
+import io.github.wskeei.swipegap.a11y.InterventionExecutor
+import io.github.wskeei.swipegap.policy.InterventionVerdict
 import io.github.wskeei.swipegap.a11y.launcherAppId
 import io.github.wskeei.swipegap.a11y.topActivityFlow
 import io.github.wskeei.swipegap.app
@@ -94,6 +96,7 @@ class FocusOverlayService : LifecycleService(), SavedStateRegistryOwner {
 
     private val windowManager by lazy { getSystemService(WINDOW_SERVICE) as WindowManager }
     private var view: ComposeView? = null
+    private var launchToken: Long = 0L
     private var dailyCounts by mutableStateOf<SelfControlAttempt.DailyCounts?>(null)
     private var layoutParams: WindowManager.LayoutParams? = null
     private val blurController = LiquidGlassOverlayBlurController()
@@ -110,6 +113,8 @@ class FocusOverlayService : LifecycleService(), SavedStateRegistryOwner {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
+        if (view != null) return START_NOT_STICKY
+        launchToken = intent?.getLongExtra(InterventionExecutor.EXTRA_LAUNCH_TOKEN, 0L) ?: 0L
         val message = intent?.getStringExtra("message") ?: app.getString(R.string.i18n_overlay_stay_focused)
         val whitelistJson = intent?.getStringExtra("whitelist") ?: "[]"
         val blockedApp = intent?.getStringExtra("blockedApp") ?: ""
@@ -247,6 +252,7 @@ class FocusOverlayService : LifecycleService(), SavedStateRegistryOwner {
                 view = null
                 layoutParams = null
                 LogUtils.d("focus overlay mount rejected", error::class.java.simpleName)
+                InterventionExecutor.release(InterventionVerdict.Focus, launchToken, mountFailed = true)
                 FocusModeEngine.clearCooldown()
                 stopSelf()
                 false
@@ -256,6 +262,9 @@ class FocusOverlayService : LifecycleService(), SavedStateRegistryOwner {
 
     override fun onDestroy() {
         super.onDestroy()
+        val token = launchToken
+        launchToken = 0L
+        InterventionExecutor.release(InterventionVerdict.Focus, token)
         blurController.detach(windowManager)
         view?.let { runCatching { windowManager.removeView(it) } }
         view = null

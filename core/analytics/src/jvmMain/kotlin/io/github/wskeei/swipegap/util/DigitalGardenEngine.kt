@@ -1,6 +1,6 @@
 package io.github.wskeei.swipegap.util
 
-import io.github.wskeei.swipegap.data.PositiveReinforcementEvent
+import io.github.wskeei.swipegap.data.GardenEvent
 import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
@@ -159,7 +159,7 @@ object DigitalGardenEngine {
     }
 
     fun buildMonthScene(
-        events: List<PositiveReinforcementEvent>,
+        events: List<GardenEvent>,
         yearMonth: YearMonth,
         zoneId: ZoneId = ZoneId.systemDefault(),
     ): MonthGardenScene {
@@ -173,7 +173,7 @@ object DigitalGardenEngine {
                     null
                 }
             }
-            .sortedWith(compareBy<Pair<PositiveReinforcementEvent, LocalDate>>({ it.first.occurredAt }, { it.first.id }))
+            .sortedWith(compareBy<Pair<GardenEvent, LocalDate>>({ it.first.occurredAt }, { it.first.id }))
 
         val season = resolveSeason(yearMonth.monthValue)
         if (monthEvents.isEmpty()) {
@@ -197,7 +197,7 @@ object DigitalGardenEngine {
 
         val daysInMonth = yearMonth.lengthOfMonth().coerceAtLeast(28)
         val atmosphereCounts = mutableMapOf<LightAtmosphere, Int>()
-        val dayBuckets = mutableMapOf<Int, MutableList<Pair<PositiveReinforcementEvent, LightAtmosphere>>>()
+        val dayBuckets = mutableMapOf<Int, MutableList<Pair<GardenEvent, LightAtmosphere>>>()
 
         val stems = mutableListOf<GardenStem>()
         val blooms = mutableListOf<GardenBloom>()
@@ -225,7 +225,7 @@ object DigitalGardenEngine {
             val rng = Random(seed)
 
             when (event.eventType) {
-                PositiveReinforcementEvent.TYPE_FOCUS_SESSION_COMPLETED -> {
+                GardenEvent.TYPE_FOCUS_SESSION_COMPLETED -> {
                     val effectiveMs = event.usedDurationMs.coerceAtLeast(0L)
                     totalFocusMs += effectiveMs
                     if (stems.size >= 120) continue
@@ -256,9 +256,9 @@ object DigitalGardenEngine {
                     )
                 }
 
-                PositiveReinforcementEvent.TYPE_APP_BLOCKER_EARLY_END,
-                PositiveReinforcementEvent.TYPE_USAGE_GUARD_APP_EARLY_EXIT,
-                PositiveReinforcementEvent.TYPE_USAGE_GUARD_RULE_EARLY_EXIT -> {
+                GardenEvent.TYPE_APP_BLOCKER_EARLY_END,
+                GardenEvent.TYPE_USAGE_GUARD_APP_EARLY_EXIT,
+                GardenEvent.TYPE_USAGE_GUARD_RULE_EARLY_EXIT -> {
                     val savedMs = event.savedDurationMs.coerceAtLeast(0L)
                     totalSavedMs += savedMs
                     if (blooms.size >= 160) continue
@@ -268,7 +268,7 @@ object DigitalGardenEngine {
                     val x = (dayCenterX + (rng.nextFloat() - 0.5f) * 0.065f).coerceIn(0.07f, 0.93f)
                     val y = (0.34f + rng.nextFloat() * 0.44f).coerceIn(0.28f, 0.80f)
                     val hue = when {
-                        event.eventType == PositiveReinforcementEvent.TYPE_USAGE_GUARD_RULE_EARLY_EXIT -> BloomHue.AMBER_GOLD
+                        event.eventType == GardenEvent.TYPE_USAGE_GUARD_RULE_EARLY_EXIT -> BloomHue.AMBER_GOLD
                         savedMin >= 20f -> BloomHue.CORAL
                         rng.nextInt(4) == 0 -> BloomHue.LAVENDER
                         else -> BloomHue.MINT
@@ -287,8 +287,8 @@ object DigitalGardenEngine {
                     )
                 }
 
-                PositiveReinforcementEvent.TYPE_USAGE_GUARD_REQUEST_RESISTED,
-                PositiveReinforcementEvent.TYPE_RULE_REQUEST_RESISTED -> {
+                GardenEvent.TYPE_USAGE_GUARD_REQUEST_RESISTED,
+                GardenEvent.TYPE_RULE_REQUEST_RESISTED -> {
                     totalResisted++
                     if (dewMotes.size >= 220) continue
                     val motesToSpawn = 2
@@ -313,7 +313,7 @@ object DigitalGardenEngine {
                     }
                 }
 
-                PositiveReinforcementEvent.TYPE_SLEEP_MODE_ENTERED -> {
+                GardenEvent.TYPE_SLEEP_MODE_ENTERED -> {
                     totalSleep++
                     if (nightStars.size >= 80) continue
                     repeat(2) {
@@ -346,22 +346,22 @@ object DigitalGardenEngine {
             for ((ev, atm) in entries) {
                 dAtmCounts[atm] = (dAtmCounts[atm] ?: 0) + 1
                 when (ev.eventType) {
-                    PositiveReinforcementEvent.TYPE_FOCUS_SESSION_COMPLETED -> {
+                    GardenEvent.TYPE_FOCUS_SESSION_COMPLETED -> {
                         dFocusCount++
                         dFocusMs += ev.usedDurationMs.coerceAtLeast(0L)
                     }
 
-                    PositiveReinforcementEvent.TYPE_APP_BLOCKER_EARLY_END,
-                    PositiveReinforcementEvent.TYPE_USAGE_GUARD_APP_EARLY_EXIT,
-                    PositiveReinforcementEvent.TYPE_USAGE_GUARD_RULE_EARLY_EXIT -> {
+                    GardenEvent.TYPE_APP_BLOCKER_EARLY_END,
+                    GardenEvent.TYPE_USAGE_GUARD_APP_EARLY_EXIT,
+                    GardenEvent.TYPE_USAGE_GUARD_RULE_EARLY_EXIT -> {
                         dEarlyCount++
                         dSavedMs += ev.savedDurationMs.coerceAtLeast(0L)
                     }
 
-                    PositiveReinforcementEvent.TYPE_USAGE_GUARD_REQUEST_RESISTED,
-                    PositiveReinforcementEvent.TYPE_RULE_REQUEST_RESISTED -> dResisted++
+                    GardenEvent.TYPE_USAGE_GUARD_REQUEST_RESISTED,
+                    GardenEvent.TYPE_RULE_REQUEST_RESISTED -> dResisted++
 
-                    PositiveReinforcementEvent.TYPE_SLEEP_MODE_ENTERED -> dSleep++
+                    GardenEvent.TYPE_SLEEP_MODE_ENTERED -> dSleep++
                 }
             }
 
@@ -403,7 +403,7 @@ object DigitalGardenEngine {
     }
 
     fun buildAnnualScroll(
-        events: List<PositiveReinforcementEvent>,
+        events: List<GardenEvent>,
         year: Int,
         zoneId: ZoneId = ZoneId.systemDefault(),
     ): AnnualGardenScroll {
@@ -443,13 +443,13 @@ object DigitalGardenEngine {
     // Starts promise an intention, not completed focus. Counting them as finished would
     // duplicate a session when completion arrives and invent time on an abandoned session.
     fun isGardenEvent(eventType: Int): Boolean = when (eventType) {
-        PositiveReinforcementEvent.TYPE_APP_BLOCKER_EARLY_END,
-        PositiveReinforcementEvent.TYPE_USAGE_GUARD_APP_EARLY_EXIT,
-        PositiveReinforcementEvent.TYPE_USAGE_GUARD_RULE_EARLY_EXIT,
-        PositiveReinforcementEvent.TYPE_USAGE_GUARD_REQUEST_RESISTED,
-        PositiveReinforcementEvent.TYPE_RULE_REQUEST_RESISTED,
-        PositiveReinforcementEvent.TYPE_FOCUS_SESSION_COMPLETED,
-        PositiveReinforcementEvent.TYPE_SLEEP_MODE_ENTERED -> true
+        GardenEvent.TYPE_APP_BLOCKER_EARLY_END,
+        GardenEvent.TYPE_USAGE_GUARD_APP_EARLY_EXIT,
+        GardenEvent.TYPE_USAGE_GUARD_RULE_EARLY_EXIT,
+        GardenEvent.TYPE_USAGE_GUARD_REQUEST_RESISTED,
+        GardenEvent.TYPE_RULE_REQUEST_RESISTED,
+        GardenEvent.TYPE_FOCUS_SESSION_COMPLETED,
+        GardenEvent.TYPE_SLEEP_MODE_ENTERED -> true
         else -> false
     }
 
@@ -462,19 +462,19 @@ object DigitalGardenEngine {
     }
 
     fun resolveGrowthWhisper(eventType: Int): GardenGrowthWhisper = when (eventType) {
-        PositiveReinforcementEvent.TYPE_FOCUS_SESSION_COMPLETED,
-        PositiveReinforcementEvent.TYPE_FOCUS_MODE_ENTERED -> GardenGrowthWhisper.STEM_GROWN
+        GardenEvent.TYPE_FOCUS_SESSION_COMPLETED,
+        GardenEvent.TYPE_FOCUS_MODE_ENTERED -> GardenGrowthWhisper.STEM_GROWN
 
-        PositiveReinforcementEvent.TYPE_APP_BLOCKER_EARLY_END,
-        PositiveReinforcementEvent.TYPE_USAGE_GUARD_APP_EARLY_EXIT,
-        PositiveReinforcementEvent.TYPE_USAGE_GUARD_RULE_EARLY_EXIT -> GardenGrowthWhisper.BLOOM_OPENED
+        GardenEvent.TYPE_APP_BLOCKER_EARLY_END,
+        GardenEvent.TYPE_USAGE_GUARD_APP_EARLY_EXIT,
+        GardenEvent.TYPE_USAGE_GUARD_RULE_EARLY_EXIT -> GardenGrowthWhisper.BLOOM_OPENED
 
-        PositiveReinforcementEvent.TYPE_SLEEP_MODE_ENTERED -> GardenGrowthWhisper.NIGHT_VEIL
+        GardenEvent.TYPE_SLEEP_MODE_ENTERED -> GardenGrowthWhisper.NIGHT_VEIL
 
         else -> GardenGrowthWhisper.DEW_SETTLED
     }
 
-    private fun parseLocalDate(event: PositiveReinforcementEvent, zoneId: ZoneId): LocalDate? =
+    private fun parseLocalDate(event: GardenEvent, zoneId: ZoneId): LocalDate? =
         runCatching {
             if (event.localDate.isNotBlank()) LocalDate.parse(event.localDate)
             else Instant.ofEpochMilli(event.occurredAt).atZone(zoneId).toLocalDate()

@@ -1,6 +1,7 @@
 import { sweep } from "./mark";
 import s from "./page.module.css";
 import { download, license, repo, softwareApplication } from "./site-metadata";
+import { demoRatio } from "./generated/SwipeGap-core-analytics.mjs";
 import { edition } from "./story-edition";
 
 function Brand() {
@@ -106,7 +107,7 @@ function HeroPhone({ demo, badges }) {
                 {demo.ratioLabel}{" "}
                 {[5, 10, 15].map((m) => (
                   <b key={m} data-demo-ratio={m}>
-                    {demo.ratios[m]}
+                    {demoRatio(80, m).toFixed(1)}×
                   </b>
                 ))}
               </span>

@@ -7,6 +7,10 @@ class PathRouting(unittest.TestCase):
     def test_website(self):
         self.assertEqual(scopes([b'website/app/page.jsx']), (False, True, False))
 
+    def test_demo_inputs(self):
+        self.assertEqual(scopes([b'core/analytics/src/commonMain/kotlin/Rhythm.kt']), (True, True, True))
+        self.assertEqual(scopes([b'core/analytics/src/jvmMain/kotlin/Sleep.kt']), (True, False, True))
+
     def test_website_workflow_also_scanned_by_codeql_actions(self):
         self.assertEqual(scopes([b'.github/workflows/website.yml']), (False, True, True))
 

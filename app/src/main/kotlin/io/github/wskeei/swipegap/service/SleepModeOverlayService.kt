@@ -68,7 +68,9 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import io.github.wskeei.swipegap.R
+import io.github.wskeei.swipegap.a11y.InterventionExecutor
 import io.github.wskeei.swipegap.a11y.SleepModeEngine
+import io.github.wskeei.swipegap.policy.InterventionVerdict
 import io.github.wskeei.swipegap.util.toast
 import io.github.wskeei.swipegap.ui.component.PerfIcon
 import io.github.wskeei.swipegap.ui.style.AppTheme
@@ -102,6 +104,7 @@ class SleepModeOverlayService : LifecycleService(), SavedStateRegistryOwner {
     private val windowManager by lazy { getSystemService(WINDOW_SERVICE) as WindowManager }
     private var rootContainer: FrameLayout? = null
     private var composeView: ComposeView? = null
+    private var launchToken: Long = 0L
 
     private val savedStateRegistryController = SavedStateRegistryController.create(this)
     override val savedStateRegistry = savedStateRegistryController.savedStateRegistry
@@ -115,6 +118,7 @@ class SleepModeOverlayService : LifecycleService(), SavedStateRegistryOwner {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
         if (rootContainer != null) return START_NOT_STICKY
+        launchToken = intent?.getLongExtra(InterventionExecutor.EXTRA_LAUNCH_TOKEN, 0L) ?: 0L
         val session = SleepModeEngine.takeLaunch(
             intent?.getLongExtra(EXTRA_START_EPOCH_MS, 0L) ?: 0L,
             intent?.getLongExtra(EXTRA_END_EPOCH_MS, 0L) ?: 0L,
@@ -208,12 +212,16 @@ class SleepModeOverlayService : LifecycleService(), SavedStateRegistryOwner {
             runCatching { windowManager.removeViewImmediate(blockerFrame) }
             LogUtils.d("sleep mode overlay mount rejected", error::class.java.simpleName)
             _isRunning.value = false
+            InterventionExecutor.release(InterventionVerdict.Sleep, launchToken, mountFailed = true)
             // Active sessions already have one process-wide reconciliation loop.
         }
     }
 
     override fun onDestroy() {
         _isRunning.value = false
+        val token = launchToken
+        launchToken = 0L
+        InterventionExecutor.release(InterventionVerdict.Sleep, token)
         val container = rootContainer
         val view = composeView
         rootContainer = null

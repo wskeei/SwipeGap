@@ -56,6 +56,12 @@ internal class AppBlockerCooldown(
     }
 
     @Synchronized
+    fun isCurrentVisit(packageName: String, visitId: Long): Boolean {
+        val visit = current ?: return false
+        return visit.packageName == packageName && visit.id == visitId
+    }
+
+    @Synchronized
     fun clearIfCurrent(packageName: String, visitId: Long): Boolean {
         val visit = current ?: return false
         if (visit.packageName != packageName || visit.id != visitId) return false
