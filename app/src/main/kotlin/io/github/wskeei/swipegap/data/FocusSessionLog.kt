@@ -71,7 +71,7 @@ interface FocusSessionLogDao {
     @Query(
         """
         UPDATE focus_session_log
-        SET ended_at = :endedAt, end_reason = :endReason
+        SET ended_at = CASE WHEN :endReason = 4 THEN MIN(:endedAt, planned_end_at) ELSE :endedAt END, end_reason = :endReason
         WHERE ended_at = 0 AND is_manual = :isManual AND started_at <= :endedAt
         """
     )
@@ -80,7 +80,7 @@ interface FocusSessionLogDao {
     @Query(
         """
         UPDATE focus_session_log
-        SET ended_at = :endedAt, end_reason = :endReason
+        SET ended_at = CASE WHEN :endReason = 4 THEN MIN(:endedAt, planned_end_at) ELSE :endedAt END, end_reason = :endReason
         WHERE ended_at = 0 AND rule_id = :ruleId AND started_at <= :endedAt
         """
     )

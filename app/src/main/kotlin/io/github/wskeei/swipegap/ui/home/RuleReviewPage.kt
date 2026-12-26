@@ -248,6 +248,14 @@ fun RuleReviewPage(route: RuleReviewRoute) {
                                 )
                             }
 
+                            if (rule.ruleKind == RuleEffectivenessPolicy.RuleKind.FOCUS_RULE) {
+                                Text(
+                                    text = resources.getString(R.string.rule_review_focus_attribution_note),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+
                             // 2x2 Key Observed Metrics Grid
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Row(

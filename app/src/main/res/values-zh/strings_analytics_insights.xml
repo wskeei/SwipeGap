@@ -179,4 +179,5 @@
     <string name="analytics_deeper_exploration_subtitle">按时段对比申请与拦截，查看更细颗粒度的统计与睡眠记录</string>
     <string name="analytics_retry_insights">重试加载洞察</string>
     <string name="analytics_insights_load_error">加载深度洞察时遇到问题，可点击重试。</string>
+    <string name="rule_review_focus_attribution_note">仅计入能明确对应到已结束专注规则会话的拦截；无法归属的历史记录仍保留在总体统计中。</string>
 </resources>

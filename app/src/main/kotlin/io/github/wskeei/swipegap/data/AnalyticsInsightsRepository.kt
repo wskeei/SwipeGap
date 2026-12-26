@@ -66,18 +66,17 @@ object AnalyticsInsightsRepository {
         endDate: LocalDate,
     ): Flow<BehaviorStreams> {
         val primary = combine(
-            DbSet.usageGuardRecordDao.queryOverlappingRange(startAt, endAt).orEmpty(emptyList()),
-            DbSet.selfControlAttemptDao.queryByOccurredAtRange(startAt, endAt).orEmpty(emptyList()),
-            DbSet.focusSessionLogDao.queryOverlappingRange(startAt, endAt).orEmpty(emptyList()),
-            DbSet.focusSessionDao.getSession().orEmpty(null),
+            DbSet.usageGuardRecordDao.queryOverlappingRange(startAt, endAt),
+            DbSet.selfControlAttemptDao.queryByOccurredAtRange(startAt, endAt),
+            DbSet.focusSessionLogDao.queryOverlappingRange(startAt, endAt),
+            DbSet.focusSessionDao.getSession(),
         ) { usage, attempts, focusLogs, activeFocus ->
             Quad(usage, attempts, focusLogs, activeFocus)
         }
         val secondary = combine(
-            DbSet.positiveReinforcementDao.queryByOccurredAtRange(startAt, endAt).orEmpty(emptyList()),
-            DbSet.appBlockerUsageLogDao.queryByDateRange(startDate.toString(), endDate.toString())
-                .orEmpty(emptyList()),
-            DbSet.ruleLifecycleEventDao.queryAllFlow().orEmpty(emptyList()),
+            DbSet.positiveReinforcementDao.queryByOccurredAtRange(startAt, endAt),
+            DbSet.appBlockerUsageLogDao.queryByDateRange(startDate.toString(), endDate.toString()),
+            DbSet.ruleLifecycleEventDao.queryAllFlow(),
         ) { positive, blockerLogs, lifecycle ->
             Triple(positive, blockerLogs, lifecycle)
         }
@@ -96,16 +95,16 @@ object AnalyticsInsightsRepository {
 
     private fun observeConfiguredRules(): Flow<ConfiguredRuleInventory> {
         val partA = combine(
-            DbSet.usageGuardAppProfileDao.queryAll().orEmpty(emptyList()),
-            DbSet.ruleUsageRequestConfigDao.queryAll().orEmpty(emptyList()),
-            DbSet.blockTimeRuleDao.queryAll().orEmpty(emptyList()),
+            DbSet.usageGuardAppProfileDao.queryAll(),
+            DbSet.ruleUsageRequestConfigDao.queryAll(),
+            DbSet.blockTimeRuleDao.queryAll(),
         ) { profiles, ruleUsage, blockRules ->
             Triple(profiles, ruleUsage, blockRules)
         }
         val partB = combine(
-            DbSet.appGroupDao.queryAll().orEmpty(emptyList()),
-            DbSet.urlBlockRuleDao.queryAll().orEmpty(emptyList()),
-            DbSet.focusRuleDao.queryAll().orEmpty(emptyList()),
+            DbSet.appGroupDao.queryAll(),
+            DbSet.urlBlockRuleDao.queryAll(),
+            DbSet.focusRuleDao.queryAll(),
         ) { groups, urlRules, focusRules ->
             Triple(groups, urlRules, focusRules)
         }
@@ -202,9 +201,27 @@ object AnalyticsInsightsRepository {
                 appGroups = rules.appGroups,
                 urlBlockRules = rules.urlRules,
                 focusRules = rules.focusRules,
+                focusSessionLogs = behavior.focusLogs,
                 appNameResolver = resolver,
             )
 
+            val weekStartAt = today.minusDays(6).atStartOfDay(zoneId).toInstant().toEpochMilli()
+            val weeklyCatalog = if (bounds.startAt == weekStartAt) ruleCatalog else RuleEffectivenessPolicy.buildCatalog(
+                rangeStartAt = weekStartAt,
+                rangeEndAt = endAt,
+                usageRecordsAll = behavior.usageRecords,
+                attemptEventsAll = behavior.attemptEvents,
+                positiveEventsAll = behavior.positiveEvents,
+                lifecycleEventsAll = behavior.lifecycleEvents,
+                usageGuardProfiles = rules.usageProfiles,
+                ruleUsageConfigs = rules.ruleUsageConfigs,
+                blockTimeRules = rules.blockTimeRules,
+                appGroups = rules.appGroups,
+                urlBlockRules = rules.urlRules,
+                focusRules = rules.focusRules,
+                focusSessionLogs = behavior.focusLogs,
+                appNameResolver = resolver,
+            )
             val weeklyReportPreview = WeeklyReportPolicy.buildReport(
                 today = today,
                 weekOffset = 0,
@@ -217,7 +234,7 @@ object AnalyticsInsightsRepository {
                 positiveEvents = behavior.positiveEvents,
                 lifecycleEvents = behavior.lifecycleEvents,
                 sleepDays = sleepDays,
-                ruleCatalog = ruleCatalog,
+                ruleCatalog = weeklyCatalog,
                 appNameResolver = resolver,
                 defaultFocusLabel = defaultFocusLabel,
             )
@@ -262,6 +279,7 @@ object AnalyticsInsightsRepository {
                 appGroups = rules.appGroups,
                 urlBlockRules = rules.urlRules,
                 focusRules = rules.focusRules,
+                focusSessionLogs = behavior.focusLogs,
                 appNameResolver = { id -> appInfoMap[id]?.name },
             )
             catalog.rules.firstOrNull { it.ruleKey == ruleKey }
@@ -302,6 +320,7 @@ object AnalyticsInsightsRepository {
                 appGroups = rules.appGroups,
                 urlBlockRules = rules.urlRules,
                 focusRules = rules.focusRules,
+                focusSessionLogs = behavior.focusLogs,
                 appNameResolver = resolver,
             )
             WeeklyReportPolicy.buildReport(

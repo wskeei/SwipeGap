@@ -147,4 +147,37 @@ class RuleEffectivenessPolicyTest {
             RuleLifecycleEvent.sanitizeLabel("https://example.com/private/feed?token=secret#top", "fallback"),
         )
     }
+
+    @Test
+    fun assignsFocusInterceptOnlyToUniquelyObservedScheduledSession() {
+        val start = dayMs(anchorDay, 9)
+        val events = listOf(
+            SelfControlAttemptEvent(
+                id = 1L, eventKey = "focus:feed", eventKind = SelfControlAttempt.KIND_FOCUS_INTERCEPT,
+                subjectId = "feed", subjectLabel = "Feed", occurredAt = start + 60_000L, intervalMs = null,
+            ),
+            SelfControlAttemptEvent(
+                id = 2L, eventKey = "focus:feed", eventKind = SelfControlAttempt.KIND_FOCUS_INTERCEPT,
+                subjectId = "feed", subjectLabel = "Feed", occurredAt = start + 7_200_000L, intervalMs = null,
+            ),
+        )
+        val log = io.github.wskeei.swipegap.data.FocusSessionLog(
+            id = 1L, ruleId = 1L, sessionLabel = "Morning", isManual = false,
+            startedAt = start, plannedEndAt = start + 3_600_000L, endedAt = start + 3_600_000L,
+            endReason = io.github.wskeei.swipegap.data.FocusSessionLog.END_RULE_ENDED,
+        )
+        val catalog = RuleEffectivenessPolicy.buildCatalog(
+            rangeStartAt = start, rangeEndAt = start + 86_400_000L,
+            usageRecordsAll = emptyList(), attemptEventsAll = events,
+            positiveEventsAll = emptyList(), lifecycleEventsAll = emptyList(),
+            focusRules = listOf(
+                io.github.wskeei.swipegap.data.FocusRule(id = 1L, name = "Morning"),
+                io.github.wskeei.swipegap.data.FocusRule(id = 2L, name = "Evening"),
+            ),
+            focusSessionLogs = listOf(log),
+        )
+        assertEquals(1, catalog.rules.single { it.ruleKey == "focus_rule:1" }.interceptCount)
+        assertEquals(0, catalog.rules.single { it.ruleKey == "focus_rule:2" }.interceptCount)
+    }
+
 }

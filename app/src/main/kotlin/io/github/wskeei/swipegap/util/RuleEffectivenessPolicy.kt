@@ -3,6 +3,7 @@ package io.github.wskeei.swipegap.util
 import io.github.wskeei.swipegap.data.AppGroup
 import io.github.wskeei.swipegap.data.BlockTimeRule
 import io.github.wskeei.swipegap.data.FocusRule
+import io.github.wskeei.swipegap.data.FocusSessionLog
 import io.github.wskeei.swipegap.data.PositiveReinforcementEvent
 import io.github.wskeei.swipegap.data.RuleLifecycleEvent
 import io.github.wskeei.swipegap.data.RuleUsageRequestConfig
@@ -111,6 +112,7 @@ object RuleEffectivenessPolicy {
         appGroups: List<AppGroup> = emptyList(),
         urlBlockRules: List<UrlBlockRule> = emptyList(),
         focusRules: List<FocusRule> = emptyList(),
+        focusSessionLogs: List<FocusSessionLog> = emptyList(),
         appNameResolver: (String) -> String? = { null },
     ): RuleReviewCatalog {
         val groupsById = appGroups.associateBy { it.id }
@@ -398,18 +400,24 @@ object RuleEffectivenessPolicy {
             )
         }
 
-        // 5. Focus Rules
+        // 5. Focus Rules. Historic event keys identify the blocked application, not a rule.
+        // Associate only with a uniquely observed scheduled session, not the current whitelist.
+        val attributedFocusEvents = attemptEventsAll
+            .filter { it.eventKind == SelfControlAttempt.KIND_FOCUS_INTERCEPT }
+            .mapNotNull { event ->
+                val matchingSessions = focusSessionLogs.filter { log ->
+                    val end = if (log.endedAt > 0L) log.endedAt else log.plannedEndAt
+                    event.occurredAt in log.startedAt until end
+                }
+                val session = matchingSessions.singleOrNull()?.takeIf { !it.isManual && it.endedAt > 0L }
+                session?.ruleId?.let { it to event }
+            }.groupBy({ it.first }, { it.second })
         focusRules.forEach { rule ->
             val ruleKey = RuleLifecycleEvent.focusRuleKey(rule.id)
             val lifeAll = lifecycleEventsAll.filter { it.ruleKey == ruleKey }
             val lifeInRange = inRangeLifecycle.filter { it.ruleKey == ruleKey }
-            val whitelist = rule.getWhitelistPackages().toSet()
-            val focusIntercepts = inRangeAttempts.filter {
-                it.eventKind == SelfControlAttempt.KIND_FOCUS_INTERCEPT && it.subjectId !in whitelist
-            }
-            val focusAllIntercepts = attemptEventsAll.filter {
-                it.eventKind == SelfControlAttempt.KIND_FOCUS_INTERCEPT && it.subjectId !in whitelist
-            }
+            val focusAllIntercepts = attributedFocusEvents[rule.id].orEmpty()
+            val focusIntercepts = focusAllIntercepts.filter { it.occurredAt in rangeStartAt until rangeEndAt }
             val anchor = resolveEnableAnchor(lifeAll, null)
             val comparison = compareIntervalsBeforeAfter(
                 anchorEpochMs = anchor,

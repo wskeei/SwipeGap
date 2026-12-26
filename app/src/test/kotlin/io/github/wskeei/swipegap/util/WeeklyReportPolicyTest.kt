@@ -115,4 +115,29 @@ class WeeklyReportPolicyTest {
         assertFalse(previousWeekReport.isIncompleteCurrentWeek)
         assertEquals(60L * 60_000L, previousWeekReport.totalFocusMs)
     }
+
+    @Test
+    fun earlyExitBelongsToCompletionDayAcrossWeekBoundary() {
+        val startDate = today.minusDays(6)
+        val start = at(startDate.minusDays(1), 23, 55)
+        val ended = at(startDate, 0, 2)
+        val record = UsageGuardRecord(
+            id = 1L, appId = "feed", appName = "Feed", tagNames = emptyList(), reasonText = "",
+            requestedDurationMinutes = 15, requestedAt = start, grantedAt = start,
+            expiresAt = start + 900_000L, endedAt = ended,
+            endReason = UsageGuardRecord.END_REASON_USER_TERMINATED,
+        )
+        val report = WeeklyReportPolicy.buildReport(
+            today, 0, zone, at(today, 18), listOf(record), emptyList(), emptyList(),
+        )
+        assertEquals(0, report.totalRequests)
+        assertEquals(1, report.previousRequests)
+        assertEquals(1, report.totalVoluntaryWins)
+        assertEquals(0, report.previousVoluntaryWins)
+        assertEquals(480_000L, report.totalSavedMs)
+        assertEquals(1, report.dailyBars.first().voluntaryWinCount)
+        assertTrue(report.rawEvents.any { it.occurredAt == ended })
+        assertTrue(report.rawEvents.none { it.occurredAt == start })
+    }
+
 }

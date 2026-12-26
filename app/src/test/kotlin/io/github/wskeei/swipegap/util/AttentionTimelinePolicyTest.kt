@@ -181,4 +181,39 @@ class AttentionTimelinePolicyTest {
         assertEquals(0L, snapshot.totalFocusMs)
         assertEquals(24, snapshot.hourlyProfile.size)
     }
+
+    @Test
+    fun wallClockBucketsStayAlignedAfterDaylightSavingJump() {
+        val zone = ZoneId.of("America/New_York")
+        val date = LocalDate.of(2026, 3, 8)
+        val start = date.atTime(3, 0).atZone(zone).toInstant().toEpochMilli()
+        val log = FocusSessionLog(
+            id = 1L, sessionLabel = "focus", isManual = true, startedAt = start,
+            plannedEndAt = start + 3_600_000L, endedAt = start + 3_600_000L,
+            endReason = FocusSessionLog.END_COMPLETED,
+        )
+        val snapshot = AttentionTimelinePolicy.buildDailyTimeline(
+            date, zone, start + 7_200_000L, emptyList(), emptyList(), listOf(log),
+        )
+        assertEquals(0, snapshot.hourlyProfile[2].focusMinutes)
+        assertEquals(60, snapshot.hourlyProfile[3].focusMinutes)
+    }
+
+    @Test
+    fun clusteringAcrossTheHourKeepsTrueHourlyCounts() {
+        val events = listOf(59, 60).mapIndexed { index, minute ->
+            SelfControlAttemptEvent(
+                id = index.toLong() + 1L, eventKey = "app_blocker:feed",
+                eventKind = SelfControlAttempt.KIND_APP_BLOCKER, subjectId = "feed",
+                subjectLabel = "Feed", occurredAt = epochAt(10) + minute * 60_000L, intervalMs = null,
+            )
+        }
+        val snapshot = AttentionTimelinePolicy.buildDailyTimeline(
+            day, zone, epochAt(20), emptyList(), events, emptyList(),
+        )
+        assertEquals(1, snapshot.entries.size)
+        assertEquals(1, snapshot.hourlyProfile[10].interruptionCount)
+        assertEquals(1, snapshot.hourlyProfile[11].interruptionCount)
+    }
+
 }

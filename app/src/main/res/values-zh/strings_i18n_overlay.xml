@@ -292,5 +292,5 @@
     <string name="positive_reinforcement_duration_hour_min">%1$d 小时 %2$d 分</string>
     <string name="positive_reinforcement_dismiss_default">继续保持</string>
     <string name="positive_reinforcement_dismiss_sleep">晚安</string>
-    <string name="positive_reinforcement_dismiss_hint">轻触卡片可立即收起</string>
+    <string name="positive_reinforcement_dismiss_hint">轻触任意处收起</string>
 </resources>

@@ -91,7 +91,7 @@ object FocusModeEngine {
                     (!focus.active || focus.session?.isActive == true || focus.rule?.id != previousScheduledRule.id)
                 ) {
                     val endedAt = System.currentTimeMillis()
-                    appScope.launch(Dispatchers.IO) {
+                    withContext(Dispatchers.IO) {
                         runCatching {
                             FocusSessionLogRepository.closeActiveScheduledSession(
                                 ruleId = previousScheduledRule.id,
@@ -101,22 +101,29 @@ object FocusModeEngine {
                         }
                     }
                 }
+                val scheduledRule = focus.rule?.takeIf { focus.session?.isActive != true }
+                if (scheduledRule != null && scheduledRule.id != previousScheduledRule?.id) {
+                    val startedAt = System.currentTimeMillis()
+                    val zone = java.time.ZoneId.systemDefault()
+                    val now = java.time.Instant.ofEpochMilli(startedAt).atZone(zone).toLocalDateTime()
+                    val plannedEnd = io.github.wskeei.swipegap.ui.home.HomeFocusSummaryPolicy
+                        .summarize(focus, now, startedAt, zone)?.endEpochMs ?: startedAt
+                    withContext(Dispatchers.IO) {
+                        runCatching {
+                            FocusSessionLogRepository.recordSessionStarted(
+                                ruleId = scheduledRule.id,
+                                sessionLabel = scheduledRule.name.ifBlank { app.getString(R.string.i18n_overlay_focus_mode) },
+                                isManual = false,
+                                startedAt = startedAt,
+                                plannedEndAt = plannedEnd,
+                            )
+                        }
+                    }
+                }
                 scheduledEntry(prior, focus)?.let { rule ->
                     val plannedDurationMs = PositiveReinforcementPolicy.scheduledWindowDurationMs(
                         rule.startTime, rule.endTime,
                     )
-                    val startedAt = System.currentTimeMillis()
-                    appScope.launch(Dispatchers.IO) {
-                        runCatching {
-                            FocusSessionLogRepository.recordSessionStarted(
-                                ruleId = rule.id,
-                                sessionLabel = rule.name.ifBlank { app.getString(R.string.i18n_overlay_focus_mode) },
-                                isManual = false,
-                                startedAt = startedAt,
-                                plannedEndAt = startedAt + plannedDurationMs.coerceAtLeast(60_000L),
-                            )
-                        }
-                    }
                     dispatchEntry(
                         targetKey = "focus_rule:${rule.id}",
                         name = rule.name,

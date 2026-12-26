@@ -179,4 +179,5 @@
     <string name="analytics_deeper_exploration_subtitle">Detailed period charts, rhythm comparisons, allowed-window usage, and sleep records</string>
     <string name="analytics_retry_insights">Retry loading insights</string>
     <string name="analytics_insights_load_error">Could not load behavioral insights. Tap to retry.</string>
+    <string name="rule_review_focus_attribution_note">Only interceptions linked unambiguously to a completed scheduled focus session are included here. Unattributed history remains in overall statistics.</string>
 </resources>

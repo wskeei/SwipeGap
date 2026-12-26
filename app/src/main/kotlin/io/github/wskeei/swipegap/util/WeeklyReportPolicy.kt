@@ -155,14 +155,25 @@ object WeeklyReportPolicy {
         val curCancels = curAttempts.filter { it.eventKind == SelfControlAttempt.KIND_USAGE_GUARD_CANCELLED }
         val prevCancels = prevAttempts.filter { it.eventKind == SelfControlAttempt.KIND_USAGE_GUARD_CANCELLED }
 
-        val curEarlyExits = curUsage.count { it.endReason == UsageGuardRecord.END_REASON_USER_TERMINATED } +
+        val earlyUsage = usageRecords.filter {
+            it.endReason == UsageGuardRecord.END_REASON_USER_TERMINATED && it.endedAt >= it.grantedAt && it.endedAt < it.expiresAt
+        }
+        val curEarlyUsage = earlyUsage.filter { it.endedAt in startAt until endAt }
+        val prevEarlyUsage = earlyUsage.filter { it.endedAt in prevStartAt until prevEndAt }
+        val curEarlyExits = curEarlyUsage.size +
             curPositive.count { it.eventType == PositiveReinforcementEvent.TYPE_APP_BLOCKER_EARLY_END }
-        val prevEarlyExits = prevUsage.count { it.endReason == UsageGuardRecord.END_REASON_USER_TERMINATED } +
+        val prevEarlyExits = prevEarlyUsage.size +
             prevPositive.count { it.eventType == PositiveReinforcementEvent.TYPE_APP_BLOCKER_EARLY_END }
 
         val curVoluntaryWins = curCancels.size + curEarlyExits
         val prevVoluntaryWins = prevCancels.size + prevEarlyExits
-        val totalSavedMs = curPositive.sumOf { it.savedDurationMs }
+        // The usage record is authoritative, including sessions completed before reinforcement existed.
+        val usageEarlyExitTypes = setOf(
+            PositiveReinforcementEvent.TYPE_USAGE_GUARD_APP_EARLY_EXIT,
+            PositiveReinforcementEvent.TYPE_USAGE_GUARD_RULE_EARLY_EXIT,
+        )
+        val totalSavedMs = curEarlyUsage.sumOf { (it.expiresAt - it.endedAt).coerceAtLeast(0L) } +
+            curPositive.filter { it.eventType !in usageEarlyExitTypes }.sumOf { it.savedDurationMs }
 
         // Focus totals (with per-day breakdown)
         val curFocusSpans = AttentionTimelinePolicy.collectFocusSpans(
@@ -245,7 +256,7 @@ object WeeklyReportPolicy {
             val dayUsage = curUsage.filter { it.requestedAt in dStart until dEnd }
             val dayInt = curIntercepts.count { it.occurredAt in dStart until dEnd }
             val dayCan = curCancels.count { it.occurredAt in dStart until dEnd }
-            val dayEarly = dayUsage.count { it.endReason == UsageGuardRecord.END_REASON_USER_TERMINATED } +
+            val dayEarly = curEarlyUsage.count { it.endedAt in dStart until dEnd } +
                 curPositive.count {
                     it.eventType == PositiveReinforcementEvent.TYPE_APP_BLOCKER_EARLY_END &&
                         it.occurredAt in dStart until dEnd
@@ -355,6 +366,7 @@ object WeeklyReportPolicy {
         val rawEvents = buildRawEvents(
             focusSpans = curFocusSpans,
             usageRecords = curUsage,
+            earlyUsageRecords = curEarlyUsage,
             intercepts = curIntercepts,
             cancels = curCancels,
             positiveEvents = curPositive,
@@ -434,6 +446,7 @@ object WeeklyReportPolicy {
     private fun buildRawEvents(
         focusSpans: List<AttentionTimelinePolicy.TimelineEntry>,
         usageRecords: List<UsageGuardRecord>,
+        earlyUsageRecords: List<UsageGuardRecord>,
         intercepts: List<SelfControlAttemptEvent>,
         cancels: List<SelfControlAttemptEvent>,
         positiveEvents: List<PositiveReinforcementEvent>,
@@ -467,19 +480,21 @@ object WeeklyReportPolicy {
                     actionCode = rec.endReason,
                 ),
             )
-            if (rec.endReason == UsageGuardRecord.END_REASON_USER_TERMINATED && rec.endedAt > rec.grantedAt) {
-                list.add(
-                    RawReportEvent(
-                        id = "raw_early_${rec.id}",
-                        category = RawEventCategory.VOLUNTARY_WIN,
-                        occurredAt = rec.endedAt,
-                        title = label,
-                        targetKey = rec.effectiveTargetKey,
-                        durationMs = (rec.expiresAt - rec.endedAt).coerceAtLeast(0L),
-                        actionCode = PositiveReinforcementEvent.TYPE_USAGE_GUARD_APP_EARLY_EXIT,
-                    ),
-                )
-            }
+        }
+        earlyUsageRecords.forEach { rec ->
+            val label = rec.appName.ifBlank { appNameResolver(rec.appId) ?: rec.appId }
+            list.add(
+                RawReportEvent(
+                    id = "raw_early_${rec.id}",
+                    category = RawEventCategory.VOLUNTARY_WIN,
+                    occurredAt = rec.endedAt,
+                    title = label,
+                    targetKey = rec.effectiveTargetKey,
+                    durationMs = (rec.expiresAt - rec.endedAt).coerceAtLeast(0L),
+                    actionCode = if (rec.isRuleTarget) PositiveReinforcementEvent.TYPE_USAGE_GUARD_RULE_EARLY_EXIT
+                        else PositiveReinforcementEvent.TYPE_USAGE_GUARD_APP_EARLY_EXIT,
+                ),
+            )
         }
         intercepts.forEach { ev ->
             list.add(

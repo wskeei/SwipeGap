@@ -179,24 +179,21 @@ object AttentionTimelinePolicy {
         usageRecords.forEach { record ->
             val rawStart = record.grantedAt.takeIf { it > 0L } ?: record.requestedAt
             val rawEnd = when {
-                record.endedAt > rawStart -> record.endedAt
+                record.endedAt > 0L -> record.endedAt
                 record.endReason == UsageGuardRecord.END_REASON_ACTIVE -> min(record.expiresAt, effectiveNow)
                 else -> max(rawStart, min(record.expiresAt, rawStart + record.requestedDurationMinutes * 60_000L))
             }.coerceAtLeast(rawStart)
+            val label = record.appName.ifBlank { appNameResolver(record.appId) ?: record.appId }
+            if (record.requestedAt in dayStart until dayEnd) interruptionPoints.add(record.requestedAt to label)
+            val endedEarly = record.endReason == UsageGuardRecord.END_REASON_USER_TERMINATED &&
+                record.endedAt in rawStart until record.expiresAt
+            val endedEarlyToday = endedEarly && record.endedAt in dayStart until dayEnd
+            if (endedEarlyToday) resistPoints.add(record.endedAt)
             if (rawEnd <= dayStart || rawStart >= dayEnd) return@forEach
             val clippedStart = max(rawStart, dayStart)
             val clippedEnd = min(rawEnd, dayEnd)
-            val label = record.appName.ifBlank { appNameResolver(record.appId) ?: record.appId }
-            val endedEarly = record.endReason == UsageGuardRecord.END_REASON_USER_TERMINATED &&
-                record.endedAt in (rawStart + 1L) until record.expiresAt
-            val savedMs = if (endedEarly) (record.expiresAt - record.endedAt).coerceAtLeast(0L) else 0L
+            val savedMs = if (endedEarlyToday) (record.expiresAt - record.endedAt).coerceAtLeast(0L) else 0L
             usageIntervals.add(clippedStart to clippedEnd)
-            if (record.requestedAt in dayStart until dayEnd) {
-                interruptionPoints.add(record.requestedAt to label)
-            }
-            if (endedEarly && record.endedAt in dayStart until dayEnd) {
-                resistPoints.add(record.endedAt)
-            }
             entries.add(
                 TimelineEntry(
                     id = "usage_${record.id}",
@@ -207,31 +204,51 @@ object AttentionTimelinePolicy {
                     targetKey = record.effectiveTargetKey,
                     durationMs = (clippedEnd - clippedStart).coerceAtLeast(0L),
                     savedDurationMs = savedMs,
-                    endedEarly = endedEarly,
+                    endedEarly = endedEarlyToday,
                     isActiveNow = record.endReason == UsageGuardRecord.END_REASON_ACTIVE && record.expiresAt > nowEpochMs,
                 ),
             )
         }
 
         // 4. App Blocker allowed-window usage logs (only spans not already overlapping a usage guard grant for the same app)
-        appBlockerUsageLogs.forEach { log ->
+        val representedUsage = mutableMapOf<String, MutableList<Pair<Long, Long>>>()
+        usageRecords.forEach { record ->
+            val start = record.grantedAt.takeIf { it > 0L } ?: record.requestedAt
+            val end = if (record.endedAt > 0L) record.endedAt else min(record.expiresAt, effectiveNow)
+            if (end > start) representedUsage.getOrPut(record.appId) { mutableListOf() }.add(start to end)
+        }
+        appBlockerUsageLogs.sortedWith(compareBy<AppBlockerUsageLog> { it.startedAt }.thenBy { it.id }).forEach { log ->
             if (log.endedAt <= dayStart || log.startedAt >= dayEnd || log.durationMs <= 0L) return@forEach
             val clippedStart = max(log.startedAt, dayStart)
             val clippedEnd = min(log.endedAt, dayEnd)
             if (clippedEnd - clippedStart < 15_000L) return@forEach
             val label = log.targetLabel.ifBlank { appNameResolver(log.packageName) ?: log.packageName }
-            usageIntervals.add(clippedStart to clippedEnd)
-            entries.add(
-                TimelineEntry(
-                    id = "blocker_usage_${log.id}",
-                    kind = TimelineKind.USAGE_SESSION,
-                    startAt = clippedStart,
-                    endAt = clippedEnd,
-                    title = label,
-                    targetKey = log.packageName,
-                    durationMs = (clippedEnd - clippedStart).coerceAtLeast(0L),
-                ),
-            )
+            val existing = representedUsage.getOrPut(log.packageName) { mutableListOf() }
+            var cursor = clippedStart
+            val uncovered = mutableListOf<Pair<Long, Long>>()
+            mergeIntervals(existing).forEach { (start, end) ->
+                if (end > cursor && start < clippedEnd) {
+                    if (start > cursor) uncovered.add(cursor to min(start, clippedEnd))
+                    cursor = max(cursor, end)
+                }
+            }
+            if (cursor < clippedEnd) uncovered.add(cursor to clippedEnd)
+            uncovered.forEachIndexed { index, (start, end) ->
+                if (end - start < 15_000L) return@forEachIndexed
+                usageIntervals.add(start to end)
+                existing.add(start to end)
+                entries.add(
+                    TimelineEntry(
+                        id = "blocker_usage_${log.id}_$index",
+                        kind = TimelineKind.USAGE_SESSION,
+                        startAt = start,
+                        endAt = end,
+                        title = label,
+                        targetKey = log.packageName,
+                        durationMs = end - start,
+                    ),
+                )
+            }
         }
 
         // 5. Interceptions (clustered within 2 minutes per target so rapid retries stay legible)
@@ -241,20 +258,16 @@ object AttentionTimelinePolicy {
 
         val interceptEvents = dayAttempts.filter { SelfControlAttempt.isInterceptKind(it.eventKind) }
         val clusteredIntercepts = clusterIntercepts(interceptEvents, appNameResolver)
-        clusteredIntercepts.forEach { cluster ->
-            repeat(cluster.count) {
-                interruptionPoints.add(cluster.startAt to cluster.title)
-            }
-            entries.add(cluster)
+        interceptEvents.forEach { ev ->
+            interruptionPoints.add(ev.occurredAt to ev.subjectLabel.ifBlank { appNameResolver(ev.subjectId) ?: ev.subjectId })
         }
+        entries.addAll(clusteredIntercepts)
 
         // 6. Voluntary request cancellations (resisted prompts)
         val cancelledEvents = dayAttempts.filter { it.eventKind == SelfControlAttempt.KIND_USAGE_GUARD_CANCELLED }
         val clusteredCancels = clusterCancellations(cancelledEvents, appNameResolver)
-        clusteredCancels.forEach { cancel ->
-            repeat(cancel.count) { resistPoints.add(cancel.startAt) }
-            entries.add(cancel)
-        }
+        cancelledEvents.forEach { resistPoints.add(it.occurredAt) }
+        entries.addAll(clusteredCancels)
 
         // 7. Standalone App Blocker early-end wins from PositiveReinforcementEvent
         positiveEvents
@@ -383,7 +396,7 @@ object AttentionTimelinePolicy {
 
         focusSessionLogs.forEach { log ->
             val rawEnd = when {
-                log.endedAt > log.startedAt -> log.endedAt
+                log.endedAt > 0L -> log.endedAt
                 log.endReason == FocusSessionLog.END_ACTIVE -> min(log.plannedEndAt, effectiveNow)
                 else -> log.plannedEndAt
             }.coerceAtLeast(log.startedAt)
@@ -582,12 +595,24 @@ object AttentionTimelinePolicy {
         }
         val mergedFocus = mergeIntervals(focusIntervals)
         val mergedUsage = mergeIntervals(usageIntervals)
-        val date = Instant.ofEpochMilli(dayStart).atZone(zoneId).toLocalDate()
+        // Preserve local wall-clock bins across missing/repeated hours, including half-hour DST shifts.
+        val focusByHour = LongArray(24)
+        val usageByHour = LongArray(24)
+        var cursor = dayStart
+        while (cursor < dayEnd) {
+            val instant = Instant.ofEpochMilli(cursor)
+            val local = instant.atZone(zoneId)
+            val elapsedInHour = (local.minute * 60L + local.second) * 1_000L + local.nano / 1_000_000L
+            val nextHour = cursor + 3_600_000L - elapsedInHour
+            val transition = zoneId.rules.nextTransition(instant)?.instant?.toEpochMilli() ?: Long.MAX_VALUE
+            val end = minOf(dayEnd, nextHour, transition)
+            focusByHour[local.hour] += overlapMs(mergedFocus, cursor, end)
+            usageByHour[local.hour] += overlapMs(mergedUsage, cursor, end)
+            cursor = end
+        }
         return (0 until 24).map { hour ->
-            val hStart = date.atStartOfDay(zoneId).plusHours(hour.toLong()).toInstant().toEpochMilli()
-            val hEnd = date.atStartOfDay(zoneId).plusHours((hour + 1).toLong()).toInstant().toEpochMilli()
-            val fMin = (overlapMs(mergedFocus, hStart, hEnd) / 60_000L).toInt().coerceIn(0, 60)
-            val uMin = (overlapMs(mergedUsage, hStart, hEnd) / 60_000L).toInt().coerceIn(0, 60)
+            val fMin = (focusByHour[hour] / 60_000L).toInt().coerceIn(0, 60)
+            val uMin = (usageByHour[hour] / 60_000L).toInt().coerceIn(0, 60)
             HourBucket(
                 hour = hour,
                 focusMinutes = fMin,
