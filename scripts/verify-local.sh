@@ -337,7 +337,7 @@ run_diff_check() {
 run_fast() {
   run_diff_check
   run_gradlew --configuration-cache \
-    :selector:jvmTest \
+    :selector:jvmTest :core:policy:jvmTest :core:analytics:jvmTest :core:designsystem:jvmTest \
     :app:testDebugUnitTest \
     :app:assembleDebug
 }
@@ -351,7 +351,7 @@ run_quality() {
   fi
   run_cmd bash scripts/generate-security-dependency-report.sh
   run_gradlew --configuration-cache \
-    :selector:jvmTest \
+    :selector:jvmTest :core:policy:jvmTest :core:analytics:jvmTest :core:designsystem:jvmTest \
     :app:testDebugUnitTest \
     :app:lintDebug
   run_cmd python3 scripts/verify-security-dependency-report.py \

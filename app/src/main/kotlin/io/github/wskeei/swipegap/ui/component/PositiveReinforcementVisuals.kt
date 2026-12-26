@@ -44,9 +44,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -62,7 +65,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -425,10 +427,10 @@ fun PositiveReinforcementFullScreenStage(
         snapshot.targetLabel
     }
 
-    val animatedTotal = remember(snapshot.totalSuccessCount, countRollProgress.value) {
+    val animatedTotal by remember(snapshot.totalSuccessCount, countRollProgress) {
         val target = snapshot.totalSuccessCount.coerceAtLeast(1)
         val start = if (target > 1) (target - 1).coerceAtLeast(1) else 1
-        (start + (target - start) * countRollProgress.value).roundToInt().coerceIn(1, target)
+        derivedStateOf { (start + (target - start) * countRollProgress.value).roundToInt().coerceIn(1, target) }
     }
     val totalCountText = resources.getString(R.string.positive_reinforcement_total_count, animatedTotal)
     val todayCountText = resources.getString(R.string.positive_reinforcement_today_count, snapshot.todaySuccessCount)
@@ -449,7 +451,6 @@ fun PositiveReinforcementFullScreenStage(
     )
 
     val backdropInteraction = remember { MutableInteractionSource() }
-    val density = LocalDensity.current
 
     Box(
         modifier = modifier
@@ -477,17 +478,17 @@ fun PositiveReinforcementFullScreenStage(
             reduceMotion = a11y.reduceMotion,
             calmStarlight = calmStarlight,
             isMilestone = snapshot.isMilestone,
-            backdropAlpha = backdropAlpha.value,
-            haloProgress = haloProgress.value,
-            secondaryHaloProgress = secondaryHaloProgress.value,
+            backdropAlpha = { backdropAlpha.value },
+            haloProgress = { haloProgress.value },
+            secondaryHaloProgress = { secondaryHaloProgress.value },
             modifier = Modifier.fillMaxSize(),
         )
 
         // Layer 2: Background full-screen confetti, curling ribbons, and starlight
-        if (!a11y.reduceMotion && particleProgress.value > 0f && particleProgress.value < 1f) {
+        if (!a11y.reduceMotion) {
             CelebrationParticleLayer(
                 particles = backgroundParticles,
-                progress = particleProgress.value,
+                progress = { particleProgress.value },
                 paletteColors = colors.particleColors,
                 calmStarlight = calmStarlight,
                 modifier = Modifier.fillMaxSize(),
@@ -538,8 +539,8 @@ fun PositiveReinforcementFullScreenStage(
                         accent = colors.accent,
                         accentDeep = colors.accentDeep,
                         glow = colors.glow,
-                        drawProgress = emblemProgress.value,
-                        haloProgress = haloProgress.value,
+                        drawProgress = { emblemProgress.value },
+                        haloProgress = { haloProgress.value },
                         reduceMotion = a11y.reduceMotion,
                         stageSize = medalStageSize,
                         medalSize = medalBodySize,
@@ -550,7 +551,6 @@ fun PositiveReinforcementFullScreenStage(
 
                 // Elevated Liquid Glass Achievement Card
                 val cardShape = RoundedCornerShape(LiquidGlassShapes.DialogRadius)
-                val offsetPx = with(density) { cardOffsetDp.value.dp.toPx() }
                 Surface(
                     color = colors.cardBg,
                     shape = cardShape,
@@ -563,7 +563,7 @@ fun PositiveReinforcementFullScreenStage(
                             scaleX = cardScale.value
                             scaleY = cardScale.value
                             alpha = cardAlpha.value
-                            translationY = offsetPx
+                            translationY = cardOffsetDp.value.dp.toPx()
                         }
                         .semantics(mergeDescendants = true) {
                             contentDescription = semanticSummary
@@ -735,10 +735,10 @@ fun PositiveReinforcementFullScreenStage(
         }
 
         // Layer 4: Foreground confetti & curling ribbon accent pass for real spatial depth
-        if (!a11y.reduceMotion && particleProgress.value > 0f && particleProgress.value < 1f) {
+        if (!a11y.reduceMotion) {
             CelebrationParticleLayer(
                 particles = foregroundParticles,
-                progress = particleProgress.value,
+                progress = { particleProgress.value },
                 paletteColors = colors.particleColors,
                 calmStarlight = calmStarlight,
                 modifier = Modifier.fillMaxSize(),
@@ -862,10 +862,10 @@ fun PositiveReinforcementCelebrationCard(
         snapshot.targetLabel
     }
 
-    val animatedTotal = remember(snapshot.totalSuccessCount, countRollProgress.value) {
+    val animatedTotal by remember(snapshot.totalSuccessCount, countRollProgress) {
         val target = snapshot.totalSuccessCount.coerceAtLeast(1)
         val start = if (target > 1) (target - 1).coerceAtLeast(1) else 1
-        (start + (target - start) * countRollProgress.value).roundToInt().coerceIn(1, target)
+        derivedStateOf { (start + (target - start) * countRollProgress.value).roundToInt().coerceIn(1, target) }
     }
     val totalCountText = resources.getString(R.string.positive_reinforcement_total_count, animatedTotal)
     val todayCountText = resources.getString(R.string.positive_reinforcement_today_count, snapshot.todaySuccessCount)
@@ -917,10 +917,10 @@ fun PositiveReinforcementCelebrationCard(
                 ),
         ) {
             Box(modifier = Modifier.fillMaxWidth()) {
-                if (!a11y.reduceMotion && particleProgress.value > 0f && particleProgress.value < 1f) {
+                if (!a11y.reduceMotion) {
                     CelebrationParticleLayer(
                         particles = particles,
-                        progress = particleProgress.value,
+                        progress = { particleProgress.value },
                         paletteColors = colors.particleColors,
                         calmStarlight = calmStarlight,
                         modifier = Modifier.matchParentSize(),
@@ -939,8 +939,8 @@ fun PositiveReinforcementCelebrationCard(
                         accent = colors.accent,
                         accentDeep = colors.accentDeep,
                         glow = colors.glow,
-                        drawProgress = emblemProgress.value,
-                        haloProgress = haloProgress.value,
+                        drawProgress = { emblemProgress.value },
+                        haloProgress = { haloProgress.value },
                         reduceMotion = a11y.reduceMotion,
                     )
 
@@ -1066,9 +1066,9 @@ private fun FullScreenCelebrationBackdrop(
     reduceMotion: Boolean,
     calmStarlight: Boolean,
     isMilestone: Boolean,
-    backdropAlpha: Float,
-    haloProgress: Float,
-    secondaryHaloProgress: Float,
+    backdropAlpha: () -> Float,
+    haloProgress: () -> Float,
+    secondaryHaloProgress: () -> Float,
     modifier: Modifier = Modifier,
 ) {
     val scrimAlpha = when {
@@ -1077,18 +1077,17 @@ private fun FullScreenCelebrationBackdrop(
         calmStarlight -> 0.94f
         isWindowBlurActive -> if (isDark) 0.68f else 0.74f
         else -> if (isDark) 0.88f else 0.90f
-    } * backdropAlpha.coerceIn(0f, 1f)
+    }
 
     Box(
         modifier = modifier
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        colors.scrimTop.copy(alpha = scrimAlpha),
-                        colors.scrimBottom.copy(alpha = scrimAlpha),
-                    ),
-                ),
-            ),
+            .drawBehind {
+                val alpha = scrimAlpha * backdropAlpha().coerceIn(0f, 1f)
+                drawRect(Brush.verticalGradient(listOf(
+                    colors.scrimTop.copy(alpha = alpha),
+                    colors.scrimBottom.copy(alpha = alpha),
+                )))
+            },
     ) {
         if (!reduceTransparency) {
             val rayPath = remember { Path() }
@@ -1125,6 +1124,9 @@ private fun FullScreenCelebrationBackdrop(
                 if (size.width <= 1f || size.height <= 1f) return@Canvas
                 val w = size.width
                 val h = size.height
+                val backdropAlpha = backdropAlpha()
+                val haloProgress = haloProgress()
+                val secondaryHaloProgress = secondaryHaloProgress()
                 val focal = Offset(w * 0.5f, h * 0.34f)
                 val maxDim = maxOf(w, h)
                 val breathe = ambientBreath?.value ?: 0.5f
@@ -1420,19 +1422,12 @@ private fun PositiveCelebrationMedal(
     accent: Color,
     accentDeep: Color,
     glow: Color,
-    drawProgress: Float,
-    haloProgress: Float,
+    drawProgress: () -> Float,
+    haloProgress: () -> Float,
     reduceMotion: Boolean,
     stageSize: Dp = 96.dp,
     medalSize: Dp = 76.dp,
 ) {
-    val popScale = if (reduceMotion) {
-        1f
-    } else {
-        // Gentle celebratory pop peaking right as the stroke finishes
-        1f + 0.09f * sin(drawProgress * PI).toFloat()
-    }
-
     Box(
         modifier = Modifier.size(stageSize),
         contentAlignment = Alignment.Center,
@@ -1441,10 +1436,13 @@ private fun PositiveCelebrationMedal(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
+                    val popScale = if (reduceMotion) 1f else 1f + 0.09f * sin(drawProgress() * PI).toFloat()
                     scaleX = popScale
                     scaleY = popScale
                 },
         ) {
+            val drawProgress = drawProgress()
+            val haloProgress = haloProgress()
             val center = Offset(size.width / 2f, size.height / 2f)
             val baseRadius = medalSize.toPx() / 2f
 
@@ -1683,7 +1681,7 @@ private fun DrawScope.drawFourPointStar(
 @Composable
 private fun CelebrationParticleLayer(
     particles: List<CelebrationParticle>,
-    progress: Float,
+    progress: () -> Float,
     paletteColors: List<Color>,
     calmStarlight: Boolean,
     modifier: Modifier = Modifier,
@@ -1691,12 +1689,14 @@ private fun CelebrationParticleLayer(
     val reusablePath = remember { Path() }
     Canvas(modifier = modifier) {
         if (size.width <= 1f || size.height <= 1f) return@Canvas
+        val fraction = progress()
+        if (fraction <= 0f || fraction >= 1f) return@Canvas
         val densityPx = density
 
         for (p in particles) {
             val sample = PositiveReinforcementPresentation.sampleParticle(
                 particle = p,
-                globalProgress = progress,
+                globalProgress = fraction,
                 widthPx = size.width,
                 heightPx = size.height,
                 density = densityPx,

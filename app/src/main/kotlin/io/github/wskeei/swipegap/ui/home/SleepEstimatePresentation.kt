@@ -245,26 +245,27 @@ internal data class SleepChartPresentation(
             }
 
             val rangeLabel = sleepRangeLabel(summary.range)
-            val scheduleSemantics = if (summary.completeCount == 0 || summary.avgDurationMinutes == null) {
+            val average = summary.avgDurationMinutes
+            val scheduleSemantics = if (summary.completeCount == 0 || average == null) {
                 HomePhrase.SLEEP_CHART_EMPTY_SEMANTICS.text(rangeLabel)
             } else {
                 HomePhrase.SLEEP_CHART_SCHEDULE_SEMANTICS.text(
                     rangeLabel,
                     summary.completeCount,
                     summary.totalDays,
-                    sleepDurationLabel(summary.avgDurationMinutes),
+                    sleepDurationLabel(average),
                     summary.avgBedtimeMinuteOfDay?.let(::sleepMinuteOfDayLabel) ?: "—",
                     summary.avgWakeMinuteOfDay?.let(::sleepMinuteOfDayLabel) ?: "—",
                 )
             }
-            val durationSemantics = if (summary.completeCount == 0 || summary.avgDurationMinutes == null) {
+            val durationSemantics = if (summary.completeCount == 0 || average == null) {
                 HomePhrase.SLEEP_CHART_EMPTY_SEMANTICS.text(rangeLabel)
             } else {
                 HomePhrase.SLEEP_CHART_DURATION_SEMANTICS.text(
                     rangeLabel,
                     summary.completeCount,
                     summary.totalDays,
-                    sleepDurationLabel(summary.avgDurationMinutes),
+                    sleepDurationLabel(average),
                     summary.minDurationMinutes?.let(::sleepDurationLabel) ?: "—",
                     summary.maxDurationMinutes?.let(::sleepDurationLabel) ?: "—",
                 )

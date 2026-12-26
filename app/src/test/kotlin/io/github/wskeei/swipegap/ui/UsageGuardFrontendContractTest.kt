@@ -8,7 +8,15 @@ import org.junit.Test
 class UsageGuardFrontendContractTest {
     @Test
     fun usageGuardPageSupportsDailyQuotasAndAllLockPresets() {
-        val src = sourceFile("app/src/main/kotlin/io/github/wskeei/swipegap/ui/UsageGuardPage.kt").readText()
+        val src = listOf(
+            "UsageGuardPage",
+            "UsageGuardTabs",
+            "UsageGuardDialogsHost",
+            "UsageGuardLockSheet",
+            "UsageHistory",
+        ).joinToString("\n") {
+            sourceFile("app/src/main/kotlin/io/github/wskeei/swipegap/ui/$it.kt").readText()
+        }
         assertTrue(src.contains("UsageGuardLockPolicy.LockPreset.TODAY_END"))
         assertTrue(src.contains("UsageGuardLockPolicy.LockPreset.ONE_WEEK"))
         assertTrue(src.contains("UsageGuardLockPolicy.LockPreset.ONE_MONTH"))
@@ -25,8 +33,12 @@ class UsageGuardFrontendContractTest {
 
     @Test
     fun focusLockPageReplacesBulkFullScreenInterceptWithRuleUsageRequestConfig() {
-        val focusLockSrc = sourceFile("app/src/main/kotlin/io/github/wskeei/swipegap/ui/FocusLockPage.kt").readText()
-        val detailSrc = sourceFile("app/src/main/kotlin/io/github/wskeei/swipegap/ui/SubscriptionDetailPage.kt").readText()
+        val focusLockSrc = listOf("FocusLockPage", "GuardCards", "LockSheets").joinToString("\n") {
+            sourceFile("app/src/main/kotlin/io/github/wskeei/swipegap/ui/$it.kt").readText()
+        }
+        val detailSrc = listOf("SubscriptionDetailPage", "SubscriptionDialogs").joinToString("\n") {
+            sourceFile("app/src/main/kotlin/io/github/wskeei/swipegap/ui/$it.kt").readText()
+        }
         assertTrue(focusLockSrc.contains("fun RuleUsageRequestSheet("))
         assertTrue(detailSrc.contains("vm.updateRuleUsageRequestConfig("))
         assertTrue(detailSrc.contains("vm.batchUpdateRuleUsageRequestConfig("))

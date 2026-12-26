@@ -236,6 +236,9 @@ dependencies {
     implementation(libs.kotlin.stdlib)
 
     implementation(project(":selector"))
+    implementation(project(":core:policy"))
+    implementation(project(":core:analytics"))
+    implementation(project(":core:designsystem"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)

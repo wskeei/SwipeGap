@@ -196,6 +196,8 @@
 > [!NOTE]
 > 正式版本与历史更新说明请前往 [Releases](https://github.com/wskeei/SwipeGap/releases)；`main` 上的 [Nightly 构建](https://github.com/wskeei/SwipeGap/actions/workflows/nightly.yml) 仅保留 7 天，是短期测试构建，不等同于稳定版。版本号、更新说明和可验证安装包遵循 [`docs/releasing.md`](docs/releasing.md)。
 
+排查拦截异常时，可在应用拦截页的运行状态卡开启决策记录，复现后选择保存或丢弃。记录默认关闭，[回放说明](README_DEV.md#decision-replay)列出了保留字段和限制。
+
 ### 工程信息与模块
 
 | 属性 / 模块 | 说明 |
@@ -204,6 +206,7 @@
 | **SDK 目标** | `minSdk`: 26 · `compileSdk` / `targetSdk`: 37 |
 | **核心技术栈** | Kotlin · Android / Jetpack Compose · Compose Destinations · Room · Kotlinx Serialization · Ktor · Shizuku |
 | **`app`** | Android 主应用（开发用 debug，GitHub Releases 分发单一 release APK） |
+| **`core:policy` / `core:analytics` / `core:designsystem`** | 确定性决策与回放、统计分析、玻璃与胶片算法 |
 | **`selector`** | Kotlin Multiplatform 选择器解析与匹配逻辑 |
 | **`hidden_api`** | 隐藏 API 编译桩 |
 
@@ -215,7 +218,7 @@ Unix-like shell：
 ```bash
 ./gradlew :app:assembleDebug
 ./gradlew :app:testDebugUnitTest
-./gradlew :selector:jvmTest
+./gradlew :selector:jvmTest :core:policy:jvmTest :core:analytics:jvmTest :core:designsystem:jvmTest
 ```
 
 Windows PowerShell：
@@ -223,7 +226,7 @@ Windows PowerShell：
 ```powershell
 .\gradlew.bat :app:assembleDebug
 .\gradlew.bat :app:testDebugUnitTest
-.\gradlew.bat :selector:jvmTest
+.\gradlew.bat :selector:jvmTest :core:policy:jvmTest :core:analytics:jvmTest :core:designsystem:jvmTest
 ```
 
 Android 编译和 PR 质量检查以 [GitHub Actions](https://github.com/wskeei/SwipeGap/actions) 为准。更多架构、Room/Store 数据模型与开发约定请先阅读 [`README_DEV.md`](README_DEV.md)——尤其是改动无障碍运行时、自动重开、应用/URL 拦截或使用申请时，这些功能之间存在较多状态联动。

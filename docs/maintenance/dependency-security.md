@@ -35,7 +35,7 @@ GitHub 对 Gradle 的 dependency submission 会记录传递依赖，但 Dependab
 每个 PR 的 `quality` job 必须：
 
 1. 运行 Python 版本判断测试；
-2. 生成包含 buildscript、app、selector 和插件报告的安全依赖报告；
+2. 生成包含 buildscript、app、selector、core 三个模块和插件报告的安全依赖报告；
 3. 运行既有 unit tests/Lint；
 4. 验证所有目标坐标达到 floor，并上传报告 artifact。
 

@@ -45,6 +45,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import io.github.wskeei.swipegap.a11y.A11yRuleEngine
+import io.github.wskeei.swipegap.a11y.InterventionExecutor
+import io.github.wskeei.swipegap.policy.InterventionVerdict
 import io.github.wskeei.swipegap.a11y.launcherAppId
 import io.github.wskeei.swipegap.a11y.topActivityFlow
 import io.github.wskeei.swipegap.appScope
@@ -99,6 +101,7 @@ class InterceptOverlayService : LifecycleService(), SavedStateRegistryOwner {
 
     private val windowManager by lazy { getSystemService(WINDOW_SERVICE) as WindowManager }
     private var view: ComposeView? = null
+    private var launchToken: Long = 0L
     private var dailyCounts by mutableStateOf<SelfControlAttempt.DailyCounts?>(null)
     private var layoutParams: WindowManager.LayoutParams? = null
     private val blurController = LiquidGlassOverlayBlurController()
@@ -124,6 +127,7 @@ class InterceptOverlayService : LifecycleService(), SavedStateRegistryOwner {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
         if (view != null) return START_NOT_STICKY
+        launchToken = intent?.getLongExtra(InterventionExecutor.EXTRA_LAUNCH_TOKEN, 0L) ?: 0L
         dailyCounts = null
 
         val subsId = intent?.getLongExtra(EXTRA_SUBS_ID, -1) ?: -1
@@ -335,7 +339,10 @@ class InterceptOverlayService : LifecycleService(), SavedStateRegistryOwner {
             layoutParams = null
             LogUtils.d("selector intercept overlay mount rejected", error::class.java.simpleName)
             when (eventKind) {
-                SelfControlAttempt.KIND_URL_INTERCEPT -> UrlBlockerEngine.clearCooldown()
+                SelfControlAttempt.KIND_URL_INTERCEPT -> {
+                    InterventionExecutor.release(InterventionVerdict.BlockUrl, launchToken, mountFailed = true)
+                    UrlBlockerEngine.clearCooldown()
+                }
                 SelfControlAttempt.KIND_SELECTOR_INTERCEPT ->
                     A11yRuleEngine.onInterceptOverlayMountFailed()
             }
@@ -346,6 +353,9 @@ class InterceptOverlayService : LifecycleService(), SavedStateRegistryOwner {
 
     override fun onDestroy() {
         super.onDestroy()
+        val token = launchToken
+        launchToken = 0L
+        InterventionExecutor.release(InterventionVerdict.BlockUrl, token)
         blurController.detach(windowManager)
         view?.let { runCatching { windowManager.removeView(it) } }
         view = null

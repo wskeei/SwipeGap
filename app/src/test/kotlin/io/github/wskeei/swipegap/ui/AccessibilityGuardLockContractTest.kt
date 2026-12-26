@@ -7,8 +7,10 @@ import org.junit.Test
 class AccessibilityGuardLockContractTest {
     @Test
     fun focusLockPageExposesUnifiedLockPresetsAndControllerLockFlow() {
-        val src = sourceFile("app/src/main/kotlin/io/github/wskeei/swipegap/ui/FocusLockPage.kt").readText()
-        assertTrue(src.contains("private fun AccessibilityGuardLockSheet("))
+        val src = listOf("FocusLockPage", "GuardCards", "LockSheets").joinToString("\n") {
+            sourceFile("app/src/main/kotlin/io/github/wskeei/swipegap/ui/$it.kt").readText()
+        }
+        assertTrue(src.contains("internal fun AccessibilityGuardLockSheet("))
         assertTrue(src.contains("UsageGuardLockPolicy.LockPreset.TODAY_END"))
         assertTrue(src.contains("UsageGuardLockPolicy.LockPreset.ONE_WEEK"))
         assertTrue(src.contains("UsageGuardLockPolicy.LockPreset.ONE_MONTH"))

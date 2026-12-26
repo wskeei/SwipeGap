@@ -112,6 +112,7 @@ class ActivityRule(
     }
 
     val currentRules = (activityRules + globalRules).sortedBy { it.order }
+    internal val eventIndex = SelectorEventIndex(topActivity, currentRules.isNotEmpty())
     val hasPriorityRule = currentRules.size > 1 && currentRules.any { it.priorityEnabled }
     val activePriority: Boolean
         get() = hasPriorityRule && currentRules.any { it.isPriority() }

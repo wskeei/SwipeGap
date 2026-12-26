@@ -1,5 +1,8 @@
 package io.github.wskeei.swipegap.a11y
 
+import io.github.wskeei.swipegap.policy.DecisionSource
+import io.github.wskeei.swipegap.policy.InterventionVerdict
+import io.github.wskeei.swipegap.policy.RuntimeSnapshot
 import android.content.Intent
 import android.os.SystemClock
 import android.util.Log
@@ -298,17 +301,6 @@ object AppBlockerEngine {
         }
     }
 
-    /**
-     * 判断应用是否应该被拦截
-     * @return Pair<是否拦截, 拦截消息>
-     */
-    fun shouldBlock(packageName: String): Pair<Boolean, String?> {
-        return when (val decision = evaluate(packageName)) {
-            is AppBlockerDecision.Block -> true to decision.message
-            else -> false to null
-        }
-    }
-
     @Synchronized
     fun evaluate(packageName: String, now: LocalDateTime = LocalDateTime.now()): AppBlockerDecision =
         AppBlockerDecisionPolicy.decide(
@@ -322,9 +314,10 @@ object AppBlockerEngine {
      * 处理应用切换事件
      */
     @Synchronized
-    fun onAppChanged(
+    internal fun onAppChanged(
         packageName: String,
-        owner: SdpRuntimeFeatureCoordinator.RuntimeOwner? = null,
+        owner: SdpRuntimeFeatureCoordinator.RuntimeOwner?,
+        frame: ForegroundFrame,
     ) {
         LogUtils.d("$TAG: onAppChanged called for $packageName, enabled=${enabledFlow.value}")
 
@@ -332,7 +325,8 @@ object AppBlockerEngine {
                 sdpRuntimeFeatureCoordinator.statusFlow.value.packageName != packageName)
         ) return
         // 即使新应用由专注模式接管或引擎暂时关闭，也已离开上一次访问。
-        val eligible = enabledFlow.value && !FocusModeEngine.blocks(packageName)
+        val eligible = enabledFlow.value && (frame.verdict == InterventionVerdict.Allow ||
+            frame.verdict == InterventionVerdict.BlockApp)
         val visit = cooldown.onForeground(packageName, eligibleForEntry = eligible)
         if (!eligible || !interactive) {
             stopTracking()
@@ -350,11 +344,12 @@ object AppBlockerEngine {
         }
 
         if (visit == null) {
-            LogUtils.d("$TAG: Cooldown active for $packageName")
+            InterventionExecutor.evaluate(frame.snapshot.copy(coolingDown = true), frame.source)
             return
         }
 
-        val decision = evaluate(packageName)
+        val decision = frame.appDecision
+        val verdict = frame.verdict
         if (owner != null && !sdpRuntimeFeatureCoordinator.isCurrent(owner)) return
         cooldown.takeAllowedEntry(visit, decision)?.let { entry ->
             // Submit the suspending Room transaction before a rapid return can be blocked.
@@ -376,10 +371,11 @@ object AppBlockerEngine {
         )
         LogUtils.d("$TAG: decision=${decision::class.simpleName} for $packageName, rules=${cachedSnapshot.rules.size}, groups=${cachedSnapshot.groups.size}")
         
-        if (decision is AppBlockerDecision.Block) {
+        if (decision is AppBlockerDecision.Block && verdict == InterventionVerdict.BlockApp) {
             LogUtils.d("App blocker blocking: $packageName")
             if (owner != null && !sdpRuntimeFeatureCoordinator.isCurrent(owner)) return
             val result = showBlockerOverlay(
+                verdict = verdict,
                 packageName = packageName,
                 visit = visit,
                 message = decision.message.ifBlank {
@@ -388,6 +384,8 @@ object AppBlockerEngine {
                 rule = decision.ruleSnapshot,
                 reason = decision.reason,
                 owner = owner,
+                snapshot = frame.snapshot,
+                source = frame.source,
             )
             sdpRuntimeFeatureCoordinator.recordDecision(
                 owner,
@@ -407,12 +405,15 @@ object AppBlockerEngine {
      * 显示应用拦截全屏界面
      */
     private fun showBlockerOverlay(
+        verdict: InterventionVerdict,
         packageName: String,
         visit: AppBlockerCooldown.Visit,
         message: String,
         rule: BlockTimeRule?,
         reason: AppBlockerBlockReason,
         owner: SdpRuntimeFeatureCoordinator.RuntimeOwner? = null,
+        snapshot: RuntimeSnapshot? = null,
+        source: DecisionSource = DecisionSource.Foreground,
     ): OverlayLaunchResult {
         val intent = android.content.Intent(app, AppBlockerOverlayService::class.java).apply {
             putExtra(AppBlockerOverlayService.EXTRA_BLOCK_REASON, reason.name)
@@ -443,7 +444,17 @@ object AppBlockerEngine {
             }
         }
         return if (owner == null || sdpRuntimeFeatureCoordinator.isCurrent(owner)) {
-            val result = selfControlOverlayLauncher.launch(intent)
+            val result = InterventionExecutor.launch(
+                verdict = verdict,
+                expected = InterventionVerdict.BlockApp,
+                owner = owner,
+                intent = intent,
+                expectedPackage = packageName,
+                visitToken = visit.id,
+                isVisitValid = { visitId -> cooldown.isCurrentVisit(packageName, visitId) },
+                snapshot = snapshot,
+                source = source,
+            )
             if (result == OverlayLaunchResult.Accepted &&
                 owner != null && !sdpRuntimeFeatureCoordinator.isCurrent(owner)
             ) {

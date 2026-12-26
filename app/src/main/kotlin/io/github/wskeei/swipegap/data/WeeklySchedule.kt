@@ -1,6 +1,7 @@
 package io.github.wskeei.swipegap.data
 
 import io.github.wskeei.swipegap.R
+import io.github.wskeei.swipegap.policy.matchesWeeklyWindow
 import io.github.wskeei.swipegap.util.localizedCoreText
 
 import java.time.LocalDateTime
@@ -51,16 +52,12 @@ internal fun matchesSchedule(
     // Invalid times must remain inactive even when the result would be inverted.
     val start = parseTimeOrNull(startTime) ?: return false
     val end = parseTimeOrNull(endTime) ?: return false
-    val days = parseWeekdays(daysOfWeek)
-    val today = now.dayOfWeek
-    val time = now.toLocalTime()
-    val inWindow = when {
-        start == end -> today.value in days
-        // Templates use 23:59 to include the entire last minute.
-        start < end -> today.value in days && time >= start &&
-            (end == LocalTime.of(23, 59) || time < end)
-        else -> (today.value in days && time >= start) ||
-            (today.minus(1).value in days && time < end)
-    }
-    return if (isAllowMode) !inWindow else inWindow
+    return matchesWeeklyWindow(
+        weekday = now.dayOfWeek.value,
+        minute = now.hour * 60 + now.minute,
+        start = start.hour * 60 + start.minute,
+        end = end.hour * 60 + end.minute,
+        days = parseWeekdays(daysOfWeek),
+        allowMode = isAllowMode,
+    )
 }

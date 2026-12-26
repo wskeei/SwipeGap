@@ -277,6 +277,7 @@ class A11yRuleEngine(val service: A11yCommonImpl) {
 
     private var lastContentEventTime = 0L
     private var lastEventTime = 0L
+    private val pendingEvents = atomic(0)
     private val eventDeque = ArrayDeque<QueuedA11yEvent>()
     fun onA11yEvent(event: AccessibilityEvent?) {
         if (!effective) return
@@ -326,11 +327,33 @@ class A11yRuleEngine(val service: A11yCommonImpl) {
         }
         if (!sdpRuntimeFeatureCoordinator.isCurrent(eventOwner)) return
         lastEventTime = event.eventTime
+        // Dispatch raw watchers, browser checks and event logging first. A different package
+        // or a queued window event must still reach foreground correction (including Shizuku).
+        if (event.eventType == CONTENT_CHANGED) {
+            val rules = activityRuleFlow.value
+            if (rules.eventIndex.canSkip(
+                    eventType = event.eventType,
+                    packageName = a11yEvent.appId,
+                    current = topActivityFlow.value,
+                    sameRules = rules.ruleSummary === ruleSummaryFlow.value,
+                    matchingEnabled = storeFlow.value.enableMatch,
+                    pendingEvents = pendingEvents.value,
+                    hasAliveRules = !rules.skipConsumeEvent,
+                )
+            ) return
+        }
         if (event.eventType == STATE_CHANGED) {
             latestStateEvent = a11yEvent
         }
+        pendingEvents.incrementAndGet()
         synchronized(eventDeque) { eventDeque.addLast(QueuedA11yEvent(a11yEvent, eventOwner)) }
-        scope.launch(eventDispatcher) { consumeEvent(a11yEvent, eventOwner) }
+        scope.launch(eventDispatcher) {
+            try {
+                consumeEvent(a11yEvent, eventOwner)
+            } finally {
+                pendingEvents.decrementAndGet()
+            }
+        }
     }
 
     private val queryEvents = mutableListOf<A11yEvent>()
@@ -687,14 +710,15 @@ class A11yRuleEngine(val service: A11yCommonImpl) {
         }
 
         fun performActionHome(): Boolean {
-            val result = SystemActionController(
+            val controller = SystemActionController(
                 inputHome = { shizukuContextFlow.value.inputManager?.key(KeyEvent.KEYCODE_HOME) },
                 accessibilityHome = {
                     A11yService.instance?.performGlobalAction(
                         AccessibilityService.GLOBAL_ACTION_HOME
                     ) == true
                 },
-            ).performHome()
+            )
+            val result = InterventionExecutor.home(controller)
             LogUtils.d("self-control HOME action", "success=$result")
             return result
         }

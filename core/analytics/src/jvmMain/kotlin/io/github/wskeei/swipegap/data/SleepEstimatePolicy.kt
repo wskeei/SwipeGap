@@ -46,7 +46,7 @@ data class SleepEstimateDay(
         }
 }
 
-internal data class SleepEstimateHistory(
+data class SleepEstimateHistory(
     val trackingEnabled: Boolean,
     val automatic: Map<LocalDate, SleepEstimateDay>,
     val manual: Map<LocalDate, SleepEstimateDay>,
@@ -166,7 +166,7 @@ fun summarizeSleepEstimates(
 }
 
 // No Android dependency: elapsed time guards clock changes while local time defines the overnight window.
-internal data class SleepSignalTime(
+data class SleepSignalTime(
     val time: Instant,
     val elapsedMillis: Long,
     val zone: ZoneId,
@@ -178,13 +178,13 @@ internal data class SleepSignalTime(
     }
 }
 
-internal enum class SleepScreenSignal { SCREEN_OFF, USER_PRESENT, LOST_LOCK }
+enum class SleepScreenSignal { SCREEN_OFF, USER_PRESENT, LOST_LOCK }
 
-internal data class MorningCandidate(val start: SleepSignalTime, val end: SleepSignalTime) {
+data class MorningCandidate(val start: SleepSignalTime, val end: SleepSignalTime) {
     val durationMillis = end.elapsedMillis - start.elapsedMillis
 }
 
-internal data class SleepDetectorCheckpoint(
+data class SleepDetectorCheckpoint(
     val lastSignal: SleepSignalTime?,
     val lastOff: SleepSignalTime?,
     val userPresent: SleepSignalTime?,
@@ -194,7 +194,7 @@ internal data class SleepDetectorCheckpoint(
 )
 
 /** Estimates overnight non-use from secure unlocks and screen-off transitions. */
-internal class SleepEstimateDetector {
+class SleepEstimateDetector {
     private var lastSignal: SleepSignalTime? = null
     private var lastOff: SleepSignalTime? = null
     private var userPresent: SleepSignalTime? = null
@@ -360,7 +360,7 @@ internal class SleepEstimateDetector {
     }
 }
 
-internal fun isValidManualSleep(
+fun isValidManualSleep(
     wakeDate: LocalDate,
     bedtime: Instant,
     wakeTime: Instant,

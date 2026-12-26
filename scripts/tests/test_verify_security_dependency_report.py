@@ -139,7 +139,7 @@ class SecurityDependencyReportTests(unittest.TestCase):
             self.assertTrue(report.is_file())
             report_text = report.read_text(encoding="utf-8")
             self.assertEqual((directory / ".fake-gradle-counter").read_text(), "1")
-            self.assertEqual(report_text.count("SECURITY_DEPENDENCY_SECTION="), 7)
+            self.assertEqual(report_text.count("SECURITY_DEPENDENCY_SECTION="), 13)
             self.assertCountEqual(
                 [line for line in report_text.splitlines() if line.startswith("SECURITY_DEPENDENCY_SECTION=")],
                 [
@@ -147,9 +147,15 @@ class SecurityDependencyReportTests(unittest.TestCase):
                     "SECURITY_DEPENDENCY_SECTION=app-build-environment",
                     "SECURITY_DEPENDENCY_SECTION=hidden-api-build-environment",
                     "SECURITY_DEPENDENCY_SECTION=selector-build-environment",
+                    "SECURITY_DEPENDENCY_SECTION=core-policy-build-environment",
+                    "SECURITY_DEPENDENCY_SECTION=core-analytics-build-environment",
+                    "SECURITY_DEPENDENCY_SECTION=core-designsystem-build-environment",
                     "SECURITY_DEPENDENCY_SECTION=app-dependencies",
                     "SECURITY_DEPENDENCY_SECTION=hidden-api-dependencies",
                     "SECURITY_DEPENDENCY_SECTION=selector-dependencies",
+                    "SECURITY_DEPENDENCY_SECTION=core-policy-dependencies",
+                    "SECURITY_DEPENDENCY_SECTION=core-analytics-dependencies",
+                    "SECURITY_DEPENDENCY_SECTION=core-designsystem-dependencies",
                 ],
             )
             self.assertTrue(report_text.rstrip().endswith("SECURITY_DEPENDENCY_REPORT_COMPLETE=1"))

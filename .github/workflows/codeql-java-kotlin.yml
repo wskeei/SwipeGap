@@ -78,7 +78,7 @@ jobs:
         run: |
           chmod +x ./gradlew
           ./gradlew --no-daemon --no-build-cache \
-            :selector:jvmTestClasses \
+            :selector:jvmTestClasses :core:analytics:jvmTestClasses :core:policy:jvmTestClasses :core:designsystem:jvmTestClasses \
             :app:compileDebugKotlin
 
       - name: Analyze with CodeQL

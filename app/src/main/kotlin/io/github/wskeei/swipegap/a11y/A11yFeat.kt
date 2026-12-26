@@ -213,7 +213,7 @@ private fun initScheduleClock() {
     )
 }
 
-var isInteractive = true
+@Volatile var isInteractive = true
     private set
 private val sleepEstimates by lazy { SleepEstimateRepository(app) }
 private val screenStateReceiver = object : BroadcastReceiver() {

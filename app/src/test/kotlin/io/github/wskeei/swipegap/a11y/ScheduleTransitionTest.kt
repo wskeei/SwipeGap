@@ -140,4 +140,20 @@ class ScheduleTransitionTest {
         assertEquals(grouped, policy.match(listOf(rule, grouped), "example.org", midnight))
         assertFalse(UrlSchedule(emptyList(), listOf(time)).active(grouped, midnight))
     }
+
+    @Test
+    fun noBrowserReadOutsideWindowEvenAfterRollbackOrConfigChange() {
+        val rule = UrlBlockRule(id = 1, pattern = "example.org")
+        val time = UrlTimeRule(targetType = UrlTimeRule.TARGET_TYPE_RULE, targetId = 1,
+            startTime = "00:00", endTime = "01:00", daysOfWeek = "2")
+        val index = BrowserRuleIndex(listOf(rule), UrlSchedule(emptyList(), listOf(time)))
+        var reads = 0
+        fun read(): String { reads++; return "example.org" }
+        assertEquals(null, index.match(monday, ::read))
+        assertEquals(rule, index.match(midnight, ::read))
+        assertEquals(rule, index.match(midnight.plusSeconds(4), ::read))
+        assertEquals(null, index.match(monday, ::read))
+        assertEquals(null, BrowserRuleIndex(emptyList(), UrlSchedule(emptyList(), emptyList())).match(midnight, ::read))
+        assertEquals(2, reads)
+    }
 }

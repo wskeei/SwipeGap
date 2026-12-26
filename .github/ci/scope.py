@@ -12,7 +12,9 @@ def scopes(paths):
         site = path.startswith(b'website/') or path == b'.github/workflows/website.yml'
         shared = path in {b'.github/ci/scope.py', b'.github/workflows/changes.yml',
                           b'.github/ci/test_scope.py'}
-        website |= site or shared
+        website |= site or shared or path.startswith((
+            b'core/analytics/src/commonMain/', b'core/analytics/src/jsMain/',
+        )) or path == b'core/analytics/build.gradle.kts'
         docs = (path in {b'README.md', b'README.en.md', b'README_DEV.md', b'AGENTS.md',
                          b'CONTRIBUTING.md', b'CODE_OF_CONDUCT.md', b'GOVERNANCE.md',
                          b'SUPPORT.md', b'SUPPORT.en.md', b'SECURITY.md', b'PRIVACY.md',

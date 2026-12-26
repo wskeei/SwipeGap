@@ -1,9 +1,8 @@
 rootProject.name = "SwipeGap"
-include(
-    ":app",
-    ":hidden_api",
-    ":selector",
-)
+include(":core:analytics")
+if (providers.gradleProperty("websiteOnly").orNull != "true") {
+    include(":app", ":hidden_api", ":selector", ":core:policy", ":core:designsystem")
+}
 
 apply(from = "gradle/security-dependency-policy.settings.gradle.kts")
 
