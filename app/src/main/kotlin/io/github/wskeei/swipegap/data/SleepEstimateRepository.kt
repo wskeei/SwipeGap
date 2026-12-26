@@ -68,6 +68,24 @@ class SleepEstimateRepository(context: Context) {
         }
     }
 
+    /**
+     * Read-only view of all stored sleep records (automatic within retention + manual corrections)
+     * whose wakeDate falls within the specified calendar [year]. Does not alter retention or
+     * trigger additional tracking.
+     */
+    suspend fun loadYear(year: Int): List<SleepEstimateDay> = access {
+        val current = read()
+        val zone = ZoneId.systemDefault()
+        val start = LocalDate.of(year, 1, 1)
+        val end = LocalDate.of(year, 12, 31)
+        val dates = (current.manual.keys + current.automatic.keys)
+            .filter { !it.isBefore(start) && !it.isAfter(end) }
+            .sorted()
+        dates.mapNotNull { date ->
+            current.day(date, zone).takeIf { it.source != SleepEstimateSource.MISSING }
+        }
+    }
+
     suspend fun getGoalConfig(): SleepGoalConfig = access { read().goal }
 
     suspend fun setGoalConfig(config: SleepGoalConfig) = access {

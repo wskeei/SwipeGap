@@ -11,18 +11,20 @@ import android.widget.RemoteViews
 import io.github.wskeei.swipegap.MainActivity
 import io.github.wskeei.swipegap.R
 import io.github.wskeei.swipegap.appScope
+import io.github.wskeei.swipegap.data.GardenEvent
 import io.github.wskeei.swipegap.db.DbSet
 import io.github.wskeei.swipegap.store.storeFlow
 import io.github.wskeei.swipegap.ui.component.DigitalGardenRenderer
 import io.github.wskeei.swipegap.util.DigitalGardenEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.YearMonth
 import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -74,24 +76,34 @@ private suspend fun updateDigitalGardenWidgets(
 ) = gardenWidgetUpdateMutex.withLock {
     if (appWidgetIds.isEmpty()) return@withLock
     val zone = ZoneId.systemDefault()
-    val currentMonth = YearMonth.now(zone)
+    val nowZdt = ZonedDateTime.now(zone)
+    val currentMonth = YearMonth.from(nowZdt)
     val enabled = storeFlow.value.enableDigitalGarden
-    val events = if (enabled) {
-        DbSet.positiveReinforcementDao.queryDateRange(
-            currentMonth.atDay(1).toString(),
-            currentMonth.plusMonths(1).atDay(1).toString(),
-        )
+    val monthStart = currentMonth.atDay(1).toString()
+    val nextMonthStart = currentMonth.plusMonths(1).atDay(1).toString()
+    val yearStart = "${currentMonth.year}-01-01"
+    val yearEvents = if (enabled) {
+        DbSet.positiveReinforcementDao.queryDateRange(yearStart, nextMonthStart)
     } else {
         emptyList()
     }
     val stillEnabled = enabled && storeFlow.value.enableDigitalGarden
+    val priorFocusMs = if (stillEnabled) {
+        yearEvents
+            .filter { it.eventType == GardenEvent.TYPE_FOCUS_SESSION_COMPLETED && it.localDate < monthStart }
+            .sumOf { it.usedDurationMs.coerceAtLeast(0L) }
+    } else 0L
+    val monthEvents = if (stillEnabled) yearEvents.filter { it.localDate >= monthStart } else emptyList()
+    val liveAtmosphere = DigitalGardenEngine.resolveHourAtmosphere(nowZdt.hour)
     val scene = DigitalGardenEngine.buildMonthScene(
-        events = if (stillEnabled) events else emptyList(),
+        events = monthEvents,
         yearMonth = currentMonth,
         zoneId = zone,
+        cumulativeFocusBeforeMonthMs = priorFocusMs,
+        atmosphereOverride = liveAtmosphere,
     )
     val monthText = currentMonth.format(DateTimeFormatter.ofPattern("yyyy · MM", Locale.getDefault()))
-    val bitmap = DigitalGardenRenderer.renderMonthBitmap(scene, widthPx = 640, heightPx = 360)
+    val bitmap = DigitalGardenRenderer.renderMonthBitmap(scene, widthPx = 720, heightPx = 400)
     try {
         // If disabled while drawing, queue another blank update rather than disclose stale artwork.
         if (stillEnabled && !storeFlow.value.enableDigitalGarden) {

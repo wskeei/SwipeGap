@@ -1,0 +1,96 @@
+package io.github.wskeei.swipegap.util
+
+import io.github.wskeei.swipegap.util.AttentionRiverPolicy.RiverInputEvent
+import io.github.wskeei.swipegap.util.AttentionRiverPolicy.RiverKind
+import io.github.wskeei.swipegap.util.AttentionRiverPolicy.RiverViewport
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+import java.time.ZoneId
+
+class AttentionRiverPolicyTest {
+
+    private val zone = ZoneId.of("UTC")
+    private val date = LocalDate.of(2026, 10, 12)
+
+    private fun at(hour: Int, minute: Int = 0): Long =
+        date.atTime(hour, minute).atZone(zone).toInstant().toEpochMilli()
+
+    @Test
+    fun `empty day stays honestly blank with full 24h unrecorded gap`() {
+        val snap = AttentionRiverPolicy.buildDayRiver(date, zone, emptyList())
+        assertTrue(snap.isEmpty)
+        assertEquals(0L, snap.coveredMs)
+        assertEquals(24L * 3_600_000L, snap.unrecordedMs)
+        assertEquals(1, snap.blankGaps.size)
+    }
+
+    @Test
+    fun `promotes 45m+ focus to deep focus and preserves blank gaps between activities`() {
+        val events = listOf(
+            RiverInputEvent("sleep", RiverKind.SLEEP, at(0, 0), at(7, 30), "Sleep"),
+            RiverInputEvent("wake", RiverKind.WAKE_ESTIMATE, at(7, 30), at(7, 30), "Wake"),
+            RiverInputEvent("focus1", RiverKind.FOCUS, at(8, 0), at(8, 30), "Morning Focus"),
+            RiverInputEvent("deep", RiverKind.FOCUS, at(13, 30), at(15, 0), "Deep Coding"),
+            RiverInputEvent("ent", RiverKind.ENTERTAINMENT, at(18, 0), at(18, 40), "Video"),
+        )
+        val snap = AttentionRiverPolicy.buildDayRiver(date, zone, events)
+
+        assertEquals(5, snap.segments.size)
+        assertEquals(RiverKind.FOCUS, snap.segments.first { it.id == "focus1" }.kind)
+        assertEquals(RiverKind.DEEP_FOCUS, snap.segments.first { it.id == "deep" }.kind)
+        assertEquals(120L * 60_000L, snap.totalFocusMs)
+        assertEquals(90L * 60_000L, snap.totalDeepFocusMs)
+        assertEquals(40L * 60_000L, snap.totalEntertainmentMs)
+        assertTrue("Blank gaps between recorded bands must stay explicit", snap.blankGaps.size >= 3)
+    }
+
+    @Test
+    fun `pinch zoom and pan clamp cleanly within 0 to 1 normalized axis`() {
+        val initial = RiverViewport(zoom = 1f, offsetFraction = 0f)
+        val zoomed = AttentionRiverPolicy.transformViewport(initial, zoomFactor = 3f, panDeltaFraction = 0f, focalFraction = 0.5f)
+        assertEquals(3f, zoomed.zoom, 0.001f)
+        assertTrue(zoomed.startFraction in 0.30f..0.36f)
+        assertEquals(1f / 3f, zoomed.visibleSpan, 0.001f)
+
+        val overPanned = AttentionRiverPolicy.transformViewport(zoomed, zoomFactor = 1f, panDeltaFraction = -10f)
+        assertEquals(1f, overPanned.endFraction, 0.001f)
+
+        val cappedZoom = AttentionRiverPolicy.transformViewport(zoomed, zoomFactor = 10f, panDeltaFraction = 0f)
+        assertEquals(AttentionRiverPolicy.MAX_ZOOM, cappedZoom.zoom, 0.001f)
+    }
+
+    @Test
+    fun `hit testing selects segment containing tapped fraction and returns null in empty gap`() {
+        val events = listOf(
+            RiverInputEvent("focus1", RiverKind.FOCUS, at(9, 0), at(10, 0), "Focus"),
+        )
+        val snap = AttentionRiverPolicy.buildDayRiver(date, zone, events)
+        val inside = AttentionRiverPolicy.hitTestSegment(snap, worldFraction = 9.5f / 24f)
+        assertNotNull(inside)
+        assertEquals("focus1", inside!!.id)
+
+        val farBlank = AttentionRiverPolicy.hitTestSegment(snap, worldFraction = 20f / 24f)
+        assertNull(farBlank)
+    }
+
+    @Test
+    fun `usage category classification distinguishes social, entertainment, and general managed apps`() {
+        assertEquals(RiverKind.SOCIAL, AttentionRiverPolicy.classifyUsageKind("WeChat", "com.tencent.mm"))
+        assertEquals(RiverKind.ENTERTAINMENT, AttentionRiverPolicy.classifyUsageKind("Bilibili", "tv.danmaku.bili"))
+        assertEquals(RiverKind.MANAGED_USAGE, AttentionRiverPolicy.classifyUsageKind("Banking", "com.example.bank"))
+    }
+
+    @Test
+    fun `entering sleep mode is a marker not measured sleep`() {
+        val events = listOf(RiverInputEvent("sleep-mode", RiverKind.PRE_SLEEP, at(23), at(23), "Sleep mode"))
+        val snap = AttentionRiverPolicy.buildDayRiver(date, zone, events)
+        assertEquals(0L, snap.totalSleepMs)
+        assertEquals(0L, snap.coveredMs)
+        assertEquals(1, snap.segments.size)
+    }
+
+}
