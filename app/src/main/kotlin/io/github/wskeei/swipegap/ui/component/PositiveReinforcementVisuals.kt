@@ -232,6 +232,7 @@ fun PositiveReinforcementCelebrationCard(
     replayKey: Int = 0,
     autoDismissProgress: Float? = null,
     showDismissHint: Boolean = true,
+    showGardenHint: Boolean = false,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -558,6 +559,27 @@ fun PositiveReinforcementCelebrationCard(
                                 }
                             }
                         }
+                    }
+
+                    if (showGardenHint) {
+                        val whisperText = when (
+                            io.github.wskeei.swipegap.util.DigitalGardenEngine.resolveGrowthWhisper(snapshot.eventType)
+                        ) {
+                            io.github.wskeei.swipegap.util.DigitalGardenEngine.GardenGrowthWhisper.STEM_GROWN ->
+                                resources.getString(R.string.digital_garden_whisper_stem)
+                            io.github.wskeei.swipegap.util.DigitalGardenEngine.GardenGrowthWhisper.BLOOM_OPENED ->
+                                resources.getString(R.string.digital_garden_whisper_bloom)
+                            io.github.wskeei.swipegap.util.DigitalGardenEngine.GardenGrowthWhisper.NIGHT_VEIL ->
+                                resources.getString(R.string.digital_garden_whisper_night)
+                            io.github.wskeei.swipegap.util.DigitalGardenEngine.GardenGrowthWhisper.DEW_SETTLED ->
+                                resources.getString(R.string.digital_garden_whisper_dew)
+                        }
+                        Text(
+                            text = whisperText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.cardSubtext.copy(alpha = 0.85f),
+                            textAlign = TextAlign.Center,
+                        )
                     }
 
                     // Dismiss CTA pill + subtle auto-dismiss bar

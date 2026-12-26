@@ -249,6 +249,9 @@ class MainViewModel : BaseViewModel(), OnSimpleLife by DefaultSimpleLifeImpl() {
                 "/3" -> navigatePage(AppOpsAllowRoute)
                 "/4" -> openPauseTab()
                 "/sleep" -> navigatePage(io.github.wskeei.swipegap.ui.home.SleepEstimateRoute)
+                "/garden" -> if (storeFlow.value.enableDigitalGarden) {
+                    navigatePage(io.github.wskeei.swipegap.ui.home.DigitalGardenRoute)
+                }
                 else -> notFoundToast()
             }
 

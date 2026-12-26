@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="digital_garden_title">Digital Garden</string>
+    <string name="digital_garden_entry_subtitle">A quiet botanical record shaped by focus, early exits, and resisted taps</string>
+    <string name="digital_garden_settings_title">Digital Garden</string>
+    <string name="digital_garden_settings_subtitle">Quietly turn focus, early exits, and resisted taps into an on-device botanical artwork. Never wilts.</string>
+
+    <string name="digital_garden_mode_month">Monthly Artwork</string>
+    <string name="digital_garden_mode_year">Annual Scroll</string>
+
+    <string name="digital_garden_prev_period">Previous</string>
+    <string name="digital_garden_next_period">Next</string>
+
+    <string name="digital_garden_atmosphere_dawn">Dawn Mist</string>
+    <string name="digital_garden_atmosphere_day">Day Canopy</string>
+    <string name="digital_garden_atmosphere_dusk">Dusk Amber</string>
+    <string name="digital_garden_atmosphere_night">Indigo Night</string>
+
+    <string name="digital_garden_empty_month">This month is still quiet. Your next focus session or early exit will sprout here naturally.</string>
+    <string name="digital_garden_empty_year">No botanical records yet for this year. Everything grows quietly on your device.</string>
+
+    <string name="digital_garden_metric_stems">Stems</string>
+    <string name="digital_garden_metric_blooms">Blooms</string>
+    <string name="digital_garden_metric_dew">Resisted</string>
+    <string name="digital_garden_metric_saved">Time Saved</string>
+    <string name="digital_garden_metric_active_days">%1$d quiet days</string>
+
+    <string name="digital_garden_day_tap_hint">Tap the garden canvas to inspect a day (no app names or reasons shown)</string>
+    <string name="digital_garden_day_title">%1$s</string>
+    <string name="digital_garden_day_empty">No recorded restraint moments on this day.</string>
+    <string name="digital_garden_day_focus_chip">Focused %1$s</string>
+    <string name="digital_garden_day_bloom_chip">%1$d blooms · saved %2$s</string>
+    <string name="digital_garden_day_resisted_chip">%1$d resisted</string>
+    <string name="digital_garden_day_sleep_chip">Restful night</string>
+
+    <string name="digital_garden_export_share">Share Artwork</string>
+    <string name="digital_garden_export_save">Save PNG</string>
+    <string name="digital_garden_export_share_title">Share Digital Garden</string>
+    <string name="digital_garden_export_saved_toast">Saved to Downloads</string>
+    <string name="digital_garden_export_failed_toast">Could not export artwork</string>
+
+    <string name="digital_garden_philosophy_footer">No streaks, no wilting, no reminders to open this page. Everything stays on your device.</string>
+
+    <string name="digital_garden_whisper_stem">✦ New foliage grew in this month\'s garden</string>
+    <string name="digital_garden_whisper_bloom">✦ A new bloom opened in this month\'s garden</string>
+    <string name="digital_garden_whisper_dew">✦ A quiet spark settled in this month\'s garden</string>
+    <string name="digital_garden_whisper_night">✦ Night starlight settled over today\'s garden</string>
+
+    <string name="digital_garden_widget_label">Digital Garden</string>
+    <string name="digital_garden_widget_description">Quiet monthly botanical thumbnail shaped by your on-device restraint</string>
+</resources>

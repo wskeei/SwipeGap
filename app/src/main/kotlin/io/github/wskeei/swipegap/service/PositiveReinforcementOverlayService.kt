@@ -86,6 +86,9 @@ class PositiveReinforcementOverlayService : LifecycleService(), SavedStateRegist
 
         // Play haptics strictly after the window is confirmed mounted.
         PositiveHaptics.play(this, snapshot.hapticTier)
+        if (storeFlow.value.enableDigitalGarden) {
+            io.github.wskeei.swipegap.widget.DigitalGardenWidget.refreshAll(this)
+        }
         scheduleAutoDismiss(PositiveReinforcementPresentation.autoDismissDurationMs(snapshot))
         return START_NOT_STICKY
     }
@@ -137,6 +140,7 @@ class PositiveReinforcementOverlayService : LifecycleService(), SavedStateRegist
                             replayKey = replayKey,
                             autoDismissProgress = remainingFraction.value,
                             showDismissHint = false,
+                            showGardenHint = storeFlow.value.enableDigitalGarden,
                             onDismiss = { dismissGracefully() },
                         )
                     }

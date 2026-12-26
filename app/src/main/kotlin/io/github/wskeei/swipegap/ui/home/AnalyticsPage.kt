@@ -442,6 +442,17 @@ fun useAnalyticsPage(): ScaffoldExt {
                     summary = positiveSummary,
                 )
 
+                // Optional quiet Digital Garden entry (hidden when disabled in Settings)
+                val digitalGardenEnabled by io.github.wskeei.swipegap.store.storeFlow.collectAsState()
+                if (digitalGardenEnabled.enableDigitalGarden) {
+                    CompactEntryCard(
+                        icon = PerfIcon.Eco,
+                        title = homeResources.getString(R.string.digital_garden_title),
+                        subtitle = homeResources.getString(R.string.digital_garden_entry_subtitle),
+                        onClick = { mainVm.navigatePage(DigitalGardenRoute) },
+                    )
+                }
+
                 // Compact single-row Sleep Estimates entry (always accessible)
                 CompactEntryCard(
                     icon = PerfIcon.DarkMode,
