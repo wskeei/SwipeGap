@@ -246,6 +246,7 @@ internal fun FilmReel(
     summary: String,
     onDetails: () -> Unit,
 ) {
+    val stickerShape = remember { RoundedCornerShape(16.dp) }
     val strip = transport.strip
     val density = LocalDensity.current.density
     val view = LocalView.current
@@ -350,10 +351,10 @@ internal fun FilmReel(
                             rotationY = pose.rotationY
                             cameraDistance = 14f * density
                             shadowElevation = pose.elevationDp.dp.toPx()
-                            shape = RoundedCornerShape(16.dp)
+                            shape = stickerShape
                             clip = true
                         }
-                        .background(Color(0xFFFFFDF9), RoundedCornerShape(16.dp))
+                        .background(Color(0xFFFFFDF9), stickerShape)
                         .padding(3.5.dp)
                         .clip(RoundedCornerShape(12.5.dp))
                         .border(0.5.dp, Color(0x16000000), RoundedCornerShape(12.5.dp)),
