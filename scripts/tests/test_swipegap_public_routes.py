@@ -12,13 +12,22 @@ ANDROID = "{http://schemas.android.com/apk/res/android}"
 class SwipeGapPublicRoutesTest(unittest.TestCase):
     def test_notifications_widgets_use_swipegap_for_all_new_routes(self):
         sources = (
-            "notif/Notif.kt", "service/StatusService.kt", "widget/UsageGuardReviewWidget.kt",
+            "notif/Notif.kt",
+            "service/StatusService.kt",
+            "service/QuickFocusTileService.kt",
+            "service/SleepModeTileService.kt",
+            "widget/DailyRhythmWidget.kt",
+            "widget/FocusCompanionWidget.kt",
+            "widget/PauseAnchorWidget.kt",
+            "widget/SleepGuardWidget.kt",
+            "widget/DigitalGardenWidget.kt",
+            "widget/WidgetSnapshotRepository.kt",
         )
-        expected = {"", "/1", "/2", "/3", "/4"}
+        expected = {"", "/1", "/2", "/3", "/4", "/analytics", "/focus", "/sleep", "/garden"}
         for path in sources:
             text = (CODE / path).read_text(encoding="utf-8")
             self.assertNotIn("gkd://", text, path)
-            paths = re.findall(r"swipegap://page(/\d+)?", text)
+            paths = re.findall(r"swipegap://page(/[a-z0-9-]+)?", text)
             self.assertTrue(paths, path)
             self.assertLessEqual(set(paths), expected, path)
 
