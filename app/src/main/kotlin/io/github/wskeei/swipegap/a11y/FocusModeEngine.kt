@@ -61,8 +61,10 @@ object FocusModeEngine {
 
     val enabledRulesFlow = loadedRules.mapState(appScope) { it.orEmpty() }
 
+    private val focusIndex = FocusIndex()
+
     internal fun focusAt(local: LocalDateTime, epoch: Long) = if (enabledFlow.value) {
-        effectiveFocus(activeSessionFlow.value, loadedRules.value.orEmpty(), local, epoch)
+        focusIndex.resolve(activeSessionFlow.value, loadedRules.value.orEmpty(), local, epoch)
     } else EffectiveFocus()
 
     private val observedFocus = combine(activeSessionFlow, loadedRules, scheduleClock) { session, rules, _ ->

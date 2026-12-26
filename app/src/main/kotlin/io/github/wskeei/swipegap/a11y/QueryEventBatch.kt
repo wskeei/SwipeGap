@@ -1,16 +1,35 @@
 package io.github.wskeei.swipegap.a11y
 
-/** Mixed batches fall back to root. For a single event kind, keep the last two for node checks. */
-internal inline fun <reified T : Any> List<T>.querySourceCandidates(
-    sameAs: (T, T) -> Boolean,
-): Array<T>? {
-    if (isEmpty()) return null
-    val first = first()
-    if (size == 1) return arrayOf(first)
+/** Text only affects eligibility between the two cache deadlines. */
+internal inline fun nodeExpired(ageMs: Long, hasText: () -> Boolean) =
+    ageMs > 2000L || (ageMs > 1000L && hasText())
 
-    // sameAs is equality of type, app ID and class name; comparing against one event suffices.
-    for (index in 1 until size) {
-        if (!sameAs(first, this[index])) return null
+/** Callers serialize access. Mixed event kinds require root even when the tail agrees. */
+internal class QueryEventBatch<T : Any>(private val sameAs: (T, T) -> Boolean) {
+    private var previous: T? = null
+    private var latest: T? = null
+    private var mixed = false
+
+    fun isEmpty() = !mixed && latest == null
+
+    fun add(event: T) {
+        if (mixed) return
+        val last = latest
+        if (last != null && !sameAs(last, event)) {
+            mixed = true
+            previous = null
+            latest = null
+            return
+        }
+        previous = last
+        latest = event
     }
-    return arrayOf(this[size - 2], last())
+
+    fun drain(): List<T>? {
+        val result = latest?.let { listOfNotNull(previous, it) }
+        previous = null
+        latest = null
+        mixed = false
+        return result
+    }
 }

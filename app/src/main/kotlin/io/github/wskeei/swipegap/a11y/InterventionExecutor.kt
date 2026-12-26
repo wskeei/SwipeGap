@@ -45,7 +45,7 @@ class ForegroundFrame internal constructor(
             focus.session?.let { it.isLocked && it.lockEndTime > now } == true ||
             focus.rule?.let { it.isLocked && it.lockEndTime > now } == true,
         focusActive = focus.active,
-        whitelisted = focus.active && packageName in focus.whitelist,
+        whitelisted = focus.active && packageName in focus.whitelistSet,
     )
 
     // Avoid touching the quota tracker while sleep/focus already owns the intervention.
