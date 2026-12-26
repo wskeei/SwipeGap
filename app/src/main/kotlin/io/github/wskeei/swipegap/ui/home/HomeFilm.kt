@@ -69,10 +69,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.wskeei.swipegap.R
-import io.github.wskeei.swipegap.data.FilmRecord
-import io.github.wskeei.swipegap.data.SelfControlAttempt
 import io.github.wskeei.swipegap.ui.component.LiquidGlassModalBottomSheet
 import io.github.wskeei.swipegap.ui.component.PerfIcon
+import io.github.wskeei.swipegap.ui.localizedName
 import io.github.wskeei.swipegap.ui.share.LocalDarkTheme
 import io.github.wskeei.swipegap.ui.style.LiquidGlassHaptics
 import io.github.wskeei.swipegap.ui.style.LiquidGlassMotion
@@ -81,6 +80,7 @@ import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassAccessibility
 import io.github.wskeei.swipegap.ui.style.itemHorizontalPadding
 import io.github.wskeei.swipegap.ui.style.liquidGlassContentBorder
 import io.github.wskeei.swipegap.util.appInfoMapFlow
+import io.github.wskeei.swipegap.util.ruleSummaryFlow
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -386,19 +386,49 @@ private fun FilmPlayer(
     fun time(i: Int) = clock.format(Instant.ofEpochMilli(rows[i].atMillis))
 
     val apps = if (LocalInspectionMode.current) emptyMap() else appInfoMapFlow.collectAsState().value
+    val ruleSummary = if (LocalInspectionMode.current) null else ruleSummaryFlow.collectAsState().value
     val unknown = stringResource(R.string.film_unknown)
     val web = stringResource(R.string.film_web)
+    val ruleTarget = stringResource(R.string.film_rule_target)
     val badges = LocalFilmBadges.current
-    fun name(i: Int): String {
-        val id = rows[i].appId
-        return if (id.isEmpty()) web else badges[id]?.name ?: apps[id]?.name ?: unknown
+    val appNames = remember(apps) { apps.mapValues { it.value.name } }
+    val badgeNames = remember(badges) { badges.mapValues { it.value.name } }
+    val ruleGroupNames = remember(ruleSummary, locale) {
+        if (ruleSummary == null) {
+            emptyMap()
+        } else {
+            buildMap {
+                ruleSummary.globalGroups.forEach { group ->
+                    put(Triple(group.subscription.id, "", group.group.key), group.localizedName)
+                }
+                ruleSummary.appIdToAllGroups.forEach { (appId, groups) ->
+                    groups.forEach { group ->
+                        put(Triple(group.subscription.id, appId, group.group.key), group.localizedName)
+                    }
+                }
+            }
+        }
+    }
+    val resolvedRows = remember(rows, appNames, badgeNames, ruleGroupNames, web, unknown, ruleTarget) {
+        rows.map { record ->
+            FilmRecordPresentation.resolve(
+                record = record,
+                appNames = appNames,
+                badgeNames = badgeNames,
+                ruleGroupNames = ruleGroupNames,
+                webTitle = web,
+                unknownTitle = unknown,
+                ruleFallbackTitle = ruleTarget,
+            )
+        }
     }
 
     val currentRecord = rows[current]
-    val label = eventLabel(currentRecord)
+    val currentResolved = resolvedRows[current]
+    val label = eventLabel(currentResolved.description)
     val currentToneColor = filmToneColor(FilmPhysics.eventTone(currentRecord.kind), isDark)
     val frameIndexText = stringResource(R.string.film_frame_index, current + 1, rows.size)
-    val description = "${name(current)} · $label"
+    val description = "${currentResolved.title} · $label"
     val cs = MaterialTheme.colorScheme
     val inset = Modifier.padding(horizontal = itemHorizontalPadding)
     val daySummary = remember(rows) { FilmDaySummary.from(rows) }
@@ -406,6 +436,7 @@ private fun FilmPlayer(
     @Composable
     fun RecordRow(i: Int, highlightActive: Boolean, select: () -> Unit) {
         val isActive = current == i
+        val resolved = resolvedRows[i]
         val rowBg by animateColorAsState(
             targetValue = if (highlightActive && isActive) {
                 cs.primary.copy(alpha = if (isDark) 0.14f else 0.08f)
@@ -438,11 +469,11 @@ private fun FilmPlayer(
                     .border(0.5.dp, Color(0x16000000), RoundedCornerShape(9.dp)),
                 contentAlignment = Alignment.Center,
             ) {
-                FilmIcon(rows[i], Modifier.size(36.dp))
+                FilmIcon(resolved, Modifier.size(36.dp))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    name(i),
+                    resolved.title,
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
                     color = cs.onSurface,
@@ -460,7 +491,7 @@ private fun FilmPlayer(
                             .background(toneDot),
                     )
                     Text(
-                        eventLabel(rows[i]),
+                        eventLabel(resolved.description),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                         maxLines = 1,
@@ -543,7 +574,7 @@ private fun FilmPlayer(
                     .background(currentToneColor),
             )
             Text(
-                text = name(current),
+                text = currentResolved.title,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = cs.onSurface,
@@ -566,7 +597,7 @@ private fun FilmPlayer(
         }
 
         // The 35mm interactive time filmstrip (sole visual hero).
-        FilmReel(transport, "${time(current)} · $description · $frameIndexText") {
+        FilmReel(transport, resolvedRows, "${time(current)} · $description · $frameIndexText") {
             showDetails(transport.selected)
         }
 
@@ -709,11 +740,11 @@ private fun FilmPlayer(
                                 .border(0.5.dp, Color(0x16000000), RoundedCornerShape(11.5.dp)),
                             contentAlignment = Alignment.Center,
                         ) {
-                            FilmIcon(rows[current], Modifier.size(45.dp))
+                            FilmIcon(currentResolved, Modifier.size(45.dp))
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(
-                                text = name(current),
+                                text = currentResolved.title,
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
@@ -816,11 +847,14 @@ private fun FilmPlayer(
 }
 
 @Composable
-private fun eventLabel(record: FilmRecord): String = when (record.kind) {
-    FilmRecord.GRANTED -> stringResource(R.string.film_grant, record.minutes)
-    SelfControlAttempt.KIND_USAGE_GUARD_CANCELLED -> stringResource(R.string.film_cancel)
-    SelfControlAttempt.KIND_APP_BLOCKER -> stringResource(R.string.film_app)
-    SelfControlAttempt.KIND_FOCUS_INTERCEPT -> stringResource(R.string.film_focus)
-    SelfControlAttempt.KIND_URL_INTERCEPT -> stringResource(R.string.film_url)
-    else -> stringResource(R.string.film_selector)
+private fun eventLabel(description: FilmEventDescription): String = when (description) {
+    is FilmEventDescription.Granted -> stringResource(R.string.film_grant, description.minutes)
+    is FilmEventDescription.RuleGranted -> stringResource(R.string.film_rule_grant, description.ruleName, description.minutes)
+    FilmEventDescription.Cancelled -> stringResource(R.string.film_cancel)
+    FilmEventDescription.AppBlocked -> stringResource(R.string.film_app)
+    FilmEventDescription.FocusBlocked -> stringResource(R.string.film_focus)
+    FilmEventDescription.UrlBlocked -> stringResource(R.string.film_url)
+    is FilmEventDescription.RuleBlocked -> stringResource(R.string.film_rule_blocked, description.ruleName)
+    FilmEventDescription.RuleBlockedGeneric -> stringResource(R.string.film_rule_blocked_generic)
+    FilmEventDescription.SelectorBlocked -> stringResource(R.string.film_selector)
 }

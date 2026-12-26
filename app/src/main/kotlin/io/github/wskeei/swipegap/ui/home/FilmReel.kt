@@ -203,46 +203,75 @@ private fun emulsionToneColor(tone: FilmEventTone): Color = when (tone) {
 }
 
 @Composable
-internal fun FilmIcon(record: FilmRecord, modifier: Modifier) {
-    val badge = LocalFilmBadges.current[record.appId]
-    if (badge != null) {
-        badge.icon(modifier)
-    } else if (record.appId.isEmpty()) {
-        Box(
-            modifier = modifier
-                .clip(RoundedCornerShape(24))
-                .background(Color(0xFFEAF0F7)),
-            contentAlignment = Alignment.Center,
-        ) {
-            PerfIcon(
-                PerfIcon.Block,
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(0.56f),
-                tint = Color(0xFF3F5268),
-            )
+private fun FilmFallbackBadge(
+    modifier: Modifier,
+    background: Color,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tint: Color,
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(24))
+            .background(background),
+        contentAlignment = Alignment.Center,
+    ) {
+        PerfIcon(
+            icon,
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize(0.56f),
+            tint = tint,
+        )
+    }
+}
+
+@Composable
+internal fun FilmIcon(resolved: ResolvedFilmRecord, modifier: Modifier) {
+    when (resolved.iconMode) {
+        FilmIconMode.Badge -> {
+            val badge = LocalFilmBadges.current[resolved.iconAppId]
+            if (badge != null) {
+                badge.icon(modifier)
+            } else {
+                FilmFallbackBadge(
+                    modifier = modifier,
+                    background = Color(0xFFECEAE6),
+                    icon = PerfIcon.Apps,
+                    tint = Color(0xFF5D574F),
+                )
+            }
         }
-    } else if (LocalInspectionMode.current) {
-        Box(
-            modifier = modifier
-                .clip(RoundedCornerShape(24))
-                .background(Color(0xFFECEAE6)),
-            contentAlignment = Alignment.Center,
-        ) {
-            PerfIcon(
-                PerfIcon.Apps,
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(0.56f),
+
+        FilmIconMode.Web -> FilmFallbackBadge(
+            modifier = modifier,
+            background = Color(0xFFEAF0F7),
+            icon = PerfIcon.Block,
+            tint = Color(0xFF3F5268),
+        )
+
+        FilmIconMode.Rule -> FilmFallbackBadge(
+            modifier = modifier,
+            background = Color(0xFFEEEAF9),
+            icon = PerfIcon.VerifiedUser,
+            tint = Color(0xFF56428A),
+        )
+
+        FilmIconMode.App -> if (LocalInspectionMode.current) {
+            FilmFallbackBadge(
+                modifier = modifier,
+                background = Color(0xFFECEAE6),
+                icon = PerfIcon.Apps,
                 tint = Color(0xFF5D574F),
             )
+        } else {
+            AppIcon(appId = resolved.iconAppId, modifier = modifier)
         }
-    } else {
-        AppIcon(appId = record.appId, modifier = modifier)
     }
 }
 
 @Composable
 internal fun FilmReel(
     transport: FilmTransport,
+    resolvedRows: List<ResolvedFilmRecord>,
     summary: String,
     onDetails: () -> Unit,
 ) {
@@ -329,7 +358,7 @@ internal fun FilmReel(
         val center = transport.selected
         for (index in maxOf(0, center - radius)..minOf(strip.rows.lastIndex, center + radius)) {
             key(index) {
-                val record = strip.rows[index]
+                val resolved = resolvedRows[index]
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
@@ -359,7 +388,7 @@ internal fun FilmReel(
                         .clip(RoundedCornerShape(12.5.dp))
                         .border(0.5.dp, Color(0x16000000), RoundedCornerShape(12.5.dp)),
                 ) {
-                    FilmIcon(record, Modifier.fillMaxSize())
+                    FilmIcon(resolved, Modifier.fillMaxSize())
                 }
             }
         }

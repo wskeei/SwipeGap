@@ -76,6 +76,7 @@
     <string name="film_empty">"No requests, cancellations or blocks for this day"</string>
     <string name="film_unknown">"Unknown app"</string>
     <string name="film_web">"Web"</string>
+    <string name="film_rule_target">"Subscription rule"</string>
     <string name="film_details">"Show event details"</string>
     <string name="film_tap">"Tap the icon for details"</string>
     <string name="film_drag">"Slide the film or tap for details"</string>
@@ -92,9 +93,12 @@
     <string name="film_detail_prev">"Previous"</string>
     <string name="film_detail_next">"Next"</string>
     <string name="film_grant">"Granted · %1$d min"</string>
+    <string name="film_rule_grant">"%1$s · Granted %2$d min"</string>
     <string name="film_cancel">"Request cancelled"</string>
     <string name="film_app">"App blocked"</string>
     <string name="film_focus">"Blocked by focus mode"</string>
     <string name="film_url">"URL blocked"</string>
     <string name="film_selector">"Page blocked"</string>
+    <string name="film_rule_blocked">"Blocked by %1$s rule"</string>
+    <string name="film_rule_blocked_generic">"Blocked by subscription rule"</string>
 </resources>

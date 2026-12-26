@@ -7,6 +7,7 @@ All notable SwipeGap changes are documented here. The format follows
 
 ### 中文
 
+- 修复首页时间胶片中由订阅规则触发的拦截与规则申请记录显示为“未知应用”的问题：还原对应被拦截应用图标与名称，并在描述中标明触发拦截的规则名称。
 - 正式版本号改用北京时间日期版规则 `YY.MMDD.R`；保留历史版本与 Android 安装序号连续递增，内部构建不占版本序号。
 
 - 统一睡眠、专注、应用、网址与使用申请的决策优先级，增加可选的脱敏决策回放。跳过无有效规则的部分查询，拆分长页面，优化历史滚动与庆祝动画，并加入启动和滚动预编译配置。
@@ -14,6 +15,7 @@ All notable SwipeGap changes are documented here. The format follows
 
 ### English
 
+- Fixed subscription-rule interceptions and rule requests appearing as "Unknown app" in the Home time filmstrip: now resolves the targeted app icon and name and describes which rule triggered the block.
 - Adopt Beijing-time CalVer `YY.MMDD.R` for future formal releases, preserving historical tags and monotonically increasing Android version codes; internal builds do not consume release numbers.
 
 - Unified intervention priority and added opt-in decision replay. Skipped inactive browser queries, split large pages, deferred history and animation work, and added a startup and scrolling Baseline Profile.

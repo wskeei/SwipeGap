@@ -14,10 +14,28 @@ object UsageGuardPolicy {
     const val REQUEST_SOURCE_RULE = 1
     const val RULE_TARGET_PREFIX = "rule:"
 
+    data class RuleTargetKey(
+        val subsId: Long,
+        val appId: String,
+        val groupKey: Int,
+    )
+
     fun ruleTargetKey(subsId: Long, appId: String?, groupKey: Int) =
         "$RULE_TARGET_PREFIX$subsId:${appId.orEmpty()}:$groupKey"
 
     fun isRuleTargetKey(targetKey: String) = targetKey.startsWith(RULE_TARGET_PREFIX)
+
+    fun parseRuleTargetKey(targetKey: String): RuleTargetKey? {
+        if (!isRuleTargetKey(targetKey)) return null
+        val body = targetKey.removePrefix(RULE_TARGET_PREFIX)
+        val firstColon = body.indexOf(':')
+        val lastColon = body.lastIndexOf(':')
+        if (firstColon <= 0 || lastColon <= firstColon) return null
+        val subsId = body.substring(0, firstColon).toLongOrNull() ?: return null
+        val appId = body.substring(firstColon + 1, lastColon)
+        val groupKey = body.substring(lastColon + 1).toIntOrNull() ?: return null
+        return RuleTargetKey(subsId = subsId, appId = appId, groupKey = groupKey)
+    }
 
     fun resolveGrantMode(mode: Int, defaultGrantMode: Int) = when (mode) {
         GRANT_MODE_STRICT, GRANT_MODE_RESUMABLE -> mode

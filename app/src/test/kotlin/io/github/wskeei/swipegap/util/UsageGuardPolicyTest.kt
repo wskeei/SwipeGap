@@ -82,6 +82,11 @@ class UsageGuardPolicyTest {
         val p = UsageGuardPolicy
         assertEquals("rule:-2::7", p.ruleTargetKey(-2, null, 7))
         assertEquals("rule:1:example:3", p.ruleTargetKey(1, "example", 3))
+        assertEquals(UsageGuardPolicy.RuleTargetKey(-2L, "", 7), p.parseRuleTargetKey("rule:-2::7"))
+        assertEquals(UsageGuardPolicy.RuleTargetKey(1L, "example", 3), p.parseRuleTargetKey("rule:1:example:3"))
+        assertEquals(null, p.parseRuleTargetKey("example"))
+        assertEquals(null, p.parseRuleTargetKey("rule:bad:example:3"))
+        assertEquals(null, p.parseRuleTargetKey("rule:1:example"))
         assertEquals(true, p.isRuleTargetKey("rule:1::3"))
         assertEquals(false, p.isRuleTargetKey("example"))
         assertEquals("Chat · Feed", p.formatRuleDisplayName("Chat", "Feed"))

@@ -17,17 +17,29 @@ class HomeFilmTest(unittest.TestCase):
         sql = re.sub(r"\$\{SelfControlAttempt\.(KIND_\w+)\}", lambda m: kinds[m[1]], sql)
         with closing(sqlite3.connect(":memory:")) as db:
             db.executescript("""
-                CREATE TABLE usage_guard_record(id, requested_at, app_id, requested_duration_minutes);
-                CREATE TABLE self_control_attempt_event(id, occurred_at, subject_id, event_kind);
+                CREATE TABLE usage_guard_record(id, requested_at, app_id, requested_duration_minutes, target_key, app_name);
+                CREATE TABLE self_control_attempt_event(id, occurred_at, subject_id, event_kind, event_key, subject_label);
                 INSERT INTO usage_guard_record VALUES
-                    (1, 9, 'earlier', 5), (2, 10, 'sample', 10), (3, 20, 'later', 5);
+                    (1, 9, 'earlier', 5, 'earlier', 'Earlier'),
+                    (2, 10, 'sample', 10, 'rule:-2:sample:0', 'Sample · Feed'),
+                    (3, 20, 'later', 5, 'later', 'Later');
                 INSERT INTO self_control_attempt_event VALUES
-                    (5, 9, 'earlier', 1), (4, 10, 'second', 5), (2, 10, 'first', 5),
-                    (6, 11, 'sample', 1), (7, 12, 'sample', 2), (8, 13, 'rule-id', 3),
-                    (9, 19, 'sample', 4), (10, 20, 'later', 1), (11, 15, 'unknown', 99);
+                    (5, 9, 'earlier', 1, 'app_blocker:earlier', 'Earlier'),
+                    (4, 10, 'rule:-2:second:1', 5, 'usage_guard_cancelled:rule:-2:second:1', 'Second · Feed'),
+                    (2, 10, 'first', 5, 'usage_guard_cancelled:first', 'First'),
+                    (6, 11, 'sample', 1, 'app_blocker:sample', 'Sample'),
+                    (7, 12, 'sample', 2, 'selector_intercept:v2:1:sample:2:0:key:1', 'Feed Rule'),
+                    (8, 13, 'rule-id', 3, 'url_intercept:8', 'Private URL Rule'),
+                    (9, 19, 'sample', 4, 'focus_intercept:sample', 'Sample'),
+                    (10, 20, 'later', 1, 'app_blocker:later', 'Later'),
+                    (11, 15, 'unknown', 99, 'unknown:11', 'Unknown');
             """)
             self.assertEqual(db.execute(sql, {"startAt": 10, "endAt": 20}).fetchall(), [
-                (2, 10, "sample", 0, 10), (2, 10, "first", 5, 0), (4, 10, "second", 5, 0),
-                (6, 11, "sample", 1, 0), (7, 12, "sample", 2, 0), (8, 13, "", 3, 0),
-                (9, 19, "sample", 4, 0),
+                (2, 10, "sample", 0, 10, "rule:-2:sample:0", "Sample · Feed"),
+                (2, 10, "first", 5, 0, "usage_guard_cancelled:first", "First"),
+                (4, 10, "rule:-2:second:1", 5, 0, "usage_guard_cancelled:rule:-2:second:1", "Second · Feed"),
+                (6, 11, "sample", 1, 0, "", "Sample"),
+                (7, 12, "sample", 2, 0, "selector_intercept:v2:1:sample:2:0:key:1", "Feed Rule"),
+                (8, 13, "", 3, 0, "", ""),
+                (9, 19, "sample", 4, 0, "", "Sample"),
             ])

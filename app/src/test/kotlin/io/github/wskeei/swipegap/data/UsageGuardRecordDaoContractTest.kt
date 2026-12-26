@@ -84,4 +84,15 @@ class UsageGuardRecordDaoContractTest {
             .filterNot { java.lang.reflect.Modifier.isStatic(it.modifiers) }.map { it.name }.toSet() ==
             setOf("targetKey", "requestCount", "totalMinutes"))
     }
+
+    @Test
+    fun filmProjectionIncludesRuleAttributionWithoutSensitiveFields() {
+        assertNotNull(UsageGuardRecord.UsageGuardRecordDao::filmRecords)
+        val fields = FilmRecord::class.java.declaredFields
+            .filterNot { java.lang.reflect.Modifier.isStatic(it.modifiers) }
+            .map { it.name }
+            .toSet()
+        assertTrue(fields.containsAll(setOf("id", "atMillis", "appId", "kind", "minutes", "targetKey", "label")))
+        assertFalse(fields.any { it in setOf("reasonText", "tagNames") })
+    }
 }
