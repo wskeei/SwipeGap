@@ -4,6 +4,7 @@ import androidx.compose.ui.platform.LocalResources
 import android.view.KeyEvent
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomAppBar
@@ -30,6 +32,7 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -52,7 +55,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -93,7 +95,7 @@ import io.github.wskeei.swipegap.ui.component.LiquidGlassLargeTitle
 import io.github.wskeei.swipegap.ui.component.LiquidGlassScaffold
 import io.github.wskeei.swipegap.ui.component.LiquidGlassSectionHeader
 import io.github.wskeei.swipegap.ui.component.LiquidGlassTextField
-import io.github.wskeei.swipegap.ui.component.PositiveReinforcementCelebrationCard
+import io.github.wskeei.swipegap.ui.component.PositiveReinforcementFullScreenStage
 import io.github.wskeei.swipegap.ui.component.PositiveReinforcementPresentation
 import io.github.wskeei.swipegap.ui.component.liquidGlassContentWidth
 import io.github.wskeei.swipegap.ui.component.PerfCustomIconButton
@@ -941,72 +943,91 @@ private fun PositiveReinforcementPreviewDialog(
         PositiveHaptics.play(context, snapshot.hapticTier, forcePlay = true)
     }
 
-    Dialog(
+    FullscreenDialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            PositiveReinforcementCelebrationCard(
-                snapshot = snapshot,
-                replayKey = replayKey,
-                autoDismissProgress = null,
-                showDismissHint = false,
-                onDismiss = onDismiss,
-            )
-
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                val options = listOf(
-                    0 to homeResources.getString(R.string.positive_settings_preview_early_exit),
-                    4 to homeResources.getString(R.string.positive_settings_preview_resisted),
-                    1 to homeResources.getString(R.string.positive_settings_preview_milestone),
-                    2 to homeResources.getString(R.string.positive_settings_preview_focus),
-                    3 to homeResources.getString(R.string.positive_settings_preview_sleep),
-                )
-                options.forEach { (idx, label) ->
-                    LiquidGlassChip(
-                        selected = selectedPreset == idx,
-                        onClick = {
-                            selectedPreset = idx
-                            replayKey++
-                        },
-                        playHaptic = false,
-                        label = label,
-                    )
-                }
-            }
-
-            Text(
-                text = homeResources.getString(
-                    R.string.positive_settings_haptics_tier_caption,
-                    hardwareTierLabel,
-                ),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                LiquidGlassButton(
-                    onClick = { replayKey++ },
-                    hapticStyle = LiquidGlassButtonHaptic.NONE,
+        val isDark = LocalLiquidGlassPalette.current.isDark ||
+            PositiveReinforcementPresentation.isCalmStarlight(snapshot)
+        PositiveReinforcementFullScreenStage(
+            snapshot = snapshot,
+            replayKey = replayKey,
+            autoDismissProgress = null,
+            isWindowBlurActive = false,
+            tapBackdropToDismiss = false,
+            showDismissHint = false,
+            onDismiss = onDismiss,
+            bottomOverlayContent = {
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = (if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surface)
+                        .copy(alpha = 0.88f),
+                    border = BorderStroke(
+                        1.dp,
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                    ),
+                    shadowElevation = 12.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
                 ) {
-                    Text(homeResources.getString(R.string.positive_settings_preview_replay))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            val options = listOf(
+                                0 to homeResources.getString(R.string.positive_settings_preview_early_exit),
+                                4 to homeResources.getString(R.string.positive_settings_preview_resisted),
+                                1 to homeResources.getString(R.string.positive_settings_preview_milestone),
+                                2 to homeResources.getString(R.string.positive_settings_preview_focus),
+                                3 to homeResources.getString(R.string.positive_settings_preview_sleep),
+                            )
+                            options.forEach { (idx, label) ->
+                                LiquidGlassChip(
+                                    selected = selectedPreset == idx,
+                                    onClick = {
+                                        selectedPreset = idx
+                                        replayKey++
+                                    },
+                                    playHaptic = false,
+                                    label = label,
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = homeResources.getString(
+                                R.string.positive_settings_haptics_tier_caption,
+                                hardwareTierLabel,
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            LiquidGlassButton(
+                                onClick = { replayKey++ },
+                                hapticStyle = LiquidGlassButtonHaptic.NONE,
+                            ) {
+                                Text(homeResources.getString(R.string.positive_settings_preview_replay))
+                            }
+                            TextButton(onClick = onDismiss) {
+                                Text(homeResources.getString(R.string.positive_settings_preview_close))
+                            }
+                        }
+                    }
                 }
-                TextButton(onClick = onDismiss) {
-                    Text(homeResources.getString(R.string.positive_settings_preview_close))
-                }
-            }
-        }
+            },
+        )
     }
 }
