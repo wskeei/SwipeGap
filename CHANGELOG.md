@@ -1,16 +1,19 @@
 # Changelog
 
 All notable SwipeGap changes are documented here. The format follows
-[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
-[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). New formal releases use CalVer YY.MMDD.R (Beijing time); historical SemVer entries are unchanged.
 
 ## [Unreleased]
 
 ### 中文
 
+- 正式版本号改用北京时间日期版规则 `YY.MMDD.R`；保留历史版本与 Android 安装序号连续递增，内部构建不占版本序号。
+
 - 统一为 GitHub 直装版，移除 Play 专用界面和无障碍守护的渠道限制。继续检查用户授权、运行模式、权限和锁定状态。
 
 ### English
+
+- Adopt Beijing-time CalVer `YY.MMDD.R` for future formal releases, preserving historical tags and monotonically increasing Android version codes; internal builds do not consume release numbers.
 
 - Consolidated distribution into a single GitHub APK. Removed Play-specific UI and the distribution check for Accessibility Guard. Consent, runtime mode, permission and lock checks remain in place.
 

@@ -101,8 +101,8 @@ fi
 
 # Simulate a future release (no new repository release or tag is published).
 cat > "$TEST_ROOT/gradle/version.properties" <<'EOF'
-versionName=3.4.0
-versionCode=110
+versionName=26.0101.1
+versionCode=101
 upstreamBase=1.12.1
 upstreamVersionCode=92
 EOF
@@ -111,7 +111,7 @@ cat > "$TEST_ROOT/CHANGELOG.md" <<'EOF'
 
 - Unrelated.
 
-## [3.4.0] - 2026-12-19
+## [26.0101.1] - 2026-01-01
 
 ### 中文
 
@@ -121,20 +121,23 @@ cat > "$TEST_ROOT/CHANGELOG.md" <<'EOF'
 
 - Add "test".
 
-## [3.3.0] - 2026-12-19
+## [3.3.0] - 2026-01-01
 
 - Historical.
 EOF
-RELEASE_ROOT="$TEST_ROOT" "$GENERATE_SCRIPT" --apk "$TEST_ROOT/app-release.apk" --tag v3.4.0 --output "$TEST_ROOT/localized.json"
+RELEASE_ROOT="$TEST_ROOT" "$GENERATE_SCRIPT" --apk "$TEST_ROOT/app-release.apk" --tag v26.0101.1 --output "$TEST_ROOT/localized.json"
 python3 - "$TEST_ROOT/localized.json" <<'PYTEST'
 import json, sys
 with open(sys.argv[1], encoding="utf-8") as f:
     data = json.load(f)
+assert data["versionName"] == "26.0101.1"
+assert data["versionCode"] == 101
+assert "/v26.0101.1/" in data["downloadUrl"]
 assert data["localizedChangelog"] == {"zh": "- 新增“测试”。", "en": '- Add "test".'}
 assert data["changelog"] == '### 中文\n\n- 新增“测试”。\n\n### English\n\n- Add "test".'
 PYTEST
 for malformed in '### 中文' '### English' $'### 中文\n\n### English\n- Only English.' $'### 中文\n- 中\n### 中文\n- 重复\n### English\n- Test'; do
-    printf '## [3.4.0] - 2026-12-19\n\n%s\n' "$malformed" > "$TEST_ROOT/CHANGELOG.md"
+    printf '## [26.0101.1] - 2026-01-01\n\n%s\n' "$malformed" > "$TEST_ROOT/CHANGELOG.md"
     if RELEASE_ROOT="$TEST_ROOT" "$SCRIPT_DIR/verify-release-metadata.sh" --no-tag >/dev/null 2>&1; then
         echo "FAIL: invalid bilingual notes accepted" >&2
         exit 1

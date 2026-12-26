@@ -65,6 +65,11 @@ jobs:
       contents: write
       actions: write
     steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
       - name: Create a new annotated tag and dispatch the signed release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -72,13 +77,20 @@ jobs:
           CANDIDATE: ${{ needs.plan.outputs.sha }}
         run: |
           set -euo pipefail
-          [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          python3 scripts/release_version.py assert-publish-date "$TAG"
+          predecessor="$(python3 scripts/release_version.py predecessor "$TAG")"
+          if [[ -n "$predecessor" ]]; then
+            published="$(gh release view "$predecessor" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,publishedAt --jq 'select(.isDraft == false and .isPrerelease == false) | .publishedAt // empty')"
+            [[ -n "$published" ]]
+            python3 scripts/release_version.py assert-published-predecessor "$predecessor" "$published"
+          fi
           [[ "$CANDIDATE" =~ ^[0-9a-f]{40}$ ]]
           current="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
           if [[ "$current" != "$CANDIDATE" ]]; then
             echo 'main advanced after verification; refusing to tag a stale candidate.'
             exit 1
           fi
+          python3 scripts/release_version.py require-publish-window "$TAG"
           object="$(gh api --method POST "repos/$GITHUB_REPOSITORY/git/tags" \
             -f tag="$TAG" -f message="SwipeGap $TAG" -f object="$CANDIDATE" -f type=commit --jq .sha)"
           # POST (not PATCH) fails if the name already exists; never move a tag.

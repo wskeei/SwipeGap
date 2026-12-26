@@ -36,7 +36,7 @@ while (($# > 0)); do
             shift 2
             ;;
         -h|--help)
-            printf '%s\n' 'Usage: generate-update-manifest.sh --apk <apk> --tag <vX.Y.Z> --output <swipegap-update.json> [--notes-file <file>]'
+            printf '%s\n' 'Usage: generate-update-manifest.sh --apk <apk> --tag <vYY.MMDD.R or historical tag> --output <swipegap-update.json> [--notes-file <file>]'
             exit 0
             ;;
         *)
@@ -47,8 +47,7 @@ done
 
 [[ -n "$APK" && -f "$APK" ]] || error "APK file does not exist: ${APK:-<empty>}"
 [[ "$(basename -- "$APK")" == *.apk ]] || error "APK input must end in .apk"
-[[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] \
-    || error "tag must be stable vX.Y.Z: ${TAG:-<empty>}"
+python3 "$SCRIPT_DIR/release_version.py" validate-tag "$TAG"
 [[ -n "$OUTPUT" ]] || error "--output is required"
 [[ -d "$(dirname -- "$OUTPUT")" ]] || error "output directory does not exist: $(dirname -- "$OUTPUT")"
 if [[ -n "$NOTES_FILE" ]]; then

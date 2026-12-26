@@ -20,13 +20,13 @@ if [[ "$version" == "$previous" ]]; then
     # Re-cut explicitly; a routine commit retaining this marker never triggers a release.
     retry="$(sed -n 's/^releaseRetry=//p' <<< "$current")"
     previous_retry="$(sed -n 's/^releaseRetry=//p' <<< "$parent")"
-    [[ "$retry" == "$version" && "$retry" != "$previous_retry" ]] || exit 0
+    [[ "$retry" == "$version:"* && "$retry" != "$previous_retry" ]] || exit 0
+    [[ "${retry#*:}" =~ ^[1-9][0-9]*$ ]] || exit 2
     current_code="$(sed -n 's/^versionCode=//p' <<< "$current")"
     parent_code="$(sed -n 's/^versionCode=//p' <<< "$parent")"
     [[ "$current_code" =~ ^[1-9][0-9]*$ && "$parent_code" =~ ^[1-9][0-9]*$ ]] || exit 2
-    ((10#$current_code > 10#$parent_code)) || exit 2
+    ((10#$current_code == 10#$parent_code)) || exit 2
 fi
-[[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || exit 2
 tag="v$version"
 if git show-ref --verify --quiet "refs/tags/$tag"; then
     if [[ "$(git cat-file -t "refs/tags/$tag")" != tag ||
@@ -37,5 +37,6 @@ if git show-ref --verify --quiet "refs/tags/$tag"; then
     # A duplicate event or a previously interrupted handoff must not move a tag.
     exit 0
 fi
+python3 "$(dirname -- "${BASH_SOURCE[0]}")/release_version.py" assert-publish-date "$tag" >&2
 bash scripts/verify-release-metadata.sh --no-tag >&2
 printf '%s\n' "$tag"

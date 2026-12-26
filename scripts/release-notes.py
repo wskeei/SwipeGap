@@ -16,7 +16,7 @@ def extract(source, version, section_only=False):
     if not body:
         raise ValueError("empty release notes")
     result = {"changelog": body}
-    if tuple(map(int, version.split("."))) <= (3, 3, 0):
+    if not re.fullmatch(r"[0-9]{2}\.[0-9]{4}\.[1-9][0-9]*", version) and tuple(map(int, version.split("."))) <= (3, 3, 0):
         return result  # Published historical format.
     pieces = re.split(r"^### (中文|English)[ \t]*$", body, flags=re.M)
     if len(pieces) != 5 or pieces[0].strip() or set(pieces[1::2]) != {"中文", "English"}:

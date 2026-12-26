@@ -229,10 +229,11 @@ gh pr view <number> --json state,mergeStateStatus,statusCheckRollup,url
 只有用户明确要求发布时才执行以下流程。Nightly Artifact 不是 Release。
 
 1. 功能 PR 先通过检查并合并到 `main`。
-2. 查询现有 tag/Release；版本唯一来源是 `gradle/version.properties`。公开版本只使用稳定
-   `X.Y.Z`：不兼容契约变更递增 MAJOR，兼容新功能或较大重构递增 MINOR，兼容修复、UI、
-   性能、安全、文档或发布工具维护递增 PATCH；混合变更使用最高影响级别。选择未占用版本，
-   `versionCode` 必须大于所有历史 SwipeGap 版本且不可复用，并更新 `CHANGELOG.md` 日期段。
+2. 查询现有 tag/Release；版本唯一来源为 `gradle/version.properties`。新正式版采用
+   CalVer `YY.MMDD.R`：北京时间发布日期、四位月日（保留前导零）、同日第 R 次正式发布（从 1 开始）。
+   用 `python3 scripts/release_version.py next . <upstreamVersionCode>` 计算候选，并核实同日上一版已正式公开。
+   `versionCode` 取历史已打标签最大值与上游序号最大值 +1；内部构建不占序号。
+   `CHANGELOG.md` 双语版本段日期必须与版本一致。未要求发布不修改版本文件。
 3. 在发布 PR 上运行：
 
    ```bash
@@ -243,7 +244,7 @@ gh pr view <number> --json state,mergeStateStatus,statusCheckRollup,url
    ```
 
 4. 发布 PR 通过 CI 并合并，确认合并后 `main` CI 绿色，再在该合并提交创建 annotated
-   `vX.Y.Z` tag；运行带 `--tag` 的验证后推送 tag。新公开 `alpha`、`beta`、`rc` 版本被禁止，
+   `vYY.MMDD.R` tag；运行带 `--tag` 的验证后推送 tag。新公开 `alpha`、`beta`、`rc` 版本被禁止，
    日常测试使用 Nightly Artifact。
 5. 标签触发 `.github/workflows/release.yml`。它只复用同一提交成功的 main CI 候选，未命中时执行测试、Lint 和 release 编译。随后完成签名、验签、
    `swipegap-update.json`、`SHA256SUMS.txt`、provenance attestation 和 Draft Release。
@@ -253,7 +254,7 @@ gh pr view <number> --json state,mergeStateStatus,statusCheckRollup,url
 
 不创建字面量为 `latest` 的 tag/Release；GitHub 的“Latest”属性只标记最新稳定版。不移动或
 覆盖已公开 tag，不替换不可变 Release 资产，不手工上传未经工作流签名验证的 APK。发布失败
-需要修改代码时使用下一个稳定 PATCH 和更大的 `versionCode`，具体恢复方式遵循
+日期跨午夜时不得公开旧日期 tag；当日失败优先从同一 tag 重跑，不移动标签。恢复方式遵循
 [`docs/releasing.md`](docs/releasing.md) 和
 [`docs/maintenance/recovery-runbook.md`](docs/maintenance/recovery-runbook.md)。
 
