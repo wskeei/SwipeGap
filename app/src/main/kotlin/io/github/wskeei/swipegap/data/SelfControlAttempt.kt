@@ -60,6 +60,9 @@ data class SelfControlAttempt(
 
     @Dao
     interface SelfControlAttemptDao {
+        @Query("SELECT MAX(occurred_at) FROM self_control_attempt_event WHERE subject_id IN (:packages)")
+        suspend fun latestAttemptForPackages(packages: List<String>): Long?
+
         @Query("SELECT * FROM self_control_attempt WHERE event_key = :eventKey LIMIT 1")
         suspend fun getByKey(eventKey: String): SelfControlAttempt?
 

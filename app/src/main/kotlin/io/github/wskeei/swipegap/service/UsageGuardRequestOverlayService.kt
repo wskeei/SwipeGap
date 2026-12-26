@@ -1,5 +1,7 @@
 package io.github.wskeei.swipegap.service
 
+import io.github.wskeei.swipegap.widget.WidgetRefreshCoordinator
+import io.github.wskeei.swipegap.widget.RefreshScope
 import io.github.wskeei.swipegap.app
 import io.github.wskeei.swipegap.R
 import android.content.Intent
@@ -124,7 +126,6 @@ import io.github.wskeei.swipegap.data.formatWeekdays
 import io.github.wskeei.swipegap.data.parseWeekdays
 import java.time.Instant
 import java.time.format.DateTimeFormatter
-import io.github.wskeei.swipegap.widget.UsageGuardReviewWidget
 import java.time.ZoneId
 
 internal val USAGE_GUARD_REQUEST_OVERLAY_FLAGS =
@@ -456,7 +457,7 @@ class UsageGuardRequestOverlayService : LifecycleService(), SavedStateRegistryOw
                                                     return@onSuccess
                                                 }
                                                 is SubmitRequestResult.Accepted -> {
-                                                    UsageGuardReviewWidget.refreshAll(applicationContext)
+                                                    WidgetRefreshCoordinator.requestRefresh(RefreshScope.DAILY_RHYTHM, RefreshScope.PAUSE_ANCHOR)
                                                     UsageGuardEngine.onRequestGranted(targetKey, appId)
                                                     stopSelf()
                                                 }

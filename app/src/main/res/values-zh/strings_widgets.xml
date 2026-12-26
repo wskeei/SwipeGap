@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 今日节律 · 守护概览 -->
+    <string name="widget_daily_rhythm_label">今日节律 · 守护概览</string>
+    <string name="widget_daily_rhythm_desc">桌面微缩版首页简报，展示守护状态、克制摘要与今日 24 小时节律条</string>
+    <string name="widget_daily_rhythm_title">今日节律</string>
+    <string name="widget_status_running">守护中</string>
+    <string name="widget_status_paused">匹配已暂停 · 点击恢复</string>
+    <string name="widget_status_repair_a11y">服务已断开 · 点击修复</string>
+    <string name="widget_status_repair_restricted">权限受限 · 点击修复</string>
+    <string name="widget_status_repair_shizuku">Shizuku 断开 · 点击修复</string>
+    <string name="widget_status_repair_overlay">缺少悬浮窗权限 · 修复</string>
+    <string name="widget_rhythm_metric_saved_label">今日已省下</string>
+    <string name="widget_rhythm_metric_ratio_label">今日平均间用比</string>
+    <string name="widget_rhythm_metric_wins_label">今日主动克制</string>
+    <string name="widget_rhythm_metric_focus_label">今日专注时长</string>
+    <string name="widget_rhythm_metric_quiet_label">今日状态</string>
+    <string name="widget_rhythm_metric_quiet_value">安静平稳</string>
+    <string name="widget_rhythm_sub_summary">专注 %1$s · 受管 %2$s</string>
+    <string name="widget_rhythm_sub_ratio">间用比 %1$s · 专注 %2$s</string>
+    <string name="widget_rhythm_sub_wins">主动放弃 %1$d 次 · 拦截 %2$d 次</string>
+    <string name="widget_rhythm_bar_cd">今日 24 小时节律：专注 %1$d 分钟，受管使用 %2$d 分钟，拦截 %3$d 次，主动克制 %4$d 次</string>
+    <string name="widget_rhythm_wins_value">%1$d 次</string>
+
+    <!-- 专注入口 · 实时陪伴 -->
+    <string name="widget_focus_companion_label">专注入口 · 实时陪伴</string>
+    <string name="widget_focus_companion_desc">空闲时一键启动置顶专注预设，专注中自动切换为实时倒计时与锁定状态卡片</string>
+    <string name="widget_focus_idle_title">快速专注</string>
+    <string name="widget_focus_active_tag">专注中</string>
+    <string name="widget_focus_locked_badge">已锁定</string>
+    <string name="widget_focus_end_btn">结束</string>
+    <string name="widget_focus_empty_hint">在专注模式中新建快速启动预设，即可在桌面一键开启</string>
+    <string name="widget_focus_open_app">打开专注模式</string>
+    <string name="widget_focus_config_title">置顶快速专注预设</string>
+    <string name="widget_focus_config_subtitle">最多选择 3 个快速专注预设显示在桌面；不勾选则自动按默认顺序展示。</string>
+    <string name="widget_focus_config_empty">暂无已启用的快速专注预设，请先在专注模式中添加。</string>
+    <string name="widget_focus_config_save">保存小组件</string>
+    <string name="widget_focus_toast_started">已开启专注：%1$s（%2$s）</string>
+    <string name="widget_focus_toast_stopped">已结束本次专注</string>
+    <string name="widget_focus_toast_locked">当前专注已锁定，锁定期间无法提前结束</string>
+    <string name="widget_focus_toast_scheduled">当前为定时专注规则，请在专注模式中查看</string>
+    <string name="widget_focus_toast_no_preset">暂无可用的快速专注预设</string>
+    <string name="widget_focus_cd_active">正在专注 %1$s，剩余 %2$s%3$s</string>
+    <string name="widget_focus_cd_locked_suffix">，已锁定</string>
+
+    <!-- 停顿间隔 · 戒断锚点 -->
+    <string name="widget_pause_anchor_label">停顿间隔 · 戒断锚点</string>
+    <string name="widget_pause_anchor_desc">放在高频分心应用旁作视觉减速带，展示已保持间隔、近 7 日均值对比与今日剩余额度</string>
+    <string name="widget_pause_anchor_unconfigured_title">设置戒断锚点</string>
+    <string name="widget_pause_anchor_unconfigured_hint">点击绑定一个应用或应用组</string>
+    <string name="widget_pause_anchor_elapsed_prefix">已保持</string>
+    <string name="widget_pause_anchor_no_activity">暂无使用记录</string>
+    <string name="widget_pause_anchor_cmp_above">高于近 7 日均值</string>
+    <string name="widget_pause_anchor_cmp_near">接近近 7 日均值</string>
+    <string name="widget_pause_anchor_cmp_below">低于近 7 日均值</string>
+    <string name="widget_pause_anchor_cmp_none">正在积累 7 日基线</string>
+    <string name="widget_pause_anchor_avg_short">7日均值 %1$s</string>
+    <string name="widget_pause_anchor_quota_requests">今日剩 %1$d/%2$d 次</string>
+    <string name="widget_pause_anchor_quota_minutes">今日剩 %1$d/%2$d 分钟</string>
+    <string name="widget_pause_anchor_quota_both">剩 %1$d 次 · %2$d 分钟</string>
+    <string name="widget_pause_anchor_quota_exhausted">今日额度已用完</string>
+    <string name="widget_pause_anchor_quota_none">未设置每日额度</string>
+    <string name="widget_pause_anchor_group_badge">%1$d 个应用</string>
+    <string name="widget_pause_anchor_config_title">选择戒断锚点</string>
+    <string name="widget_pause_anchor_config_subtitle">绑定 1 个高频分心应用或应用组，可放在该应用旁作为桌面视觉减速带。</string>
+    <string name="widget_pause_anchor_config_empty">暂未找到受管应用或应用组，请先在使用申请或应用拦截中配置。</string>
+    <string name="widget_pause_anchor_config_group_tag">应用组 · %1$d 个应用</string>
+    <string name="widget_pause_anchor_config_app_tag">单个应用</string>
+    <string name="widget_pause_anchor_cd">%1$s：%2$s，%3$s，%4$s</string>
+
+    <!-- 夜间收心 · 睡眠守护 -->
+    <string name="widget_sleep_guard_label">夜间收心 · 睡眠守护</string>
+    <string name="widget_sleep_guard_desc">白天安静展示昨晚作息或入睡倒计时，睡前窗口切换为夜空卡片一键进入睡眠模式</string>
+    <string name="widget_sleep_day_title">睡眠节律</string>
+    <string name="widget_sleep_night_title">夜间收心</string>
+    <string name="widget_sleep_active_title">睡眠守护中</string>
+    <string name="widget_sleep_last_night">昨晚 %1$s</string>
+    <string name="widget_sleep_no_record">今晚早点休息</string>
+    <string name="widget_sleep_bedtime_in">距入睡 %1$s</string>
+    <string name="widget_sleep_target_at">目标 %1$s</string>
+    <string name="widget_sleep_set_schedule">前往设置睡眠时间</string>
+    <string name="widget_sleep_enter_btn">进入睡眠模式</string>
+    <string name="widget_sleep_until_label">至 %1$s 自动结束</string>
+    <string name="widget_sleep_locked_note">只进不出 · 无提前退出</string>
+    <string name="widget_sleep_cd_sleeping">睡眠守护进行中，将于 %1$s 自动结束</string>
+    <string name="widget_sleep_cd_reminder">已进入睡前提醒窗口，点击进入睡眠模式，将于 %1$s 自动结束</string>
+    <string name="widget_sleep_cd_daytime">睡眠概览：%1$s，%2$s</string>
+
+    <!-- 系统下拉快捷磁贴 -->
+    <string name="tile_quick_focus_label">快速专注</string>
+    <string name="tile_quick_focus_subtitle_idle">点击立即专注</string>
+    <string name="tile_quick_focus_subtitle_remaining">剩余 %1$d 分钟</string>
+    <string name="tile_quick_focus_subtitle_locked">剩 %1$d 分钟 · 已锁定</string>
+    <string name="tile_sleep_mode_label">睡眠模式</string>
+    <string name="tile_sleep_mode_subtitle_idle">晚间收心</string>
+    <string name="tile_sleep_mode_subtitle_active">至 %1$s</string>
+    <string name="tile_sleep_mode_toast_active">睡眠模式守护中（至 %1$s），期间不支持提前退出</string>
+
+    <!-- 紧凑时长格式 -->
+    <string name="widget_dur_hm">%1$d小时%2$d分</string>
+    <string name="widget_dur_h">%1$d小时</string>
+    <string name="widget_dur_m">%1$d分钟</string>
+    <string name="widget_dur_lt_m">不足1分钟</string>
+    <string name="digital_garden_widget_cd">%1$s 的数字花园</string>
+</resources>

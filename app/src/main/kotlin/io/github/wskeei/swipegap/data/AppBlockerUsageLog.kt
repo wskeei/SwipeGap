@@ -35,6 +35,9 @@ data class WindowUsageTotal(
 
 @Dao
 interface AppBlockerUsageLogDao {
+    @Query("SELECT MAX(ended_at) FROM app_blocker_usage_log WHERE package_name IN (:packages)")
+    suspend fun latestEndForPackages(packages: List<String>): Long?
+
     @Insert
     suspend fun insert(log: AppBlockerUsageLog): Long
 

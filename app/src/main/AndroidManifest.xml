@@ -378,26 +378,84 @@
             </intent-filter>
         </service>
 
+        <service
+            android:name=".service.QuickFocusTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_focus"
+            android:label="@string/tile_quick_focus_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="true" />
+            <meta-data
+                android:name="QS_TILE_URI"
+                android:value="swipegap://page/focus" />
+
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <service
+            android:name=".service.SleepModeTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_sleep"
+            android:label="@string/tile_sleep_mode_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <meta-data
+                android:name="QS_TILE_URI"
+                android:value="swipegap://page/sleep" />
+
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <receiver
-            android:name=".widget.FocusQuickStartWidget"
-            android:exported="true">
+            android:name=".widget.DailyRhythmWidget"
+            android:exported="false"
+            android:label="@string/widget_daily_rhythm_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/focus_quick_start_widget_info" />
+                android:resource="@xml/daily_rhythm_widget_info" />
         </receiver>
 
         <receiver
-            android:name=".widget.UsageGuardReviewWidget"
-            android:exported="true">
+            android:name=".widget.FocusCompanionWidget"
+            android:exported="false"
+            android:label="@string/widget_focus_companion_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/usage_guard_review_widget_info" />
+                android:resource="@xml/focus_companion_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.PauseAnchorWidget"
+            android:exported="false"
+            android:label="@string/widget_pause_anchor_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/pause_anchor_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.SleepGuardWidget"
+            android:exported="false"
+            android:label="@string/widget_sleep_guard_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/sleep_guard_widget_info" />
         </receiver>
 
         <receiver
@@ -413,17 +471,22 @@
         </receiver>
 
         <activity
-            android:name=".widget.FocusWidgetConfigActivity"
-            android:exported="true">
+            android:name=".widget.FocusCompanionWidgetConfigActivity"
+            android:exported="true"
+            android:label="@string/widget_focus_config_title">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
             </intent-filter>
         </activity>
 
-        <service
-            android:name=".widget.FocusWidgetService"
-            android:exported="false"
-            android:permission="android.permission.BIND_REMOTEVIEWS" />
+        <activity
+            android:name=".widget.PauseAnchorWidgetConfigActivity"
+            android:exported="true"
+            android:label="@string/widget_pause_anchor_config_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
 
     </application>
 

@@ -219,9 +219,18 @@ class MainViewModel : BaseViewModel(), OnSimpleLife by DefaultSimpleLifeImpl() {
         lastClickTabTime = t
     }
 
+    val pendingSleepModeConfirmFlow = MutableStateFlow(false)
+    val pendingAnalyticsTodayFlow = MutableStateFlow(false)
+
     /** Resolve both historical subscription and self-control links to the same home destination. */
     fun openPauseTab() = runMainPost {
         tabFlow.value = BottomNavItem.SubsManage.key
+        while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+    }
+
+    fun openAnalyticsTodayTab() = runMainPost {
+        pendingAnalyticsTodayFlow.value = true
+        tabFlow.value = BottomNavItem.Analytics.key
         while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
     }
 
@@ -248,7 +257,23 @@ class MainViewModel : BaseViewModel(), OnSimpleLife by DefaultSimpleLifeImpl() {
                 "/2" -> navigatePage(SnapshotPageRoute)
                 "/3" -> navigatePage(AppOpsAllowRoute)
                 "/4" -> openPauseTab()
-                "/sleep" -> navigatePage(io.github.wskeei.swipegap.ui.home.SleepEstimateRoute)
+                "/analytics" -> {
+                    if (uri.getQueryParameter("range") == "today") {
+                        openAnalyticsTodayTab()
+                    } else {
+                        runMainPost {
+                            tabFlow.value = BottomNavItem.Analytics.key
+                            while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+                        }
+                    }
+                }
+                "/focus" -> navigatePage(io.github.wskeei.swipegap.ui.FocusModeRoute)
+                "/sleep" -> {
+                    if (uri.getQueryParameter("confirm") == "1") {
+                        pendingSleepModeConfirmFlow.value = true
+                    }
+                    navigatePage(io.github.wskeei.swipegap.ui.home.SleepEstimateRoute)
+                }
                 "/garden" -> if (storeFlow.value.enableDigitalGarden) {
                     navigatePage(io.github.wskeei.swipegap.ui.home.DigitalGardenRoute)
                 }

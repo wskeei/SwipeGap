@@ -6,6 +6,8 @@ These notes describe SwipeGap's implementation and permissions, not a guarantee 
 
 Optional decision recording is off by default. The last 256 rows stay in memory until discarded, exported or the process exits. Rows contain local minute, relative times, remaining sleep and grant durations, flags such as call exceptions and lock state, and verdicts. They omit package and screen names, URLs, patterns, node text and reasons. Your chosen file provider may sync exported files. Timing can reveal routines, so review before sharing.
 
+Home screen widgets and Quick Settings tiles may display aggregate activity, focus/sleep status, and the names of user-selected apps, app groups or focus rules. Anyone who can see the screen may see these details. Widget configuration (selected rule, app or group identifiers) is stored locally and not sent to network services. Widgets do not display request reasons, raw URLs, selectors or accessibility node text. Turning off Digital Garden hides live wallpaper artwork; wallpapers explicitly set as static images are managed by Android.
+
 ## What stays on your device
 
 SwipeGap may process the installed-app list and foreground app, accessibility events and nodes, snapshots and subscription rule matches; app and URL blocking settings, focus sessions and automatic recovery settings; usage requests (app, reason, tag, duration, start and end), reviews, logs, crash information and debug exports.

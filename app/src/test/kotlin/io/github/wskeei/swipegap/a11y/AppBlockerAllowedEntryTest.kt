@@ -156,6 +156,8 @@ class AppBlockerAllowedEntryTest {
     private class AttemptDao : SelfControlAttempt.SelfControlAttemptDao {
         private val anchors = mutableMapOf<String, SelfControlAttempt>()
         val events = mutableListOf<SelfControlAttemptEvent>()
+        override suspend fun latestAttemptForPackages(packages: List<String>) =
+            events.filter { it.subjectId in packages }.maxOfOrNull { it.occurredAt }
 
         override suspend fun getByKey(eventKey: String) = anchors[eventKey]
         override suspend fun insert(attempt: SelfControlAttempt) {

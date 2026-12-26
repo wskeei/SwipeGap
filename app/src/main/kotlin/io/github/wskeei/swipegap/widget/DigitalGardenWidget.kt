@@ -78,7 +78,8 @@ private suspend fun updateDigitalGardenWidgets(
     val zone = ZoneId.systemDefault()
     val nowZdt = ZonedDateTime.now(zone)
     val currentMonth = YearMonth.from(nowZdt)
-    val enabled = storeFlow.value.enableDigitalGarden
+    val store = storeFlow.value
+    val enabled = store.enableDigitalGarden
     val monthStart = currentMonth.atDay(1).toString()
     val nextMonthStart = currentMonth.plusMonths(1).atDay(1).toString()
     val yearStart = "${currentMonth.year}-01-01"
@@ -103,6 +104,15 @@ private suspend fun updateDigitalGardenWidgets(
         atmosphereOverride = liveAtmosphere,
     )
     val monthText = currentMonth.format(DateTimeFormatter.ofPattern("yyyy · MM", Locale.getDefault()))
+    val palette = WidgetVisualTheme.resolve(
+        context = context,
+        enableDarkTheme = store.enableDarkTheme,
+        enableDynamicColor = store.enableDynamicColor,
+        reduceTransparency = store.reduceTransparency,
+    )
+    val badgeBgColor = if (palette.reduceTransparency) 0xFF0E1618.toInt() else 0xB30B1416.toInt()
+    val borderColor = if (palette.reduceTransparency) 0xFF607478.toInt() else 0x45FFFFFF
+    val cdText = context.getString(R.string.digital_garden_widget_cd, monthText)
     val bitmap = DigitalGardenRenderer.renderMonthBitmap(scene, widthPx = 720, heightPx = 400)
     try {
         // If disabled while drawing, queue another blank update rather than disclose stale artwork.
@@ -114,6 +124,10 @@ private suspend fun updateDigitalGardenWidgets(
             val views = RemoteViews(context.packageName, R.layout.widget_digital_garden)
             views.setImageViewBitmap(R.id.digital_garden_widget_canvas, bitmap)
             views.setTextViewText(R.id.digital_garden_widget_month, monthText)
+            views.setContentDescription(R.id.digital_garden_widget_root, cdText)
+            views.setContentDescription(R.id.digital_garden_widget_canvas, cdText)
+            WidgetVisualTheme.applyTintedDrawable(views, R.id.digital_garden_widget_border, borderColor)
+            WidgetVisualTheme.applyTintedDrawable(views, R.id.digital_garden_widget_badge_bg, badgeBgColor)
             views.setOnClickPendingIntent(
                 R.id.digital_garden_widget_root,
                 PendingIntent.getActivity(
