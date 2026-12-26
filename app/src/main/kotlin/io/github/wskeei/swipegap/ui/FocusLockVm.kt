@@ -1,6 +1,8 @@
 package io.github.wskeei.swipegap.ui
 
 import io.github.wskeei.swipegap.R
+import io.github.wskeei.swipegap.data.RuleLifecycleEvent
+import io.github.wskeei.swipegap.data.RuleLifecycleRepository
 import io.github.wskeei.swipegap.data.RuleUsageRequestConfig
 import io.github.wskeei.swipegap.util.UsageGuardPolicy
 import io.github.wskeei.swipegap.util.UsageGuardLockPolicy
@@ -26,6 +28,7 @@ import io.github.wskeei.swipegap.util.AutoReenablePolicy
 import io.github.wskeei.swipegap.util.FocusLockUtils
 import io.github.wskeei.swipegap.util.launchTry
 import io.github.wskeei.swipegap.util.ruleSummaryFlow
+import io.github.wskeei.swipegap.util.appInfoMapFlow
 import io.github.wskeei.swipegap.util.toast
 import kotlinx.coroutines.flow.update
 
@@ -273,7 +276,22 @@ class FocusLockVm : BaseViewModel() {
                 val allowed = canSaveRequest(
                     current, next, globalEnd, constraints, now, storeFlow.value.usageGuardDefaultGrantMode,
                 )
-                if (allowed) dao.upsertByKey(next)
+                if (allowed) {
+                    dao.upsertByKey(next)
+                    if (current.enabled != next.enabled) {
+                        val ruleKey = UsageGuardPolicy.ruleTargetKey(subsId, id.takeIf { it.isNotEmpty() }, key)
+                        val label = appInfoMapFlow.value[id]?.name?.takeIf { it.isNotBlank() }
+                            ?: id.ifBlank { "Rule #$key" }
+                        RuleLifecycleRepository.record(
+                            ruleKey = ruleKey,
+                            ruleKind = RuleLifecycleEvent.KIND_USAGE_GUARD_RULE,
+                            ruleLabel = label,
+                            targetId = id,
+                            action = if (next.enabled) RuleLifecycleEvent.ACTION_ENABLED else RuleLifecycleEvent.ACTION_DISABLED,
+                            occurredAt = now,
+                        )
+                    }
+                }
                 !allowed
             }
         }
@@ -308,6 +326,17 @@ class FocusLockVm : BaseViewModel() {
             message = message
         )
         DbSet.interceptConfigDao.insert(config)
+        if (currentEnabled != enabled) {
+            val label = appInfoMapFlow.value[normalizedAppId]?.name?.takeIf { it.isNotBlank() }
+                ?: normalizedAppId.ifBlank { "Rule #$groupKey" }
+            RuleLifecycleRepository.record(
+                ruleKey = RuleLifecycleEvent.selectorInterceptKey(subsId, normalizedAppId, groupKey),
+                ruleKind = RuleLifecycleEvent.KIND_SELECTOR_INTERCEPT,
+                ruleLabel = label,
+                targetId = normalizedAppId,
+                action = if (enabled) RuleLifecycleEvent.ACTION_ENABLED else RuleLifecycleEvent.ACTION_DISABLED,
+            )
+        }
     }
 
     fun batchUpdateInterceptConfig(subsId: Long, appId: String?, enabled: Boolean, cooldown: Int, message: String) = viewModelScope.launch(Dispatchers.IO) {

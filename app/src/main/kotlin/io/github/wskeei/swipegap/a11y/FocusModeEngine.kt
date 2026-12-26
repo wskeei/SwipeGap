@@ -21,6 +21,8 @@ import io.github.wskeei.swipegap.app
 import io.github.wskeei.swipegap.appScope
 import io.github.wskeei.swipegap.data.FocusRule
 import io.github.wskeei.swipegap.data.FocusSession
+import io.github.wskeei.swipegap.data.FocusSessionLog
+import io.github.wskeei.swipegap.data.FocusSessionLogRepository
 import io.github.wskeei.swipegap.data.SelfControlAttempt
 import io.github.wskeei.swipegap.data.PositiveReinforcementEvent
 import io.github.wskeei.swipegap.db.DbSet
@@ -84,13 +86,48 @@ object FocusModeEngine {
                 previous = focus
                 val wasActive = prior?.active == true
                 if (!wasActive && !focus.active) return@collect
+                val previousScheduledRule = prior?.rule?.takeIf { prior.session?.isActive != true }
+                if (previousScheduledRule != null &&
+                    (!focus.active || focus.session?.isActive == true || focus.rule?.id != previousScheduledRule.id)
+                ) {
+                    val endedAt = System.currentTimeMillis()
+                    withContext(Dispatchers.IO) {
+                        runCatching {
+                            FocusSessionLogRepository.closeActiveScheduledSession(
+                                ruleId = previousScheduledRule.id,
+                                endedAt = endedAt,
+                                endReason = FocusSessionLog.END_RULE_ENDED,
+                            )
+                        }
+                    }
+                }
+                val scheduledRule = focus.rule?.takeIf { focus.session?.isActive != true }
+                if (scheduledRule != null && scheduledRule.id != previousScheduledRule?.id) {
+                    val startedAt = System.currentTimeMillis()
+                    val zone = java.time.ZoneId.systemDefault()
+                    val now = java.time.Instant.ofEpochMilli(startedAt).atZone(zone).toLocalDateTime()
+                    val plannedEnd = io.github.wskeei.swipegap.ui.home.HomeFocusSummaryPolicy
+                        .summarize(focus, now, startedAt, zone)?.endEpochMs ?: startedAt
+                    withContext(Dispatchers.IO) {
+                        runCatching {
+                            FocusSessionLogRepository.recordSessionStarted(
+                                ruleId = scheduledRule.id,
+                                sessionLabel = scheduledRule.name.ifBlank { app.getString(R.string.i18n_overlay_focus_mode) },
+                                isManual = false,
+                                startedAt = startedAt,
+                                plannedEndAt = plannedEnd,
+                            )
+                        }
+                    }
+                }
                 scheduledEntry(prior, focus)?.let { rule ->
+                    val plannedDurationMs = PositiveReinforcementPolicy.scheduledWindowDurationMs(
+                        rule.startTime, rule.endTime,
+                    )
                     dispatchEntry(
                         targetKey = "focus_rule:${rule.id}",
                         name = rule.name,
-                        plannedDurationMs = PositiveReinforcementPolicy.scheduledWindowDurationMs(
-                            rule.startTime, rule.endTime,
-                        ),
+                        plannedDurationMs = plannedDurationMs,
                     )
                 }
                 if (wasActive) {
@@ -112,6 +149,12 @@ object FocusModeEngine {
                         session.startTime, session.endTime, System.currentTimeMillis(),
                     )
                     if (expired > 0) {
+                        runCatching {
+                            FocusSessionLogRepository.closeActiveManualSession(
+                                endedAt = session.endTime,
+                                endReason = FocusSessionLog.END_COMPLETED,
+                            )
+                        }
                         focusEndNotif.notifySelf()
                         val duration = (session.endTime - session.startTime).coerceAtLeast(0L)
                         PositiveReinforcementDispatcher.dispatch(
@@ -259,6 +302,15 @@ object FocusModeEngine {
         )
 
         DbSet.focusSessionDao.insert(session)
+        runCatching {
+            FocusSessionLogRepository.recordSessionStarted(
+                ruleId = null,
+                sessionLabel = sessionName.ifBlank { app.getString(R.string.i18n_overlay_focus_mode) },
+                isManual = true,
+                startedAt = now,
+                plannedEndAt = endTime,
+            )
+        }
         LogUtils.d("Manual focus session started: ${durationMinutes}min, whitelist: ${whitelistApps.size} apps")
 
         // Room may not have emitted the new session yet. Use the values just persisted.
@@ -291,6 +343,12 @@ object FocusModeEngine {
         val session = activeSessionFlow.value
         if (session?.isManual == true && !session.isCurrentlyLocked) {
             DbSet.focusSessionDao.deactivate()
+            runCatching {
+                FocusSessionLogRepository.closeActiveManualSession(
+                    endedAt = System.currentTimeMillis(),
+                    endReason = FocusSessionLog.END_MANUAL_STOP,
+                )
+            }
             LogUtils.d("Manual focus session stopped")
         }
     }

@@ -10,9 +10,25 @@ All notable SwipeGap changes are documented here. The format follows
 
 - 将正向激励悬浮窗与设置预览升级为全屏沉浸式庆祝舞台：采用全屏主题氛围背景（支持 Android 12+ 跨窗口模糊、柔和光束、双层全屏扩散光环与睡眠星海夜空）、多波次全屏礼花与立体翻转卷曲彩带（中心爆发、左右礼炮交叉发射、二次高空礼花与顶部持续彩带飘落，并区分为前景/背景景深层），并同步精细调校多段触觉震动编排以匹配礼炮与彩带节奏；轻触屏幕任意位置即可立即收起。
 
+- 重构「分析」页，围绕四个核心自我复盘问题提供接近 Apple Health / Oura 的阅读与交互体验：
+  - **我的注意力何时最易被打断**：新增 24 小时注意力节律图与每日垂直行为时间轴，支持近 7 日逐日切换，串联展示起床/入睡估算、专注块、受管使用块、拦截聚集和主动退出/放弃，并标注当日最易被打断的 2 小时窗口。
+  - **反复打开应用的习惯**：自动识别结束使用后 3 分钟内再次申请同一应用及拦截后短时反复尝试，展示高发时段分布、与上期对比、高频应用与最长连续循环。
+  - **哪些规则对我有帮助**：每条规则支持点击进入独立的「规则复盘」页（`RuleReviewPage`），呈现被触发次数、主动放弃申请及放弃率、提前结束次数与省下时长、启用前后重新申请间隔变化（仅展示客观观察差异，不将相关性当作因果关系）以及临时关闭/自动重开频次。
+  - **每周个人报告**：新增「每周报告」阅读页（`WeeklyReportPage`），支持按周翻阅、七日行为节律图、核心指标周对比与迷你趋势线、关键线索和可筛选的原始记录浏览器；明确不设没有可靠依据的综合自律评分。
+- 补齐底层数据采集与本地持久化（Room 数据库无损升级至 v39，新增 `focus_session_log` 专注会话历史表和 `rule_lifecycle_event` 规则启用/临时关闭/自动重开记录表），并兼容旧版本历史数据回溯。
+- 修复跨日提前结束统计、夏令时小时桶错位、重复时段和专注规则历史误归属；保留无法归属的总体统计。
+
 ### English
 
 - Upgraded the positive reinforcement overlay and Settings preview into a full-screen celebration stage with themed atmospheric backdrops (Android 12+ cross-window blur support, subtle sunburst rays, dual full-screen shockwave halos, and serene full-screen sleep starlight), multi-wave full-screen confetti and 3D-tumbling curling ribbons (hero center burst, twin crossing side cannons, secondary airbursts, and sustained top ribbon rain across background and foreground depth layers), plus phase-locked multi-act haptic choreography; tap anywhere to dismiss immediately.
+
+- Reinvented the Analytics page around four core self-understanding questions with an Apple Health / Oura inspired reading experience:
+  - **When is my attention interrupted?**: Added a 24-hour attention rhythm chart and daily chronological behavior timeline with 7-day day-by-day scrubbing, uniting sleep/wake estimates, focus blocks, managed usage sessions, clustered interceptions, voluntary resists/early exits, and the most vulnerable 2-hour window.
+  - **Repeated app-reopening habits**: Detects rapid re-requests within 3 minutes of finishing the same app and rapid post-interception retries, showing time-of-day concentration, period-over-period delta, top loop apps, and longest consecutive chains.
+  - **Which rules are helping me?**: Every rule now opens its own dedicated Rule Review page (`RuleReviewPage`) with triggers, abandoned requests, early exits & saved time, observed before-vs-after re-request interval comparisons (explicitly factual, never asserting causation), and temporary disable / auto-reenable counts.
+  - **Personal Weekly Report**: Added a Weekly Report reader (`WeeklyReportPage`) with week-by-week navigation, a 7-day behavior rhythm chart, week-over-week trend cards with sparklines, context highlights, and a filterable raw event explorer — intentionally omitting any composite self-discipline score.
+- Strengthened local behavioral data capture with non-destructive Room DB v39 migration adding `focus_session_log` (manual and scheduled focus session history) and `rule_lifecycle_event` (rule enable, temporary disable, and auto-reenable audit trail), with seamless pre-v39 history fallback.
+- Corrected cross-day early-exit counts, daylight-saving hour buckets, duplicate timeline intervals and focus-rule attribution; unattributed history remains in overall analytics.
 
 ## [4.2.2] - 2026-12-26
 

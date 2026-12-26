@@ -75,12 +75,13 @@ class RoomSchema33Test(unittest.TestCase):
 
     def test_schema_33_has_a_non_destructive_upgrade_path(self):
         source = APP_DB.read_text(encoding="utf-8")
-        self.assertIn("version = 38", source)
+        self.assertIn("version = 39", source)
         self.assertIn("val MIGRATION_32_33", source)
         self.assertIn("Migration(32, 33)", source)
         self.assertIn("val MIGRATION_33_34 = object : Migration(33, 34)", source)
         self.assertIn("val MIGRATION_34_35 = object : Migration(34, 35)", source)
-        self.assertIn(".addMigrations(MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38)", source)
+        self.assertIn("val MIGRATION_38_39 = object : Migration(38, 39)", source)
+        self.assertIn(".addMigrations(MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39)", source)
         self.assertNotIn("fallbackToDestructiveMigration", source)
         self.assertIn("last_usage_ended_at INTEGER DEFAULT NULL", source)
         self.assertIn("request_gap_ms INTEGER DEFAULT NULL", source)
@@ -123,7 +124,7 @@ class RoomSchema33Test(unittest.TestCase):
     def queries(name):
         source = (APP_DB.parent.parent / "data" / name).read_text(encoding="utf-8")
         return {method: sql for sql, method in re.findall(
-            r'@Query\("(.*?)"\)\s+(?:suspend )?fun (\w+)', source.replace('"""', '"'), re.S
+            r'@Query\(\s*"(.*?)"\s*\)\s+(?:suspend )?fun (\w+)', source.replace('"""', '"'), re.S
         )}
 
     def test_positive_reinforcement_queries_and_retention(self):
@@ -180,6 +181,28 @@ class RoomSchema33Test(unittest.TestCase):
             self.assertEqual(1, db.execute(overrides["deleteByTarget"], key).rowcount)
             self.assertEqual((20000,), db.execute(usage["countAll"]).fetchone())
 
+    def test_focus_session_and_rule_lifecycle_history_queries(self):
+        focus = self.queries("FocusSessionLog.kt")
+        rules = self.queries("RuleLifecycleEvent.kt")
+        with closing(sqlite3.connect(":memory:")) as db:
+            for table in ("focus_session_log", "rule_lifecycle_event"):
+                entity = self.table(self.load(39), table)
+                for item in [entity, *entity["indices"]]:
+                    db.execute(item["createSql"].replace("${TABLE_NAME}", table))
+            # Completed history, active overlap, and boundary-only rows.
+            db.executemany("INSERT INTO focus_session_log VALUES (NULL, 1, 'Focus', 0, ?, ?, ?, ?)",
+                           [(1, 10, 10, 3), (9, 20, 0, 0), (20, 30, 0, 0), (2, 9, 9, 3)])
+            self.assertEqual([2], [row[0] for row in db.execute(
+                focus["queryOverlappingRange"], {"startAt": 10, "endAt": 20})])
+            self.assertEqual(1, db.execute(
+                focus["closeActiveByRuleId"], {"ruleId": 1, "endedAt": 15, "endReason": 3}).rowcount)
+            self.assertEqual((15, 3), db.execute(
+                "SELECT ended_at, end_reason FROM focus_session_log WHERE id=2").fetchone())
+            db.executemany("INSERT INTO rule_lifecycle_event VALUES (NULL, 'focus_rule:1', 8, 'Focus', '1', ?, ?)",
+                           [(1, 9), (2, 10), (3, 19), (2, 20)])
+            self.assertEqual([2, 3], [row[0] for row in db.execute(
+                rules["queryByOccurredAtRange"], {"startAt": 10, "endAt": 20})])
+
     def test_upgrade_matches_fresh_database_and_preserves_records(self):
         def create(db, version):
             for table in self.load(version)["database"]["entities"]:
@@ -208,7 +231,7 @@ class RoomSchema33Test(unittest.TestCase):
                 old.execute(f"INSERT INTO {table} VALUES ({','.join('?' for _ in values)})", values)
             source = APP_DB.read_text(encoding="utf-8")
             old.execute("INSERT INTO self_control_attempt VALUES ('app_blocker:example', 1, 123)")
-            for version in range(32, 38):
+            for version in range(32, 39):
                 migration = source.split(f"val MIGRATION_{version}_{version + 1} =")[1].split("\n}")[0]
                 for statement in re.findall(r'db.execSQL\("(.+?)"\)', migration):
                     old.execute(statement)
