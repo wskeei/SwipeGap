@@ -55,6 +55,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.wskeei.swipegap.R
+import io.github.wskeei.swipegap.store.storeFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import io.github.wskeei.swipegap.ui.ActionLogRoute
 import io.github.wskeei.swipegap.ui.AppBlockerRoute
 import io.github.wskeei.swipegap.ui.ReviewMetric
@@ -106,6 +109,9 @@ fun useAnalyticsPage(): ScaffoldExt {
     val state by vm.dashboardSnapshotFlow.collectAsState()
     val appBlockerAnalyticsState by vm.appBlockerAnalyticsFlow.collectAsState()
     val positiveSummary by vm.positiveReinforcementSummaryFlow.collectAsState()
+    val digitalGardenEnabled by remember {
+        storeFlow.map { it.enableDigitalGarden }.distinctUntilChanged()
+    }.collectAsState(initial = storeFlow.value.enableDigitalGarden)
     val insightsState by vm.analyticsInsightsFlow.collectAsState()
     val readySnapshot = (state.forRange(selectedRange) as? DashboardState.Ready)?.snapshot
 
@@ -541,6 +547,15 @@ fun useAnalyticsPage(): ScaffoldExt {
                 PositiveReinforcementAnalyticsCard(
                     summary = positiveSummary,
                 )
+
+                if (digitalGardenEnabled) {
+                    CompactEntryCard(
+                        icon = PerfIcon.Eco,
+                        title = homeResources.getString(R.string.digital_garden_title),
+                        subtitle = homeResources.getString(R.string.digital_garden_entry_subtitle),
+                        onClick = { mainVm.navigatePage(DigitalGardenRoute) },
+                    )
+                }
 
                 // Compact single-row Sleep Estimates entry (always accessible)
                 CompactEntryCard(

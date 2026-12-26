@@ -279,6 +279,7 @@ fun PositiveReinforcementFullScreenStage(
     isWindowBlurActive: Boolean = false,
     tapBackdropToDismiss: Boolean = true,
     showDismissHint: Boolean = true,
+    showGardenHint: Boolean = false,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     bottomOverlayContent: (@Composable BoxScope.() -> Unit)? = null,
@@ -702,6 +703,21 @@ fun PositiveReinforcementFullScreenStage(
                                             .background(colors.accent.copy(alpha = 0.76f)),
                                     )
                                 }
+                            }
+
+                            if (showGardenHint && io.github.wskeei.swipegap.util.DigitalGardenEngine.isGardenEvent(snapshot.eventType)) {
+                                val hint = when (io.github.wskeei.swipegap.util.DigitalGardenEngine.resolveGrowthWhisper(snapshot.eventType)) {
+                                    io.github.wskeei.swipegap.util.DigitalGardenEngine.GardenGrowthWhisper.STEM_GROWN -> R.string.digital_garden_whisper_stem
+                                    io.github.wskeei.swipegap.util.DigitalGardenEngine.GardenGrowthWhisper.BLOOM_OPENED -> R.string.digital_garden_whisper_bloom
+                                    io.github.wskeei.swipegap.util.DigitalGardenEngine.GardenGrowthWhisper.NIGHT_VEIL -> R.string.digital_garden_whisper_night
+                                    io.github.wskeei.swipegap.util.DigitalGardenEngine.GardenGrowthWhisper.DEW_SETTLED -> R.string.digital_garden_whisper_dew
+                                }
+                                Text(
+                                    text = resources.getString(hint),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.cardSubtext.copy(alpha = 0.85f),
+                                    textAlign = TextAlign.Center,
+                                )
                             }
 
                             if (showDismissHint) {

@@ -8,6 +8,8 @@ All notable SwipeGap changes are documented here. The format follows
 
 ### 中文
 
+- 新增可关闭的「数字花园」月度画作、年度画卷和桌面小组件；依据已完成的专注、提前退出、主动放弃申请及进入睡眠模式的本机记录生成，可按日查看并自行导出 PNG。
+
 - 将正向激励悬浮窗与设置预览升级为全屏沉浸式庆祝舞台：采用全屏主题氛围背景（支持 Android 12+ 跨窗口模糊、柔和光束、双层全屏扩散光环与睡眠星海夜空）、多波次全屏礼花与立体翻转卷曲彩带（中心爆发、左右礼炮交叉发射、二次高空礼花与顶部持续彩带飘落，并区分为前景/背景景深层），并同步精细调校多段触觉震动编排以匹配礼炮与彩带节奏；轻触屏幕任意位置即可立即收起。
 
 - 重构「分析」页，围绕四个核心自我复盘问题提供接近 Apple Health / Oura 的阅读与交互体验：
@@ -19,6 +21,8 @@ All notable SwipeGap changes are documented here. The format follows
 - 修复跨日提前结束统计、夏令时小时桶错位、重复时段和专注规则历史误归属；保留无法归属的总体统计。
 
 ### English
+
+- Added an optional Digital Garden with monthly artwork, annual scrolls and a home-screen widget. Drawn from local completed focus, early exits, resisted requests and Sleep Mode entries, with daily details and user-initiated PNG export.
 
 - Upgraded the positive reinforcement overlay and Settings preview into a full-screen celebration stage with themed atmospheric backdrops (Android 12+ cross-window blur support, subtle sunburst rays, dual full-screen shockwave halos, and serene full-screen sleep starlight), multi-wave full-screen confetti and 3D-tumbling curling ribbons (hero center burst, twin crossing side cannons, secondary airbursts, and sustained top ribbon rain across background and foreground depth layers), plus phase-locked multi-act haptic choreography; tap anywhere to dismiss immediately.
 

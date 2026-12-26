@@ -77,6 +77,9 @@ interface PositiveReinforcementDao {
     )
     fun queryByOccurredAtRange(startAt: Long, endAt: Long): Flow<List<PositiveReinforcementEvent>>
 
+    @Query("SELECT * FROM positive_reinforcement_event WHERE local_date >= :fromDate AND local_date < :untilDate ORDER BY occurred_at, id")
+    suspend fun queryDateRange(fromDate: String, untilDate: String): List<PositiveReinforcementEvent>
+
     @Query("DELETE FROM positive_reinforcement_event WHERE occurred_at < :cutoffEpochMs")
     suspend fun deleteOlderThan(cutoffEpochMs: Long): Int
 

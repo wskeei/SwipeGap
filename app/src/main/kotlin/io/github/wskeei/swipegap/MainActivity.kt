@@ -154,6 +154,8 @@ import io.github.wskeei.swipegap.ui.home.HomePage
 import io.github.wskeei.swipegap.ui.home.HomeRoute
 import io.github.wskeei.swipegap.ui.home.AppBlockerAnalyticsPage
 import io.github.wskeei.swipegap.ui.home.AppBlockerAnalyticsRoute
+import io.github.wskeei.swipegap.ui.home.DigitalGardenPage
+import io.github.wskeei.swipegap.ui.home.DigitalGardenRoute
 import io.github.wskeei.swipegap.ui.home.RuleReviewPage
 import io.github.wskeei.swipegap.ui.home.RuleReviewRoute
 import io.github.wskeei.swipegap.ui.home.SleepEstimatePage
@@ -342,6 +344,7 @@ class MainActivity : ComponentActivity() {
                             entry<UsageGuardRoute> { UsageGuardPage() }
                             entry<UsageGuardReviewRoute> { UsageGuardReviewPage(it) }
                             entry<SleepEstimateRoute> { SleepEstimatePage() }
+                            entry<DigitalGardenRoute> { DigitalGardenPage() }
                             entry<AppInstallMonitorRoute> { AppInstallMonitorPage() }
                         },
                         transitionSpec = {
