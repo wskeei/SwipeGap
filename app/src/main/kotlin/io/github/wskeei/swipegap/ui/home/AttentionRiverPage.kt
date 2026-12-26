@@ -629,8 +629,9 @@ private fun AttentionRiverCanvas(
             .pointerInput(snapshot) {
                 detectTransformGestures { centroid, pan, zoom, _ ->
                     val h = size.height.coerceAtLeast(1).toFloat()
-                    val focalFrac = (centroid.y / h).coerceIn(0f, 1f)
-                    val panFrac = pan.y / h
+                    val padding = 16.dp.toPx()
+                    val focalFrac = AttentionRiverPolicy.plotFraction(centroid.y, h, padding)
+                    val panFrac = pan.y / (h - 2f * padding).coerceAtLeast(1f)
                     if (zoom != 1f || pan.y != 0f) {
                         changeViewport(
                             AttentionRiverPolicy.transformViewport(
@@ -646,7 +647,7 @@ private fun AttentionRiverCanvas(
             .pointerInput(snapshot) {
                 detectTapGestures { offset ->
                     val h = size.height.coerceAtLeast(1).toFloat()
-                    val viewFrac = (offset.y / h).coerceIn(0f, 1f)
+                    val viewFrac = AttentionRiverPolicy.plotFraction(offset.y, h, 16.dp.toPx())
                     val worldFrac = currentViewport.startFraction + viewFrac * currentViewport.visibleSpan
                     val hit = AttentionRiverPolicy.hitTestSegment(
                         snapshot = snapshot,
@@ -684,8 +685,8 @@ private fun AttentionRiverCanvas(
             viewport.zoom >= 2f -> 2
             else -> 3
         }
-        for (h in 0..24 step stepHours) {
-            val worldFrac = h / 24f
+        for (tick in AttentionRiverPolicy.clockTicks(snapshot.dayStartAt, snapshot.dayEndAt, snapshot.zoneId, stepHours)) {
+            val worldFrac = tick.fraction
             if (worldFrac < viewport.startFraction - 0.02f || worldFrac > viewport.endFraction + 0.02f) continue
             val y = worldToY(worldFrac)
             if (y < padTop - 4f || y > size.height - padBottom + 4f) continue
@@ -695,7 +696,7 @@ private fun AttentionRiverCanvas(
                 end = Offset(size.width - 10.dp.toPx(), y),
                 strokeWidth = 1f,
             )
-            val txt = "%02d:00".format(h % 24)
+            val txt = tick.label
             val layout = textMeasurer.measure(txt, style = axisStyle)
             drawText(
                 textLayoutResult = layout,

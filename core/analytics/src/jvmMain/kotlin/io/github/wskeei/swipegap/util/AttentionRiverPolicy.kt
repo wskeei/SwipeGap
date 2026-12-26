@@ -360,6 +360,27 @@ object AttentionRiverPolicy {
             ?.first
     }
 
+    data class ClockTick(val fraction: Float, val label: String)
+
+    /** The renderer and gestures share the same inset plot coordinate system. */
+    fun plotFraction(y: Float, height: Float, padding: Float): Float =
+        ((y - padding) / (height - 2f * padding).coerceAtLeast(1f)).coerceIn(0f, 1f)
+
+    /** Tick positions use the actual local-day duration, including 23/25-hour DST days. */
+    fun clockTicks(dayStart: Long, dayEnd: Long, zoneId: ZoneId, stepHours: Int): List<ClockTick> {
+        if (dayEnd <= dayStart) return emptyList()
+        val span = (dayEnd - dayStart).toFloat()
+        val step = stepHours.coerceAtLeast(1) * 3_600_000L
+        val ticks = mutableListOf<ClockTick>()
+        var at = dayStart
+        while (at < dayEnd) {
+            ticks.add(ClockTick((at - dayStart) / span, formatClockLabel(at, zoneId)))
+            at += step
+        }
+        ticks.add(ClockTick(1f, formatClockLabel(dayEnd, zoneId)))
+        return ticks
+    }
+
     fun formatClockLabel(epochMs: Long, zoneId: ZoneId): String {
         val zdt = Instant.ofEpochMilli(epochMs).atZone(zoneId)
         return "%02d:%02d".format(zdt.hour, zdt.minute)

@@ -93,4 +93,18 @@ class AttentionRiverPolicyTest {
         assertEquals(1, snap.segments.size)
     }
 
+
+    @Test
+    fun `plot coordinates match insets and DST labels follow actual day`() {
+        assertEquals(0f, AttentionRiverPolicy.plotFraction(16f, 460f, 16f), 0.0001f)
+        assertEquals(1f, AttentionRiverPolicy.plotFraction(444f, 460f, 16f), 0.0001f)
+        val useZone = ZoneId.of("America/New_York")
+        val spring = LocalDate.of(2026, 3, 8)
+        val start = spring.atStartOfDay(useZone).toInstant().toEpochMilli()
+        val end = spring.plusDays(1).atStartOfDay(useZone).toInstant().toEpochMilli()
+        val ticks = AttentionRiverPolicy.clockTicks(start, end, useZone, 1)
+        assertEquals(24, ticks.size)
+        assertTrue(ticks.none { it.label == "02:00" })
+        assertEquals(2f / 23f, ticks.first { it.label == "03:00" }.fraction, 0.001f)
+    }
 }
