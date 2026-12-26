@@ -76,6 +76,7 @@
     <string name="film_empty">"当天暂无申请、取消或拦截记录"</string>
     <string name="film_unknown">"未知应用"</string>
     <string name="film_web">"网页"</string>
+    <string name="film_rule_target">"订阅规则"</string>
     <string name="film_details">"查看记录详情"</string>
     <string name="film_tap">"轻点图标查看详情"</string>
     <string name="film_drag">"左右拖动胶片 · 轻点查看详情"</string>
@@ -92,9 +93,12 @@
     <string name="film_detail_prev">"上一条"</string>
     <string name="film_detail_next">"下一条"</string>
     <string name="film_grant">"申请成功 · %1$d 分钟"</string>
+    <string name="film_rule_grant">"「%1$s」申请成功 · %2$d 分钟"</string>
     <string name="film_cancel">"取消申请"</string>
     <string name="film_app">"应用拦截"</string>
     <string name="film_focus">"专注拦截"</string>
     <string name="film_url">"网址拦截"</string>
     <string name="film_selector">"页面拦截"</string>
+    <string name="film_rule_blocked">"由「%1$s」规则拦截"</string>
+    <string name="film_rule_blocked_generic">"订阅规则拦截"</string>
 </resources>

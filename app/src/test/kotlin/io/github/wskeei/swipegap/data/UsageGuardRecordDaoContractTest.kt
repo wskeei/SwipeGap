@@ -84,4 +84,22 @@ class UsageGuardRecordDaoContractTest {
             .filterNot { java.lang.reflect.Modifier.isStatic(it.modifiers) }.map { it.name }.toSet() ==
             setOf("targetKey", "requestCount", "totalMinutes"))
     }
+
+    @Test
+    fun filmProjectionIncludesRuleAttributionWithoutSensitiveFields() {
+        val fields = FilmRecord::class.java.declaredFields
+            .filterNot { java.lang.reflect.Modifier.isStatic(it.modifiers) }
+            .map { it.name }
+            .toSet()
+        assertTrue(fields.containsAll(setOf("id", "atMillis", "appId", "kind", "minutes", "targetKey", "label")))
+        assertFalse(fields.any { it in setOf("reasonText", "tagNames") })
+
+        val sql = UsageGuardRecord.UsageGuardRecordDao.FILM_RECORDS_QUERY_SQL
+            .replace(Regex("\\s+"), " ")
+        assertFalse(sql.contains("reason_text"))
+        assertFalse(sql.contains("tag_names"))
+        assertTrue(sql.contains("target_key AS targetKey"))
+        assertTrue(sql.contains("app_name AS label"))
+        assertTrue(sql.contains("CASE WHEN event_kind = ${SelfControlAttempt.KIND_URL_INTERCEPT} THEN '' ELSE subject_label END AS label"))
+    }
 }

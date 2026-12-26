@@ -11,13 +11,15 @@ import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
 import io.github.wskeei.swipegap.util.UsageGuardPolicy
 
-// A read-only projection. No reason, rule pattern, URL, or target label enters the film.
+// A read-only projection. No request reason, rule pattern, or raw URL enters the film.
 data class FilmRecord(
     val id: Long,
     val atMillis: Long,
     val appId: String,
     val kind: Int,
     val minutes: Int,
+    val targetKey: String = "",
+    val label: String = "",
 ) {
     companion object {
         const val GRANTED = 0
@@ -92,6 +94,30 @@ data class UsageGuardRecord(
                 FROM usage_guard_record
                 WHERE requested_at >= :startAt AND requested_at < :endAt
                 ORDER BY requested_at ASC, id ASC
+            """
+
+            const val FILM_RECORDS_QUERY_SQL = """
+                SELECT id, requested_at AS atMillis, app_id AS appId, 0 AS kind,
+                       requested_duration_minutes AS minutes,
+                       target_key AS targetKey,
+                       app_name AS label
+                FROM usage_guard_record
+                WHERE requested_at >= :startAt AND requested_at < :endAt
+                UNION ALL
+                SELECT id, occurred_at AS atMillis,
+                       CASE WHEN event_kind = ${SelfControlAttempt.KIND_URL_INTERCEPT}
+                            THEN '' ELSE subject_id END AS appId,
+                       event_kind AS kind, 0 AS minutes,
+                       CASE WHEN event_kind IN (${SelfControlAttempt.KIND_SELECTOR_INTERCEPT}, ${SelfControlAttempt.KIND_USAGE_GUARD_CANCELLED})
+                            THEN event_key ELSE '' END AS targetKey,
+                       CASE WHEN event_kind = ${SelfControlAttempt.KIND_URL_INTERCEPT}
+                            THEN '' ELSE subject_label END AS label
+                FROM self_control_attempt_event
+                WHERE occurred_at >= :startAt AND occurred_at < :endAt
+                  AND event_kind IN (${SelfControlAttempt.KIND_APP_BLOCKER},
+                      ${SelfControlAttempt.KIND_SELECTOR_INTERCEPT}, ${SelfControlAttempt.KIND_URL_INTERCEPT},
+                      ${SelfControlAttempt.KIND_FOCUS_INTERCEPT}, ${SelfControlAttempt.KIND_USAGE_GUARD_CANCELLED})
+                ORDER BY atMillis, kind, id
             """
         }
 
@@ -219,25 +245,7 @@ data class UsageGuardRecord(
         )
         fun queryOverlappingRange(startAt: Long, endAt: Long): Flow<List<UsageGuardRecord>>
 
-        @Query(
-            """
-            SELECT id, requested_at AS atMillis, app_id AS appId, 0 AS kind,
-                   requested_duration_minutes AS minutes
-            FROM usage_guard_record
-            WHERE requested_at >= :startAt AND requested_at < :endAt
-            UNION ALL
-            SELECT id, occurred_at AS atMillis,
-                   CASE WHEN event_kind = ${SelfControlAttempt.KIND_URL_INTERCEPT}
-                        THEN '' ELSE subject_id END AS appId,
-                   event_kind AS kind, 0 AS minutes
-            FROM self_control_attempt_event
-            WHERE occurred_at >= :startAt AND occurred_at < :endAt
-              AND event_kind IN (${SelfControlAttempt.KIND_APP_BLOCKER},
-                  ${SelfControlAttempt.KIND_SELECTOR_INTERCEPT}, ${SelfControlAttempt.KIND_URL_INTERCEPT},
-                  ${SelfControlAttempt.KIND_FOCUS_INTERCEPT}, ${SelfControlAttempt.KIND_USAGE_GUARD_CANCELLED})
-            ORDER BY atMillis, kind, id
-            """
-        )
+        @Query(FILM_RECORDS_QUERY_SQL)
         fun filmRecords(startAt: Long, endAt: Long): Flow<List<FilmRecord>>
 
         @Query("SELECT COUNT(*) FROM usage_guard_record WHERE requested_at >= :startAt AND requested_at < :endAt")
