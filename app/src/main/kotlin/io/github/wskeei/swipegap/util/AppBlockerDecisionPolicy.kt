@@ -55,33 +55,40 @@ object AppBlockerDecisionPolicy {
     }
 
     data class Plan(val rules: List<BlockTimeRule>, val groups: List<AppGroup>) {
-        private val groupsByPackage = mutableMapOf<String, MutableList<AppGroup>>()
-        private val candidates = mutableMapOf<String, MutableList<Candidate>>()
+        internal class Targets(val groups: List<AppGroup>, val candidates: List<Candidate>)
+
+        private val targets: Map<String, Targets>
 
         init {
+            class Builder {
+                val groups = mutableListOf<AppGroup>()
+                val candidates = mutableListOf<Candidate>()
+            }
+
+            val builders = mutableMapOf<String, Builder>()
             val packages = mutableMapOf<String, MutableSet<String>>()
             for (group in groups) {
                 for (pkg in group.getAppList().distinct()) {
-                    groupsByPackage.getOrPut(pkg) { mutableListOf() }.add(group)
+                    builders.getOrPut(pkg, ::Builder).groups.add(group)
                     if (group.enabled) packages.getOrPut(group.id.toString()) { mutableSetOf() }.add(pkg)
                 }
             }
             // Direct rules precede group rules. Preserve DAO order within both tiers.
             for (rule in rules) {
                 if (rule.targetType == BlockTimeRule.TARGET_TYPE_APP) {
-                    candidates.getOrPut(rule.targetId) { mutableListOf() }.add(Candidate(rule))
+                    builders.getOrPut(rule.targetId, ::Builder).candidates.add(Candidate(rule))
                 }
             }
             for (rule in rules) {
                 if (rule.targetType != BlockTimeRule.TARGET_TYPE_GROUP) continue
                 val members = packages[rule.targetId] ?: continue
                 val candidate = Candidate(rule)
-                for (pkg in members) candidates.getOrPut(pkg) { mutableListOf() }.add(candidate)
+                for (pkg in members) builders.getValue(pkg).candidates.add(candidate)
             }
+            targets = builders.mapValues { (_, value) -> Targets(value.groups, value.candidates) }
         }
 
-        internal fun groupsFor(pkg: String): List<AppGroup> = groupsByPackage[pkg].orEmpty()
-        internal fun candidatesFor(pkg: String): List<Candidate> = candidates[pkg].orEmpty()
+        internal fun targetsFor(pkg: String) = targets[pkg]
     }
 
     data class Snapshot(
@@ -98,7 +105,7 @@ object AppBlockerDecisionPolicy {
 
         val rules get() = plan.rules
         val groups get() = plan.groups
-        internal fun groupsFor(pkg: String) = plan.groupsFor(pkg)
+        internal fun groupsFor(pkg: String): List<AppGroup> = plan.targetsFor(pkg)?.groups.orEmpty()
 
         fun copy(groups: List<AppGroup>) = copy(plan = Plan(rules, groups))
         fun copy(
@@ -116,11 +123,12 @@ object AppBlockerDecisionPolicy {
         zoneId: ZoneId = ZoneId.systemDefault(),
     ): AppBlockerDecision {
         if (!enabled) return AppBlockerDecision.EngineDisabled
+        val targets = snapshot.plan.targetsFor(packageName) ?: return AppBlockerDecision.NoMatchingTarget
         if (packageName.isBlank()) return AppBlockerDecision.NoMatchingTarget
 
-        val candidates = snapshot.plan.candidatesFor(packageName)
+        val candidates = targets.candidates
         if (candidates.isEmpty()) {
-            val groups = snapshot.groupsFor(packageName)
+            val groups = targets.groups
             return when {
                 groups.isEmpty() -> AppBlockerDecision.NoMatchingTarget
                 groups.any { !it.enabled } -> AppBlockerDecision.GroupDisabled
@@ -192,7 +200,7 @@ object AppBlockerDecisionPolicy {
         if (decide(packageName, snapshot, now, zoneId = zoneId) != AppBlockerDecision.OutsideSchedule) {
             return emptyList()
         }
-        return snapshot.plan.candidatesFor(packageName).mapNotNull { candidate ->
+        return snapshot.plan.targetsFor(packageName)?.candidates.orEmpty().mapNotNull { candidate ->
             val rule = candidate.rule
             val window = AppBlockerAllowedWindowPolicy.resolveAllowedWindow(rule, now, zoneId)
                 ?: return@mapNotNull null

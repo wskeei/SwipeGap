@@ -7,15 +7,15 @@ internal class SelectorEventIndex(
 ) {
     private val types = STATE_CHANGED or if (hasCandidates) CONTENT_CHANGED else 0
 
-    fun canSkip(
+    inline fun canSkip(
         eventType: Int,
         packageName: String,
         current: TopActivity,
         sameRules: Boolean,
         matchingEnabled: Boolean,
         pendingEvents: Int,
-        hasAliveRules: Boolean = true,
+        hasAliveRules: () -> Boolean = { true },
     ): Boolean = eventType == CONTENT_CHANGED && pendingEvents == 0 &&
         sameRules && current == foreground && packageName == foreground.appId &&
-        (!matchingEnabled || !hasAliveRules || types and eventType == 0)
+        (!matchingEnabled || types and eventType == 0 || !hasAliveRules())
 }

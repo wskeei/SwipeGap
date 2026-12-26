@@ -174,7 +174,10 @@ android {
             )
         }
         debug {
-            applicationIdSuffix = ".debug"
+            // Opt-in device replay must not upgrade an existing debug installation.
+            applicationIdSuffix = if (providers.gradleProperty("swipegapPerfLab").orNull == "true") {
+                ".perflab"
+            } else ".debug"
             resValue("color", "better_black", "#FF5D92")
             debugSuffixPairList.onEach { (key, value) ->
                 resValue("string", key, "$value-debug")

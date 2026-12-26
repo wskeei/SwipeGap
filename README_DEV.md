@@ -149,7 +149,9 @@ This replays arbitration after upstream matching. It cannot reproduce a missed A
 
 The active ActivityRule owns a small event index. Only settled same-window content with no alive selector candidates (no rules or all rules finished/expired) can bypass the queue. Raw watchers and browser evaluation run first. The selector query batch retains at most two source events. Mixed event kinds force a root query. Node age only requires reading text between the one- and two-second expiry thresholds.
 
-App blocking compiles package membership and weekly windows when rules or groups change. Usage and override updates reuse the plan. Focus dispatch rechecks manual deadlines each time and reuses the effective whitelist for the same active session, rule list and local minute. The browser index checks normalized domain suffixes and prefixes in original rule priority, caching eligibility for one local minute per configuration without storing addresses. Run `bash scripts/benchmark-runtime.sh` for the synthetic JVM replay. Package changes retain foreground correction. See the [device checklist](docs/testing/runtime-pipeline.md).
+App blocking compiles package membership and weekly windows when rules or groups change. Usage and override updates reuse the plan. Focus dispatch rechecks manual deadlines each time and reuses the effective whitelist for the same active session, rule list and local minute. The browser index checks normalized domain suffixes and prefixes in original rule priority, caching eligibility for one local minute per configuration without storing addresses. Package changes retain foreground correction.
+
+Run `bash scripts/benchmark-runtime.sh` for the synthetic JVM replay or `bash scripts/benchmark-device.sh` for three on-device runs with a separate debug application ID. See the [device checklist](docs/testing/runtime-pipeline.md).
 
 ### 4. Overlays and services
 

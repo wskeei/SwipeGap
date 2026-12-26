@@ -338,7 +338,7 @@ class A11yRuleEngine(val service: A11yCommonImpl) {
                     sameRules = rules.ruleSummary === ruleSummaryFlow.value,
                     matchingEnabled = storeFlow.value.enableMatch,
                     pendingEvents = pendingEvents.value,
-                    hasAliveRules = !rules.skipConsumeEvent,
+                    hasAliveRules = { !rules.skipConsumeEvent },
                 )
             ) return
         }
