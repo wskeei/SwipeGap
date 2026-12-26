@@ -1,0 +1,8 @@
+<resources>
+    <string name="decision_start">Record decisions in memory (last 256)</string>
+    <string name="decision_notice">Recording local minutes, elapsed times, rule states and decisions until stopped or the process exits. No app names, URLs or reasons.</string>
+    <string name="decision_export">Stop and save trace…</string>
+    <string name="decision_discard">Stop and discard</string>
+    <string name="decision_saved">Saved decision trace</string>
+    <string name="decision_failed">Save failed. The trace was cleared.</string>
+</resources>

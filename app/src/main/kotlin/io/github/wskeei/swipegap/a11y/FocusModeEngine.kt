@@ -1,5 +1,6 @@
 package io.github.wskeei.swipegap.a11y
 
+import io.github.wskeei.swipegap.policy.InterventionVerdict
 import io.github.wskeei.swipegap.R
 import android.content.Intent
 import android.util.Log
@@ -58,15 +59,9 @@ object FocusModeEngine {
 
     val enabledRulesFlow = loadedRules.mapState(appScope) { it.orEmpty() }
 
-    private fun currentFocus() = effectiveFocus(
-        activeSessionFlow.value, loadedRules.value.orEmpty(), LocalDateTime.now(), System.currentTimeMillis(),
-    )
-
-    fun blocks(packageName: String): Boolean {
-        if (!enabledFlow.value) return false
-        val focus = currentFocus()
-        return focus.active && packageName !in focus.whitelist
-    }
+    internal fun focusAt(local: LocalDateTime, epoch: Long) = if (enabledFlow.value) {
+        effectiveFocus(activeSessionFlow.value, loadedRules.value.orEmpty(), local, epoch)
+    } else EffectiveFocus()
 
     private val observedFocus = combine(activeSessionFlow, loadedRules, scheduleClock) { session, rules, _ ->
         val focus = effectiveFocus(session, rules.orEmpty(), LocalDateTime.now(), System.currentTimeMillis())
@@ -182,13 +177,14 @@ object FocusModeEngine {
         }
     }
 
-    fun onAppChanged(
+    internal fun onAppChanged(
         packageName: String,
-        owner: SdpRuntimeFeatureCoordinator.RuntimeOwner? = null,
+        owner: SdpRuntimeFeatureCoordinator.RuntimeOwner?,
+        frame: ForegroundFrame,
     ) {
         if (!enabledFlow.value) return
         if (owner != null && !sdpRuntimeFeatureCoordinator.isCurrent(owner)) return
-        val focus = currentFocus()
+        val focus = frame.focus
         if (!focus.active) {
             sdpRuntimeFeatureCoordinator.recordDecision(owner, "focus", packageName, "outside_schedule")
             if (owner == null || sdpRuntimeFeatureCoordinator.isCurrent(owner)) {
@@ -200,10 +196,13 @@ object FocusModeEngine {
         val now = SystemClock.elapsedRealtime()
         val lastTriggerTime = cooldownMap[packageName]
         if (lastTriggerTime != null && now - lastTriggerTime < COOLDOWN_MS) {
+            if (frame.verdict == InterventionVerdict.Focus) {
+                InterventionExecutor.evaluate(frame.snapshot.copy(coolingDown = true))
+            }
             return
         }
 
-        if (packageName in focus.whitelist) {
+        if (frame.snapshot.whitelisted) {
             sdpRuntimeFeatureCoordinator.recordDecision(owner, "focus", packageName, "whitelisted")
             if (META.debuggable) {
                 Log.d(TAG, "Whitelisted app, allowing")
@@ -211,9 +210,10 @@ object FocusModeEngine {
             return
         }
 
+        if (frame.verdict != InterventionVerdict.Focus) return
         LogUtils.d("Focus mode blocking")
         if (owner != null && !sdpRuntimeFeatureCoordinator.isCurrent(owner)) return
-        val result = showFocusOverlay(packageName, focus, owner = owner)
+        val result = showFocusOverlay(packageName, focus, frame.verdict, owner = owner)
         sdpRuntimeFeatureCoordinator.recordDecision(
             owner,
             "focus",
@@ -230,6 +230,7 @@ object FocusModeEngine {
     private fun showFocusOverlay(
         packageName: String,
         focus: EffectiveFocus,
+        verdict: InterventionVerdict,
         owner: SdpRuntimeFeatureCoordinator.RuntimeOwner? = null,
     ): OverlayLaunchResult {
         return try {
@@ -259,7 +260,7 @@ object FocusModeEngine {
                 putExtra(FocusOverlayService.EXTRA_SUBJECT_LABEL, resolvedAppLabel)
             }
             if (owner == null || sdpRuntimeFeatureCoordinator.isCurrent(owner)) {
-                val result = selfControlOverlayLauncher.launch(intent)
+                val result = InterventionExecutor.launch(verdict, InterventionVerdict.Focus, owner, intent)
                 if (result == OverlayLaunchResult.Accepted &&
                     owner != null && !sdpRuntimeFeatureCoordinator.isCurrent(owner)
                 ) {
@@ -317,6 +318,9 @@ object FocusModeEngine {
         showFocusOverlay(
             packageName = "manual_start",
             focus = EffectiveFocus(session = session),
+            verdict = InterventionExecutor.evaluate(
+                ForegroundFrame("manual_start").snapshot.copy(focusActive = true, whitelisted = false),
+            ),
         )
         dispatchEntry(
             targetKey = "focus_mode",

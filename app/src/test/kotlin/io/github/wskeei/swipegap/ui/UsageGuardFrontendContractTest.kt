@@ -25,7 +25,9 @@ class UsageGuardFrontendContractTest {
 
     @Test
     fun focusLockPageReplacesBulkFullScreenInterceptWithRuleUsageRequestConfig() {
-        val focusLockSrc = sourceFile("app/src/main/kotlin/io/github/wskeei/swipegap/ui/FocusLockPage.kt").readText()
+        val focusLockSrc = listOf("FocusLockPage", "GuardCards", "LockSheets").joinToString("\n") {
+            sourceFile("app/src/main/kotlin/io/github/wskeei/swipegap/ui/$it.kt").readText()
+        }
         val detailSrc = sourceFile("app/src/main/kotlin/io/github/wskeei/swipegap/ui/SubscriptionDetailPage.kt").readText()
         assertTrue(focusLockSrc.contains("fun RuleUsageRequestSheet("))
         assertTrue(detailSrc.contains("vm.updateRuleUsageRequestConfig("))

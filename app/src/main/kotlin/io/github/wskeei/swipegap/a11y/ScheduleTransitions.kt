@@ -82,3 +82,19 @@ internal class UrlSchedule(groups: List<UrlRuleGroup>, times: List<UrlTimeRule>)
     fun match(rules: List<UrlBlockRule>, url: String, now: LocalDateTime) =
         rules.firstOrNull { it.matches(url) && active(it, now) }
 }
+
+/** Owned by exactly one immutable rules/schedule snapshot. Never caches addresses or nodes. */
+internal class BrowserRuleIndex(private val rules: List<UrlBlockRule>, private val schedule: UrlSchedule) {
+    private data class Minute(val start: LocalDateTime, val active: List<UrlBlockRule>)
+    @Volatile private var cached: Minute? = null
+
+    fun match(now: LocalDateTime, readAddress: () -> String?): UrlBlockRule? {
+        val minute = now.withSecond(0).withNano(0)
+        val candidates = cached?.takeIf { it.start == minute }?.active ?: rules.filter {
+            schedule.active(it, now)
+        }.also { cached = Minute(minute, it) }
+        if (candidates.isEmpty()) return null
+        val address = readAddress() ?: return null
+        return candidates.firstOrNull { it.matches(address) }
+    }
+}

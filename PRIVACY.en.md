@@ -4,6 +4,8 @@
 
 These notes describe SwipeGap's implementation and permissions, not a guarantee about every Android device. Update both languages when the implementation changes.
 
+Optional decision recording is off by default. The last 256 rows stay in memory until discarded, exported or the process exits. Rows contain local minute, relative times, remaining sleep and grant durations, flags such as call exceptions and lock state, and verdicts. They omit package and screen names, URLs, patterns, node text and reasons. Your chosen file provider may sync exported files. Timing can reveal routines, so review before sharing.
+
 ## What stays on your device
 
 SwipeGap may process the installed-app list and foreground app, accessibility events and nodes, snapshots and subscription rule matches; app and URL blocking settings, focus sessions and automatic recovery settings; usage requests (app, reason, tag, duration, start and end), reviews, logs, crash information and debug exports.

@@ -1,0 +1,8 @@
+<resources>
+    <string name="decision_start">在内存中记录决策（最近 256 条）</string>
+    <string name="decision_notice">正在记录本地时分、相对时间、规则状态与决策，直到手动停止或进程退出。不包含应用名、网址或申请理由。</string>
+    <string name="decision_export">停止并保存决策记录…</string>
+    <string name="decision_discard">停止并丢弃</string>
+    <string name="decision_saved">已保存决策记录</string>
+    <string name="decision_failed">保存失败，记录已清除</string>
+</resources>
