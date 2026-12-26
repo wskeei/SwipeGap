@@ -1,4 +1,3 @@
-import com.android.build.api.variant.impl.VariantOutputImpl
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.util.Properties
 
@@ -62,7 +61,10 @@ val (commitId, commitSeconds) = providers.exec {
     workingDir = rootDir
     commandLine("git", "log", "-1", "--format=%H %ct")
 }.standardOutput.asText.get().trim().split(" ")
-val exactTag = providers.exec {
+// CI builds the stable version before the annotated tag exists. Keep local debug suffixes.
+val releaseCandidate = providers.gradleProperty("swipegapCandidate").orNull == "true"
+val unsignedRelease = releaseCandidate || providers.gradleProperty("swipegapUnsigned").orNull == "true"
+val exactTag = if (releaseCandidate) "v$sdpVersionName" else providers.exec {
     workingDir = rootDir
     commandLine("git", "describe", "--tags", "--exact-match")
     isIgnoreExitValue = true
@@ -135,8 +137,10 @@ android {
         resValues = true
     }
 
-    val gkdSigningConfig = if (project.hasProperty("GKD_STORE_FILE")) {
-        signingConfigs.create("gkd") {
+    val releaseSigningConfig = if (unsignedRelease) {
+        null
+    } else if (project.hasProperty("GKD_STORE_FILE")) {
+        signingConfigs.create("github") {
             storeFile = file(project.properties["GKD_STORE_FILE"] as String)
             storePassword = project.findProperty("GKD_STORE_PASSWORD")?.toString()
             keyAlias = project.findProperty("GKD_KEY_ALIAS")?.toString()
@@ -146,22 +150,12 @@ android {
         signingConfigs.getByName("debug")
     }
 
-    val playSigningConfig = if (project.hasProperty("PLAY_STORE_FILE")) {
-        signingConfigs.create("play") {
-            storeFile = file(project.properties["PLAY_STORE_FILE"].toString())
-            storePassword = project.properties["PLAY_STORE_PASSWORD"].toString()
-            keyAlias = project.properties["PLAY_KEY_ALIAS"].toString()
-            keyPassword = project.properties["PLAY_KEY_PASSWORD"].toString()
-        }
-    } else {
-        gkdSigningConfig
-    }
-
     buildTypes {
         all {
             if (exactTag.isEmpty()) versionNameSuffix = "-" + commitId.take(7)
         }
         release {
+            signingConfig = releaseSigningConfig
             isMinifyEnabled = true
             isShrinkResources = true
             isDebuggable = false
@@ -171,28 +165,11 @@ android {
             )
         }
         debug {
-            signingConfig = gkdSigningConfig
             applicationIdSuffix = ".debug"
             resValue("color", "better_black", "#FF5D92")
             debugSuffixPairList.onEach { (key, value) ->
                 resValue("string", key, "$value-debug")
             }
-        }
-    }
-    productFlavors {
-        flavorDimensions += "channel"
-        create("gkd") {
-            isDefault = true
-            signingConfig = gkdSigningConfig
-            resValue("bool", "is_accessibility_tool", "true")
-        }
-        create("play") {
-            signingConfig = playSigningConfig
-            resValue("bool", "is_accessibility_tool", "false")
-        }
-        all {
-            dimension = flavorDimensions.first()
-            manifestPlaceholders["channel"] = name
         }
     }
     compileOptions {
@@ -211,15 +188,6 @@ android {
         "**/custom.config.conf",
         "**/custom.config.yaml",
     )
-}
-
-if (project.hasProperty("GKD_RENAME_APK_FLAG")) {
-    androidComponents.onVariants { variant ->
-        variant.outputs.onEach { output ->
-            output as VariantOutputImpl
-            output.outputFileName = "gkd-v${output.versionName.get()}.apk"
-        }
-    }
 }
 
 kotlin {

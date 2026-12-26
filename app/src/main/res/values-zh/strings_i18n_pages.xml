@@ -51,14 +51,10 @@
     <string name="i18n_pages_test_builds_update_frequently_but_may">测试版本渠道更新快\n但不稳定可能存在较多BUG\n请谨慎使用</string>
     <string name="i18n_pages_check_for_updates">检查更新</string>
     <string name="i18n_pages_share_to_another_app">分享到其他应用</string>
-    <string name="i18n_pages_share_apk">分享提示</string>
     <string name="i18n_pages_share_installer">分享安装文件</string>
     <string name="i18n_pages_save_to_downloads">保存到下载</string>
     <string name="i18n_pages_save_apk">保存提示</string>
     <string name="i18n_pages_swipegap_releases">SwipeGap 发布页</string>
-    <string name="i18n_pages_this_apk_requires_google_services_it">当前导出的 APK 文件只能在已安装 Google 框架的设备上才能使用，否则安装打开后会提示报错，</string>
-    <string name="i18n_pages_download_a_compatible_build_from_swipegap">建议从 SwipeGap 发布页下载</string>
-    <string name="i18n_pages_or_continue_below">，或点击下方继续操作</string>
     <string name="i18n_pages_rule_activity">触发记录</string>
     <string name="i18n_pages_delete_all_rule_activity_for_this">确定删除当前订阅所有触发记录?</string>
     <string name="i18n_pages_delete_all_rule_activity_for_this_c3a7a4">确定删除当前应用所有触发记录?</string>

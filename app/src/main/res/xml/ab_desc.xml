@@ -7,7 +7,7 @@
     android:canPerformGestures="true"
     android:canRetrieveWindowContent="true"
     android:canTakeScreenshot="true"
-    android:isAccessibilityTool="@bool/is_accessibility_tool"
+    android:isAccessibilityTool="true"
     android:description="@string/a11y_desc"
     android:notificationTimeout="100"
     android:settingsActivity="io.github.wskeei.swipegap.MainActivity"

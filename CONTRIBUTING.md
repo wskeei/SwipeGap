@@ -20,9 +20,9 @@
 
 ```bash
 ./gradlew :selector:jvmTest
-./gradlew :app:testGkdDebugUnitTest
-./gradlew :app:lintGkdDebug :app:lintPlayDebug
-./gradlew :app:assembleGkdDebug :app:assemblePlayDebug
+./gradlew :app:testDebugUnitTest
+./gradlew :app:lintDebug
+./gradlew :app:assembleDebug :app:assembleRelease
 ```
 
 如果修改无障碍、悬浮窗、通知、后台服务、Shizuku、数据库迁移或数字自律规则，请在 PR 中写明真实设备验证情况；JVM 测试不能替代这些验证。

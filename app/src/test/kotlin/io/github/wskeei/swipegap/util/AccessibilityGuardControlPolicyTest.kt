@@ -14,19 +14,6 @@ class AccessibilityGuardControlPolicyTest {
         assertEquals(
             AccessibilityGuardControlPolicy.EnableDecision.ALLOW,
             AccessibilityGuardControlPolicy.enableDecision(
-                strictChannelAvailable = true,
-                useA11yMode = true,
-                accessibilityComponentEnabled = false,
-            ),
-        )
-    }
-
-    @Test
-    fun unavailableStrictChannelHidesTheGuard() {
-        assertEquals(
-            AccessibilityGuardControlPolicy.EnableDecision.UNAVAILABLE_CHANNEL,
-            AccessibilityGuardControlPolicy.enableDecision(
-                strictChannelAvailable = false,
                 useA11yMode = true,
                 accessibilityComponentEnabled = false,
             ),
@@ -38,7 +25,6 @@ class AccessibilityGuardControlPolicyTest {
         assertEquals(
             AccessibilityGuardControlPolicy.EnableDecision.REQUIRE_A11Y_MODE,
             AccessibilityGuardControlPolicy.enableDecision(
-                strictChannelAvailable = true,
                 useA11yMode = false,
                 accessibilityComponentEnabled = false,
             ),
@@ -93,7 +79,6 @@ class AccessibilityGuardControlPolicyTest {
     fun autoReenableRequiresEnrollmentAndCurrentOffState() {
         assertTrue(
             AccessibilityGuardControlPolicy.shouldAutoReenable(
-                strictChannelAvailable = true,
                 useA11yMode = true,
                 armed = true,
                 currentlyEnabled = false,
@@ -101,7 +86,6 @@ class AccessibilityGuardControlPolicyTest {
         )
         assertFalse(
             AccessibilityGuardControlPolicy.shouldAutoReenable(
-                strictChannelAvailable = true,
                 useA11yMode = true,
                 armed = false,
                 currentlyEnabled = false,
@@ -109,7 +93,6 @@ class AccessibilityGuardControlPolicyTest {
         )
         assertFalse(
             AccessibilityGuardControlPolicy.shouldAutoReenable(
-                strictChannelAvailable = true,
                 useA11yMode = true,
                 armed = true,
                 currentlyEnabled = true,
@@ -118,18 +101,9 @@ class AccessibilityGuardControlPolicyTest {
     }
 
     @Test
-    fun autoReenableDoesNotCrossChannelOrModeBoundaries() {
+    fun autoReenableDoesNotCrossModeBoundaries() {
         assertFalse(
             AccessibilityGuardControlPolicy.shouldAutoReenable(
-                strictChannelAvailable = false,
-                useA11yMode = true,
-                armed = true,
-                currentlyEnabled = false,
-            ),
-        )
-        assertFalse(
-            AccessibilityGuardControlPolicy.shouldAutoReenable(
-                strictChannelAvailable = true,
                 useA11yMode = false,
                 armed = true,
                 currentlyEnabled = false,
@@ -239,10 +213,9 @@ class AccessibilityGuardControlPolicyTest {
     }
 
     @Test
-    fun activeSelfLockArmsAutoReenableWithinChannelAndModeBounds() {
+    fun activeSelfLockArmsAutoReenableWithinModeBounds() {
         assertTrue(
             AccessibilityGuardControlPolicy.shouldAutoReenable(
-                strictChannelAvailable = true,
                 useA11yMode = true,
                 armed = false,
                 currentlyEnabled = false,
@@ -251,16 +224,6 @@ class AccessibilityGuardControlPolicyTest {
         )
         assertFalse(
             AccessibilityGuardControlPolicy.shouldAutoReenable(
-                strictChannelAvailable = false,
-                useA11yMode = true,
-                armed = false,
-                currentlyEnabled = false,
-                selfLockActive = true,
-            ),
-        )
-        assertFalse(
-            AccessibilityGuardControlPolicy.shouldAutoReenable(
-                strictChannelAvailable = true,
                 useA11yMode = false,
                 armed = false,
                 currentlyEnabled = false,
@@ -270,10 +233,9 @@ class AccessibilityGuardControlPolicyTest {
     }
 
     @Test
-    fun activeSelfLockBlocksSwitchingOutOfAccessibilityModeOnlyOnStrictChannel() {
+    fun activeSelfLockBlocksSwitchingOutOfAccessibilityMode() {
         assertFalse(
             AccessibilityGuardControlPolicy.canSwitchAutomatorMode(
-                strictChannelAvailable = true,
                 targetUseA11yMode = false,
                 guardLockEndTime = 5_000L,
                 nowEpochMs = 4_999L,
@@ -281,7 +243,6 @@ class AccessibilityGuardControlPolicyTest {
         )
         assertTrue(
             AccessibilityGuardControlPolicy.canSwitchAutomatorMode(
-                strictChannelAvailable = true,
                 targetUseA11yMode = true,
                 guardLockEndTime = 5_000L,
                 nowEpochMs = 4_999L,
@@ -289,18 +250,9 @@ class AccessibilityGuardControlPolicyTest {
         )
         assertTrue(
             AccessibilityGuardControlPolicy.canSwitchAutomatorMode(
-                strictChannelAvailable = true,
                 targetUseA11yMode = false,
                 guardLockEndTime = 5_000L,
                 nowEpochMs = 5_000L,
-            ),
-        )
-        assertTrue(
-            AccessibilityGuardControlPolicy.canSwitchAutomatorMode(
-                strictChannelAvailable = false,
-                targetUseA11yMode = false,
-                guardLockEndTime = 5_000L,
-                nowEpochMs = 4_999L,
             ),
         )
     }

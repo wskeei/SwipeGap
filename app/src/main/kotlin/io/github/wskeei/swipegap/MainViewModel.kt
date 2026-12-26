@@ -128,7 +128,7 @@ class MainViewModel : BaseViewModel(), OnSimpleLife by DefaultSimpleLifeImpl() {
     val dialogFlow = MutableStateFlow<AlertDialogOptions?>(null)
     val authReasonFlow = MutableStateFlow<AuthReason?>(null)
 
-    val updateStatus = if (META.updateEnabled) UpdateStatus(viewModelScope) else null
+    val updateStatus = UpdateStatus(viewModelScope)
 
     val shizukuErrorFlow = MutableStateFlow<Throwable?>(null)
 
@@ -341,7 +341,6 @@ class MainViewModel : BaseViewModel(), OnSimpleLife by DefaultSimpleLifeImpl() {
             val settings = storeFlow.value
             if (settings.automatorMode == option.value) return
             if (!AccessibilityGuardControlPolicy.canSwitchAutomatorMode(
-                    strictChannelAvailable = META.isGkdChannel,
                     targetUseA11yMode = option == AutomatorModeOption.A11yMode,
                     guardLockEndTime = settings.accessibilityGuardLockEndTime,
                     nowEpochMs = System.currentTimeMillis(),
@@ -389,7 +388,7 @@ class MainViewModel : BaseViewModel(), OnSimpleLife by DefaultSimpleLifeImpl() {
             clearCache()
         }
 
-        if (termsAcceptedFlow.value && updateStatus?.canRecheck == true) {
+        if (termsAcceptedFlow.value && updateStatus.canRecheck) {
             updateStatus.checkUpdate()
         }
 

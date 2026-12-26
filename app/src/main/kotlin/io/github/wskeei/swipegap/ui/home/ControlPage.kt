@@ -24,7 +24,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import io.github.wskeei.swipegap.META
 import io.github.wskeei.swipegap.R
 import io.github.wskeei.swipegap.a11y.FocusModeEngine
 import io.github.wskeei.swipegap.a11y.sdpRuntimeFeatureCoordinator
@@ -336,7 +335,7 @@ fun useControlPage(): ScaffoldExt {
                 allowlistPauseEnabled = store.enableBlockA11yAppList,
                 persistentNotificationRunning = manageRunning,
                 persistentNotificationEnabled = store.enableStatusService,
-                accessibilityGuardActive = META.isGkdChannel && store.accessibilityGuardEnabled,
+                accessibilityGuardActive = store.accessibilityGuardEnabled,
                 onDismissRequest = { showRuntimeDetailsDialog = false },
                 onServiceCheckedChange = onServiceCheckedChange,
                 onOpenOverlaySettings = openOverlayPermissionSettings,

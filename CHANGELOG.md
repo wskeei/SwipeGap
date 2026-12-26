@@ -6,6 +6,14 @@ All notable SwipeGap changes are documented here. The format follows
 
 ## [Unreleased]
 
+### 中文
+
+- 统一为 GitHub 直装版，移除 Play 专用界面和无障碍守护的渠道限制。继续检查用户授权、运行模式、权限和锁定状态。
+
+### English
+
+- Consolidated distribution into a single GitHub APK. Removed Play-specific UI and the distribution check for Accessibility Guard. Consent, runtime mode, permission and lock checks remain in place.
+
 ## [4.2.3] - 2026-12-26
 
 ### 中文

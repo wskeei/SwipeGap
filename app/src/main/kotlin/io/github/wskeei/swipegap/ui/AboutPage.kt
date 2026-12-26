@@ -36,14 +36,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.colorResource
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewModelScope
@@ -112,12 +108,7 @@ fun AboutPage() {
                 ) {
                     Column {
                         Text(text = pageResources.getString(R.string.i18n_pages_build_channel))
-                        val channelLabel = if (META.isGkdChannel) {
-                            R.string.channel_direct
-                        } else {
-                            R.string.channel_play
-                        }
-                        Text(text = context.getString(channelLabel))
+                        Text(text = pageResources.getString(R.string.channel_direct))
                     }
                     Column {
                         Text(text = pageResources.getString(R.string.i18n_pages_version_code))
@@ -290,48 +281,46 @@ fun AboutPage() {
                     mainVm.showShareLogDlgFlow.value = true
                 }
             )
-            if (mainVm.updateStatus != null) {
-                Text(
-                    text = pageResources.getString(R.string.i18n_pages_updates),
-                    modifier = Modifier.titleItemPadding(),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                TextMenu(
-                    title = pageResources.getString(R.string.i18n_pages_update_channel),
-                    option = UpdateChannelOption.objects.findOption(store.updateChannel)
-                ) {
-                    if (mainVm.updateStatus.checkUpdatingFlow.value) return@TextMenu
-                    if (it.value == UpdateChannelOption.Beta.value) {
-                        mainVm.viewModelScope.launchTry {
-                            mainVm.dialogFlow.waitResult(
-                                title = pageResources.getString(R.string.i18n_pages_release_channel),
-                                text = pageResources.getString(R.string.i18n_pages_test_builds_update_frequently_but_may),
-                            )
-                            storeFlow.update { s -> s.copy(updateChannel = it.value) }
-                        }
-                    } else {
+            Text(
+                text = pageResources.getString(R.string.i18n_pages_updates),
+                modifier = Modifier.titleItemPadding(),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            TextMenu(
+                title = pageResources.getString(R.string.i18n_pages_update_channel),
+                option = UpdateChannelOption.objects.findOption(store.updateChannel)
+            ) {
+                if (mainVm.updateStatus.checkUpdatingFlow.value) return@TextMenu
+                if (it.value == UpdateChannelOption.Beta.value) {
+                    mainVm.viewModelScope.launchTry {
+                        mainVm.dialogFlow.waitResult(
+                            title = pageResources.getString(R.string.i18n_pages_release_channel),
+                            text = pageResources.getString(R.string.i18n_pages_test_builds_update_frequently_but_may),
+                        )
                         storeFlow.update { s -> s.copy(updateChannel = it.value) }
                     }
+                } else {
+                    storeFlow.update { s -> s.copy(updateChannel = it.value) }
                 }
-                Row(
-                    modifier = Modifier
-                        .clickable(
-                            onClick = throttle {
-                                mainVm.updateStatus.checkUpdate(true)
-                            }
-                        )
-                        .fillMaxWidth()
-                        .itemPadding(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = pageResources.getString(R.string.i18n_pages_check_for_updates),
-                        style = MaterialTheme.typography.bodyLarge,
+            }
+            Row(
+                modifier = Modifier
+                    .clickable(
+                        onClick = throttle {
+                            mainVm.updateStatus.checkUpdate(true)
+                        }
                     )
-                    RotatingLoadingIcon(loading = mainVm.updateStatus.checkUpdatingFlow.collectAsState().value)
-                }
+                    .fillMaxWidth()
+                    .itemPadding(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = pageResources.getString(R.string.i18n_pages_check_for_updates),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                RotatingLoadingIcon(loading = mainVm.updateStatus.checkUpdatingFlow.collectAsState().value)
             }
             Spacer(modifier = Modifier.height(EmptyHeight))
         }
@@ -342,23 +331,9 @@ fun AboutPage() {
             onDismiss = { showShareAppDlg = false },
             textList = listOf(
                 pageResources.getString(R.string.i18n_pages_share_to_another_app) to mainVm.viewModelScope.launchAsFn(Dispatchers.IO) {
-                    if (!META.isGkdChannel) {
-                        mainVm.dialogFlow.waitResult(
-                            title = pageResources.getString(R.string.i18n_pages_share_apk),
-                            textContent = { Text(text = exportPlayTipTemplate()) },
-                            confirmText = pageResources.getString(R.string.i18n_pages_continue),
-                        )
-                    }
                     context.shareFile(getShareApkFile(), pageResources.getString(R.string.i18n_pages_share_installer))
                 },
                 pageResources.getString(R.string.i18n_pages_save_to_downloads) to mainVm.viewModelScope.launchAsFn(Dispatchers.IO) {
-                    if (!META.isGkdChannel) {
-                        mainVm.dialogFlow.waitResult(
-                            title = pageResources.getString(R.string.i18n_pages_save_apk),
-                            textContent = { Text(text = exportPlayTipTemplate()) },
-                            confirmText = pageResources.getString(R.string.i18n_pages_continue),
-                        )
-                    }
                     context.saveFileToDownloads(getShareApkFile())
                 },
                 pageResources.getString(R.string.i18n_pages_swipegap_releases) to {
@@ -366,28 +341,6 @@ fun AboutPage() {
                 },
             )
         )
-    }
-}
-
-@Composable
-private fun exportPlayTipTemplate(): AnnotatedString {
-    val pageResources = androidx.compose.ui.platform.LocalResources.current
-    return buildAnnotatedString {
-        append(pageResources.getString(R.string.i18n_pages_this_apk_requires_google_services_it))
-        withLink(
-            LinkAnnotation.Url(
-                RELEASES_PAGE_URL,
-                TextLinkStyles(
-                    style = SpanStyle(
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                )
-            )
-        ) {
-            append(pageResources.getString(R.string.i18n_pages_download_a_compatible_build_from_swipegap))
-        }
-        append(pageResources.getString(R.string.i18n_pages_or_continue_below))
     }
 }
 

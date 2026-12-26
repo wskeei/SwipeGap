@@ -75,7 +75,6 @@ private const val ENABLED_ACCESSIBILITY_SERVICES_SEPARATOR = ':'
 
 @Serializable
 data class AppMeta(
-    val channel: String = getMetaString("channel"),
     val commitId: String = getMetaString("commitId"),
     val commitTime: Long = getMetaString("commitTime").toLong(),
     val tagName: String? = getMetaString("tagName").takeIf { it.isNotEmpty() },
@@ -88,8 +87,6 @@ data class AppMeta(
     val commitUrl = "${REPOSITORY_URL}/".run {
         plus(if (tagName != null) "tree/$tagName" else "commit/$commitId")
     }
-    val isGkdChannel get() = channel == "gkd"
-    val updateEnabled get() = isGkdChannel
     val isBeta get() = versionName.contains("beta")
 }
 

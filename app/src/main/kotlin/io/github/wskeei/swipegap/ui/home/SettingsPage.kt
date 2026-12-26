@@ -65,7 +65,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
-import io.github.wskeei.swipegap.META
 import io.github.wskeei.swipegap.MainActivity
 import io.github.wskeei.swipegap.R
 import io.github.wskeei.swipegap.data.PositiveReinforcementEvent
@@ -540,7 +539,7 @@ fun useSettingsPage(): ScaffoldExt {
                 val statusSubtitle = when {
                     statusStarting -> homeResources.getString(R.string.home_details_persistent_notification_starting)
                     statusStartFailed -> homeResources.getString(R.string.home_details_persistent_notification_start_failed)
-                    META.isGkdChannel && store.accessibilityGuardEnabled && statusRunning -> {
+                    store.accessibilityGuardEnabled && statusRunning -> {
                         homeResources.getString(R.string.home_details_persistent_notification_guard_active)
                     }
                     store.enableStatusService && !statusRunning -> {

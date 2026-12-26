@@ -32,7 +32,7 @@ Current Android/build settings:
 - `minSdk`: 26
 - `compileSdk` / `targetSdk`: 37
 - Kotlin target: JVM 11
-- Product flavors: `gkd` and `play`
+- Build types: `debug` for development and `release` for direct GitHub distribution
 
 Practical note: Gradle task plans in this repo have been run with JDK 21, while the app itself targets Java 11 bytecode.
 
@@ -42,11 +42,18 @@ The protected `main` branch enforces `quality`, `build`, and `dependency-review`
 plus CodeQL where applicable:
 
 - `quality` runs the Python contract tests, release tooling checks, security
-  dependency floor audit, `:selector:jvmTest`, `:app:testGkdDebugUnitTest`, and
-  `:app:lintGkdDebug` / `:app:lintPlayDebug`.
-- `build` assembles all four `gkd`/`play` debug and release variants and runs
-  the API 35 minified release APK cold-start smoke test via
-  `scripts/run-release-apk-smoke-emulator.sh`.
+  dependency floor audit, `:selector:jvmTest`, `:app:testDebugUnitTest`, and
+  `:app:lintDebug`.
+- `build` requires the unsigned R8 candidate and, on PRs, main and manual runs,
+  API 35 cold start and bilingual checks. Image preparation runs in parallel.
+  Retry a failed smoke job to test the same verified artifact. Nightly and
+  manual CI with `debug_apk` also assemble the debug APK.
+- The scope allowlist skips Android for website and documentation changes.
+  Unknown paths, build inputs and shared scripts still run the full checks.
+- To check configuration cache reuse locally, run the same command twice
+  and look for `Configuration cache entry reused` on the second invocation.
+  Gradle build cache and configuration cache are separate. CI does not upload
+  project configuration state or signing material.
 
 ## Repository Shape
 
@@ -250,9 +257,7 @@ reconstructed as if an end event had been observed.
 
 ### Accessibility Guard
 
-The accessibility guard is a `gkd`-channel feature exposed under the Digital
-Self-Discipline page. The `play` flavor keeps the shared code compiling, but
-strict guard behavior is disabled there. Enabling the guard does **not** require
+The accessibility guard is available on the Digital Self-Discipline page in both build types. Enabling the guard does **not** require
 the app's accessibility component to be running; it requires the A11y mode plus
 the following runtime capabilities:
 
@@ -414,13 +419,13 @@ Use [`scripts/verify-local.sh`](scripts/verify-local.sh) as the unified local en
 # Check detected JDK 21 and Android SDK paths
 bash scripts/verify-local.sh --doctor
 
-# Fast inner-loop check while developing (git diff --check + unit tests + gkd/play debug builds)
+# Fast inner-loop check while developing (git diff --check + unit tests + debug build)
 bash scripts/verify-local.sh --fast
 
 # Run any targeted Gradle task using the auto-detected local toolchain
-bash scripts/verify-local.sh --gradlew :app:testGkdDebugUnitTest
+bash scripts/verify-local.sh --gradlew :app:testDebugUnitTest
 
-# Optional local run matching CI quality + all 4 APK variants (add --smoke if emulator + cmdline-tools are installed)
+# Optional local run matching CI quality + both APKs (add --smoke if emulator + cmdline-tools are installed)
 bash scripts/verify-local.sh --full
 ```
 
@@ -446,26 +451,26 @@ Formal SwipeGap versions are maintained separately from the upstream GKD base. T
 Equivalent direct Gradle commands when `JAVA_HOME` (JDK 21) and `ANDROID_HOME` (or `local.properties`) are already configured:
 
 ```bash
-./gradlew :app:assembleGkdDebug
-./gradlew :app:testGkdDebugUnitTest
+./gradlew :app:assembleDebug
+./gradlew :app:testDebugUnitTest
 ./gradlew :selector:jvmTest
 ```
 
 For Windows PowerShell, use:
 
 ```powershell
-.\gradlew.bat :app:assembleGkdDebug
-.\gradlew.bat :app:testGkdDebugUnitTest
+.\gradlew.bat :app:assembleDebug
+.\gradlew.bat :app:testDebugUnitTest
 .\gradlew.bat :selector:jvmTest
 ```
 
 Other useful tasks:
 
-- `:app:assemblePlayDebug`
+- `:app:assembleRelease`
 - `dependencyUpdates`
 - `versionCatalogUpdate`
 
-Signing is optional for local debug work. Release/play signing configs are loaded only when matching Gradle properties are present in the local environment.
+Signing is optional for local debug work. Local release builds use existing GKD signing properties if supplied and otherwise use a debug signature. CI passes `-PswipegapCandidate=true` to produce an unsigned stable-version APK. See [release verification](docs/releasing.md) for promotion rules.
 
 ## Compare Android pages for a local preset
 

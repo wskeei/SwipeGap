@@ -143,8 +143,8 @@ Use [selectors](docs/guide.en.md#selectors) to identify controls and [subscripti
 On Unix run the following, or replace `./gradlew` with `.\gradlew.bat` in Windows PowerShell:
 
 ```sh
-./gradlew :app:assembleGkdDebug
-./gradlew :app:testGkdDebugUnitTest
+./gradlew :app:assembleDebug
+./gradlew :app:testDebugUnitTest
 ./gradlew :selector:jvmTest
 ```
 

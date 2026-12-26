@@ -1,7 +1,17 @@
 name: CI
 
 on:
+  workflow_call:
+    inputs:
+      nightly:
+        type: boolean
+        default: false
   workflow_dispatch:
+    inputs:
+      debug_apk:
+        description: Also build a debug APK
+        type: boolean
+        default: false
   pull_request:
   push:
     branches:
@@ -13,6 +23,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -56,17 +67,30 @@ jobs:
           bash scripts/test-verify-release-metadata.sh
           bash scripts/test-generate-update-manifest.sh
 
+      - name: Verify Nightly metadata
+        if: inputs.nightly
+        run: bash scripts/verify-release-metadata.sh --no-tag
+
       - name: Generate security dependency report
         run: bash scripts/generate-security-dependency-report.sh
 
       - name: Run unit tests and lint
         run: |
-          chmod +x ./gradlew
-          ./gradlew \
-            :selector:jvmTest \
-            :app:testGkdDebugUnitTest \
-            :app:lintGkdDebug \
-            :app:lintPlayDebug
+          tasks=(:selector:jvmTest :app:testDebugUnitTest :app:lintDebug)
+          if [[ "$DEBUG_APK" == true ]]; then tasks+=(:app:assembleDebug); fi
+          ./gradlew --configuration-cache --build-cache "${tasks[@]}"
+        env:
+          DEBUG_APK: ${{ inputs.debug_apk || inputs.nightly }}
+
+      - name: Upload requested debug APK
+        if: inputs.debug_apk || inputs.nightly
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: swipegap-${{ inputs.nightly && 'nightly' || 'debug' }}-${{ github.sha }}-${{ github.run_number }}
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: error
+          path: app/build/outputs/apk/debug/app-debug.apk
 
       - name: Verify security dependency floors
         run: |
@@ -77,6 +101,7 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
+          overwrite: true
           name: ci-quality-reports-${{ github.run_id }}
           retention-days: 7
           if-no-files-found: ignore
@@ -88,23 +113,19 @@ jobs:
             selector/build/reports/
             selector/build/test-results/
 
-  build:
+  candidate:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.android != 'false') }}
-    name: build
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - name: Check out source
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-
-      - name: Enable KVM permissions
-        if: ${{ github.event_name != 'push' || github.ref == 'refs/heads/main' }}
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-          ls -al /dev/kvm
+        with:
+          fetch-depth: 2  # PR merge commit and both parents
+          persist-credentials: false
 
       - name: Set up Java
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
@@ -112,46 +133,134 @@ jobs:
           distribution: zulu
           java-version: ${{ env.JAVA_VERSION }}
 
+      - name: Find identical verified push build
+        id: reuse
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci_candidate.py ci
+
       - name: Set up Gradle
+        if: steps.reuse.outputs.hit != 'true'
         uses: gradle/actions/setup-gradle@90ddb51e90a5fd9ba75f40cf85156b7b41bf76a3 # v6
         with:
           cache-provider: basic
 
-      - name: Build debug and release variants
+      - name: Build unsigned R8 candidate
+        if: steps.reuse.outputs.hit != 'true'
         run: |
-          chmod +x ./gradlew
-          ./gradlew \
-            :app:assembleGkdDebug \
-            :app:assemblePlayDebug \
-            :app:assembleGkdRelease \
-            :app:assemblePlayRelease
+          ./gradlew --configuration-cache --build-cache -PswipegapCandidate=true :app:assembleRelease
+          cp app/build/outputs/apk/release/app-release-unsigned.apk candidate.apk
 
-      - name: Install release smoke emulator image
-        if: ${{ github.event_name != 'push' || github.ref == 'refs/heads/main' }}
-        run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-            "platform-tools" \
-            "emulator" \
-            "system-images;android-35;google_apis;x86_64"
-
-      - name: Smoke test minified release APKs
-        if: ${{ github.event_name != 'push' || github.ref == 'refs/heads/main' }}
+      - name: Verify candidate source metadata
         env:
-          SWIPEGAP_BILINGUAL_SMOKE: "1"
+          EXPECTED_SOURCE_SHA: ${{ steps.reuse.outputs.source_sha }}
         run: |
-          bash scripts/run-release-apk-smoke-emulator.sh \
-            --api 35 \
-            --apk app/build/outputs/apk/gkd/release/app-gkd-release.apk \
-            --apk app/build/outputs/apk/play/release/app-play-release.apk
+          export EXPECTED_TAG="v$(sed -n 's/^versionName=//p' gradle/version.properties)"
+          python3 scripts/ci_candidate.py verify
+          tools="$(dirname "$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)")"
+          "$tools/zipalign" -c -P 16 4 candidate.apk
 
-      - name: Upload build outputs
-        if: ${{ always() }}
+      - name: Upload unsigned candidate
+        id: upload
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
-          name: ci-apk-outputs-${{ github.run_id }}
+          name: ${{ steps.reuse.outputs.name }}
+          archive: true
+          path: candidate.apk
+          compression-level: 0
           retention-days: 7
+          overwrite: true
           if-no-files-found: error
-          path: app/build/outputs/apk/
+
+  image:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.android != 'false') && (github.event_name != 'push' || github.ref == 'refs/heads/main') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Resolve image directory
+        run: echo "IMAGE_DIR=$ANDROID_HOME/system-images/android-35/google_apis/x86_64" >> "$GITHUB_ENV"
+      - name: Locate emulator image
+        id: image
+        uses: actions/cache@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        with:
+          lookup-only: true
+          key: android-35-google-apis-x86_64-v1
+          path: ${{ env.IMAGE_DIR }}
+      - name: Install release smoke emulator image
+        if: steps.image.outputs.cache-hit != 'true'
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "system-images;android-35;google_apis;x86_64"'
+
+  smoke:
+    needs: [candidate, image]
+    if: needs.image.result == 'success' && needs.candidate.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Verify candidate from this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ needs.candidate.outputs.artifact }}
+        run: python3 scripts/ci_candidate.py smoke
+
+      - name: Sign a test copy with an ephemeral emulator-only key
+        run: |
+          key="$RUNNER_TEMP/smoke.jks"
+          trap 'rm -f "$key"' EXIT
+          keytool -genkeypair -keystore "$key" -alias smoke -keyalg RSA -validity 2 \
+            -dname CN=Smoke -storepass android -keypass android
+          signer="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)"
+          "$signer" sign --ks "$key" --ks-pass pass:android --out smoke.apk candidate.apk
+          "$signer" verify smoke.apk
+
+      - name: Enable KVM permissions
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Resolve image directory
+        run: echo "IMAGE_DIR=$ANDROID_HOME/system-images/android-35/google_apis/x86_64" >> "$GITHUB_ENV"
+      - name: Restore emulator image
+        uses: actions/cache/restore@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        with:
+          key: android-35-google-apis-x86_64-v1
+          path: ${{ env.IMAGE_DIR }}
+      - name: Ensure emulator tools and image are installed
+        run: |
+          if [[ ! -x "$ANDROID_HOME/emulator/emulator" || ! -x "$ANDROID_HOME/platform-tools/adb" || ! -s "$IMAGE_DIR/system.img" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" platform-tools emulator \
+              "system-images;android-35;google_apis;x86_64"
+          fi
+
+      - name: Smoke test minified release APK
+        env:
+          SWIPEGAP_BILINGUAL_SMOKE: "1"
+        run: bash scripts/run-release-apk-smoke-emulator.sh --api 35 --apk smoke.apk
+
+  build:
+    name: build
+    needs: [changes, candidate, image, smoke]
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.android != 'false') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require candidate and applicable smoke checks
+        env:
+          CANDIDATE: ${{ needs.candidate.result }}
+          IMAGE: ${{ needs.image.result }}
+          SMOKE_RESULT: ${{ needs.smoke.result }}
+          REQUIRED: ${{ github.event_name != 'push' || github.ref == 'refs/heads/main' }}
+        run: |
+          test "$CANDIDATE" = success
+          if [[ "$REQUIRED" == true ]]; then
+            test "$IMAGE" = success
+            test "$SMOKE_RESULT" = success
+          fi
 
   dependency-review:
     name: dependency-review

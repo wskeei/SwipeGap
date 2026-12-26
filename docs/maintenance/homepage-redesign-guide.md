@@ -137,13 +137,13 @@
 | 无记录、数据源失败、重试、午夜、时区变更 | 空集可显示零，失败不显示零。跨日不残留昨日，服务状态始终可用 |
 | 点击、滑动底栏、双击当前标签、旧快捷方式、返回键 | 顺序和落点正确，滚动重置有效。旧应用列表链接仍进入设置下应用列表 |
 | 小屏、横屏、200% 字体、英文、深色、TalkBack、减少动态效果 | 文案可读，触控目标至少 48 dp，状态带文字，图标有标签，不逐秒播报，不只靠颜色 |
-| gkd 和 play | 两个 flavor 均可编译。守护仅出现在适用场景，不能为 play 新增 gkd 专属入口 |
+| debug 和 release | 两种构建均可编译，守护只允许在 A11y 模式下开启 |
 
 ### 本地命令
 
 ```bash
 python3 -m unittest scripts.tests.test_swipegap_public_routes
-bash scripts/verify-local.sh --gradlew :app:testGkdDebugUnitTest \
+bash scripts/verify-local.sh --gradlew :app:testDebugUnitTest \
   --tests '*HomeA11yServiceTogglePolicyTest' --tests '*SelfControlRuntimeReadinessTest' \
   --tests '*HomeDashboardPolicyTest' --tests '*TodayDashboardSnapshotsTest' \
   --tests '*ServiceStatusTogglePolicyTest'

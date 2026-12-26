@@ -4,7 +4,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import io.github.wskeei.swipegap.META
 import io.github.wskeei.swipegap.MainActivity
 import io.github.wskeei.swipegap.a11y.SleepModeEngine
 import io.github.wskeei.swipegap.db.DbSet
@@ -40,7 +39,6 @@ object AccessibilityGuardController {
     sealed interface EnableResult {
         data object Enabled : EnableResult
         data object AlreadyEnabled : EnableResult
-        data object UnavailableChannel : EnableResult
         data object RequiresA11yMode : EnableResult
         data object Superseded : EnableResult
     }
@@ -56,7 +54,6 @@ object AccessibilityGuardController {
     sealed interface LockResult {
         data class Locked(val lockEndTime: Long) : LockResult
         data object InvalidDuration : LockResult
-        data object UnavailableChannel : LockResult
         data object RequiresA11yMode : LockResult
         data object EnableFailed : LockResult
     }
@@ -71,18 +68,12 @@ object AccessibilityGuardController {
     suspend fun enable(context: MainActivity): EnableResult {
         val requestId = beginEnableRequest()
         val decision = AccessibilityGuardControlPolicy.enableDecision(
-            strictChannelAvailable = META.isGkdChannel,
             useA11yMode = storeFlow.value.useA11y,
             // This value is intentionally not a gate. The guard is designed
             // to be enabled while the component is already disabled.
             accessibilityComponentEnabled = false,
         )
         when (decision) {
-            AccessibilityGuardControlPolicy.EnableDecision.UNAVAILABLE_CHANNEL -> {
-                cleanupActivation(requestId)
-                return EnableResult.UnavailableChannel
-            }
-
             AccessibilityGuardControlPolicy.EnableDecision.REQUIRE_A11Y_MODE -> {
                 cleanupActivation(requestId)
                 return EnableResult.RequiresA11yMode
@@ -171,14 +162,10 @@ object AccessibilityGuardController {
         nowProvider: () -> Long = System::currentTimeMillis,
     ): LockResult {
         val initialDecision = AccessibilityGuardControlPolicy.enableDecision(
-            strictChannelAvailable = META.isGkdChannel,
             useA11yMode = storeFlow.value.useA11y,
             accessibilityComponentEnabled = false,
         )
         when (initialDecision) {
-            AccessibilityGuardControlPolicy.EnableDecision.UNAVAILABLE_CHANNEL ->
-                return LockResult.UnavailableChannel
-
             AccessibilityGuardControlPolicy.EnableDecision.REQUIRE_A11Y_MODE ->
                 return LockResult.RequiresA11yMode
 
@@ -191,7 +178,6 @@ object AccessibilityGuardController {
 
         if (!storeFlow.value.accessibilityGuardEnabled) {
             when (enable(context)) {
-                EnableResult.UnavailableChannel -> return LockResult.UnavailableChannel
                 EnableResult.RequiresA11yMode -> return LockResult.RequiresA11yMode
                 EnableResult.Superseded -> return LockResult.EnableFailed
                 EnableResult.Enabled,
@@ -322,7 +308,6 @@ object AccessibilityGuardController {
                 nowEpochMs = nowEpochMs,
             )
             if (!AccessibilityGuardControlPolicy.shouldAutoReenable(
-                    strictChannelAvailable = META.isGkdChannel,
                     useA11yMode = settings.useA11y,
                     armed = settings.accessibilityGuardAutoReenableArmed,
                     currentlyEnabled = settings.accessibilityGuardEnabled,

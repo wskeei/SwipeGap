@@ -59,7 +59,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import kotlinx.serialization.Serializable
 import kotlinx.coroutines.launch
-import io.github.wskeei.swipegap.META
 import io.github.wskeei.swipegap.MainActivity
 import io.github.wskeei.swipegap.a11y.AppBlockerEngine
 import io.github.wskeei.swipegap.a11y.FocusModeEngine
@@ -162,7 +161,6 @@ internal fun rememberPauseControls(): PauseControls {
                                     mainVm.navigatePage(AuthA11yRoute)
                                 }
 
-                                AccessibilityGuardController.EnableResult.UnavailableChannel,
                                 AccessibilityGuardController.EnableResult.Enabled,
                                 AccessibilityGuardController.EnableResult.AlreadyEnabled,
                                 AccessibilityGuardController.EnableResult.Superseded -> Unit
@@ -220,9 +218,6 @@ internal fun rememberPauseControls(): PauseControls {
                                 toast(pageResources.getString(R.string.i18n_pages_accessibility_guard_lock_enable_failed))
                             }
 
-                            AccessibilityGuardController.LockResult.UnavailableChannel -> {
-                                showAccessibilityGuardLockSheet = false
-                            }
                         }
                     } finally {
                         isAccessibilityGuardLockSubmitting = false
@@ -450,42 +445,40 @@ internal fun rememberPauseControls(): PauseControls {
                 Spacer(modifier = Modifier.height(12.dp))
             }
 
-            if (META.isGkdChannel) {
-                item(key = "accessibility_guard") {
-                    AccessibilityGuardCard(
-                        enabled = settings.accessibilityGuardEnabled,
-                        armed = settings.accessibilityGuardAutoReenableArmed,
-                        lockEndTime = settings.accessibilityGuardLockEndTime,
-                        nowMs = guardLockNowMs,
-                        onCheckedChange = { requestedEnabled ->
-                            if (requestedEnabled) {
-                                showAccessibilityGuardDialog = true
+            item(key = "accessibility_guard") {
+                AccessibilityGuardCard(
+                    enabled = settings.accessibilityGuardEnabled,
+                    armed = settings.accessibilityGuardAutoReenableArmed,
+                    lockEndTime = settings.accessibilityGuardLockEndTime,
+                    nowMs = guardLockNowMs,
+                    onCheckedChange = { requestedEnabled ->
+                        if (requestedEnabled) {
+                            showAccessibilityGuardDialog = true
+                        } else {
+                            val now = System.currentTimeMillis()
+                            guardLockNowMs = now
+                            if (AccessibilityGuardControlPolicy.isSelfLocked(
+                                    settings.accessibilityGuardLockEndTime,
+                                    now,
+                                )
+                            ) {
+                                toast(
+                                    pageResources.getString(
+                                        R.string.i18n_pages_accessibility_guard_self_locked_cannot_turn_off,
+                                        formatAccessibilityGuardLockDeadline(settings.accessibilityGuardLockEndTime),
+                                    ),
+                                )
                             } else {
-                                val now = System.currentTimeMillis()
-                                guardLockNowMs = now
-                                if (AccessibilityGuardControlPolicy.isSelfLocked(
-                                        settings.accessibilityGuardLockEndTime,
-                                        now,
-                                    )
-                                ) {
-                                    toast(
-                                        pageResources.getString(
-                                            R.string.i18n_pages_accessibility_guard_self_locked_cannot_turn_off,
-                                            formatAccessibilityGuardLockDeadline(settings.accessibilityGuardLockEndTime),
-                                        ),
-                                    )
-                                } else {
-                                    showAccessibilityGuardDisableDialog = true
-                                }
+                                showAccessibilityGuardDisableDialog = true
                             }
-                        },
-                        onLockClick = {
-                            guardLockNowMs = System.currentTimeMillis()
-                            showAccessibilityGuardLockSheet = true
-                        },
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                }
+                        }
+                    },
+                    onLockClick = {
+                        guardLockNowMs = System.currentTimeMillis()
+                        showAccessibilityGuardLockSheet = true
+                    },
+                )
+                Spacer(modifier = Modifier.height(12.dp))
             }
 
             // 软件安装监测卡片
