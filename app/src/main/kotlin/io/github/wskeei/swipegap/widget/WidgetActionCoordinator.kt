@@ -25,6 +25,7 @@ sealed interface FocusActionResult {
     data object RuleNotFoundOrInvalid : FocusActionResult
     data object NoPresetAvailable : FocusActionResult
     data object NotActive : FocusActionResult
+    data object AlreadyActive : FocusActionResult
 }
 
 internal fun quickPresets(rules: List<FocusRule>) = rules
@@ -37,6 +38,7 @@ internal fun tilePreset(rules: List<FocusRule>, recent: Long?): FocusRule? =
 internal data class FocusAccess(val manual: Boolean, val scheduled: Boolean, val lockEnd: Long) {
     fun rejection(stopping: Boolean): FocusActionResult? = when {
         lockEnd != 0L -> FocusActionResult.BlockedByLock
+        !stopping && (manual || scheduled) -> FocusActionResult.AlreadyActive
         !stopping || manual -> null
         scheduled -> FocusActionResult.ScheduledRuleCannotStop
         else -> FocusActionResult.NotActive
@@ -89,20 +91,22 @@ object WidgetActionCoordinator {
         }
         if (result is FocusActionResult.Started) {
             setLastUsedQuickFocusRuleId(ruleId)
-            WidgetRefreshCoordinator.requestRefresh(RefreshScope.FOCUS, RefreshScope.DAILY_RHYTHM, RefreshScope.TILES)
         }
+        WidgetRefreshCoordinator.requestRefresh(RefreshScope.FOCUS, RefreshScope.DAILY_RHYTHM, RefreshScope.TILES)
         result
     }
 
-    suspend fun stopManualFocus(): FocusActionResult = withContext(Dispatchers.IO) {
+    suspend fun stopManualFocus(expectedStartedAt: Long?): FocusActionResult = withContext(Dispatchers.IO) {
         val result = DbSet.withTransaction {
             access(DbSet.focusRuleDao.getEnabledList()).rejection(stopping = true)?.let { return@withTransaction it }
+            val active = DbSet.focusSessionDao.getSessionNow()
+            if (expectedStartedAt == null || active?.startTime != expectedStartedAt) {
+                return@withTransaction FocusActionResult.NotActive
+            }
             FocusModeEngine.stopManualSession()
             FocusActionResult.Stopped
         }
-        if (result == FocusActionResult.Stopped) {
-            WidgetRefreshCoordinator.requestRefresh(RefreshScope.FOCUS, RefreshScope.DAILY_RHYTHM, RefreshScope.TILES)
-        }
+        WidgetRefreshCoordinator.requestRefresh(RefreshScope.FOCUS, RefreshScope.DAILY_RHYTHM, RefreshScope.TILES)
         result
     }
 

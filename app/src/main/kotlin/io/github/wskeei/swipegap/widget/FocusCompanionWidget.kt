@@ -105,7 +105,7 @@ class FocusCompanionWidget : AppWidgetProvider() {
                 val pending = goAsync()
                 appScope.launch(Dispatchers.IO) {
                     try {
-                        when (WidgetActionCoordinator.stopManualFocus()) {
+                        when (WidgetActionCoordinator.stopManualFocus(intent.getLongExtra(EXTRA_SESSION_START, -1L).takeIf { it > 0L })) {
                             FocusActionResult.Stopped ->
                                 toast(context.getString(R.string.widget_focus_toast_stopped))
 
@@ -128,6 +128,7 @@ class FocusCompanionWidget : AppWidgetProvider() {
     companion object {
         const val ACTION_START_PRESET = "io.github.wskeei.swipegap.widget.ACTION_START_FOCUS_PRESET"
         const val ACTION_STOP_FOCUS = "io.github.wskeei.swipegap.widget.ACTION_STOP_FOCUS"
+        const val EXTRA_SESSION_START = "io.github.wskeei.swipegap.widget.EXTRA_SESSION_START"
         const val EXTRA_RULE_ID = "io.github.wskeei.swipegap.widget.EXTRA_RULE_ID"
 
         suspend fun refreshAll(context: Context) {
@@ -231,6 +232,8 @@ internal suspend fun updateFocusCompanionWidgets(
                     widgetId * 100 + 2,
                     Intent(context, FocusCompanionWidget::class.java).apply {
                         action = FocusCompanionWidget.ACTION_STOP_FOCUS
+                        data = Uri.parse("swipegap://widget/stop/${active.manualStartedAt}")
+                        active.manualStartedAt?.let { putExtra(FocusCompanionWidget.EXTRA_SESSION_START, it) }
                     },
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                 )
@@ -291,6 +294,7 @@ internal suspend fun updateFocusCompanionWidgets(
                             widgetId * 100 + 10 + index,
                             Intent(context, FocusCompanionWidget::class.java).apply {
                                 action = FocusCompanionWidget.ACTION_START_PRESET
+                                data = Uri.parse("swipegap://widget/start/${item.ruleId}")
                                 putExtra(FocusCompanionWidget.EXTRA_RULE_ID, item.ruleId)
                             },
                             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,

@@ -6,6 +6,8 @@ These notes describe SwipeGap's implementation and permissions, not a guarantee 
 
 Optional decision recording is off by default. The last 256 rows stay in memory until discarded, exported or the process exits. Rows contain local minute, relative times, remaining sleep and grant durations, flags such as call exceptions and lock state, and verdicts. They omit package and screen names, URLs, patterns, node text and reasons. Your chosen file provider may sync exported files. Timing can reveal routines, so review before sharing.
 
+Home screen widgets and Quick Settings tiles may display aggregate activity, focus/sleep status, and the names of user-selected apps, app groups or focus rules. Anyone who can see the screen may see these details. Widget configuration (selected rule, app or group identifiers) is stored locally and not sent to network services. Widgets do not display request reasons, raw URLs, selectors or accessibility node text. Turning off Digital Garden hides live wallpaper artwork; wallpapers explicitly set as static images are managed by Android.
+
 ## What stays on your device
 
 SwipeGap may process the installed-app list and foreground app, accessibility events and nodes, snapshots and subscription rule matches; app and URL blocking settings, focus sessions and automatic recovery settings; usage requests (app, reason, tag, duration, start and end), reviews, logs, crash information and debug exports.
@@ -30,7 +32,9 @@ Positive reinforcement events are stored locally with event type, target key and
 
 The action log trims in batches of 100 to the latest 500 rows (up to 599 between trims). Block events have a 90-day limit; exact-rule latest-state entries have a 10,000-row cap. The new insights do not extend those limits.
 
-Digital Garden derives monthly/yearly artwork and a home-screen widget from existing reinforcement events, without additional activity tracking or including app names or request reasons. User-initiated PNG exports contain an abstract image, period and aggregate metrics. The launcher can display the current month when the widget is installed. Turning Digital Garden off hides the artwork without deleting underlying records.
+Digital Garden derives monthly/yearly artwork, growth playback, HD wallpapers, the live wallpaper service, and the home-screen widget from existing reinforcement events, without additional activity tracking or including app names or request reasons. User-initiated PNG exports or wallpaper sets contain an abstract image, period and aggregate metrics. Turning Digital Garden off hides the artwork on the widget and live wallpaper without deleting underlying records.
+
+Attention River, Behavior Flow, Annual Digital Life Map, and the Annual Digital Life Yearbook are generated 100% locally from existing records without extending retention windows or collecting new data, and never read or export usage request reasons, raw URLs, or accessibility node text. Yearbook exports run only when initiated by the user (app names are excluded from Markdown export by default unless opted in).
 
 The Home filmstrip displays local app names, icons, event times, types and requested durations for the last seven days. These may be visible when sharing your screen. URL blocks use a generic web label. The filmstrip does not query reasons, URLs or rule content, add storage or extend retention.
 

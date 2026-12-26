@@ -131,6 +131,20 @@ class WidgetAndTileUiContractTest {
     }
 
     @Test
+    fun widgetActionsValidateCurrentSessionAndConfigurationIdentity() {
+        val action = readAppFile("src/main/kotlin/io/github/wskeei/swipegap/widget/WidgetActionCoordinator.kt")
+        assertTrue(action.contains("active?.startTime != expectedStartedAt"))
+        assertTrue(action.contains("FocusActionResult.AlreadyActive"))
+        val widget = readAppFile("src/main/kotlin/io/github/wskeei/swipegap/widget/FocusCompanionWidget.kt")
+        assertTrue(widget.contains("EXTRA_SESSION_START"))
+        for (kind in listOf("FocusCompanion", "PauseAnchor")) {
+            val config = readAppFile("src/main/kotlin/io/github/wskeei/swipegap/widget/${kind}WidgetConfigActivity.kt")
+            assertTrue(config.contains("getAppWidgetInfo(appWidgetId)?.provider"))
+            assertTrue(config.contains("provider != android.content.ComponentName"))
+        }
+    }
+
+    @Test
     fun widgetStringResourcesStayInSyncBetweenEnglishAndChinese() {
         val nameRegex = Regex("""<string\s+name="([^"]+)"""")
         val enKeys = nameRegex.findAll(readAppFile("src/main/res/values/strings_widgets.xml"))

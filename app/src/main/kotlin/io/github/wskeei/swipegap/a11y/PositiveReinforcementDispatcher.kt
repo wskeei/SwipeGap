@@ -35,7 +35,7 @@ object PositiveReinforcementDispatcher {
                         usedDurationMs, savedDurationMs, plannedDurationMs, occurredAt, zoneId,
                     )
                 }
-                WidgetRefreshCoordinator.requestRefresh(RefreshScope.DAILY_RHYTHM, RefreshScope.GARDEN)
+                WidgetRefreshCoordinator.requestRefresh(RefreshScope.DAILY_RHYTHM)
                 if (storeFlow.value.enableDigitalGarden &&
                     io.github.wskeei.swipegap.util.DigitalGardenEngine.isGardenEvent(eventType)
                 ) {

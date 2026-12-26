@@ -44,8 +44,12 @@ class QuickFocusTileService : TileService(), OnTileLife by DefaultTileLifeImpl()
             refreshTile()
         }
         onTileClicked {
-            StatusService.autoStart()
-            handleTileClick()
+            if (isLocked) {
+                unlockAndRun { StatusService.autoStart(); handleTileClick() }
+            } else {
+                StatusService.autoStart()
+                handleTileClick()
+            }
         }
         scope.launch {
             combine(
@@ -58,12 +62,17 @@ class QuickFocusTileService : TileService(), OnTileLife by DefaultTileLifeImpl()
         }
     }
 
+    private var renderedActive: io.github.wskeei.swipegap.widget.ActiveFocusWidgetState? = null
+    private var hasRendered = false
+
     private fun refreshTile() {
         scope.launch(Dispatchers.IO) {
             val snapshot = runCatching { WidgetSnapshotRepository.loadFocusCompanion() }.getOrNull() ?: return@launch
             withContext(Dispatchers.Main) {
                 val tile = qsTile ?: return@withContext
                 val active = snapshot.active
+                renderedActive = active
+                hasRendered = true
                 if (active != null) {
                     tile.state = Tile.STATE_ACTIVE
                     tile.label = active.label.ifBlank { getString(R.string.tile_quick_focus_label) }
@@ -79,7 +88,8 @@ class QuickFocusTileService : TileService(), OnTileLife by DefaultTileLifeImpl()
                     tile.state = Tile.STATE_INACTIVE
                     tile.label = getString(R.string.tile_quick_focus_label)
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        val nextPreset = snapshot.presets.firstOrNull()
+                        val recentId = io.github.wskeei.swipegap.store.widgetConfigFlow.value.lastUsedQuickFocusRuleId
+                        val nextPreset = snapshot.presets.find { it.ruleId == recentId } ?: snapshot.presets.firstOrNull()
                         tile.subtitle = if (nextPreset != null) {
                             val dur = WidgetVisualTheme.formatCompactMinutes(this@QuickFocusTileService, nextPreset.durationMinutes.toLong())
                             if (nextPreset.name.isNotBlank()) "${nextPreset.name} · $dur" else dur
@@ -94,10 +104,14 @@ class QuickFocusTileService : TileService(), OnTileLife by DefaultTileLifeImpl()
     }
 
     private fun handleTileClick() {
+        if (!hasRendered) {
+            refreshTile()
+            return
+        }
+        val displayedActive = renderedActive
         appScope.launch(Dispatchers.IO) {
-            val snapshot = runCatching { WidgetSnapshotRepository.loadFocusCompanion() }.getOrNull()
-            if (snapshot?.active != null) {
-                when (WidgetActionCoordinator.stopManualFocus()) {
+            if (displayedActive != null) {
+                when (WidgetActionCoordinator.stopManualFocus(displayedActive.manualStartedAt)) {
                     FocusActionResult.Stopped ->
                         toast(getString(R.string.widget_focus_toast_stopped))
 

@@ -43,7 +43,7 @@ class WidgetActionAndPrivacyContractTest {
                 focusAccess(null, schedules, 50, ZoneOffset.UTC),
                 focusAccess(locked, emptyList(), 0, ZoneOffset.UTC),
             )) assertEquals(FocusActionResult.BlockedByLock, access.rejection(stop))
-            assertNull(focusAccess(locked, schedules, 60, ZoneOffset.UTC).rejection(stop))
+            assertEquals(if (stop) null else FocusActionResult.AlreadyActive, focusAccess(locked, schedules, 60, ZoneOffset.UTC).rejection(stop))
         }
     }
 
@@ -51,10 +51,12 @@ class WidgetActionAndPrivacyContractTest {
     fun stopRequiresAnActiveManualSession() {
         val schedule = focusAccess(null, listOf(scheduled), 10, ZoneOffset.UTC)
         assertEquals(FocusActionResult.ScheduledRuleCannotStop, schedule.rejection(true))
-        assertNull(schedule.rejection(false))
+        assertEquals(FocusActionResult.AlreadyActive, schedule.rejection(false))
         val expired = focusAccess(session, emptyList(), 100, ZoneOffset.UTC)
         assertEquals(FocusActionResult.NotActive, expired.rejection(true))
         assertNull(focusAccess(session, emptyList(), 99, ZoneOffset.UTC).rejection(true))
+        assertEquals(FocusActionResult.AlreadyActive, focusAccess(session, emptyList(), 99, ZoneOffset.UTC).rejection(false))
+        assertNull(expired.rejection(false))
     }
 
     @Test

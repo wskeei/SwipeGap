@@ -71,6 +71,7 @@ data class ActiveFocusWidgetState(
     val isManual: Boolean,
     val isLocked: Boolean,
     val lockEndEpochMs: Long,
+    val manualStartedAt: Long?,
 )
 
 data class FocusCompanionWidgetSnapshot(
@@ -187,6 +188,7 @@ object WidgetSnapshotRepository {
                 name?.let(::widgetLabel)?.takeIf { it.isNotBlank() } ?: app.getString(R.string.i18n_overlay_focus_mode),
                 summary.endEpochMs, HomeFocusSummaryPolicy.remainingMillis(summary.endEpochMs, nowEpochMs),
                 summary.isManual, lock != 0L, lock,
+                session?.takeIf { summary.isManual && it.isManual }?.startTime,
             )
         }
         val pins = widgetId?.let { widgetConfigFlow.value.focusPinnedRuleIds[it] }.orEmpty()
@@ -291,6 +293,7 @@ object WidgetSnapshotRepository {
         val usage = DbSet.usageGuardRecordDao.queryDailyUsageByTarget(start, end).first().associateBy { it.targetKey }
         val quotas = members.mapNotNull { id ->
             val profile = profiles[id]
+            if (!settings.usageGuardEnabled) return@mapNotNull null
             val covered = if (settings.usageGuardScopeMode == UsageGuardPolicy.SCOPE_GLOBAL_EXCEPT_WHITELIST) {
                 profile?.globalWhitelist != true
             } else profile?.selectedTarget == true
