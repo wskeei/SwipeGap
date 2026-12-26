@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 import unittest
 
 
@@ -74,6 +75,18 @@ class CiQualityPolicyTest(unittest.TestCase):
         self.assertIn('[[ "$signer_count" == 1 ]]', release)
         self.assertIn("RELEASE_CERT_SHA256", release)
         self.assertIn("gh attestation verify", release)
+
+    def test_release_apksigner_regex_accepts_legacy_and_v3_signer_lines(self):
+        release = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
+        match = re.search(r"grep -E '([^']+)'", release)
+        self.assertIsNotNone(match)
+        pattern = re.compile(match.group(1))
+        digest = "322d4b742c82af6f5288db4dabfb8ad7f52b3e8555f5db9bdce83ff54393b6be"
+        self.assertIsNotNone(pattern.match(f"Signer #1 certificate SHA-256 digest: {digest}"))
+        self.assertIsNotNone(pattern.match(f"V3.0 Signer: certificate SHA-256 digest: {digest}"))
+        self.assertIsNotNone(pattern.match(f"V3.1 Signer: certificate SHA-256 digest: {digest}"))
+        self.assertIsNone(pattern.match(f"V3.0 Signer: public key SHA-256 digest: {digest}"))
+        self.assertIsNone(pattern.match(f"SourceStamp certificate SHA-256 digest: {digest}"))
 
     def test_direct_install_is_the_only_product(self):
         gradle = (ROOT / "app/build.gradle.kts").read_text()

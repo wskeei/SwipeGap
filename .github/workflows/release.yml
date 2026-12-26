@@ -258,7 +258,9 @@ jobs:
           apksigner_path="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner -print | sort -V | tail -n 1)"
           test -x "$apksigner_path"
           "$apksigner_path" verify --verbose --print-certs "$source_apk"
-          signer_count="$("$apksigner_path" verify --print-certs "$source_apk" | grep -Ec '^Signer #[0-9]+ certificate SHA-256 digest:')"
+          certs_output="$("$apksigner_path" verify --print-certs "$source_apk")"
+          signer_lines="$(printf '%s\n' "$certs_output" | grep -E '^(Signer #[0-9]+|V[0-9]+(\.[0-9]+)? Signer:) certificate SHA-256 digest:' || true)"
+          signer_count="$(printf '%s\n' "$signer_lines" | grep -c . || true)"
           [[ "$signer_count" == 1 ]] || {
             echo "Expected exactly one APK signer, got $signer_count" >&2
             exit 1
@@ -268,7 +270,7 @@ jobs:
             echo "Missing or invalid release variable: RELEASE_CERT_SHA256" >&2
             exit 1
           }
-          actual_fingerprint="$("$apksigner_path" verify --print-certs "$source_apk" | awk -F': ' '/certificate SHA-256 digest:/ {print $NF; exit}' | tr -d '[:space:]:')"
+          actual_fingerprint="$(printf '%s\n' "$signer_lines" | awk -F': ' '{print $NF; exit}' | tr -d '[:space:]:')"
           [[ "$actual_fingerprint" =~ ^[0-9a-fA-F]{64}$ ]] || {
             echo "Could not read APK certificate SHA-256 fingerprint." >&2
             exit 1
