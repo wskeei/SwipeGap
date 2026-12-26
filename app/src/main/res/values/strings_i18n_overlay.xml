@@ -292,5 +292,5 @@
     <string name="positive_reinforcement_duration_hour_min">%1$d hr %2$d min</string>
     <string name="positive_reinforcement_dismiss_default">Keep going</string>
     <string name="positive_reinforcement_dismiss_sleep">Goodnight</string>
-    <string name="positive_reinforcement_dismiss_hint">Tap card to dismiss</string>
+    <string name="positive_reinforcement_dismiss_hint">Tap anywhere to dismiss</string>
 </resources>

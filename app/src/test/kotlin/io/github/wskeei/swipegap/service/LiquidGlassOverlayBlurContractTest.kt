@@ -30,6 +30,7 @@ class LiquidGlassOverlayBlurContractTest {
             "AccessibilityGuardOverlayService.kt",
             "UsageGuardTimeoutOverlayService.kt",
             "UsageGuardRequestOverlayService.kt",
+            "PositiveReinforcementOverlayService.kt",
         )
         services.forEach { fileName ->
             val src = sourceFile(
@@ -39,6 +40,24 @@ class LiquidGlassOverlayBlurContractTest {
             assertTrue("$fileName should attach cross-window blur listener", src.contains("blurController.attachListener("))
             assertTrue("$fileName should detach blur listener on destroy", src.contains("blurController.detach(windowManager)"))
         }
+    }
+
+    @Test
+    fun positiveReinforcementAmbientAnimationStaysInDrawPhaseAndHonorsAccessibility() {
+        val src = sourceFile(
+            "app/src/main/kotlin/io/github/wskeei/swipegap/ui/component/PositiveReinforcementVisuals.kt",
+        ).readText()
+        val stage = src.substringAfter("fun PositiveReinforcementFullScreenStage(")
+            .substringBefore("fun PositiveReinforcementCelebrationCard(")
+        val backdrop = src.substringAfter("private fun FullScreenCelebrationBackdrop(")
+            .substringBefore("private fun MetricsFeedbackPanel(")
+        assertFalse(stage.contains("rememberInfiniteTransition"))
+        assertTrue(backdrop.contains("if (!reduceTransparency)"))
+        assertTrue(backdrop.contains("if (!reduceMotion)"))
+        assertTrue(backdrop.contains("if (!calmStarlight)"))
+        val draw = backdrop.substringAfter("Canvas(modifier = Modifier.fillMaxSize())")
+        assertTrue(draw.contains("ambientBreath?.value ?: 0.5f"))
+        assertTrue(draw.contains("rayRotation?.value ?: 0f"))
     }
 
     @Test

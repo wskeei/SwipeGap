@@ -151,10 +151,10 @@ object SwipeGapHapticPolicy {
     fun supportsReliablePrimitiveQuery(sdkInt: Int): Boolean = sdkInt >= 31
 
     fun positiveFeedbackProtectionMs(effect: HapticEffect): Long = when (effect) {
-        HapticEffect.POSITIVE_GENTLE_SPARK -> 350L
-        HapticEffect.POSITIVE_CELEBRATION_CHIME -> 600L
-        HapticEffect.POSITIVE_MILESTONE_FANFARE -> 900L
-        HapticEffect.POSITIVE_CALM_SETTLE -> 800L
+        HapticEffect.POSITIVE_GENTLE_SPARK -> 460L
+        HapticEffect.POSITIVE_CELEBRATION_CHIME -> 780L
+        HapticEffect.POSITIVE_MILESTONE_FANFARE -> 1_120L
+        HapticEffect.POSITIVE_CALM_SETTLE -> 860L
         else -> 0L
     }
 
@@ -223,8 +223,9 @@ object SwipeGapHapticPolicy {
 
     /**
      * Target onset-timed primitive choreographies.
-     * Positive reinforcement timings are phase-locked to `PositiveReinforcementVisuals`:
-     * card spring (0ms) -> halo (70ms) -> emblem stroke (110ms) -> confetti/stars (170ms).
+     * Positive reinforcement timings are phase-locked to `PositiveReinforcementFullScreenStage`:
+     * medal spring (0ms) -> halo & emblem stroke (70–110ms) -> emblem lock & center burst (180–250ms)
+     * -> twin full-screen cannon salvo (330–430ms) -> confetti & ribbon shower shimmer tail (500–880ms).
      */
     fun onsetSteps(effect: HapticEffect): List<OnsetStep> = when (effect) {
         HapticEffect.SEGMENT_TICK -> listOf(
@@ -279,35 +280,42 @@ object SwipeGapHapticPolicy {
             OnsetStep(HapticPrimitive.LOW_TICK, 0.36f, 68),
         )
 
-        // "微光轻跃" — Resisted usage request: airy 4-beat crystalline bloom
+        // "微光轻跃" — Resisted usage request: airy 5-beat crystalline bloom + twin-cannon sparkle echo
         HapticEffect.POSITIVE_GENTLE_SPARK -> listOf(
             OnsetStep(HapticPrimitive.LOW_TICK, 0.36f, 0),
             OnsetStep(HapticPrimitive.TICK, 0.62f, 84),
-            OnsetStep(HapticPrimitive.CLICK, 0.90f, 156),
-            OnsetStep(HapticPrimitive.LOW_TICK, 0.28f, 242),
+            OnsetStep(HapticPrimitive.CLICK, 0.92f, 158),
+            OnsetStep(HapticPrimitive.LOW_TICK, 0.44f, 268),
+            OnsetStep(HapticPrimitive.LOW_TICK, 0.24f, 362),
         )
 
-        // "清脆跃升凯旋" — Early exit / Focus mode: rising sweep -> sparkle -> emblem lock -> bass -> shimmer
+        // "清脆跃升凯旋" — Full-screen celebration: rising swell -> emblem strokes -> center burst crest
+        // -> twin full-screen cannon boom -> cascading confetti shimmer tail
         HapticEffect.POSITIVE_CELEBRATION_CHIME -> listOf(
-            OnsetStep(HapticPrimitive.QUICK_RISE, 0.64f, 0),
+            OnsetStep(HapticPrimitive.QUICK_RISE, 0.66f, 0),
             OnsetStep(HapticPrimitive.TICK, 0.66f, 116),
             OnsetStep(HapticPrimitive.TICK, 0.84f, 182),
             OnsetStep(HapticPrimitive.CLICK, 0.98f, 248),
-            OnsetStep(HapticPrimitive.THUD, 0.92f, 336),
-            OnsetStep(HapticPrimitive.LOW_TICK, 0.32f, 424),
+            OnsetStep(HapticPrimitive.THUD, 0.94f, 344),
+            OnsetStep(HapticPrimitive.TICK, 0.56f, 434),
+            OnsetStep(HapticPrimitive.LOW_TICK, 0.38f, 524),
+            OnsetStep(HapticPrimitive.LOW_TICK, 0.24f, 616),
         )
 
-        // "里程碑荣耀乐章" — Milestone: accelerando triplet -> golden crest -> harmonic lift -> bass -> double shimmer
+        // "里程碑荣耀乐章" — Full-screen milestone: rising fanfare -> accelerando triplet -> golden crest
+        // -> twin heavy cannon salvo -> grand resonant bass -> triple cascading ribbon shimmer
         HapticEffect.POSITIVE_MILESTONE_FANFARE -> listOf(
-            OnsetStep(HapticPrimitive.QUICK_RISE, 0.74f, 0),
+            OnsetStep(HapticPrimitive.QUICK_RISE, 0.76f, 0),
             OnsetStep(HapticPrimitive.TICK, 0.66f, 112),
-            OnsetStep(HapticPrimitive.TICK, 0.80f, 170),
-            OnsetStep(HapticPrimitive.TICK, 0.94f, 222),
-            OnsetStep(HapticPrimitive.CLICK, 1.00f, 282),
-            OnsetStep(HapticPrimitive.QUICK_RISE, 0.86f, 376),
-            OnsetStep(HapticPrimitive.THUD, 1.00f, 496),
-            OnsetStep(HapticPrimitive.LOW_TICK, 0.40f, 586),
-            OnsetStep(HapticPrimitive.LOW_TICK, 0.24f, 654),
+            OnsetStep(HapticPrimitive.TICK, 0.82f, 170),
+            OnsetStep(HapticPrimitive.TICK, 0.94f, 224),
+            OnsetStep(HapticPrimitive.CLICK, 1.00f, 284),
+            OnsetStep(HapticPrimitive.QUICK_RISE, 0.88f, 378),
+            OnsetStep(HapticPrimitive.THUD, 1.00f, 502),
+            OnsetStep(HapticPrimitive.CLICK, 0.72f, 608),
+            OnsetStep(HapticPrimitive.LOW_TICK, 0.46f, 704),
+            OnsetStep(HapticPrimitive.LOW_TICK, 0.30f, 796),
+            OnsetStep(HapticPrimitive.LOW_TICK, 0.18f, 886),
         )
 
         // "月光呼吸引导" — Sleep mode: pure low-frequency inhale/exhale with zero harsh clicks
@@ -350,14 +358,17 @@ object SwipeGapHapticPolicy {
                 EnvelopePoint(intensity = 0.34f, sharpness = 0.42f, durationMs = 28L),
                 EnvelopePoint(intensity = 0.0f, sharpness = 0.36f, durationMs = 46L),
                 // Rising spark
-                EnvelopePoint(intensity = 0.62f, sharpness = 0.68f, durationMs = 28L),
+                EnvelopePoint(intensity = 0.64f, sharpness = 0.70f, durationMs = 28L),
                 EnvelopePoint(intensity = 0.10f, sharpness = 0.62f, durationMs = 38L),
-                // Crystalline peak
-                EnvelopePoint(intensity = 0.90f, sharpness = 0.90f, durationMs = 28L),
-                EnvelopePoint(intensity = 0.0f, sharpness = 0.52f, durationMs = 50L),
-                // Soft afterglow echo
-                EnvelopePoint(intensity = 0.24f, sharpness = 0.36f, durationMs = 24L),
-                EnvelopePoint(intensity = 0.0f, sharpness = 0.22f, durationMs = 32L),
+                // Crystalline peak & shield lock
+                EnvelopePoint(intensity = 0.92f, sharpness = 0.92f, durationMs = 30L),
+                EnvelopePoint(intensity = 0.0f, sharpness = 0.50f, durationMs = 64L),
+                // Side cannon sparkle pop
+                EnvelopePoint(intensity = 0.42f, sharpness = 0.72f, durationMs = 24L),
+                EnvelopePoint(intensity = 0.0f, sharpness = 0.44f, durationMs = 54L),
+                // Soft ribbon drift echo
+                EnvelopePoint(intensity = 0.20f, sharpness = 0.56f, durationMs = 22L),
+                EnvelopePoint(intensity = 0.0f, sharpness = 0.24f, durationMs = 32L),
             ),
         )
 
@@ -365,7 +376,7 @@ object SwipeGapHapticPolicy {
             initialSharpness = 0.24f,
             points = listOf(
                 // Silky rising swell
-                EnvelopePoint(intensity = 0.56f, sharpness = 0.58f, durationMs = 88L),
+                EnvelopePoint(intensity = 0.58f, sharpness = 0.58f, durationMs = 88L),
                 EnvelopePoint(intensity = 0.08f, sharpness = 0.54f, durationMs = 26L),
                 // Checkmark stroke pulse
                 EnvelopePoint(intensity = 0.72f, sharpness = 0.74f, durationMs = 26L),
@@ -373,15 +384,19 @@ object SwipeGapHapticPolicy {
                 // Halo bloom accent
                 EnvelopePoint(intensity = 0.86f, sharpness = 0.86f, durationMs = 26L),
                 EnvelopePoint(intensity = 0.12f, sharpness = 0.80f, durationMs = 30L),
-                // Emblem lock-in & confetti burst crest
+                // Emblem lock-in & center burst crest
                 EnvelopePoint(intensity = 0.98f, sharpness = 0.96f, durationMs = 30L),
-                EnvelopePoint(intensity = 0.0f, sharpness = 0.45f, durationMs = 48L),
-                // Warm resonant bass resolve
-                EnvelopePoint(intensity = 0.86f, sharpness = 0.26f, durationMs = 42L),
-                EnvelopePoint(intensity = 0.0f, sharpness = 0.22f, durationMs = 44L),
-                // Celebratory shimmer tail
-                EnvelopePoint(intensity = 0.28f, sharpness = 0.72f, durationMs = 22L),
-                EnvelopePoint(intensity = 0.0f, sharpness = 0.40f, durationMs = 30L),
+                EnvelopePoint(intensity = 0.0f, sharpness = 0.44f, durationMs = 56L),
+                // Twin full-screen cannon resonant bass bloom
+                EnvelopePoint(intensity = 0.90f, sharpness = 0.26f, durationMs = 46L),
+                EnvelopePoint(intensity = 0.0f, sharpness = 0.34f, durationMs = 48L),
+                // Secondary cannon & top confetti shimmer cascade
+                EnvelopePoint(intensity = 0.48f, sharpness = 0.78f, durationMs = 24L),
+                EnvelopePoint(intensity = 0.0f, sharpness = 0.54f, durationMs = 54L),
+                EnvelopePoint(intensity = 0.30f, sharpness = 0.82f, durationMs = 22L),
+                EnvelopePoint(intensity = 0.0f, sharpness = 0.50f, durationMs = 48L),
+                EnvelopePoint(intensity = 0.18f, sharpness = 0.72f, durationMs = 20L),
+                EnvelopePoint(intensity = 0.0f, sharpness = 0.34f, durationMs = 30L),
             ),
         )
 
@@ -389,27 +404,29 @@ object SwipeGapHapticPolicy {
             initialSharpness = 0.26f,
             points = listOf(
                 // Opening swell
-                EnvelopePoint(intensity = 0.68f, sharpness = 0.60f, durationMs = 92L),
+                EnvelopePoint(intensity = 0.70f, sharpness = 0.60f, durationMs = 92L),
                 EnvelopePoint(intensity = 0.06f, sharpness = 0.55f, durationMs = 24L),
                 // Ascending accelerando triplet
-                EnvelopePoint(intensity = 0.70f, sharpness = 0.70f, durationMs = 24L),
+                EnvelopePoint(intensity = 0.72f, sharpness = 0.72f, durationMs = 24L),
                 EnvelopePoint(intensity = 0.08f, sharpness = 0.66f, durationMs = 28L),
                 EnvelopePoint(intensity = 0.86f, sharpness = 0.84f, durationMs = 24L),
                 EnvelopePoint(intensity = 0.10f, sharpness = 0.80f, durationMs = 26L),
                 // Golden crest burst
                 EnvelopePoint(intensity = 1.00f, sharpness = 0.98f, durationMs = 34L),
-                EnvelopePoint(intensity = 0.0f, sharpness = 0.50f, durationMs = 56L),
-                // Second harmonic lift
-                EnvelopePoint(intensity = 0.84f, sharpness = 0.88f, durationMs = 84L),
-                EnvelopePoint(intensity = 0.10f, sharpness = 0.40f, durationMs = 26L),
+                EnvelopePoint(intensity = 0.0f, sharpness = 0.50f, durationMs = 58L),
+                // Second full-screen cannon lift
+                EnvelopePoint(intensity = 0.86f, sharpness = 0.88f, durationMs = 86L),
+                EnvelopePoint(intensity = 0.10f, sharpness = 0.38f, durationMs = 28L),
                 // Grand warm bass resolve
-                EnvelopePoint(intensity = 0.96f, sharpness = 0.24f, durationMs = 48L),
-                EnvelopePoint(intensity = 0.0f, sharpness = 0.30f, durationMs = 48L),
-                // Double shimmer finish
-                EnvelopePoint(intensity = 0.36f, sharpness = 0.78f, durationMs = 22L),
-                EnvelopePoint(intensity = 0.0f, sharpness = 0.62f, durationMs = 38L),
-                EnvelopePoint(intensity = 0.20f, sharpness = 0.84f, durationMs = 22L),
-                EnvelopePoint(intensity = 0.0f, sharpness = 0.45f, durationMs = 28L),
+                EnvelopePoint(intensity = 0.98f, sharpness = 0.24f, durationMs = 50L),
+                EnvelopePoint(intensity = 0.0f, sharpness = 0.36f, durationMs = 54L),
+                // Secondary airburst accent + golden ribbon shimmer finish
+                EnvelopePoint(intensity = 0.62f, sharpness = 0.86f, durationMs = 26L),
+                EnvelopePoint(intensity = 0.0f, sharpness = 0.62f, durationMs = 56L),
+                EnvelopePoint(intensity = 0.36f, sharpness = 0.84f, durationMs = 22L),
+                EnvelopePoint(intensity = 0.0f, sharpness = 0.60f, durationMs = 52L),
+                EnvelopePoint(intensity = 0.20f, sharpness = 0.78f, durationMs = 20L),
+                EnvelopePoint(intensity = 0.0f, sharpness = 0.40f, durationMs = 30L),
             ),
         )
 
@@ -669,29 +686,35 @@ object SwipeGapHapticPolicy {
         )
 
         HapticEffect.POSITIVE_GENTLE_SPARK -> WaveformSpec(
-            timings = longArrayOf(0L, 12L, 58L, 14L, 52L, 18L, 64L, 10L),
-            amplitudes = intArrayOf(0, 68, 0, 134, 0, 210, 0, 56),
-            fallbackTimings = longArrayOf(0L, 12L, 56L, 16L, 54L, 20L),
+            timings = longArrayOf(0L, 12L, 58L, 14L, 52L, 18L, 74L, 12L, 62L, 10L),
+            amplitudes = intArrayOf(0, 68, 0, 136, 0, 214, 0, 96, 0, 52),
+            fallbackTimings = longArrayOf(0L, 12L, 56L, 16L, 54L, 20L, 72L, 12L),
         )
 
         HapticEffect.POSITIVE_CELEBRATION_CHIME -> WaveformSpec(
-            timings = longArrayOf(0L, 18L, 22L, 24L, 26L, 14L, 40L, 16L, 40L, 22L, 58L, 34L, 56L, 12L),
-            amplitudes = intArrayOf(0, 58, 98, 142, 0, 138, 0, 184, 0, 232, 0, 244, 0, 68),
-            fallbackTimings = longArrayOf(0L, 20L, 42L, 16L, 42L, 24L, 58L, 34L),
+            timings = longArrayOf(
+                0L, 18L, 22L, 24L, 26L, 14L, 40L, 16L, 40L, 22L, 62L, 36L,
+                56L, 14L, 58L, 12L, 54L, 10L,
+            ),
+            amplitudes = intArrayOf(
+                0, 58, 98, 144, 0, 138, 0, 184, 0, 234, 0, 246,
+                0, 124, 0, 82, 0, 50,
+            ),
+            fallbackTimings = longArrayOf(0L, 20L, 42L, 16L, 42L, 24L, 60L, 36L, 58L, 14L),
         )
 
         HapticEffect.POSITIVE_MILESTONE_FANFARE -> WaveformSpec(
             timings = longArrayOf(
                 0L, 18L, 22L, 24L, 26L,
-                14L, 36L, 16L, 34L, 18L, 36L, 24L, 56L,
-                20L, 24L, 22L, 34L, 40L, 52L, 14L, 42L, 10L,
+                14L, 36L, 16L, 34L, 18L, 36L, 24L, 58L,
+                20L, 24L, 22L, 34L, 42L, 58L, 18L, 54L, 14L, 50L, 10L,
             ),
             amplitudes = intArrayOf(
                 0, 64, 108, 152, 0,
                 142, 0, 182, 0, 218, 0, 250, 0,
-                96, 158, 212, 0, 255, 0, 88, 0, 54,
+                96, 158, 212, 0, 255, 0, 148, 0, 96, 0, 52,
             ),
-            fallbackTimings = longArrayOf(0L, 20L, 36L, 16L, 36L, 20L, 38L, 26L, 62L, 42L),
+            fallbackTimings = longArrayOf(0L, 20L, 36L, 16L, 36L, 20L, 38L, 26L, 62L, 42L, 58L, 16L),
         )
 
         HapticEffect.POSITIVE_CALM_SETTLE -> WaveformSpec(
