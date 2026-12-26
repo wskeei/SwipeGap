@@ -3,7 +3,7 @@
     <string name="digital_garden_title">Digital Garden</string>
     <string name="digital_garden_entry_subtitle">A quiet botanical record shaped by focus, early exits, and resisted taps</string>
     <string name="digital_garden_settings_title">Digital Garden</string>
-    <string name="digital_garden_settings_subtitle">Quietly turn focus, early exits, and resisted taps into an on-device botanical artwork. Never wilts.</string>
+    <string name="digital_garden_settings_subtitle">On-device artwork based on completed focus, early exits, resisted requests and entering Sleep Mode. Optional.</string>
 
     <string name="digital_garden_mode_month">Monthly Artwork</string>
     <string name="digital_garden_mode_year">Annual Scroll</string>
@@ -31,7 +31,7 @@
     <string name="digital_garden_day_focus_chip">Focused %1$s</string>
     <string name="digital_garden_day_bloom_chip">%1$d blooms · saved %2$s</string>
     <string name="digital_garden_day_resisted_chip">%1$d resisted</string>
-    <string name="digital_garden_day_sleep_chip">Restful night</string>
+    <string name="digital_garden_day_sleep_chip">Entered Sleep Mode</string>
 
     <string name="digital_garden_export_share">Share Artwork</string>
     <string name="digital_garden_export_save">Save PNG</string>
@@ -39,7 +39,7 @@
     <string name="digital_garden_export_saved_toast">Saved to Downloads</string>
     <string name="digital_garden_export_failed_toast">Could not export artwork</string>
 
-    <string name="digital_garden_philosophy_footer">No streaks, no wilting, no reminders to open this page. Everything stays on your device.</string>
+    <string name="digital_garden_philosophy_footer">No streaks or reminders. Artwork uses local reinforcement history (up to 365 days and 20,000 records), and only artwork you choose to share leaves your device.</string>
 
     <string name="digital_garden_whisper_stem">✦ New foliage grew in this month\'s garden</string>
     <string name="digital_garden_whisper_bloom">✦ A new bloom opened in this month\'s garden</string>
@@ -48,4 +48,8 @@
 
     <string name="digital_garden_widget_label">Digital Garden</string>
     <string name="digital_garden_widget_description">Quiet monthly botanical thumbnail shaped by your on-device restraint</string>
+    <string name="digital_garden_prev_day">Previous day</string>
+    <string name="digital_garden_next_day">Next day</string>
+    <string name="digital_garden_selected_day">Day %1$d</string>
+    <string name="digital_garden_disabled">Digital Garden is turned off</string>
 </resources>

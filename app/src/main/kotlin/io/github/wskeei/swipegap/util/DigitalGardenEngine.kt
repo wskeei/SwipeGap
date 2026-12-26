@@ -14,7 +14,7 @@ import kotlin.random.Random
  * Pure Kotlin deterministic generator for SwipeGap's Digital Garden.
  *
  * Design invariants:
- * - Monotonic: plants never wilt or disappear when days are skipped.
+ * - Skipped days do not penalize the garden. History follows stored event retention.
  * - Privacy-safe: never exposes app IDs, target labels, URLs, or request reasons.
  * - Deterministic: identical event sets always generate identical botanical artwork.
  */
@@ -118,7 +118,13 @@ object DigitalGardenEngine {
         val activeDayCount: Int,
     ) {
         val totalMoments: Int
-            get() = stems.size + blooms.size + totalResistedCount + totalSleepCount
+            get() = daySummaries.values.sumOf { it.totalMoments }
+
+        val totalFocusCount: Int
+            get() = daySummaries.values.sumOf { it.focusCount }
+
+        val totalBloomCount: Int
+            get() = daySummaries.values.sumOf { it.earlyExitCount }
 
         val isEmpty: Boolean
             get() = totalMoments == 0
@@ -158,6 +164,7 @@ object DigitalGardenEngine {
         zoneId: ZoneId = ZoneId.systemDefault(),
     ): MonthGardenScene {
         val monthEvents = events
+            .filter { isGardenEvent(it.eventType) }
             .mapNotNull { event ->
                 val date = parseLocalDate(event, zoneId) ?: return@mapNotNull null
                 if (date.year == yearMonth.year && date.monthValue == yearMonth.monthValue) {
@@ -218,14 +225,10 @@ object DigitalGardenEngine {
             val rng = Random(seed)
 
             when (event.eventType) {
-                PositiveReinforcementEvent.TYPE_FOCUS_SESSION_COMPLETED,
-                PositiveReinforcementEvent.TYPE_FOCUS_MODE_ENTERED -> {
-                    val effectiveMs = when {
-                        event.usedDurationMs > 0L -> event.usedDurationMs
-                        event.plannedDurationMs > 0L -> event.plannedDurationMs
-                        else -> 20L * 60_000L
-                    }
+                PositiveReinforcementEvent.TYPE_FOCUS_SESSION_COMPLETED -> {
+                    val effectiveMs = event.usedDurationMs.coerceAtLeast(0L)
                     totalFocusMs += effectiveMs
+                    if (stems.size >= 120) continue
                     val minutes = (effectiveMs / 60_000f).coerceIn(5f, 120f)
                     val height = (0.18f + (minutes / 120f) * 0.44f + rng.nextFloat() * 0.06f).coerceIn(0.18f, 0.68f)
                     val leafCount = (2 + (minutes / 18f).toInt()).coerceIn(2, 8)
@@ -258,6 +261,7 @@ object DigitalGardenEngine {
                 PositiveReinforcementEvent.TYPE_USAGE_GUARD_RULE_EARLY_EXIT -> {
                     val savedMs = event.savedDurationMs.coerceAtLeast(0L)
                     totalSavedMs += savedMs
+                    if (blooms.size >= 160) continue
                     val savedMin = (savedMs / 60_000f).coerceIn(1f, 60f)
                     val petals = (5 + (savedMin / 14f).toInt()).coerceIn(5, 9)
                     val radius = (0.018f + (savedMin / 60f) * 0.020f + rng.nextFloat() * 0.004f).coerceIn(0.018f, 0.042f)
@@ -286,6 +290,7 @@ object DigitalGardenEngine {
                 PositiveReinforcementEvent.TYPE_USAGE_GUARD_REQUEST_RESISTED,
                 PositiveReinforcementEvent.TYPE_RULE_REQUEST_RESISTED -> {
                     totalResisted++
+                    if (dewMotes.size >= 220) continue
                     val motesToSpawn = 2
                     repeat(motesToSpawn) { idx ->
                         val isMoss = idx == 0
@@ -310,6 +315,7 @@ object DigitalGardenEngine {
 
                 PositiveReinforcementEvent.TYPE_SLEEP_MODE_ENTERED -> {
                     totalSleep++
+                    if (nightStars.size >= 80) continue
                     repeat(2) {
                         nightStars.add(
                             GardenStar(
@@ -340,10 +346,9 @@ object DigitalGardenEngine {
             for ((ev, atm) in entries) {
                 dAtmCounts[atm] = (dAtmCounts[atm] ?: 0) + 1
                 when (ev.eventType) {
-                    PositiveReinforcementEvent.TYPE_FOCUS_SESSION_COMPLETED,
-                    PositiveReinforcementEvent.TYPE_FOCUS_MODE_ENTERED -> {
+                    PositiveReinforcementEvent.TYPE_FOCUS_SESSION_COMPLETED -> {
                         dFocusCount++
-                        dFocusMs += if (ev.usedDurationMs > 0L) ev.usedDurationMs else ev.plannedDurationMs
+                        dFocusMs += ev.usedDurationMs.coerceAtLeast(0L)
                     }
 
                     PositiveReinforcementEvent.TYPE_APP_BLOCKER_EARLY_END,
@@ -402,8 +407,10 @@ object DigitalGardenEngine {
         year: Int,
         zoneId: ZoneId = ZoneId.systemDefault(),
     ): AnnualGardenScroll {
+        val buckets = events.groupBy { parseLocalDate(it, zoneId)?.let(YearMonth::from) }
         val months = (1..12).map { month ->
-            buildMonthScene(events, YearMonth.of(year, month), zoneId)
+            val period = YearMonth.of(year, month)
+            buildMonthScene(buckets[period].orEmpty(), period, zoneId)
         }
         return AnnualGardenScroll(
             year = year,
@@ -411,7 +418,7 @@ object DigitalGardenEngine {
             totalMoments = months.sumOf { it.totalMoments },
             totalFocusMs = months.sumOf { it.totalFocusMs },
             totalSavedMs = months.sumOf { it.totalSavedMs },
-            totalBlooms = months.sumOf { it.blooms.size },
+            totalBlooms = months.sumOf { it.totalBloomCount },
             totalResistedCount = months.sumOf { it.totalResistedCount },
             activeDayCount = months.sumOf { it.activeDayCount },
         )
@@ -431,6 +438,19 @@ object DigitalGardenEngine {
         }
         val nearest = scene.daySummaries.keys.minByOrNull { kotlin.math.abs(it - exactDay) }
         return if (nearest != null && kotlin.math.abs(nearest - exactDay) <= 2) nearest else exactDay
+    }
+
+    // Starts promise an intention, not completed focus. Counting them as finished would
+    // duplicate a session when completion arrives and invent time on an abandoned session.
+    fun isGardenEvent(eventType: Int): Boolean = when (eventType) {
+        PositiveReinforcementEvent.TYPE_APP_BLOCKER_EARLY_END,
+        PositiveReinforcementEvent.TYPE_USAGE_GUARD_APP_EARLY_EXIT,
+        PositiveReinforcementEvent.TYPE_USAGE_GUARD_RULE_EARLY_EXIT,
+        PositiveReinforcementEvent.TYPE_USAGE_GUARD_REQUEST_RESISTED,
+        PositiveReinforcementEvent.TYPE_RULE_REQUEST_RESISTED,
+        PositiveReinforcementEvent.TYPE_FOCUS_SESSION_COMPLETED,
+        PositiveReinforcementEvent.TYPE_SLEEP_MODE_ENTERED -> true
+        else -> false
     }
 
     /** Returns a subtle whisper hint category for the positive reinforcement overlay. */

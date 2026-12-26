@@ -10,92 +10,113 @@ import android.net.Uri
 import android.widget.RemoteViews
 import io.github.wskeei.swipegap.MainActivity
 import io.github.wskeei.swipegap.R
+import io.github.wskeei.swipegap.appScope
 import io.github.wskeei.swipegap.db.DbSet
 import io.github.wskeei.swipegap.store.storeFlow
 import io.github.wskeei.swipegap.ui.component.DigitalGardenRenderer
 import io.github.wskeei.swipegap.util.DigitalGardenEngine
-import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.GlobalScope
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/**
- * Quiet, low-frequency home screen widget that shows this month's botanical artwork
- * without streak pressure, badges, or clickbait prompts.
- */
+/** A quiet home-screen widget; no alarms or additional data collection. */
 class DigitalGardenWidget : AppWidgetProvider() {
     override fun onUpdate(
         context: Context,
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray,
     ) {
-        updateDigitalGardenWidgets(context, appWidgetManager, appWidgetIds)
+        val pending = goAsync()
+        appScope.launch(Dispatchers.IO) {
+            try {
+                runCatching { updateDigitalGardenWidgets(context.applicationContext, appWidgetManager, appWidgetIds) }
+            } finally {
+                pending.finish()
+            }
+        }
     }
 
     companion object {
-        fun refreshAll(context: Context) {
-            runCatching {
-                val manager = AppWidgetManager.getInstance(context)
-                val ids = manager.getAppWidgetIds(ComponentName(context, DigitalGardenWidget::class.java))
-                updateDigitalGardenWidgets(context, manager, ids)
+        private val refreshRequests = Channel<Context>(Channel.CONFLATED)
+
+        init {
+            appScope.launch(Dispatchers.IO) {
+                for (context in refreshRequests) {
+                    delay(150L)
+                    runCatching {
+                        val manager = AppWidgetManager.getInstance(context)
+                        val ids = manager.getAppWidgetIds(ComponentName(context, DigitalGardenWidget::class.java))
+                        updateDigitalGardenWidgets(context, manager, ids)
+                    }
+                }
             }
+        }
+
+        fun refreshAll(context: Context) {
+            refreshRequests.trySend(context.applicationContext)
         }
     }
 }
 
-@OptIn(DelicateCoroutinesApi::class)
-internal fun updateDigitalGardenWidgets(
+private val gardenWidgetUpdateMutex = Mutex()
+
+private suspend fun updateDigitalGardenWidgets(
     context: Context,
     appWidgetManager: AppWidgetManager,
     appWidgetIds: IntArray,
-) {
-    if (appWidgetIds.isEmpty()) return
-    GlobalScope.launch(Dispatchers.IO) {
-        val currentMonth = YearMonth.now()
-        val enabled = storeFlow.value.enableDigitalGarden
-        val events = if (enabled) {
-            runCatching { DbSet.positiveReinforcementDao.queryAllFlow().first() }.getOrDefault(emptyList())
-        } else {
-            emptyList()
-        }
-        val scene = DigitalGardenEngine.buildMonthScene(
-            events = events,
-            yearMonth = currentMonth,
-            zoneId = ZoneId.systemDefault(),
+) = gardenWidgetUpdateMutex.withLock {
+    if (appWidgetIds.isEmpty()) return@withLock
+    val zone = ZoneId.systemDefault()
+    val currentMonth = YearMonth.now(zone)
+    val enabled = storeFlow.value.enableDigitalGarden
+    val events = if (enabled) {
+        DbSet.positiveReinforcementDao.queryDateRange(
+            currentMonth.atDay(1).toString(),
+            currentMonth.plusMonths(1).atDay(1).toString(),
         )
-        val monthText = currentMonth.format(DateTimeFormatter.ofPattern("yyyy · MM", Locale.getDefault()))
-        val bitmap = DigitalGardenRenderer.renderMonthBitmap(
-            scene = scene,
-            widthPx = 640,
-            heightPx = 360,
-        )
-
-        try {
-            appWidgetIds.forEach { appWidgetId ->
-                val views = RemoteViews(context.packageName, R.layout.widget_digital_garden)
-                views.setImageViewBitmap(R.id.digital_garden_widget_canvas, bitmap)
-                views.setTextViewText(R.id.digital_garden_widget_month, monthText)
-                views.setOnClickPendingIntent(
-                    R.id.digital_garden_widget_root,
-                    PendingIntent.getActivity(
-                        context,
-                        appWidgetId,
-                        Intent(context, MainActivity::class.java).apply {
-                            data = Uri.parse(if (enabled) "swipegap://page/garden" else "swipegap://page?tab=0")
-                            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                        },
-                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-                    ),
-                )
-                appWidgetManager.updateAppWidget(appWidgetId, views)
-            }
-        } finally {
-            bitmap.recycle()
+    } else {
+        emptyList()
+    }
+    val stillEnabled = enabled && storeFlow.value.enableDigitalGarden
+    val scene = DigitalGardenEngine.buildMonthScene(
+        events = if (stillEnabled) events else emptyList(),
+        yearMonth = currentMonth,
+        zoneId = zone,
+    )
+    val monthText = currentMonth.format(DateTimeFormatter.ofPattern("yyyy · MM", Locale.getDefault()))
+    val bitmap = DigitalGardenRenderer.renderMonthBitmap(scene, widthPx = 640, heightPx = 360)
+    try {
+        // If disabled while drawing, queue another blank update rather than disclose stale artwork.
+        if (stillEnabled && !storeFlow.value.enableDigitalGarden) {
+            DigitalGardenWidget.refreshAll(context)
+            return@withLock
         }
+        appWidgetIds.forEach { id ->
+            val views = RemoteViews(context.packageName, R.layout.widget_digital_garden)
+            views.setImageViewBitmap(R.id.digital_garden_widget_canvas, bitmap)
+            views.setTextViewText(R.id.digital_garden_widget_month, monthText)
+            views.setOnClickPendingIntent(
+                R.id.digital_garden_widget_root,
+                PendingIntent.getActivity(
+                    context,
+                    id,
+                    Intent(context, MainActivity::class.java).apply {
+                        data = Uri.parse(if (stillEnabled) "swipegap://page/garden" else "swipegap://page?tab=0")
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    },
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                ),
+            )
+            appWidgetManager.updateAppWidget(id, views)
+        }
+    } finally {
+        bitmap.recycle()
     }
 }

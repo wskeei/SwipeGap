@@ -388,7 +388,7 @@
 
         <receiver
             android:name=".widget.DigitalGardenWidget"
-            android:exported="true"
+            android:exported="false"
             android:label="@string/digital_garden_widget_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

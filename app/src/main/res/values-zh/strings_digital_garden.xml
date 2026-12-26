@@ -3,7 +3,7 @@
     <string name="digital_garden_title">数字花园</string>
     <string name="digital_garden_entry_subtitle">由真实专注、提前退出与主动放弃静默生成的本机植物画作</string>
     <string name="digital_garden_settings_title">数字花园</string>
-    <string name="digital_garden_settings_subtitle">将每次克制、专注与早退静默化作本机植物画作，永不枯萎，可随时关闭</string>
+    <string name="digital_garden_settings_subtitle">以已完成专注、提前退出、主动放弃申请及进入睡眠模式的本机记录生成画作，可随时关闭</string>
 
     <string name="digital_garden_mode_month">月度画作</string>
     <string name="digital_garden_mode_year">年度画卷</string>
@@ -31,7 +31,7 @@
     <string name="digital_garden_day_focus_chip">专注 %1$s</string>
     <string name="digital_garden_day_bloom_chip">开出 %1$d 朵花 · 省下 %2$s</string>
     <string name="digital_garden_day_resisted_chip">放弃 %1$d 次申请</string>
-    <string name="digital_garden_day_sleep_chip">安稳入睡</string>
+    <string name="digital_garden_day_sleep_chip">进入睡眠模式</string>
 
     <string name="digital_garden_export_share">分享画作</string>
     <string name="digital_garden_export_save">保存高清图</string>
@@ -39,7 +39,7 @@
     <string name="digital_garden_export_saved_toast">已保存到下载目录</string>
     <string name="digital_garden_export_failed_toast">导出画作失败</string>
 
-    <string name="digital_garden_philosophy_footer">没有枯萎，没有打卡焦虑，也没有催你打开的提醒。所有生长只留在你的本机。</string>
+    <string name="digital_garden_philosophy_footer">没有打卡或提醒。画作来自本机正向激励记录，随原记录保留最多 365 天、2 万条。只有主动分享的画作才离开设备。</string>
 
     <string name="digital_garden_whisper_stem">✦ 枝叶已随本次专注悄然生长</string>
     <string name="digital_garden_whisper_bloom">✦ 已为本月花园添一朵花</string>
@@ -48,4 +48,8 @@
 
     <string name="digital_garden_widget_label">数字花园</string>
     <string name="digital_garden_widget_description">安静展示本月本机植物画作，无提醒、无打卡压力</string>
+    <string name="digital_garden_prev_day">前一天</string>
+    <string name="digital_garden_next_day">后一天</string>
+    <string name="digital_garden_selected_day">第 %1$d 天</string>
+    <string name="digital_garden_disabled">数字花园已关闭</string>
 </resources>

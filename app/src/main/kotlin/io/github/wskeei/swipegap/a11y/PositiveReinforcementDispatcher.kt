@@ -33,6 +33,11 @@ object PositiveReinforcementDispatcher {
                         usedDurationMs, savedDurationMs, plannedDurationMs, occurredAt, zoneId,
                     )
                 }
+                if (storeFlow.value.enableDigitalGarden &&
+                    io.github.wskeei.swipegap.util.DigitalGardenEngine.isGardenEvent(eventType)
+                ) {
+                    io.github.wskeei.swipegap.widget.DigitalGardenWidget.refreshAll(app)
+                }
                 if (allowOverlay && storeFlow.value.enablePositiveReinforcement) {
                     selfControlOverlayLauncher.launch(PositiveReinforcementOverlayContract.toIntent(app, snapshot))
                 }

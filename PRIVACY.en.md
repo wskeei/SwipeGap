@@ -28,6 +28,8 @@ Positive reinforcement events are stored locally with event type, target key and
 
 The action log trims in batches of 100 to the latest 500 rows (up to 599 between trims). Block events have a 90-day limit; exact-rule latest-state entries have a 10,000-row cap. The new insights do not extend those limits.
 
+Digital Garden derives monthly/yearly artwork and a home-screen widget from existing reinforcement events, without additional activity tracking or including app names or request reasons. User-initiated PNG exports contain an abstract image, period and aggregate metrics. The launcher can display the current month when the widget is installed. Turning Digital Garden off hides the artwork without deleting underlying records.
+
 ## Network, local HTTP and sharing
 
 SwipeGap may fetch configured subscriptions or rules, open help or third-party tool documentation you choose and contact public GitHub APIs and release assets to check versions and download APKs. It does not embed a GitHub token or reuse your cookies or authorization headers to check for updates. Services may receive your IP address, request time and user agent. Subscription providers, CDNs and documentation hosts may log requests under their own policies.

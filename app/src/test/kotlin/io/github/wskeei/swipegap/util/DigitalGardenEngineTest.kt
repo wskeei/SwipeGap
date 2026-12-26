@@ -97,6 +97,44 @@ class DigitalGardenEngineTest {
     }
 
     @Test
+    fun `only completed focus contributes real time across midnight and month boundary`() {
+        val start = eventAt(1, PositiveReinforcementEvent.TYPE_FOCUS_MODE_ENTERED, "2026-12-31", 23, plannedMs = 7_200_000L)
+        val end = eventAt(2, PositiveReinforcementEvent.TYPE_FOCUS_SESSION_COMPLETED, "2027-01-01", 1, usedMs = 7_200_000L)
+        val abandoned = eventAt(3, PositiveReinforcementEvent.TYPE_FOCUS_MODE_ENTERED, "2027-01-02", 8, plannedMs = 3_600_000L)
+        val zero = eventAt(4, PositiveReinforcementEvent.TYPE_FOCUS_SESSION_COMPLETED, "2027-01-03", 7)
+        val events = listOf(start, end, abandoned, zero)
+        val december = DigitalGardenEngine.buildMonthScene(events, YearMonth.of(2026, 12), zone)
+        val january = DigitalGardenEngine.buildMonthScene(events, YearMonth.of(2027, 1), ZoneId.of("Pacific/Honolulu"))
+        assertTrue(december.isEmpty)
+        assertEquals(2, january.totalFocusCount)
+        assertEquals(7_200_000L, january.totalFocusMs)
+        assertEquals(7_200_000L, january.daySummaries.getValue(1).focusDurationMs)
+        assertEquals(0L, january.daySummaries.getValue(3).focusDurationMs)
+        assertEquals(2, january.activeDayCount)
+    }
+
+    @Test
+    fun `artwork caps do not truncate daily monthly or annual totals`() {
+        val events = (1L..180L).flatMap { id ->
+            listOf(
+                eventAt(id, PositiveReinforcementEvent.TYPE_FOCUS_SESSION_COMPLETED, "2026-12-03", 8, usedMs = 60_000L),
+                eventAt(id + 200L, PositiveReinforcementEvent.TYPE_APP_BLOCKER_EARLY_END, "2026-12-03", 10, savedMs = 120_000L),
+            )
+        }
+        val scene = DigitalGardenEngine.buildMonthScene(events, YearMonth.of(2026, 12), zone)
+        assertEquals(120, scene.stems.size)
+        assertEquals(160, scene.blooms.size)
+        assertEquals(180, scene.totalFocusCount)
+        assertEquals(180, scene.totalBloomCount)
+        assertEquals(360, scene.totalMoments)
+        assertEquals(360, scene.daySummaries.getValue(3).totalMoments)
+        val year = DigitalGardenEngine.buildAnnualScroll(events.reversed(), 2026, zone)
+        assertEquals(360, year.totalMoments)
+        assertEquals(180, year.totalBlooms)
+        assertEquals(180L * 120_000L, year.totalSavedMs)
+    }
+
+    @Test
     fun `whisper categories map cleanly for all reinforcement events`() {
         assertEquals(
             DigitalGardenEngine.GardenGrowthWhisper.STEM_GROWN,

@@ -560,7 +560,7 @@ object DigitalGardenRenderer {
         val dir = File(context.cacheDir, "digital_garden_exports").apply { mkdirs() }
         val file = File(dir, fileName)
         FileOutputStream(file).use { out ->
-            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) { "PNG export failed" }
         }
         return file
     }
