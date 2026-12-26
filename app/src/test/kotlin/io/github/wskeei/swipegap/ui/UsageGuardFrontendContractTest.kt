@@ -8,7 +8,13 @@ import org.junit.Test
 class UsageGuardFrontendContractTest {
     @Test
     fun usageGuardPageSupportsDailyQuotasAndAllLockPresets() {
-        val src = listOf("UsageGuardPage", "UsageGuardLockSheet", "UsageHistory").joinToString("\n") {
+        val src = listOf(
+            "UsageGuardPage",
+            "UsageGuardTabs",
+            "UsageGuardDialogsHost",
+            "UsageGuardLockSheet",
+            "UsageHistory",
+        ).joinToString("\n") {
             sourceFile("app/src/main/kotlin/io/github/wskeei/swipegap/ui/$it.kt").readText()
         }
         assertTrue(src.contains("UsageGuardLockPolicy.LockPreset.TODAY_END"))

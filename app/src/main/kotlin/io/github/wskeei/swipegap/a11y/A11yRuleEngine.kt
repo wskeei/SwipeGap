@@ -332,8 +332,13 @@ class A11yRuleEngine(val service: A11yCommonImpl) {
         if (event.eventType == CONTENT_CHANGED) {
             val rules = activityRuleFlow.value
             if (rules.eventIndex.canSkip(
-                    event.eventType, a11yEvent.appId, topActivityFlow.value,
-                    rules.ruleSummary === ruleSummaryFlow.value, storeFlow.value.enableMatch, pendingEvents.value,
+                    eventType = event.eventType,
+                    packageName = a11yEvent.appId,
+                    current = topActivityFlow.value,
+                    sameRules = rules.ruleSummary === ruleSummaryFlow.value,
+                    matchingEnabled = storeFlow.value.enableMatch,
+                    pendingEvents = pendingEvents.value,
+                    hasAliveRules = !rules.skipConsumeEvent,
                 )
             ) return
         }

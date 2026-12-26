@@ -14,7 +14,8 @@ internal class SelectorEventIndex(
         sameRules: Boolean,
         matchingEnabled: Boolean,
         pendingEvents: Int,
+        hasAliveRules: Boolean = true,
     ): Boolean = eventType == CONTENT_CHANGED && pendingEvents == 0 &&
         sameRules && current == foreground && packageName == foreground.appId &&
-        (!matchingEnabled || types and eventType == 0)
+        (!matchingEnabled || !hasAliveRules || types and eventType == 0)
 }

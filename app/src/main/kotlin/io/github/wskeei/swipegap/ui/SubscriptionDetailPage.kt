@@ -1,7 +1,6 @@
 package io.github.wskeei.swipegap.ui
 
 import android.provider.Settings
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -9,18 +8,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -38,9 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -50,20 +43,10 @@ import io.github.wskeei.swipegap.R
 import io.github.wskeei.swipegap.data.ConstraintConfig
 import io.github.wskeei.swipegap.db.DbSet
 import io.github.wskeei.swipegap.store.storeFlow
-import io.github.wskeei.swipegap.ui.component.AnimatedIconButton
-import io.github.wskeei.swipegap.ui.component.AppBarTextField
-import io.github.wskeei.swipegap.ui.component.LiquidGlassActionCluster
-import io.github.wskeei.swipegap.ui.component.LiquidGlassDropdownMenu
 import io.github.wskeei.swipegap.ui.component.LiquidGlassGroupedCard
-import io.github.wskeei.swipegap.ui.component.LiquidGlassInsetDivider
 import io.github.wskeei.swipegap.ui.component.LiquidGlassScaffold
 import io.github.wskeei.swipegap.ui.component.LiquidGlassSegmentedControl
 import io.github.wskeei.swipegap.ui.component.LiquidGlassTonalButton
-import io.github.wskeei.swipegap.ui.component.PerfIcon
-import io.github.wskeei.swipegap.ui.component.PerfIconButton
-import io.github.wskeei.swipegap.ui.component.PerfTopAppBar
-import io.github.wskeei.swipegap.ui.component.ShowGroupState
-import io.github.wskeei.swipegap.ui.component.autoFocus
 import io.github.wskeei.swipegap.ui.component.liquidGlassContentWidth
 import io.github.wskeei.swipegap.ui.component.useListScrollState
 import io.github.wskeei.swipegap.ui.component.waitResult
@@ -74,17 +57,13 @@ import io.github.wskeei.swipegap.ui.share.LocalMainViewModel
 import io.github.wskeei.swipegap.ui.style.EmptyHeight
 import io.github.wskeei.swipegap.ui.style.itemHorizontalPadding
 import io.github.wskeei.swipegap.util.AutoReenableDisableGuard
-import io.github.wskeei.swipegap.util.LOCAL_SUBS_ID
 import io.github.wskeei.swipegap.util.ProjectLinks
 import io.github.wskeei.swipegap.util.checkSubsUpdate
-import io.github.wskeei.swipegap.util.deleteSubscription
 import io.github.wskeei.swipegap.util.launchAsFn
-import io.github.wskeei.swipegap.util.launchTry
 import io.github.wskeei.swipegap.util.throttle
 import io.github.wskeei.swipegap.util.toast
 import io.github.wskeei.swipegap.util.updateSubsMutex
 import io.github.wskeei.swipegap.util.usedSubsEntriesFlow
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
 
@@ -137,7 +116,6 @@ fun SubscriptionDetailPage(route: SubscriptionDetailRoute) {
         }
     }
 
-    var showMoreMenu by remember { mutableStateOf(false) }
     var showPermissionDialog by remember { mutableStateOf(false) }
     var showPresetsSheet by remember { mutableStateOf(false) }
     var currentLockTarget by remember { mutableStateOf<LockTarget?>(null) }
@@ -175,215 +153,19 @@ fun SubscriptionDetailPage(route: SubscriptionDetailRoute) {
     LiquidGlassScaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            PerfTopAppBar(
+            SubscriptionDetailTopBar(
                 scrollBehavior = scrollBehavior,
-                navigationIcon = {
-                    PerfIconButton(
-                        imageVector = PerfIcon.ArrowBack,
-                        onClick = throttle(vm.viewModelScope.launchAsFn {
-                            activity.hideSoftInput()
-                            mainVm.popPage()
-                        }),
-                    )
-                },
-                title = {
-                    if (showSearchBar) {
-                        BackHandler {
-                            if (!activity.justHideSoftInput()) {
-                                showSearchBar = false
-                            }
-                        }
-                        AppBarTextField(
-                            value = searchQuery,
-                            onValueChange = { vm.searchQueryFlow.value = it },
-                            hint = resources.getString(R.string.pause_subs_search_hint),
-                            modifier = Modifier.autoFocus(),
-                        )
-                    } else {
-                        Text(
-                            text = titleText,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                },
-                actions = {
-                    LiquidGlassActionCluster {
-                        AnimatedIconButton(
-                            onClick = {
-                                if (showSearchBar) {
-                                    if (searchQuery.isEmpty()) {
-                                        showSearchBar = false
-                                    } else {
-                                        vm.searchQueryFlow.value = ""
-                                    }
-                                } else {
-                                    showSearchBar = true
-                                }
-                            },
-                            id = R.drawable.ic_anim_search_close,
-                            atEnd = showSearchBar,
-                        )
-                        if (subsItem != null) {
-                            PerfIconButton(
-                                imageVector = PerfIcon.History,
-                                contentDescription = resources.getString(R.string.pause_subs_action_history),
-                                onClick = throttle {
-                                    mainVm.navigatePage(ActionLogRoute(subsId = subsItem.id))
-                                },
-                            )
-                        }
-                    }
-                    if (subsItem != null) {
-                        PerfIconButton(
-                            imageVector = PerfIcon.MoreVert,
-                            contentDescription = resources.getString(R.string.i18n_home_more_actions),
-                            onClick = { showMoreMenu = true },
-                        )
-                        Box(modifier = Modifier.wrapContentSize(Alignment.TopStart)) {
-                            LiquidGlassDropdownMenu(
-                                expanded = showMoreMenu,
-                                onDismissRequest = { showMoreMenu = false },
-                            ) {
-                                if (!subsItem.isLocal) {
-                                    DropdownMenuItem(
-                                        text = { Text(resources.getString(R.string.pause_subs_check_update_now)) },
-                                        leadingIcon = { PerfIcon(PerfIcon.Autorenew, contentDescription = null) },
-                                        onClick = throttle {
-                                            showMoreMenu = false
-                                            checkSubsUpdate(true)
-                                        },
-                                    )
-                                }
-                                if (!subsItem.isLocal && subsItem.updateUrl != null) {
-                                    DropdownMenuItem(
-                                        text = { Text(resources.getString(R.string.i18n_pages_edit_subscription_link)) },
-                                        leadingIcon = { PerfIcon(PerfIcon.Edit, contentDescription = null) },
-                                        onClick = throttle {
-                                            showMoreMenu = false
-                                            if (updateSubsMutex.mutex.isLocked) {
-                                                toast(resources.getString(R.string.i18n_pages_refreshing_subscriptions_please_wait))
-                                                return@throttle
-                                            }
-                                            mainVm.viewModelScope.launchTry {
-                                                val url = mainVm.inputSubsLinkOption.getResult(initValue = subsItem.updateUrl)
-                                                    ?: return@launchTry
-                                                mainVm.addOrModifySubs(url, subsItem)
-                                            }
-                                        },
-                                    )
-                                }
-                                if (subsItem.id == LOCAL_SUBS_ID) {
-                                    DropdownMenuItem(
-                                        text = { Text(resources.getString(R.string.pause_add_builtin_presets_title)) },
-                                        leadingIcon = { PerfIcon(PerfIcon.Apps, contentDescription = null) },
-                                        onClick = throttle {
-                                            showMoreMenu = false
-                                            showPresetsSheet = true
-                                        },
-                                    )
-                                }
-                                if (subsItem.isLocal) {
-                                    DropdownMenuItem(
-                                        text = { Text(resources.getString(R.string.i18n_home_add_app_rule)) },
-                                        leadingIcon = { PerfIcon(PerfIcon.Add, contentDescription = null) },
-                                        onClick = throttle {
-                                            showMoreMenu = false
-                                            mainVm.navigatePage(
-                                                UpsertRuleGroupRoute(
-                                                    subsId = subsItem.id,
-                                                    groupKey = null,
-                                                    appId = "",
-                                                    forward = true,
-                                                ),
-                                            )
-                                        },
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text(resources.getString(R.string.i18n_home_add_global_rule)) },
-                                        leadingIcon = { PerfIcon(PerfIcon.Layers, contentDescription = null) },
-                                        onClick = throttle {
-                                            showMoreMenu = false
-                                            mainVm.navigatePage(
-                                                UpsertRuleGroupRoute(
-                                                    subsId = subsItem.id,
-                                                    groupKey = null,
-                                                    appId = null,
-                                                    forward = true,
-                                                ),
-                                            )
-                                        },
-                                    )
-                                }
-                                if (subscription != null && (subscription.categories.isNotEmpty() || subsItem.isLocal)) {
-                                    DropdownMenuItem(
-                                        text = { Text(resources.getString(R.string.i18n_pages_rule_categories)) },
-                                        leadingIcon = { PerfIcon(PerfIcon.FormatListBulleted, contentDescription = null) },
-                                        onClick = throttle {
-                                            showMoreMenu = false
-                                            mainVm.navigatePage(SubsCategoryRoute(subsItem.id))
-                                        },
-                                    )
-                                }
-                                if (!subsItem.isLocal && subscription?.supportUri != null) {
-                                    DropdownMenuItem(
-                                        text = { Text(resources.getString(R.string.pause_subs_support_link)) },
-                                        leadingIcon = { PerfIcon(PerfIcon.HelpOutline, contentDescription = null) },
-                                        onClick = throttle {
-                                            showMoreMenu = false
-                                            mainVm.textFlow.value = subscription.supportUri
-                                        },
-                                    )
-                                }
-                                if (subsItem.id != LOCAL_SUBS_ID) {
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                text = if (isProtectedFromDelete) {
-                                                    resources.getString(R.string.pause_subs_delete_locked_hint)
-                                                } else {
-                                                    resources.getString(R.string.i18n_pages_delete_subscription)
-                                                },
-                                                color = if (isProtectedFromDelete) {
-                                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                                                } else {
-                                                    MaterialTheme.colorScheme.error
-                                                },
-                                            )
-                                        },
-                                        enabled = !isProtectedFromDelete,
-                                        leadingIcon = {
-                                            PerfIcon(
-                                                imageVector = if (isProtectedFromDelete) PerfIcon.Lock else PerfIcon.Delete,
-                                                contentDescription = null,
-                                                tint = if (isProtectedFromDelete) {
-                                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                                                } else {
-                                                    MaterialTheme.colorScheme.error
-                                                },
-                                            )
-                                        },
-                                        onClick = throttle(
-                                            vm.viewModelScope.launchAsFn {
-                                                showMoreMenu = false
-                                                mainVm.dialogFlow.waitResult(
-                                                    title = resources.getString(R.string.i18n_pages_delete_subscription),
-                                                    text = resources.getString(
-                                                        R.string.i18n_pages_delete_344703,
-                                                        subscription?.displayName ?: subsItem.id,
-                                                    ),
-                                                    error = true,
-                                                )
-                                                deleteSubscription(subsItem.id)
-                                                mainVm.popPage()
-                                            },
-                                        ),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                },
+                activity = activity,
+                mainVm = mainVm,
+                vm = vm,
+                subsItem = subsItem,
+                subscription = subscription,
+                titleText = titleText,
+                isProtectedFromDelete = isProtectedFromDelete,
+                showSearchBar = showSearchBar,
+                searchQuery = searchQuery,
+                onShowSearchBarChange = { showSearchBar = it },
+                onOpenPresets = { showPresetsSheet = true },
             )
         },
     ) { contentPadding ->
@@ -472,7 +254,6 @@ fun SubscriptionDetailPage(route: SubscriptionDetailRoute) {
                     ),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    // 1. Hero Overview & Protection Control Card
                     item(key = "hero_card") {
                         SubscriptionHeroCard(
                             subsItem = subsItem,
@@ -554,7 +335,6 @@ fun SubscriptionDetailPage(route: SubscriptionDetailRoute) {
                         )
                     }
 
-                    // 2. Loading / missing file fallback
                     if (subscription == null) {
                         item(key = "missing_subscription") {
                             LiquidGlassGroupedCard {
@@ -587,7 +367,6 @@ fun SubscriptionDetailPage(route: SubscriptionDetailRoute) {
                             }
                         }
                     } else {
-                        // 3. Segmented Tab Switcher
                         item(key = "detail_tabs") {
                             val tabItems = state.availableTabs
                             val selectedIndex = tabItems.indexOf(selectedTab).coerceAtLeast(0)
@@ -608,366 +387,21 @@ fun SubscriptionDetailPage(route: SubscriptionDetailRoute) {
                             )
                         }
 
-                        // 4. Tab Content
-                        when (selectedTab) {
-                            SubscriptionDetailTab.Apps -> {
-                                if (filteredApps.isEmpty()) {
-                                    item(key = "empty_apps") {
-                                        DetailEmptyCard(
-                                            title = if (searchQuery.isNotBlank()) {
-                                                resources.getString(R.string.i18n_pages_no_results)
-                                            } else {
-                                                resources.getString(R.string.pause_subs_empty_apps_title)
-                                            },
-                                            subtitle = if (searchQuery.isNotBlank()) {
-                                                resources.getString(R.string.pause_subs_search_empty_subtitle)
-                                            } else if (subsItem.id == LOCAL_SUBS_ID) {
-                                                resources.getString(R.string.pause_subs_empty_local_subtitle)
-                                            } else {
-                                                resources.getString(R.string.i18n_pages_no_rules)
-                                            },
-                                            primaryActionLabel = if (searchQuery.isBlank() && subsItem.id == LOCAL_SUBS_ID) {
-                                                resources.getString(R.string.pause_add_builtin_presets_title)
-                                            } else {
-                                                null
-                                            },
-                                            onPrimaryAction = { showPresetsSheet = true },
-                                            secondaryActionLabel = if (searchQuery.isBlank() && subsItem.isLocal) {
-                                                resources.getString(R.string.i18n_home_add_app_rule)
-                                            } else {
-                                                null
-                                            },
-                                            onSecondaryAction = {
-                                                mainVm.navigatePage(
-                                                    UpsertRuleGroupRoute(
-                                                        subsId = subsItem.id,
-                                                        groupKey = null,
-                                                        appId = "",
-                                                        forward = true,
-                                                    ),
-                                                )
-                                            },
-                                        )
-                                    }
-                                } else {
-                                    items(filteredApps, key = { "app_${it.appId}" }) { appSection ->
-                                        val isExpanded = searchQuery.isNotBlank() || appSection.appId in expandedApps
-                                        DetailAppCard(
-                                            subsId = subsItem.id,
-                                            appSection = appSection,
-                                            isExpanded = isExpanded,
-                                            onToggleExpand = { vm.toggleExpandApp(appSection.appId) },
-                                            onToggleAppEnable = { enable -> vm.toggleAppEnable(appSection, enable) },
-                                            onLockAppClick = {
-                                                currentLockTarget = LockTarget(
-                                                    type = ConstraintConfig.TYPE_APP,
-                                                    subsId = subsItem.id,
-                                                    appId = appSection.appId,
-                                                    groupKey = null,
-                                                    name = appSection.appName,
-                                                    currentEndTime = appSection.lockEndTime,
-                                                )
-                                            },
-                                            onAppUsageRequestClick = {
-                                                openRuleRequest(
-                                                    RuleUsageRequestTarget(
-                                                        subsId = subsItem.id,
-                                                        appId = appSection.appId,
-                                                        groupKey = null,
-                                                        groupName = appSection.appName,
-                                                        config = null,
-                                                        isLocked = appSection.isLocked,
-                                                        initialEnabled = appSection.allUsageRequestEnabled,
-                                                    ),
-                                                )
-                                            },
-                                            onOpenFullAppRules = throttle {
-                                                mainVm.navigatePage(SubsAppGroupListRoute(subsItem.id, appSection.appId))
-                                            },
-                                            onToggleRuleEnable = { rule, enable -> vm.toggleRuleEnable(rule, enable) },
-                                            onOpenRuleDetails = { rule ->
-                                                mainVm.viewModelScope.launchTry(Dispatchers.Default) {
-                                                    rule.group.cacheStr
-                                                    mainVm.ruleGroupState.showGroupFlow.value = ShowGroupState(
-                                                        subsId = subsItem.id,
-                                                        appId = appSection.appId,
-                                                        groupKey = rule.group.key,
-                                                        pageAppId = appSection.appId,
-                                                    )
-                                                }
-                                            },
-                                            onLockRuleClick = { rule ->
-                                                currentLockTarget = LockTarget(
-                                                    type = ConstraintConfig.TYPE_RULE_GROUP,
-                                                    subsId = subsItem.id,
-                                                    appId = appSection.appId,
-                                                    groupKey = rule.group.key,
-                                                    name = rule.displayName,
-                                                    currentEndTime = rule.lockEndTime,
-                                                )
-                                            },
-                                            onRuleUsageRequestClick = { rule ->
-                                                openRuleRequest(
-                                                    RuleUsageRequestTarget(
-                                                        subsId = subsItem.id,
-                                                        appId = appSection.appId,
-                                                        groupKey = rule.group.key,
-                                                        groupName = rule.displayName,
-                                                        config = rule.usageRequestConfig,
-                                                        isLocked = rule.isLocked,
-                                                    ),
-                                                )
-                                            },
-                                        )
-                                    }
-                                }
-                            }
-
-                            SubscriptionDetailTab.GlobalRules -> {
-                                if (filteredGlobalRules.isEmpty()) {
-                                    item(key = "empty_global") {
-                                        DetailEmptyCard(
-                                            title = if (searchQuery.isNotBlank()) {
-                                                resources.getString(R.string.i18n_pages_no_results)
-                                            } else {
-                                                resources.getString(R.string.pause_subs_empty_global_title)
-                                            },
-                                            subtitle = if (searchQuery.isNotBlank()) {
-                                                resources.getString(R.string.pause_subs_search_empty_subtitle)
-                                            } else {
-                                                resources.getString(R.string.pause_subs_empty_global_subtitle)
-                                            },
-                                            primaryActionLabel = if (searchQuery.isBlank() && subsItem.isLocal) {
-                                                resources.getString(R.string.i18n_home_add_global_rule)
-                                            } else {
-                                                null
-                                            },
-                                            onPrimaryAction = {
-                                                mainVm.navigatePage(
-                                                    UpsertRuleGroupRoute(
-                                                        subsId = subsItem.id,
-                                                        groupKey = null,
-                                                        appId = null,
-                                                        forward = true,
-                                                    ),
-                                                )
-                                            },
-                                        )
-                                    }
-                                } else {
-                                    item(key = "global_rules_card") {
-                                        LiquidGlassGroupedCard {
-                                            filteredGlobalRules.forEachIndexed { idx, rule ->
-                                                if (idx > 0) LiquidGlassInsetDivider()
-                                                DetailRuleRow(
-                                                    rule = rule,
-                                                    onToggleEnable = { enable -> vm.toggleRuleEnable(rule, enable) },
-                                                    onOpenDetails = {
-                                                        mainVm.viewModelScope.launchTry(Dispatchers.Default) {
-                                                            rule.group.cacheStr
-                                                            mainVm.ruleGroupState.showGroupFlow.value = ShowGroupState(
-                                                                subsId = subsItem.id,
-                                                                appId = null,
-                                                                groupKey = rule.group.key,
-                                                                pageAppId = null,
-                                                            )
-                                                        }
-                                                    },
-                                                    onLockClick = {
-                                                        currentLockTarget = LockTarget(
-                                                            type = ConstraintConfig.TYPE_RULE_GROUP,
-                                                            subsId = subsItem.id,
-                                                            appId = null,
-                                                            groupKey = rule.group.key,
-                                                            name = rule.displayName,
-                                                            currentEndTime = rule.lockEndTime,
-                                                        )
-                                                    },
-                                                    onUsageRequestClick = {
-                                                        openRuleRequest(
-                                                            RuleUsageRequestTarget(
-                                                                subsId = subsItem.id,
-                                                                appId = "",
-                                                                groupKey = rule.group.key,
-                                                                groupName = rule.displayName,
-                                                                config = rule.usageRequestConfig,
-                                                                isLocked = rule.isLocked,
-                                                            ),
-                                                        )
-                                                    },
-                                                )
-                                            }
-                                            LiquidGlassInsetDivider()
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .clickable(onClick = throttle {
-                                                        mainVm.navigatePage(SubsGlobalGroupListRoute(subsItem.id))
-                                                    })
-                                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                            ) {
-                                                Text(
-                                                    text = resources.getString(R.string.pause_subs_manage_all_global_rules),
-                                                    style = MaterialTheme.typography.labelLarge,
-                                                    color = MaterialTheme.colorScheme.primary,
-                                                )
-                                                PerfIcon(
-                                                    imageVector = PerfIcon.KeyboardArrowRight,
-                                                    tint = MaterialTheme.colorScheme.primary,
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            SubscriptionDetailTab.Protected -> {
-                                if (filteredApps.isEmpty() && filteredGlobalRules.isEmpty()) {
-                                    item(key = "empty_protected") {
-                                        DetailEmptyCard(
-                                            title = resources.getString(R.string.pause_subs_empty_protected_title),
-                                            subtitle = resources.getString(R.string.pause_subs_empty_protected_subtitle),
-                                            primaryActionLabel = resources.getString(R.string.pause_subs_lock_subscription),
-                                            onPrimaryAction = {
-                                                currentLockTarget = LockTarget(
-                                                    type = ConstraintConfig.TYPE_SUBSCRIPTION,
-                                                    subsId = subsItem.id,
-                                                    appId = null,
-                                                    groupKey = null,
-                                                    name = titleText,
-                                                    currentEndTime = state.protectionSummary.subscriptionLockEndTime,
-                                                )
-                                            },
-                                        )
-                                    }
-                                } else {
-                                    if (filteredGlobalRules.isNotEmpty()) {
-                                        item(key = "protected_global_card") {
-                                            LiquidGlassGroupedCard {
-                                                Text(
-                                                    text = resources.getString(R.string.i18n_pages_global_rules),
-                                                    style = MaterialTheme.typography.labelLarge,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
-                                                )
-                                                filteredGlobalRules.forEachIndexed { idx, rule ->
-                                                    if (idx > 0) LiquidGlassInsetDivider()
-                                                    DetailRuleRow(
-                                                        rule = rule,
-                                                        onToggleEnable = { enable -> vm.toggleRuleEnable(rule, enable) },
-                                                        onOpenDetails = {
-                                                            mainVm.viewModelScope.launchTry(Dispatchers.Default) {
-                                                                rule.group.cacheStr
-                                                                mainVm.ruleGroupState.showGroupFlow.value = ShowGroupState(
-                                                                    subsId = subsItem.id,
-                                                                    appId = null,
-                                                                    groupKey = rule.group.key,
-                                                                    pageAppId = null,
-                                                                )
-                                                            }
-                                                        },
-                                                        onLockClick = {
-                                                            currentLockTarget = LockTarget(
-                                                                type = ConstraintConfig.TYPE_RULE_GROUP,
-                                                                subsId = subsItem.id,
-                                                                appId = null,
-                                                                groupKey = rule.group.key,
-                                                                name = rule.displayName,
-                                                                currentEndTime = rule.lockEndTime,
-                                                            )
-                                                        },
-                                                        onUsageRequestClick = {
-                                                            openRuleRequest(
-                                                                RuleUsageRequestTarget(
-                                                                    subsId = subsItem.id,
-                                                                    appId = "",
-                                                                    groupKey = rule.group.key,
-                                                                    groupName = rule.displayName,
-                                                                    config = rule.usageRequestConfig,
-                                                                    isLocked = rule.isLocked,
-                                                                ),
-                                                            )
-                                                        },
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                    items(filteredApps, key = { "protected_app_${it.appId}" }) { appSection ->
-                                        DetailAppCard(
-                                            subsId = subsItem.id,
-                                            appSection = appSection,
-                                            isExpanded = true,
-                                            onToggleExpand = { vm.toggleExpandApp(appSection.appId) },
-                                            onToggleAppEnable = { enable -> vm.toggleAppEnable(appSection, enable) },
-                                            onLockAppClick = {
-                                                currentLockTarget = LockTarget(
-                                                    type = ConstraintConfig.TYPE_APP,
-                                                    subsId = subsItem.id,
-                                                    appId = appSection.appId,
-                                                    groupKey = null,
-                                                    name = appSection.appName,
-                                                    currentEndTime = appSection.lockEndTime,
-                                                )
-                                            },
-                                            onAppUsageRequestClick = {
-                                                openRuleRequest(
-                                                    RuleUsageRequestTarget(
-                                                        subsId = subsItem.id,
-                                                        appId = appSection.appId,
-                                                        groupKey = null,
-                                                        groupName = appSection.appName,
-                                                        config = null,
-                                                        isLocked = appSection.isLocked,
-                                                        initialEnabled = appSection.allUsageRequestEnabled,
-                                                    ),
-                                                )
-                                            },
-                                            onOpenFullAppRules = throttle {
-                                                mainVm.navigatePage(SubsAppGroupListRoute(subsItem.id, appSection.appId))
-                                            },
-                                            onToggleRuleEnable = { rule, enable -> vm.toggleRuleEnable(rule, enable) },
-                                            onOpenRuleDetails = { rule ->
-                                                mainVm.viewModelScope.launchTry(Dispatchers.Default) {
-                                                    rule.group.cacheStr
-                                                    mainVm.ruleGroupState.showGroupFlow.value = ShowGroupState(
-                                                        subsId = subsItem.id,
-                                                        appId = appSection.appId,
-                                                        groupKey = rule.group.key,
-                                                        pageAppId = appSection.appId,
-                                                    )
-                                                }
-                                            },
-                                            onLockRuleClick = { rule ->
-                                                currentLockTarget = LockTarget(
-                                                    type = ConstraintConfig.TYPE_RULE_GROUP,
-                                                    subsId = subsItem.id,
-                                                    appId = appSection.appId,
-                                                    groupKey = rule.group.key,
-                                                    name = rule.displayName,
-                                                    currentEndTime = rule.lockEndTime,
-                                                )
-                                            },
-                                            onRuleUsageRequestClick = { rule ->
-                                                openRuleRequest(
-                                                    RuleUsageRequestTarget(
-                                                        subsId = subsItem.id,
-                                                        appId = appSection.appId,
-                                                        groupKey = rule.group.key,
-                                                        groupName = rule.displayName,
-                                                        config = rule.usageRequestConfig,
-                                                        isLocked = rule.isLocked,
-                                                    ),
-                                                )
-                                            },
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                        subscriptionDetailTabContent(
+                            selectedTab = selectedTab,
+                            subsItem = subsItem,
+                            titleText = titleText,
+                            state = state,
+                            searchQuery = searchQuery,
+                            expandedApps = expandedApps,
+                            filteredApps = filteredApps,
+                            filteredGlobalRules = filteredGlobalRules,
+                            vm = vm,
+                            mainVm = mainVm,
+                            onOpenPresets = { showPresetsSheet = true },
+                            onOpenLockTarget = { currentLockTarget = it },
+                            onOpenRuleRequest = openRuleRequest,
+                        )
                     }
 
                     item(ListPlaceholder.KEY, ListPlaceholder.TYPE) {

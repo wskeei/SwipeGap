@@ -15,7 +15,10 @@ class SelectorEventIndexTest {
         assertFalse(empty.canSkip(CONTENT_CHANGED, "app", top, false, true, 0))
         assertFalse(empty.canSkip(CONTENT_CHANGED, "app", top, true, true, 1))
         val global = SelectorEventIndex(top, true)
-        assertFalse(global.canSkip(CONTENT_CHANGED, "app", top, true, true, 0))
-        assertTrue(global.canSkip(CONTENT_CHANGED, "app", top, true, false, 0))
+        assertFalse(global.canSkip(CONTENT_CHANGED, "app", top, true, true, 0, hasAliveRules = true))
+        assertTrue(global.canSkip(CONTENT_CHANGED, "app", top, true, true, 0, hasAliveRules = false))
+        assertFalse(global.canSkip(STATE_CHANGED, "app", top, true, true, 0, hasAliveRules = false))
+        assertFalse(global.canSkip(CONTENT_CHANGED, "next", top, true, true, 0, hasAliveRules = false))
+        assertTrue(global.canSkip(CONTENT_CHANGED, "app", top, true, false, 0, hasAliveRules = true))
     }
 }
