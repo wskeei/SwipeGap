@@ -2,9 +2,9 @@
 
 [中文网站](https://wskeei.github.io/SwipeGap/) · [English website](https://wskeei.github.io/SwipeGap/en/)
 
-Next.js 静态导出，不需要应用服务器。首页由同一群粒子随原生滚动依次组成沙漏、手机、专注圆环、屏障、节律图和 SwipeGap 标志。支持手动暂停、系统减少动效偏好及 WebGL 不可用时的降级。正文、FAQ 和 APK 下载链接不依赖 JavaScript。
+Next.js 静态导出，不需要应用服务器。首页首屏采用真机互动「使用申请」演示与悬浮状态牌，下方通过非对称 Bento 网格、能力对比表、项目手册与 FAQ 呈现核心能力。核心互动、FAQ 和 APK 下载链接均不依赖 JavaScript。
 
-A static Next.js export. One particle field traces six chapters as you scroll. Readers can pause motion or follow their system's reduced-motion setting. The text, FAQ and release links also work without JavaScript.
+A static Next.js export. The homepage leads with an interactive on-phone usage request preview, followed by an asymmetric Bento feature grid, comparison table, field guide, and FAQ. The interactive preview, FAQ, and release links all work without JavaScript.
 
 ## 本地预览 / Local preview
 

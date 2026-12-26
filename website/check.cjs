@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright-core");
 const base = new URL(process.env.SITE_URL || "http://127.0.0.1:4173/");
-const ids = ["hourglass", "phone", "ring", "barrier", "rhythm", "logo"];
+const sectionIds = ["introduction", "features", "compare", "guide", "faq", "download"];
 const executablePath = process.env.CHROME_BIN;
 
 const releaseUrl = "https://github.com/wskeei/SwipeGap/releases/latest";
@@ -131,6 +131,7 @@ async function checkDemo(page) {
   const result = (v, time) => demo.locator('[data-demo-result="' + v + '"]').filter({ hasText: time });
   assert.ok(await choose(10).isChecked());
   assert.ok(await result(10, "09:10").isVisible());
+  assert.ok(await demo.locator('[data-demo-ratio="10"]').isVisible());
 
   // Native keyboard behaviors also run when all application scripts are blocked.
   await choose(10).focus();
@@ -205,8 +206,9 @@ async function check(browser, { locale, mobile, javaScriptEnabled = true }) {
     if (!javaScriptEnabled && en) await checkSitemap(page);
     assert.match(await page.locator("html").getAttribute("lang"), en ? /^en/i : /^zh/i);
     await page.locator("h1").waitFor();
-    assert.deepEqual(await page.locator("[data-story-step]").evaluateAll(ns =>
-      ns.map(n => n.dataset.storyStep)), ids);
+    for (const id of sectionIds) {
+      await page.locator("#" + id).waitFor();
+    }
     await checkDownload(page);
     await checkDemo(page);
     const other = new URL(en ? "./" : "en/", base);
@@ -217,26 +219,6 @@ async function check(browser, { locale, mobile, javaScriptEnabled = true }) {
     const wasOpen = await faq.evaluate(n => n.open);
     await faq.locator("summary").click();
     assert.notEqual(await faq.evaluate(n => n.open), wasOpen);
-    if (javaScriptEnabled) {
-      const canvas = page.locator("canvas[data-scene]");
-      assert.equal(await canvas.count(), 1);
-      const button = page.locator("[data-story-motion]");
-      await button.scrollIntoViewIfNeeded();
-      const initial = mobile ? "false" : "true";
-      await page.waitForFunction(initial =>
-        document.querySelector("[data-story-motion]")?.getAttribute("aria-pressed") === initial, initial);
-      await button.click();
-      await page.waitForFunction(initial =>
-        document.querySelector("[data-story-motion]")?.getAttribute("aria-pressed") !== initial, initial);
-      await button.click();
-      assert.equal(await button.getAttribute("aria-pressed"), initial);
-      for (const id of ids) {
-        await page.locator(`[data-story-step="${id}"]`).evaluate(n =>
-          n.scrollIntoView({ behavior: "instant", block: "center" }));
-        await page.waitForFunction(id =>
-          document.querySelector("canvas")?.dataset.scene === id, id);
-      }
-    }
     await page.locator('a[hreflang="' + (en ? "zh-CN" : "en") + '"]').first().click();
     await page.waitForURL(other.href);
     assert.match(await page.locator("html").getAttribute("lang"), en ? /^zh/i : /^en/i);
