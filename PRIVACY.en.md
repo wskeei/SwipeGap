@@ -28,6 +28,8 @@ Positive reinforcement events are stored locally with event type, target key and
 
 The action log trims in batches of 100 to the latest 500 rows (up to 599 between trims). Block events have a 90-day limit; exact-rule latest-state entries have a 10,000-row cap. The new insights do not extend those limits.
 
+The Home filmstrip displays local app names, icons, event times, types and requested durations for the last seven days. These may be visible when sharing your screen. URL blocks use a generic web label. The filmstrip does not query reasons, URLs or rule content, add storage or extend retention.
+
 ## Network, local HTTP and sharing
 
 SwipeGap may fetch configured subscriptions or rules, open help or third-party tool documentation you choose and contact public GitHub APIs and release assets to check versions and download APKs. It does not embed a GitHub token or reuse your cookies or authorization headers to check for updates. Services may receive your IP address, request time and user agent. Subscription providers, CDNs and documentation hosts may log requests under their own policies.

@@ -8,6 +8,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -84,22 +86,27 @@ fun useControlPage(): ScaffoldExt {
 
     val largeTitleCollapse by rememberHomeTitleCollapse { scrollState.value.toFloat() }
 
+    // The scaffold composes each tab's chrome separately. Keep runtime subscriptions
+    // inside the visible page, sharing only its presentation state with the top bar.
+    var filmHeader by remember { mutableStateOf<HomeOverviewStatusTone?>(null) }
+
     return ScaffoldExt(
         navItem = BottomNavItem.Control,
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             PerfTopAppBar(
                 scrollBehavior = scrollBehavior,
-                inlineTitleAlpha = { largeTitleCollapse },
+                inlineTitleAlpha = { if (filmHeader == null) largeTitleCollapse else 1f },
                 title = {
                     Text(
-                        text = stringResource(R.string.i18n_home_home),
+                        text = stringResource(if (filmHeader == null) R.string.i18n_home_home else R.string.app_name),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 },
                 actions = {
                     HomeRuntimeDetailsActionPill(
+                        protectionReady = filmHeader == HomeOverviewStatusTone.Ready,
                         onClick = throttle {
                             showRuntimeDetailsDialog = true
                         },
@@ -129,8 +136,6 @@ fun useControlPage(): ScaffoldExt {
         val configuration by vm.configurationFlow.collectAsState()
         val subsLoadErrors by subsLoadErrorsFlow.collectAsState()
         val subsRefreshErrors by subsRefreshErrorsFlow.collectAsState()
-
-        val brief by vm.briefFlow.collectAsState()
 
         val useA11yBranch = store.useA11y || actualA11yScopeAppList.contains(topAppId)
         val serviceRunning = if (useA11yBranch) a11yRunning else uiAutomation != null
@@ -170,6 +175,8 @@ fun useControlPage(): ScaffoldExt {
             configuration = configuration,
         )
         val decision = HomeOverviewPolicy.evaluate(facts)
+        val showFilm = decision.layoutPriority == HomeOverviewPolicy.LayoutPriority.BriefingHero
+        val brief = if (showFilm) HomeBrief.Loading else vm.briefFlow.collectAsState().value
         val uiState = HomeOverviewUiMapper.map(
             resources = homeResources,
             facts = facts,
@@ -177,6 +184,8 @@ fun useControlPage(): ScaffoldExt {
             brief = brief,
             focusSummary = activeFocusSummary,
         )
+
+        SideEffect { filmHeader = uiState.statusTone.takeIf { showFilm } }
 
         val onServiceCheckedChange: (Boolean) -> Unit = if (useA11yBranch) {
             { newEnabled ->
@@ -304,6 +313,15 @@ fun useControlPage(): ScaffoldExt {
         HomeOverviewContent(
             state = uiState,
             actions = overviewActions,
+            film = {
+                val page by vm.filmFlow.collectAsState()
+                HomeFilm(
+                    page = page,
+                    changeDay = vm::selectFilmDay,
+                    retry = vm::retryFilm,
+                    openToday = overviewActions.onOpenTodayAnalytics,
+                )
+            },
             scrollState = scrollState,
             contentPadding = contentPadding,
             largeTitleCollapse = { largeTitleCollapse },

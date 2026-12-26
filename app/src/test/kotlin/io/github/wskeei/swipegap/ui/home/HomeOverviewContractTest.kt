@@ -130,9 +130,16 @@ class HomeOverviewContractTest {
         assertTrue(contentStart in 0 until compactStripStart)
         val contentBody = source.substring(contentStart, compactStripStart)
 
-        // BriefingHero: 1-line status strip -> Today's Briefing Hero -> Primary CTA
+        // BriefingHero: runtime status precedes the film. Focus is only promoted while active.
         val briefingBranch = extractBranch(contentBody, "HomeOverviewLayoutMode.BriefingHero ->", "HomeOverviewLayoutMode.FocusHero ->")
-        assertOrder(briefingBranch, "HomeCompactStatusStrip(", "HomeTodayBriefingHero(", "HomePrimaryActionButton(")
+        assertOrder(briefingBranch, "HomeCompactStatusStrip(", "film()")
+        assertFalse(briefingBranch.contains("HomePrimaryActionButton("))
+        val film = readAppFile("src/main/kotlin/io/github/wskeei/swipegap/ui/home/HomeFilm.kt")
+        assertOrder(film, "is FilmPage.Loading", "is FilmPage.Error", "is FilmPage.Ready", "page.strip.rows.isEmpty()", "FilmPlayer(page)")
+        assertTrue(film.contains("onClick = retry"))
+        assertTrue(film.contains("onClick = openToday"))
+        assertTrue(film.contains("FilmReel(transport"))
+        assertFalse(film.contains("liveRegion"))
 
         // FocusHero: 1-line status strip -> Focus Countdown Hero -> Compact Briefing
         val focusBranch = extractBranch(contentBody, "HomeOverviewLayoutMode.FocusHero ->", "HomeOverviewLayoutMode.SetupHero ->")
@@ -154,8 +161,9 @@ class HomeOverviewContractTest {
         assertTrue(source.contains("stateDescription = primaryAction.disabledStateDescription"))
         assertFalse("Home overview should not set liveRegion", source.contains("liveRegion"))
 
-        // Verify both Hero and Compact briefing separate Loading / Ready (empty vs populated) / Error
-        listOf("fun HomeTodayBriefingHero(", "fun HomeTodayBriefingSection(").forEach { fnMarker ->
+        // Focus, setup and recovery retain the compact summary contract.
+        run {
+            val fnMarker = "fun HomeTodayBriefingSection("
             val start = source.indexOf(fnMarker)
             assertTrue("Missing $fnMarker", start >= 0)
             val nextFn = source.indexOf("\n@Composable", start + fnMarker.length)
