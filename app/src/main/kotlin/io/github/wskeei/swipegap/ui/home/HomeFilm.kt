@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,6 +60,10 @@ import java.time.Instant
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
+
+internal class FilmBadge(val name: String, val icon: @Composable (Modifier) -> Unit)
+
+internal val LocalFilmBadges = staticCompositionLocalOf { emptyMap<String, FilmBadge>() }
 
 private enum class FilmSheet { Records, Details }
 
@@ -90,22 +95,24 @@ internal fun HomeFilm(
                 PerfIcon(PerfIcon.KeyboardArrowRight, contentDescription = stringResource(R.string.film_next))
             }
         }
-        when (page) {
-            is FilmPage.Loading -> Text(stringResource(R.string.film_loading))
-            is FilmPage.Error -> {
-                Text(stringResource(R.string.film_error), textAlign = TextAlign.Center)
-                TextButton(onClick = retry) { Text(stringResource(R.string.home_overview_briefing_retry)) }
-            }
-            is FilmPage.Ready -> if (page.strip.rows.isEmpty()) {
-                UnexposedFilm()
-                Text(
-                    stringResource(R.string.film_empty),
-                    Modifier.padding(horizontal = itemHorizontalPadding, vertical = 16.dp),
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            } else {
-                key(week) { FilmPlayer(page) }
+        WithFilmSample(page) { displayed ->
+            when (displayed) {
+                is FilmPage.Loading -> Text(stringResource(R.string.film_loading))
+                is FilmPage.Error -> {
+                    Text(stringResource(R.string.film_error), textAlign = TextAlign.Center)
+                    TextButton(onClick = retry) { Text(stringResource(R.string.home_overview_briefing_retry)) }
+                }
+                is FilmPage.Ready -> if (displayed.strip.rows.isEmpty()) {
+                    UnexposedFilm()
+                    Text(
+                        stringResource(R.string.film_empty),
+                        Modifier.padding(horizontal = itemHorizontalPadding, vertical = 16.dp),
+                        textAlign = TextAlign.Center,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    key(week) { FilmPlayer(displayed) }
+                }
             }
         }
         TextButton(onClick = openToday) {
@@ -152,7 +159,11 @@ private fun FilmPlayer(page: FilmPage.Ready) {
     val apps = if (LocalInspectionMode.current) emptyMap() else appInfoMapFlow.collectAsState().value
     val unknown = stringResource(R.string.film_unknown)
     val web = stringResource(R.string.film_web)
-    fun name(i: Int) = if (rows[i].appId.isEmpty()) web else apps[rows[i].appId]?.name ?: unknown
+    val badges = LocalFilmBadges.current
+    fun name(i: Int): String {
+        val id = rows[i].appId
+        return if (id.isEmpty()) web else badges[id]?.name ?: apps[id]?.name ?: unknown
+    }
     val label = eventLabel(rows[current])
     val description = "${name(current)} · $label"
     val cs = MaterialTheme.colorScheme

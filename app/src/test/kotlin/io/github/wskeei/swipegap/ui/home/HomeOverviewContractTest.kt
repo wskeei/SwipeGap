@@ -135,7 +135,7 @@ class HomeOverviewContractTest {
         assertOrder(briefingBranch, "HomeCompactStatusStrip(", "film()")
         assertFalse(briefingBranch.contains("HomePrimaryActionButton("))
         val film = readAppFile("src/main/kotlin/io/github/wskeei/swipegap/ui/home/HomeFilm.kt")
-        assertOrder(film, "is FilmPage.Loading", "is FilmPage.Error", "is FilmPage.Ready", "page.strip.rows.isEmpty()", "FilmPlayer(page)")
+        assertOrder(film, "is FilmPage.Loading", "is FilmPage.Error", "is FilmPage.Ready", "displayed.strip.rows.isEmpty()", "FilmPlayer(displayed)")
         assertTrue(film.contains("onClick = retry"))
         assertTrue(film.contains("onClick = openToday"))
         assertTrue(film.contains("FilmReel(transport"))

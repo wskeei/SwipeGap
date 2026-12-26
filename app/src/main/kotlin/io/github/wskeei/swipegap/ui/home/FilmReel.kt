@@ -111,7 +111,10 @@ internal class FilmTransport(
 
 @Composable
 internal fun FilmIcon(record: FilmRecord, modifier: Modifier) {
-    if (record.appId.isEmpty() || LocalInspectionMode.current) {
+    val badge = LocalFilmBadges.current[record.appId]
+    if (badge != null) {
+        badge.icon(modifier)
+    } else if (record.appId.isEmpty() || LocalInspectionMode.current) {
         PerfIcon(PerfIcon.Block, contentDescription = null, modifier = modifier, tint = Color(0xFF635C54))
     } else {
         AppIcon(appId = record.appId, modifier = modifier)

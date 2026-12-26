@@ -397,6 +397,14 @@ fun HomeOverviewContent(
                 }
             }
 
+            // Debug builds can exercise the film without granting device permissions.
+            if (PREVIEW_FILM_BEFORE_SETUP &&
+                (state.layoutMode == HomeOverviewLayoutMode.RecoveryHero ||
+                    state.layoutMode == HomeOverviewLayoutMode.SetupHero)
+            ) {
+                film()
+            }
+
             Spacer(modifier = Modifier.height(contentPadding.calculateBottomPadding() + 24.dp))
         }
     }
