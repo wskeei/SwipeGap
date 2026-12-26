@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<wallpaper xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/digital_garden_live_wallpaper_description"
+    android:label="@string/digital_garden_live_wallpaper_label"
+    android:thumbnail="@drawable/ic_launcher" />

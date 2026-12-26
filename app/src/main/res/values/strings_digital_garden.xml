@@ -5,8 +5,9 @@
     <string name="digital_garden_settings_title">Digital Garden</string>
     <string name="digital_garden_settings_subtitle">On-device artwork based on completed focus, early exits, resisted requests and entering Sleep Mode. Optional.</string>
 
-    <string name="digital_garden_mode_month">Monthly Artwork</string>
+    <string name="digital_garden_mode_month">Monthly</string>
     <string name="digital_garden_mode_year">Annual Scroll</string>
+    <string name="digital_garden_mode_playback">Growth Replay</string>
 
     <string name="digital_garden_prev_period">Previous</string>
     <string name="digital_garden_next_period">Next</string>
@@ -15,31 +16,66 @@
     <string name="digital_garden_atmosphere_day">Day Canopy</string>
     <string name="digital_garden_atmosphere_dusk">Dusk Amber</string>
     <string name="digital_garden_atmosphere_night">Indigo Night</string>
+    <string name="digital_garden_light_auto">Activity Light</string>
+    <string name="digital_garden_light_live">Live Clock</string>
+
+    <string name="digital_garden_season_spring">Spring</string>
+    <string name="digital_garden_season_summer">Summer</string>
+    <string name="digital_garden_season_autumn">Autumn</string>
+    <string name="digital_garden_season_winter">Winter</string>
+
+    <string name="digital_garden_forest_seedling">Seedling Patch</string>
+    <string name="digital_garden_forest_meadow">Quiet Meadow</string>
+    <string name="digital_garden_forest_grove">Rising Grove</string>
+    <string name="digital_garden_forest_woodland">Deep Woodland</string>
+    <string name="digital_garden_forest_ancient">Ancient Forest</string>
+
+    <string name="digital_garden_species_evergreen">Evergreen · General</string>
+    <string name="digital_garden_species_cedar">Cedar · Deep Work</string>
+    <string name="digital_garden_species_bamboo">Bamboo · Study</string>
+    <string name="digital_garden_species_ginkgo">Ginkgo · Creative</string>
+    <string name="digital_garden_species_lotus">Lotus · Mindful</string>
 
     <string name="digital_garden_empty_month">This month is still quiet. Your next focus session or early exit will sprout here naturally.</string>
     <string name="digital_garden_empty_year">No botanical records yet for this year. Everything grows quietly on your device.</string>
 
-    <string name="digital_garden_metric_stems">Stems</string>
+    <string name="digital_garden_metric_stems">Plants</string>
     <string name="digital_garden_metric_blooms">Blooms</string>
     <string name="digital_garden_metric_dew">Resisted</string>
     <string name="digital_garden_metric_saved">Time Saved</string>
     <string name="digital_garden_metric_active_days">%1$d quiet days</string>
 
-    <string name="digital_garden_day_tap_hint">Tap the garden canvas to inspect a day (no app names or reasons shown)</string>
+    <string name="digital_garden_day_tap_hint">Tap the garden or slide below to revisit any day (no app names or reasons shown)</string>
     <string name="digital_garden_day_title">%1$s</string>
-    <string name="digital_garden_day_empty">No recorded restraint moments on this day.</string>
+    <string name="digital_garden_day_empty">No recorded restraint moments on this day. Previously grown plants stay untouched.</string>
     <string name="digital_garden_day_focus_chip">Focused %1$s</string>
     <string name="digital_garden_day_bloom_chip">%1$d blooms · saved %2$s</string>
     <string name="digital_garden_day_resisted_chip">%1$d resisted</string>
     <string name="digital_garden_day_sleep_chip">Entered Sleep Mode</string>
+    <string name="digital_garden_time_travel_toggle">View garden as of Day %1$d</string>
+    <string name="digital_garden_time_travel_reset">Full month</string>
+
+    <string name="digital_garden_playback_title">Annual Growth Replay · %1$d</string>
+    <string name="digital_garden_playback_play">Play</string>
+    <string name="digital_garden_playback_pause">Pause</string>
+    <string name="digital_garden_playback_restart">Restart</string>
+    <string name="digital_garden_playback_month_label">Month %1$02d · %2$s</string>
+    <string name="digital_garden_playback_summary">Cumulative: %1$d plants · %2$d blooms · %3$s focused</string>
 
     <string name="digital_garden_export_share">Share Artwork</string>
     <string name="digital_garden_export_save">Save PNG</string>
+    <string name="digital_garden_export_hd_wallpaper">HD Wallpaper (1440×3200)</string>
+    <string name="digital_garden_apply_wallpaper">Set as Wallpaper</string>
+    <string name="digital_garden_live_wallpaper">Live Wallpaper</string>
+    <string name="digital_garden_wallpaper_applied_toast">Wallpaper updated</string>
+    <string name="digital_garden_wallpaper_failed_toast">Could not set wallpaper on this device</string>
+    <string name="digital_garden_live_wallpaper_unavailable">System live wallpaper picker is unavailable on this device</string>
     <string name="digital_garden_export_share_title">Share Digital Garden</string>
     <string name="digital_garden_export_saved_toast">Saved to Downloads</string>
     <string name="digital_garden_export_failed_toast">Could not export artwork</string>
+    <string name="digital_garden_wallpaper_section_title">Wallpaper &amp; Export</string>
 
-    <string name="digital_garden_philosophy_footer">No streaks or reminders. Artwork uses local reinforcement history (up to 365 days and 20,000 records), and only artwork you choose to share leaves your device.</string>
+    <string name="digital_garden_philosophy_footer">Resting or interrupting focus never wilts what you already grew. Artwork uses local reinforcement history (up to 365 days and 20,000 records), and only exports you trigger leave this screen.</string>
 
     <string name="digital_garden_whisper_stem">✦ New foliage grew in this month\'s garden</string>
     <string name="digital_garden_whisper_bloom">✦ A new bloom opened in this month\'s garden</string>
@@ -48,6 +84,8 @@
 
     <string name="digital_garden_widget_label">Digital Garden</string>
     <string name="digital_garden_widget_description">Quiet monthly botanical thumbnail shaped by your on-device restraint</string>
+    <string name="digital_garden_live_wallpaper_label">SwipeGap Digital Garden</string>
+    <string name="digital_garden_live_wallpaper_description">On-device seasonal botanical landscape with gentle day-night lighting</string>
     <string name="digital_garden_prev_day">Previous day</string>
     <string name="digital_garden_next_day">Next day</string>
     <string name="digital_garden_selected_day">Day %1$d</string>

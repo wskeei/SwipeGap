@@ -252,6 +252,10 @@ class MainViewModel : BaseViewModel(), OnSimpleLife by DefaultSimpleLifeImpl() {
                 "/garden" -> if (storeFlow.value.enableDigitalGarden) {
                     navigatePage(io.github.wskeei.swipegap.ui.home.DigitalGardenRoute)
                 }
+                "/river" -> navigatePage(io.github.wskeei.swipegap.ui.home.AttentionRiverRoute())
+                "/flow" -> navigatePage(io.github.wskeei.swipegap.ui.home.BehaviorFlowRoute)
+                "/lifemap" -> navigatePage(io.github.wskeei.swipegap.ui.home.AnnualLifeMapRoute())
+                "/yearbook" -> navigatePage(io.github.wskeei.swipegap.ui.home.AnnualReportRoute())
                 else -> notFoundToast()
             }
 

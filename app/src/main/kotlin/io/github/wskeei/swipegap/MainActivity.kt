@@ -154,7 +154,16 @@ import io.github.wskeei.swipegap.ui.home.HomePage
 import io.github.wskeei.swipegap.ui.home.HomeRoute
 import io.github.wskeei.swipegap.ui.home.AppBlockerAnalyticsPage
 import io.github.wskeei.swipegap.ui.home.AppBlockerAnalyticsRoute
+import io.github.wskeei.swipegap.ui.home.AnnualLifeMapPage
+import io.github.wskeei.swipegap.ui.home.AnnualLifeMapRoute
+import io.github.wskeei.swipegap.ui.home.AnnualReportPage
+import io.github.wskeei.swipegap.ui.home.AnnualReportRoute
+import io.github.wskeei.swipegap.ui.home.AttentionRiverPage
+import io.github.wskeei.swipegap.ui.home.AttentionRiverRoute
+import io.github.wskeei.swipegap.ui.home.BehaviorFlowPage
+import io.github.wskeei.swipegap.ui.home.BehaviorFlowRoute
 import io.github.wskeei.swipegap.ui.home.DigitalGardenPage
+import io.github.wskeei.swipegap.ui.home.DigitalGardenPlaybackRoute
 import io.github.wskeei.swipegap.ui.home.DigitalGardenRoute
 import io.github.wskeei.swipegap.ui.home.RuleReviewPage
 import io.github.wskeei.swipegap.ui.home.RuleReviewRoute
@@ -345,6 +354,11 @@ class MainActivity : ComponentActivity() {
                             entry<UsageGuardReviewRoute> { UsageGuardReviewPage(it) }
                             entry<SleepEstimateRoute> { SleepEstimatePage() }
                             entry<DigitalGardenRoute> { DigitalGardenPage() }
+                            entry<DigitalGardenPlaybackRoute> { DigitalGardenPage(initialModeIndex = 2, initialYear = it.year) }
+                            entry<AttentionRiverRoute> { AttentionRiverPage(it) }
+                            entry<BehaviorFlowRoute> { BehaviorFlowPage() }
+                            entry<AnnualLifeMapRoute> { AnnualLifeMapPage(it) }
+                            entry<AnnualReportRoute> { AnnualReportPage(it) }
                             entry<AppInstallMonitorRoute> { AppInstallMonitorPage() }
                         },
                         transitionSpec = {

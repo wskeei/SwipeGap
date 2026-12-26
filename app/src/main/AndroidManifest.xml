@@ -30,6 +30,7 @@
         android:name="android.permission.GET_APP_OPS_STATS"
         tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
 
     <application
         android:localeConfig="@xml/app_locales"
@@ -236,6 +237,19 @@
         <service
             android:name=".service.SleepModeOverlayService"
             android:exported="false" />
+
+        <service
+            android:name=".service.DigitalGardenWallpaperService"
+            android:exported="true"
+            android:label="@string/digital_garden_live_wallpaper_label"
+            android:permission="android.permission.BIND_WALLPAPER">
+            <intent-filter>
+                <action android:name="android.service.wallpaper.WallpaperService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.wallpaper"
+                android:resource="@xml/digital_garden_wallpaper" />
+        </service>
 
         <receiver
             android:name=".receiver.AppInstallReceiver"

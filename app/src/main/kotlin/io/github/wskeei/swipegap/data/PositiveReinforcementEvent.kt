@@ -30,6 +30,13 @@ data class PositiveReinforcementEvent(
     @ColumnInfo(name = "local_date") override val localDate: String,
     @ColumnInfo(name = "occurred_at") override val occurredAt: Long,
 ) : GardenEvent {
+    override val focusCategory: Int
+        get() = if (eventType == TYPE_FOCUS_SESSION_COMPLETED || eventType == TYPE_FOCUS_MODE_ENTERED) {
+            GardenEvent.classifyFocusCategory(targetLabel, usedDurationMs.takeIf { it > 0L } ?: plannedDurationMs)
+        } else {
+            GardenEvent.FOCUS_CATEGORY_GENERAL
+        }
+
     companion object {
         const val TYPE_APP_BLOCKER_EARLY_END = GardenEvent.TYPE_APP_BLOCKER_EARLY_END
         const val TYPE_USAGE_GUARD_APP_EARLY_EXIT = GardenEvent.TYPE_USAGE_GUARD_APP_EARLY_EXIT
