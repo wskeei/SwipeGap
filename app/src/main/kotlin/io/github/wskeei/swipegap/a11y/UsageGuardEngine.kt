@@ -1,5 +1,8 @@
 package io.github.wskeei.swipegap.a11y
 
+import io.github.wskeei.swipegap.util.UsageGuardIntentReminderPolicy as Reminders
+import io.github.wskeei.swipegap.store.intentReminder
+import java.util.concurrent.ConcurrentHashMap
 import io.github.wskeei.swipegap.policy.DecisionSource
 import io.github.wskeei.swipegap.policy.InterventionVerdict
 import io.github.wskeei.swipegap.policy.RuntimeSnapshot
@@ -44,6 +47,37 @@ import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
 object UsageGuardEngine {
+    // IO reconciliation and main-thread window callbacks share immutable acknowledgements.
+    private data class ReminderAck(val key: String, val at: Long, val expiresAt: Long)
+    private val reminders = ConcurrentHashMap<Long, ReminderAck>()
+
+    internal fun nextIntentReminder(
+        session: UsageGuardCountdownOverlaySession,
+        grantedAt: Long,
+        returning: Boolean,
+        now: Long,
+    ): Reminders.Milestone? {
+        if (!canRestoreCountdownOverlay(session) || now < grantedAt || now >= session.expiresAt - 45_000) return null
+        val config = storeFlow.value.intentReminder
+        if (config.mode == Reminders.MODE_OFF) return null
+        val last = reminders[session.recordId]
+        if (returning && config.remindOnReturn && (last == null || now - last.at >= 60_000)) {
+            return Reminders.Milestone("return:${session.leaseId}", now, Reminders.TriggerKind.RETURN_TO_APP)
+                .takeUnless { it.key == last?.key }
+        }
+        // The timestamp also covers earlier missed nodes, even after a clock rollback.
+        return Reminders.nextDueMilestone(
+            Reminders.computeMilestones(grantedAt, session.expiresAt, config),
+            last?.let { setOf(it.key) }.orEmpty(), now, session.expiresAt,
+        )?.takeIf { last == null || it.triggerAtMs > last.at }
+    }
+
+    internal fun onIntentReminderFired(session: UsageGuardCountdownOverlaySession, key: String, firedAt: Long) {
+        if (canRestoreCountdownOverlay(session)) {
+            reminders[session.recordId] = ReminderAck(key, firedAt, session.expiresAt)
+        }
+    }
+
     private val stateMutex = Mutex()
 
     private var lastProtectedAppId: String? = null
@@ -176,6 +210,7 @@ object UsageGuardEngine {
                 // runtime has already attached. Never tear down state owned by
                 // that new runtime.
                 if (sdpRuntimeFeatureCoordinator.currentOwner() != null) return@withLock
+                reminders.clear()
                 val disconnectedAppId = lastProtectedAppId
                 // A runtime handoff is not evidence of a real departure.
                 if (disconnectedAppId != null) {
@@ -275,6 +310,7 @@ object UsageGuardEngine {
                     endedAt = now,
                     endReason = UsageGuardRecord.END_REASON_USER_TERMINATED,
                 )
+                reminders.remove(recordId)
                 UsageGuardReviewWidget.refreshAll(app)
                 cancelExpiryWatch(appId)
                 stopCountdownOverlay(appId = appId)
@@ -327,6 +363,7 @@ object UsageGuardEngine {
         owner: SdpRuntimeFeatureCoordinator.RuntimeOwner?,
         token: Long,
         priority: InterventionVerdict = ForegroundFrame(packageName).verdict,
+        resumedRule: UsageGuardRecord? = null,
     ) {
         if (!isCurrentRequest(packageName, owner, token)) return
         closePreviousSessionIfNeeded(packageName, owner, token)
@@ -400,6 +437,11 @@ object UsageGuardEngine {
             sdpRuntimeFeatureCoordinator.recordDecision(owner, "usage-guard", packageName, "outside_scope")
             return
         }
+        reminders.entries.removeIf { it.value.expiresAt <= now }
+        val returning = Reminders.shouldTriggerOnReturn(
+            first.grantMode, first.lastUsageEndedAt ?: resumedRule?.takeIf { it.id == first.id }?.lastUsageEndedAt,
+            now, reminders[first.id]?.at, first.expiresAt, settings.intentReminder,
+        )
         for (record in valid) {
             if (!isCurrentRequest(packageName, owner, token)) return
             if (record.lastUsageEndedAt != null && UsageGuardUsageEndPolicy.shouldClearCandidateOnReturn(record.grantMode)) {
@@ -407,13 +449,14 @@ object UsageGuardEngine {
             }
         }
         scheduleExpiryWatch(first, owner, token)
-        syncCountdownOverlay(first, packageName, now, owner, token)
+        syncCountdownOverlay(first, packageName, now, owner, token, returning)
         sdpRuntimeFeatureCoordinator.recordDecision(owner, "usage-guard", packageName, "countdown")
     }
 
     private suspend fun expire(
         record: UsageGuardRecord, now: Long, owner: SdpRuntimeFeatureCoordinator.RuntimeOwner?, token: Long,
     ) {
+        reminders.remove(record.id)
         val away = UsageGuardUsageEndPolicy.expiredWhileAway(record, now)
         val changed = if (away) {
             DbSet.usageGuardRecordDao.closeRecord(record.id, record.expiresAt, UsageGuardRecord.END_REASON_EXPIRED)
@@ -455,7 +498,7 @@ object UsageGuardEngine {
             dao.markUsageStarted(record.id)
         }
         lastProtectedAppId = actualAppId
-        handleAppChanged(actualAppId, owner, token)
+        handleAppChanged(actualAppId, owner, token, resumedRule = record)
         isCurrentRequest(actualAppId, owner, token) && record.expiresAt > System.currentTimeMillis()
     }
 
@@ -536,6 +579,9 @@ object UsageGuardEngine {
         var changed = false
         for (active in records) {
             val rows = leaveRecord(active, endedAt)
+            if (UsageGuardUsageEndPolicy.onLeave(active.grantMode) != UsageGuardUsageEndPolicy.LeaveDecision.MARK_ONLY) {
+                reminders.remove(active.id)
+            }
             if (rows > 0) changed = true
         }
         if (changed) UsageGuardReviewWidget.refreshAll(app)
@@ -623,6 +669,7 @@ object UsageGuardEngine {
         now: Long = System.currentTimeMillis(),
         owner: SdpRuntimeFeatureCoordinator.RuntimeOwner? = null,
         token: Long = appChangeToken.get(),
+        returning: Boolean = false,
     ) {
         if (!isCurrentRequest(foregroundAppId, owner, token)) return
         val record = activeRecord
@@ -643,13 +690,14 @@ object UsageGuardEngine {
             )
             return
         }
-        showCountdownOverlay(record, owner, token)
+        showCountdownOverlay(record, owner, token, returning)
     }
 
     private fun showCountdownOverlay(
         record: UsageGuardRecord,
         owner: SdpRuntimeFeatureCoordinator.RuntimeOwner?,
         token: Long,
+        returning: Boolean,
     ) {
         if (!isCurrentRequest(record.appId, owner, token)) return
         val runtimeGeneration = (
@@ -683,6 +731,9 @@ object UsageGuardEngine {
             runtimeGeneration = runtimeGeneration,
         )
         val result = selfControlOverlayLauncher.launch(Intent(app, UsageGuardCountdownOverlayService::class.java).apply {
+            putExtra(UsageGuardCountdownOverlayService.EXTRA_GRANTED_AT, record.grantedAt)
+            putStringArrayListExtra(UsageGuardCountdownOverlayService.EXTRA_TAG_NAMES, ArrayList(record.tagNames))
+            putExtra(UsageGuardCountdownOverlayService.EXTRA_TRIGGER_RETURN_REMINDER, returning)
             putExtra(UsageGuardCountdownOverlayService.EXTRA_TARGET_KEY, record.effectiveTargetKey)
             putExtra(UsageGuardCountdownOverlayService.EXTRA_DISPLAY_TITLE, record.appName)
             putExtra("appId", record.appId)

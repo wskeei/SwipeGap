@@ -10,6 +10,23 @@ import org.junit.Test
 
 class UsageGuardConfigurationReconcilerTest {
     @Test
+    fun reminderChangesReconcileOncePerEffectiveValue() {
+        var calls = 0
+        val reconciler = UsageGuardConfigurationReconciler { calls++ }
+        val base = settings(true)
+        for (settings in listOf(
+            base, base.copy(usageGuardIntentReminderMode = 2),
+            base.copy(usageGuardIntentReminderIntervalMinutes = 3),
+            base.copy(usageGuardIntentReminderStyle = 1),
+            base.copy(usageGuardIntentReminderOnReturn = false),
+            base.copy(usageGuardIntentReminderAutoDismissSeconds = 12),
+        )) {
+            repeat(2) { reconciler.accept(UsageGuardRuntimeConfiguration.from(settings, emptyList())) }
+        }
+        assertEquals(6, calls)
+    }
+
+    @Test
     fun windowChangesTriggerReconciliationOncePerSnapshot() {
         var calls = 0
         val reconciler = UsageGuardConfigurationReconciler { calls++ }

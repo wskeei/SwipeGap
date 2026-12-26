@@ -1,5 +1,7 @@
 package io.github.wskeei.swipegap.ui
 
+import io.github.wskeei.swipegap.store.intentReminder
+import io.github.wskeei.swipegap.util.UsageGuardIntentReminderPolicy as Reminders
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -45,6 +47,7 @@ internal enum class UsageGuardActionScope { Selected, Whitelist, Override }
 internal data class UsageGuardAppAction(val appId: String, val scope: UsageGuardActionScope)
 
 internal enum class UsageGuardPolicySheet {
+    IntentReminder,
     DefaultWindows,
     DefaultQuota,
     MinReason,
@@ -426,6 +429,22 @@ internal fun LazyListScope.usageGuardPolicyTab(
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 PolicyGroupTitle(pageResources.getString(R.string.i18n_pages_usage_policy_section_form))
                 LiquidGlassGroupedCard {
+                    val reminder = settings.intentReminder
+                    val mode = when (reminder.mode) {
+                        Reminders.MODE_OFF -> pageResources.getString(R.string.intent_reminder_off)
+                        Reminders.MODE_INTERVAL -> pageResources.getString(R.string.intent_reminder_every, reminder.intervalMinutes)
+                        else -> pageResources.getString(R.string.intent_reminder_smart)
+                    }
+                    val style = pageResources.getString(
+                        if (reminder.style == Reminders.STYLE_BANNER) R.string.intent_reminder_banner else R.string.intent_reminder_card,
+                    )
+                    SettingsDrillDownRow(
+                        icon = PerfIcon.Schedule,
+                        title = pageResources.getString(R.string.intent_reminder_title),
+                        trailingValue = if (reminder.mode == Reminders.MODE_OFF) mode else "$mode · $style",
+                        onClick = { onOpenPolicySheet(UsageGuardPolicySheet.IntentReminder) },
+                    )
+                    LiquidGlassInsetDivider()
                     SettingsDrillDownRow(
                         icon = PerfIcon.TextFields,
                         title = pageResources.getString(R.string.i18n_pages_reason_requirement),

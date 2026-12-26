@@ -1,5 +1,7 @@
 package io.github.wskeei.swipegap.ui
 
+import io.github.wskeei.swipegap.store.intentReminder
+import io.github.wskeei.swipegap.util.UsageGuardIntentReminderPolicy.ReminderConfig
 import io.github.wskeei.swipegap.util.UsageGuardRequestWindowPolicy
 import io.github.wskeei.swipegap.data.UsageGuardAppProfile
 import io.github.wskeei.swipegap.data.UsageGuardRecord
@@ -12,6 +14,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class UsageGuardVmTest {
+    @Test
+    fun reminderDefaultsAndGlobalLock() {
+        val current = SettingsStore(actionToast = "", customNotifTitle = "", updateChannel = 0).intentReminder
+        assertEquals(ReminderConfig(), current)
+        assertFalse(UsageGuardVm.canSaveReminder(current, current.copy(mode = 0), true))
+        assertTrue(UsageGuardVm.canSaveReminder(current, current.copy(mode = 0), false))
+        assertTrue(UsageGuardVm.canSaveReminder(current, current.copy(style = 1), true))
+    }
+
     @Test
     fun windowOverridesSurviveProfileCleanup() {
         val profile = UsageGuardAppProfile("example")

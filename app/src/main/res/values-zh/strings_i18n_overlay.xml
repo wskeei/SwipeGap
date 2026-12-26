@@ -293,4 +293,11 @@
     <string name="positive_reinforcement_dismiss_default">继续保持</string>
     <string name="positive_reinforcement_dismiss_sleep">晚安</string>
     <string name="positive_reinforcement_dismiss_hint">轻触任意处收起</string>
+    <string name="intent_reminder_half">已过半 · 核对最初意图</string>
+    <string name="intent_reminder_end">即将到时 · 核对最初意图</string>
+    <string name="intent_reminder_returned">切回应用 · 核对意图</string>
+    <string name="intent_reminder_check">还在做最初计划的事吗？</string>
+    <string name="intent_reminder_read">查看完整理由与使用控制</string>
+    <string name="intent_reminder_continue">继续使用</string>
+    <string name="intent_reminder_finish">已办完，提前结束</string>
 </resources>
