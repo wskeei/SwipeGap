@@ -688,6 +688,16 @@ fun useSettingsPage(): ScaffoldExt {
                     }
                 }
                 LiquidGlassInsetDivider()
+                TextSwitch(
+                    title = homeResources.getString(R.string.digital_garden_settings_title),
+                    subtitle = homeResources.getString(R.string.digital_garden_settings_subtitle),
+                    checked = store.enableDigitalGarden,
+                    onCheckedChange = { enabled ->
+                        storeFlow.update { s -> s.copy(enableDigitalGarden = enabled) }
+                        io.github.wskeei.swipegap.widget.DigitalGardenWidget.refreshAll(context)
+                    },
+                )
+                LiquidGlassInsetDivider()
                 SettingItem(
                     title = homeResources.getString(R.string.positive_settings_preview_title),
                     subtitle = homeResources.getString(R.string.positive_settings_preview_subtitle),

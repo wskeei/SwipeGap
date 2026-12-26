@@ -47,7 +47,23 @@ internal fun filmDays(
 
 // Room returns chronological rows with kind/id tie-breakers. Coordinates are in dp.
 // Leave room for two close events, but never require a long swipe through an idle night.
+internal data class FilmFrameKey(val kind: Int, val id: Long)
+
+internal val FilmRecord.frameKey: FilmFrameKey get() = FilmFrameKey(kind, id)
+
+/** Only the animation that owns the current generation may update drag state. */
+internal class FilmMotionGeneration {
+    private var value = 0L
+    fun next(): Long = ++value
+    fun isCurrent(generation: Long): Boolean = generation == value
+}
+
 internal class FilmStrip(val rows: List<FilmRecord>) {
+    fun indexOf(key: FilmFrameKey?): Int =
+        if (key == null) -1 else rows.indexOfFirst { it.kind == key.kind && it.id == key.id }
+
+    fun initialIndex(pinned: FilmFrameKey?): Int = indexOf(pinned).takeIf { it >= 0 } ?: rows.lastIndex
+
     private val centers = FloatArray(rows.size)
 
     init {

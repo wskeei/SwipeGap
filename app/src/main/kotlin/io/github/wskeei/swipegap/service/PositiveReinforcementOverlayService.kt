@@ -135,6 +135,7 @@ class PositiveReinforcementOverlayService : LifecycleService(), SavedStateRegist
                             isWindowBlurActive = isWindowBlurActive,
                             tapBackdropToDismiss = true,
                             showDismissHint = true,
+                            showGardenHint = storeFlow.value.enableDigitalGarden,
                             onDismiss = { dismissGracefully() },
                         )
                     }

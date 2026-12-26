@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
@@ -150,7 +152,7 @@ internal fun HomeFilm(
                 border = liquidGlassContentBorder(),
                 modifier = Modifier
                     .weight(1f, fill = false)
-                    .heightIn(min = 38.dp)
+                    .heightIn(min = 48.dp)
                     .clip(CircleShape)
                     .clickable(role = Role.Button) {
                         LiquidGlassHaptics.softTap(view)
@@ -335,15 +337,39 @@ private fun FilmPlayer(
     val reduced = LocalLiquidGlassAccessibility.current.reduceMotion
 
     // Stay on a historical frame when new events arrive. Follow the live end only when parked there.
-    var pinned by remember { mutableStateOf<FilmRecord?>(null) }
+    var pinned by remember { mutableStateOf<FilmFrameKey?>(null) }
+    var sheet by remember { mutableStateOf<FilmSheet?>(null) }
+    var detailsKey by remember { mutableStateOf<FilmFrameKey?>(null) }
     val scope = rememberCoroutineScope()
     val transport = remember(strip, reduced) {
-        val index = pinned?.let(rows::indexOf)?.takeIf { it >= 0 } ?: rows.lastIndex
-        FilmTransport(strip, index, scope, reduced)
+        val anchor = if (sheet == FilmSheet.Details) detailsKey else pinned
+        FilmTransport(strip, strip.initialIndex(anchor), scope, reduced)
     }
     DisposableEffect(transport) { onDispose { transport.stop() } }
     LaunchedEffect(transport) {
-        snapshotFlow { transport.selected }.collect { pinned = if (it == rows.lastIndex) null else rows[it] }
+        snapshotFlow { transport.selected to sheet }.collect { (index, activeSheet) ->
+            pinned = if (index == rows.lastIndex && activeSheet != FilmSheet.Details) null else rows[index].frameKey
+        }
+    }
+    // The selected event may disappear because of retention; never silently show another detail.
+    LaunchedEffect(strip, sheet, detailsKey) {
+        if (sheet == FilmSheet.Details && strip.indexOf(detailsKey) < 0) {
+            sheet = null
+            detailsKey = null
+        }
+    }
+
+    fun showDetails(index: Int) {
+        transport.snapTo(index)
+        detailsKey = rows[index].frameKey
+        pinned = detailsKey
+        sheet = FilmSheet.Details
+    }
+
+    fun dismissSheet() {
+        sheet = null
+        detailsKey = null
+        pinned = if (transport.selected == rows.lastIndex) null else rows[transport.selected].frameKey
     }
 
     val current = transport.selected
@@ -354,7 +380,6 @@ private fun FilmPlayer(
     }
     val rollDirection = tracker.direction
 
-    var sheet by remember(strip) { mutableStateOf<FilmSheet?>(null) }
     val clock = remember(page.week) {
         DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT).withZone(page.week.today.zoneId)
     }
@@ -501,11 +526,11 @@ private fun FilmPlayer(
         Row(
             modifier = inset
                 .padding(top = 4.dp, bottom = 6.dp)
-                .clip(CircleShape)
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(20.dp))
                 .clickable(role = Role.Button) {
                     LiquidGlassHaptics.softTap(view)
-                    transport.seek(transport.selected)
-                    sheet = FilmSheet.Details
+                    showDetails(transport.selected)
                 }
                 .padding(horizontal = 12.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -542,8 +567,7 @@ private fun FilmPlayer(
 
         // The 35mm interactive time filmstrip (sole visual hero).
         FilmReel(transport, "${time(current)} · $description · $frameIndexText") {
-            transport.seek(transport.selected)
-            sheet = FilmSheet.Details
+            showDetails(transport.selected)
         }
 
         // Quiet mechanical guidance & quick jump to latest exposure.
@@ -600,7 +624,7 @@ private fun FilmPlayer(
             RecordRow(i, highlightActive = true) {
                 if (current == i) {
                     LiquidGlassHaptics.softTap(view)
-                    sheet = FilmSheet.Details
+                    showDetails(i)
                 } else {
                     transport.seek(i)
                 }
@@ -616,7 +640,7 @@ private fun FilmPlayer(
     }
 
     if (sheet != null) {
-        LiquidGlassModalBottomSheet(onDismissRequest = { sheet = null }) {
+        LiquidGlassModalBottomSheet(onDismissRequest = { dismissSheet() }) {
             if (sheet == FilmSheet.Records) {
                 Column(
                     modifier = Modifier
@@ -649,8 +673,8 @@ private fun FilmPlayer(
                         items(rows.size) { offset ->
                             val i = rows.lastIndex - offset
                             RecordRow(i, highlightActive = true) {
-                                sheet = null
-                                transport.seek(i)
+                                transport.snapTo(i)
+                                dismissSheet()
                             }
                             if (offset < rows.lastIndex) {
                                 HorizontalDivider(
@@ -661,12 +685,13 @@ private fun FilmPlayer(
                         }
                     }
                 }
-            } else {
+            } else if (strip.indexOf(detailsKey) == current) {
                 val tone = FilmPhysics.eventTone(rows[current].kind)
                 val toneColor = filmToneColor(tone, isDark)
                 Column(
                     modifier = inset
                         .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
                         .padding(top = 6.dp, bottom = 28.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
@@ -759,7 +784,7 @@ private fun FilmPlayer(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             TextButton(
-                                onClick = { transport.seek(current - 1) },
+                                onClick = { showDetails(current - 1) },
                                 enabled = current > 0,
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) {
@@ -771,7 +796,7 @@ private fun FilmPlayer(
                                 Text(stringResource(R.string.film_detail_prev))
                             }
                             TextButton(
-                                onClick = { transport.seek(current + 1) },
+                                onClick = { showDetails(current + 1) },
                                 enabled = current < rows.lastIndex,
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) {

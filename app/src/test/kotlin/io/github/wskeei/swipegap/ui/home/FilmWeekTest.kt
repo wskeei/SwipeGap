@@ -152,4 +152,31 @@ class FilmWeekTest {
         )
         assertEquals(FilmDaySummary(total = 5, granted = 1, cancelled = 1, blocked = 3), summary)
     }
+
+    @Test
+    fun stableFrameKeysPreserveSelectedDetailWhenLiveRowsChange() {
+        val granted = FilmRecord(10L, 10_000L, "example", FilmRecord.GRANTED, 5)
+        val blocked = FilmRecord(10L, 11_000L, "example", SelfControlAttempt.KIND_APP_BLOCKER, 0)
+        val later = FilmRecord(11L, 12_000L, "example", FilmRecord.GRANTED, 15)
+        val original = FilmStrip(listOf(granted, blocked))
+        val updated = FilmStrip(listOf(granted.copy(minutes = 6), blocked, later))
+        assertEquals(1, original.initialIndex(blocked.frameKey))
+        assertEquals(1, updated.initialIndex(blocked.frameKey))
+        assertEquals(0, updated.initialIndex(granted.frameKey))
+        assertEquals(2, updated.initialIndex(null)) // live edge
+        assertEquals(-1, FilmStrip(listOf(later)).indexOf(blocked.frameKey))
+    }
+
+    @Test
+    fun cancelledMotionGenerationCannotFinalizeAfterRegrab() {
+        val ownership = FilmMotionGeneration()
+        val fling = ownership.next()
+        assertTrue(ownership.isCurrent(fling))
+        val drag = ownership.next()
+        assertTrue(!ownership.isCurrent(fling))
+        assertTrue(ownership.isCurrent(drag))
+        val secondFling = ownership.next()
+        assertTrue(!ownership.isCurrent(drag))
+        assertTrue(ownership.isCurrent(secondFling))
+    }
 }

@@ -92,16 +92,33 @@ internal class FilmTransport(
     val selected by derivedStateOf { strip.nearest(position) }
 
     private var motion: Job? = null
+    private val motionGeneration = FilmMotionGeneration()
     private var rawDragPosition: Float = strip[initial]
     private var overscrollSign: Int = 0
 
-    fun stop() {
+    private fun cancelMotion(): Long {
+        val generation = motionGeneration.next()
         motion?.cancel()
+        motion = null
+        return generation
+    }
+
+    fun stop() {
+        cancelMotion()
         velocity = 0f
     }
 
+    /** Freeze the selected frame before opening or navigating a details sheet. */
+    fun snapTo(index: Int) {
+        cancelMotion()
+        position = strip[index]
+        velocity = 0f
+        rawDragPosition = position
+        overscrollSign = 0
+    }
+
     fun beginDrag() {
-        motion?.cancel()
+        cancelMotion()
         velocity = 0f
         rawDragPosition = FilmPhysics.inverseRubberBand(position, strip.end)
         overscrollSign = boundarySign(position)
@@ -112,7 +129,8 @@ internal class FilmTransport(
      * into rubber-band overscroll so the UI can emit a subtle tactile boundary cue.
      */
     fun drag(delta: Float): Boolean {
-        motion?.cancel()
+        // Cancellation finalizers from an earlier animation must not re-anchor a new drag.
+        if (motion != null) cancelMotion()
         rawDragPosition += delta
         position = FilmPhysics.rubberBand(rawDragPosition, strip.end)
         velocity = if (reduced) 0f else (delta * 55f).coerceIn(-1600f, 1600f)
@@ -125,13 +143,10 @@ internal class FilmTransport(
     fun settle(speed: Float) = seek(strip.target(position, speed, reduced), speed, fromFling = true)
 
     fun seek(index: Int, speed: Float = 0f, fromFling: Boolean = false) {
-        motion?.cancel()
+        val generation = cancelMotion()
         val target = strip[index]
         if (reduced) {
-            position = target
-            velocity = 0f
-            rawDragPosition = target
-            overscrollSign = 0
+            snapTo(index)
             return
         }
         val wasOverscrolled = position < 0f || position > strip.end
@@ -150,16 +165,20 @@ internal class FilmTransport(
                     initialVelocity = speed.coerceIn(-2800f, 2800f),
                     animationSpec = spec,
                 ) { value, currentVelocity ->
-                    position = value.coerceIn(
-                        -FilmPhysics.MAX_OVERSCROLL_DP,
-                        strip.end + FilmPhysics.MAX_OVERSCROLL_DP,
-                    )
-                    velocity = currentVelocity
+                    if (motionGeneration.isCurrent(generation)) {
+                        position = value.coerceIn(
+                            -FilmPhysics.MAX_OVERSCROLL_DP,
+                            strip.end + FilmPhysics.MAX_OVERSCROLL_DP,
+                        )
+                        velocity = currentVelocity
+                    }
                 }
             } finally {
-                velocity = 0f
-                rawDragPosition = position
-                overscrollSign = boundarySign(position)
+                if (motionGeneration.isCurrent(generation)) {
+                    velocity = 0f
+                    rawDragPosition = position
+                    overscrollSign = boundarySign(position)
+                }
             }
         }
     }

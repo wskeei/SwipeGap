@@ -8,6 +8,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.LibraryBooks
 import androidx.compose.material.icons.automirrored.filled.Sort
@@ -249,6 +250,7 @@ object PerfIcon {
     val History get() = Icons.Default.History
     val Sort get() = Icons.AutoMirrored.Filled.Sort
     val Add get() = Icons.Outlined.Add
+    val KeyboardArrowLeft get() = Icons.AutoMirrored.Filled.KeyboardArrowLeft
     val KeyboardArrowRight get() = Icons.AutoMirrored.Filled.KeyboardArrowRight
     val ContentCopy get() = Icons.Outlined.ContentCopy
     val MoreVert get() = Icons.Default.MoreVert

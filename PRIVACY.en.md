@@ -28,6 +28,8 @@ Positive reinforcement events are stored locally with event type, target key and
 
 The action log trims in batches of 100 to the latest 500 rows (up to 599 between trims). Block events have a 90-day limit; exact-rule latest-state entries have a 10,000-row cap. The new insights do not extend those limits.
 
+Digital Garden derives monthly/yearly artwork and a home-screen widget from existing reinforcement events, without additional activity tracking or including app names or request reasons. User-initiated PNG exports contain an abstract image, period and aggregate metrics. The launcher can display the current month when the widget is installed. Turning Digital Garden off hides the artwork without deleting underlying records.
+
 The Home filmstrip displays local app names, icons, event times, types and requested durations for the last seven days. These may be visible when sharing your screen. URL blocks use a generic web label. The filmstrip does not query reasons, URLs or rule content, add storage or extend retention.
 
 ## Network, local HTTP and sharing

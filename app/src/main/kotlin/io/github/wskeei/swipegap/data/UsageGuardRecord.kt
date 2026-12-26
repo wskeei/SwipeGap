@@ -207,6 +207,20 @@ data class UsageGuardRecord(
 
         @Query(
             """
+            SELECT * FROM usage_guard_record
+            WHERE requested_at < :endAt
+              AND (
+                  (ended_at = 0 AND expires_at > :startAt)
+                  OR (ended_at > :startAt)
+                  OR (requested_at >= :startAt)
+              )
+            ORDER BY requested_at ASC, id ASC
+            """
+        )
+        fun queryOverlappingRange(startAt: Long, endAt: Long): Flow<List<UsageGuardRecord>>
+
+        @Query(
+            """
             SELECT id, requested_at AS atMillis, app_id AS appId, 0 AS kind,
                    requested_duration_minutes AS minutes
             FROM usage_guard_record

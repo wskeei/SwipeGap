@@ -3,6 +3,8 @@ package io.github.wskeei.swipegap.ui.home
 import androidx.lifecycle.viewModelScope
 import io.github.wskeei.swipegap.a11y.FocusModeEngine
 import io.github.wskeei.swipegap.a11y.scheduleClock
+import io.github.wskeei.swipegap.data.AnalyticsInsightsBundle
+import io.github.wskeei.swipegap.data.AnalyticsInsightsRepository
 import io.github.wskeei.swipegap.data.AppBlockerAnalyticsRepository
 import io.github.wskeei.swipegap.data.PositiveReinforcementRepository
 import io.github.wskeei.swipegap.data.SelfControlIntervalRepository
@@ -59,6 +61,12 @@ sealed interface AppBlockerAnalyticsState {
     data class Ready(val snapshot: AppBlockerAnalyticsSnapshot) : AppBlockerAnalyticsState
 }
 
+sealed interface AnalyticsInsightsState {
+    data object Loading : AnalyticsInsightsState
+    data object Error : AnalyticsInsightsState
+    data class Ready(val bundle: AnalyticsInsightsBundle) : AnalyticsInsightsState
+}
+
 sealed interface DashboardState {
     data object Loading : DashboardState
     data class Ready(val snapshot: Snapshot) : DashboardState
@@ -109,6 +117,7 @@ class HomeVm : BaseViewModel() {
     private val reviewRepository by lazy { SelfControlIntervalRepository.fromDb() }
 
     val dashboardRangeFlow = MutableStateFlow(DigitalSelfDisciplineReviewPolicy.Range.Today)
+    val selectedTimelineDateFlow = MutableStateFlow<LocalDate?>(null)
     val dashboardTrendMetricFlow = MutableStateFlow(DigitalSelfDisciplineReviewPolicy.ReviewMetric.USAGE_RATIO)
     val dashboardBreakdownTabFlow = MutableStateFlow(HomeDashboardPolicy.BreakdownTab.TopApps)
 
@@ -120,6 +129,10 @@ class HomeVm : BaseViewModel() {
         dashboardRangeFlow.value = range
         userSelectedTrendMetricFlow.value = null
         userSelectedBreakdownTabFlow.value = null
+    }
+
+    fun selectTimelineDate(date: LocalDate) {
+        selectedTimelineDateFlow.value = date
     }
 
     fun updateDashboardTrendMetric(metric: DigitalSelfDisciplineReviewPolicy.ReviewMetric) {
@@ -209,6 +222,26 @@ class HomeVm : BaseViewModel() {
     }.catch { emit(PositiveReinforcementPolicy.Summary()) }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, whileVisible, PositiveReinforcementPolicy.Summary())
+
+    val analyticsInsightsFlow = combine(
+        todayFlow,
+        dashboardRangeFlow,
+        selectedTimelineDateFlow,
+        analyticsRetry,
+        languageTags,
+    ) { day, range, selectedDate, _, _ ->
+        Triple(day, range, selectedDate ?: day.date)
+    }.flatMapLatest { (day, range, selectedDate) ->
+        flow<AnalyticsInsightsState> {
+            emit(AnalyticsInsightsState.Loading)
+            AnalyticsInsightsRepository.observeDashboardInsights(
+                range = range,
+                today = day.date,
+                selectedTimelineDate = selectedDate,
+                zoneId = day.zoneId,
+            ).collect { emit(AnalyticsInsightsState.Ready(it)) }
+        }.catch { emit(AnalyticsInsightsState.Error) }
+    }.stateIn(viewModelScope, whileVisible, AnalyticsInsightsState.Loading)
 
     val dashboardSnapshotFlow = analyticsStates(todayFlow, dashboardRangeFlow, analyticsRetry) { range, day ->
         observeDashboardSnapshot(range, day.date, day.zoneId)

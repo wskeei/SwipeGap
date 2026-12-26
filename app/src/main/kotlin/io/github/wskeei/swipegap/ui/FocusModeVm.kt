@@ -12,6 +12,8 @@ import kotlinx.coroutines.launch
 import io.github.wskeei.swipegap.META
 import io.github.wskeei.swipegap.a11y.FocusModeEngine
 import io.github.wskeei.swipegap.data.FocusRule
+import io.github.wskeei.swipegap.data.RuleLifecycleEvent
+import io.github.wskeei.swipegap.data.RuleLifecycleRepository
 import io.github.wskeei.swipegap.db.DbSet
 import io.github.wskeei.swipegap.ui.share.BaseViewModel
 import io.github.wskeei.swipegap.util.json
@@ -129,7 +131,16 @@ class FocusModeVm : BaseViewModel() {
             orderIndex = editingRule?.orderIndex ?: 0
         )
 
-        DbSet.focusRuleDao.insert(rule)
+        val insertedId = DbSet.focusRuleDao.insert(rule)
+        if (editingRule == null && rule.enabled) {
+            RuleLifecycleRepository.record(
+                ruleKey = RuleLifecycleEvent.focusRuleKey(insertedId),
+                ruleKind = RuleLifecycleEvent.KIND_FOCUS_RULE,
+                ruleLabel = rule.name,
+                targetId = insertedId.toString(),
+                action = RuleLifecycleEvent.ACTION_ENABLED,
+            )
+        }
         toast(if (editingRule != null) pagesText(R.string.i18n_pages_rule_updated) else pagesText(R.string.i18n_pages_rule_added))
         resetRuleForm()
     }
@@ -149,7 +160,15 @@ class FocusModeVm : BaseViewModel() {
             toast(pagesText(R.string.i18n_pages_this_rule_is_locked_and_cannot_e27c08))
             return@launch
         }
-        DbSet.focusRuleDao.update(rule.copy(enabled = !rule.enabled))
+        val nextEnabled = !rule.enabled
+        DbSet.focusRuleDao.update(rule.copy(enabled = nextEnabled))
+        RuleLifecycleRepository.record(
+            ruleKey = RuleLifecycleEvent.focusRuleKey(rule.id),
+            ruleKind = RuleLifecycleEvent.KIND_FOCUS_RULE,
+            ruleLabel = rule.name,
+            targetId = rule.id.toString(),
+            action = if (nextEnabled) RuleLifecycleEvent.ACTION_ENABLED else RuleLifecycleEvent.ACTION_DISABLED,
+        )
     }
 
     fun startManualSession() = viewModelScope.launch(Dispatchers.IO) {

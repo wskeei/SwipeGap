@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import io.github.wskeei.swipegap.a11y.UrlBlockerEngine
 import io.github.wskeei.swipegap.data.BrowserConfig
+import io.github.wskeei.swipegap.data.RuleLifecycleEvent
+import io.github.wskeei.swipegap.data.RuleLifecycleRepository
 import io.github.wskeei.swipegap.data.UrlBlockRule
 import io.github.wskeei.swipegap.data.UrlBlockerLock
 import io.github.wskeei.swipegap.data.UrlRuleGroup
@@ -196,6 +198,13 @@ class UrlBlockVm : BaseViewModel() {
             }
         }
         DbSet.urlRuleGroupDao.update(group.copy(enabled = requestedEnabled))
+        RuleLifecycleRepository.record(
+            ruleKey = RuleLifecycleEvent.urlGroupKey(group.id),
+            ruleKind = RuleLifecycleEvent.KIND_URL_GROUP,
+            ruleLabel = group.name,
+            targetId = group.id.toString(),
+            action = if (requestedEnabled) RuleLifecycleEvent.ACTION_ENABLED else RuleLifecycleEvent.ACTION_DISABLED,
+        )
     }
 
     // ======================== URL 规则 Logic ========================
@@ -305,6 +314,15 @@ class UrlBlockVm : BaseViewModel() {
             interceptMessage = urlInterceptMessage.ifBlank { pagesText(R.string.i18n_pages_does_this_really_matter) }
         )
         DbSet.urlTimeRuleDao.insert(tr)
+        if (editingUrlRule == null && rule.enabled) {
+            RuleLifecycleRepository.record(
+                ruleKey = RuleLifecycleEvent.urlRuleKey(ruleId),
+                ruleKind = RuleLifecycleEvent.KIND_URL_RULE,
+                ruleLabel = rule.name,
+                targetId = ruleId.toString(),
+                action = RuleLifecycleEvent.ACTION_ENABLED,
+            )
+        }
 
         toast(if (editingUrlRule != null) pagesText(R.string.i18n_pages_rule_updated) else pagesText(R.string.i18n_pages_rule_added))
         resetUrlForm()
@@ -343,6 +361,13 @@ class UrlBlockVm : BaseViewModel() {
             }
         }
         DbSet.urlBlockRuleDao.update(rule.copy(enabled = requestedEnabled))
+        RuleLifecycleRepository.record(
+            ruleKey = RuleLifecycleEvent.urlRuleKey(rule.id),
+            ruleKind = RuleLifecycleEvent.KIND_URL_RULE,
+            ruleLabel = rule.name.ifBlank { "URL #${rule.id}" },
+            targetId = rule.id.toString(),
+            action = if (requestedEnabled) RuleLifecycleEvent.ACTION_ENABLED else RuleLifecycleEvent.ACTION_DISABLED,
+        )
     }
 
     // ======================== 时间规则 Logic ========================
