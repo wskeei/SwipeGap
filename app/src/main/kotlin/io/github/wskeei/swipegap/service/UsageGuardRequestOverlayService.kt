@@ -76,6 +76,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
 import io.github.wskeei.swipegap.a11y.A11yRuleEngine
+import io.github.wskeei.swipegap.a11y.InterventionExecutor
+import io.github.wskeei.swipegap.policy.InterventionVerdict
 import io.github.wskeei.swipegap.appScope
 import io.github.wskeei.swipegap.util.LogUtils
 import io.github.wskeei.swipegap.a11y.UsageGuardEngine
@@ -152,6 +154,7 @@ class UsageGuardRequestOverlayService : LifecycleService(), SavedStateRegistryOw
 
     private val windowManager by lazy { getSystemService(WINDOW_SERVICE) as WindowManager }
     private var view: ComposeView? = null
+    private var launchToken: Long = 0L
     private var layoutParams: WindowManager.LayoutParams? = null
     private val blurController = LiquidGlassOverlayBlurController()
 
@@ -186,6 +189,7 @@ class UsageGuardRequestOverlayService : LifecycleService(), SavedStateRegistryOw
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
         if (view != null) return START_NOT_STICKY
+        launchToken = intent?.getLongExtra(InterventionExecutor.EXTRA_LAUNCH_TOKEN, 0L) ?: 0L
         appId = intent?.getStringExtra("appId").orEmpty()
         targetKey = intent?.getStringExtra(EXTRA_TARGET_KEY).orEmpty().ifBlank { appId }
         ruleKey = null
@@ -531,6 +535,7 @@ class UsageGuardRequestOverlayService : LifecycleService(), SavedStateRegistryOw
             view = null
             layoutParams = null
             LogUtils.d("usage guard request overlay mount rejected", error::class.java.simpleName)
+            InterventionExecutor.release(InterventionVerdict.Request, launchToken, mountFailed = true)
             UsageGuardEngine.onOverlayMountFailed("request", targetKey)
             stopSelf()
         }
@@ -549,6 +554,9 @@ class UsageGuardRequestOverlayService : LifecycleService(), SavedStateRegistryOw
 
     override fun onDestroy() {
         super.onDestroy()
+        val token = launchToken
+        launchToken = 0L
+        InterventionExecutor.release(InterventionVerdict.Request, token)
         tickerJob?.cancel()
         blurController.detach(windowManager)
         view?.let { runCatching { windowManager.removeView(it) } }

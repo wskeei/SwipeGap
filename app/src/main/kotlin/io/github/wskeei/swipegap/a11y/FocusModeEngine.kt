@@ -1,6 +1,8 @@
 package io.github.wskeei.swipegap.a11y
 
+import io.github.wskeei.swipegap.policy.DecisionSource
 import io.github.wskeei.swipegap.policy.InterventionVerdict
+import io.github.wskeei.swipegap.policy.RuntimeSnapshot
 import io.github.wskeei.swipegap.R
 import android.content.Intent
 import android.util.Log
@@ -171,6 +173,7 @@ object FocusModeEngine {
         try {
             val intent = Intent(app, FocusOverlayService::class.java)
             selfControlOverlayLauncher.stop(intent)
+            InterventionExecutor.release(InterventionVerdict.Focus)
             LogUtils.d("Focus overlay service stopped")
         } catch (e: Exception) {
             LogUtils.d("Failed to stop focus overlay", e::class.java.simpleName)
@@ -197,7 +200,7 @@ object FocusModeEngine {
         val lastTriggerTime = cooldownMap[packageName]
         if (lastTriggerTime != null && now - lastTriggerTime < COOLDOWN_MS) {
             if (frame.verdict == InterventionVerdict.Focus) {
-                InterventionExecutor.evaluate(frame.snapshot.copy(coolingDown = true))
+                InterventionExecutor.evaluate(frame.snapshot.copy(coolingDown = true), frame.source)
             }
             return
         }
@@ -213,7 +216,15 @@ object FocusModeEngine {
         if (frame.verdict != InterventionVerdict.Focus) return
         LogUtils.d("Focus mode blocking")
         if (owner != null && !sdpRuntimeFeatureCoordinator.isCurrent(owner)) return
-        val result = showFocusOverlay(packageName, focus, frame.verdict, owner = owner)
+        val result = showFocusOverlay(
+            packageName = packageName,
+            focus = focus,
+            verdict = frame.verdict,
+            owner = owner,
+            expectedPackage = packageName,
+            snapshot = frame.snapshot,
+            source = frame.source,
+        )
         sdpRuntimeFeatureCoordinator.recordDecision(
             owner,
             "focus",
@@ -232,6 +243,9 @@ object FocusModeEngine {
         focus: EffectiveFocus,
         verdict: InterventionVerdict,
         owner: SdpRuntimeFeatureCoordinator.RuntimeOwner? = null,
+        expectedPackage: String? = null,
+        snapshot: RuntimeSnapshot? = null,
+        source: DecisionSource = DecisionSource.Foreground,
     ): OverlayLaunchResult {
         return try {
             val message = focus.message ?: app.getString(R.string.i18n_overlay_stay_focused)
@@ -260,7 +274,15 @@ object FocusModeEngine {
                 putExtra(FocusOverlayService.EXTRA_SUBJECT_LABEL, resolvedAppLabel)
             }
             if (owner == null || sdpRuntimeFeatureCoordinator.isCurrent(owner)) {
-                val result = InterventionExecutor.launch(verdict, InterventionVerdict.Focus, owner, intent)
+                val result = InterventionExecutor.launch(
+                    verdict = verdict,
+                    expected = InterventionVerdict.Focus,
+                    owner = owner,
+                    intent = intent,
+                    expectedPackage = expectedPackage,
+                    snapshot = snapshot,
+                    source = source,
+                )
                 if (result == OverlayLaunchResult.Accepted &&
                     owner != null && !sdpRuntimeFeatureCoordinator.isCurrent(owner)
                 ) {
@@ -315,12 +337,16 @@ object FocusModeEngine {
         LogUtils.d("Manual focus session started: ${durationMinutes}min, whitelist: ${whitelistApps.size} apps")
 
         // Room may not have emitted the new session yet. Use the values just persisted.
+        val manualSnapshot = ForegroundFrame("manual_start", DecisionSource.Manual)
+            .snapshot.copy(focusActive = true, whitelisted = false)
         showFocusOverlay(
             packageName = "manual_start",
             focus = EffectiveFocus(session = session),
-            verdict = InterventionExecutor.evaluate(
-                ForegroundFrame("manual_start").snapshot.copy(focusActive = true, whitelisted = false),
-            ),
+            verdict = InterventionExecutor.evaluate(manualSnapshot, DecisionSource.Manual),
+            owner = null,
+            expectedPackage = null,
+            snapshot = manualSnapshot,
+            source = DecisionSource.Manual,
         )
         dispatchEntry(
             targetKey = "focus_mode",

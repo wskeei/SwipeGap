@@ -35,7 +35,9 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import java.util.concurrent.atomic.AtomicBoolean
 import io.github.wskeei.swipegap.a11y.A11yRuleEngine
+import io.github.wskeei.swipegap.a11y.InterventionExecutor
 import io.github.wskeei.swipegap.a11y.UsageGuardEngine
+import io.github.wskeei.swipegap.policy.InterventionVerdict
 import io.github.wskeei.swipegap.ui.component.LiquidGlassButton
 import io.github.wskeei.swipegap.ui.component.OverlayAppIdentityHeader
 import io.github.wskeei.swipegap.ui.component.OverlayInsetPanel
@@ -55,6 +57,7 @@ class UsageGuardTimeoutOverlayService : LifecycleService(), SavedStateRegistryOw
 
     private val windowManager by lazy { getSystemService(WINDOW_SERVICE) as WindowManager }
     private var view: ComposeView? = null
+    private var launchToken: Long = 0L
     private var layoutParams: WindowManager.LayoutParams? = null
     private val blurController = LiquidGlassOverlayBlurController()
     private val goHomeHandled = AtomicBoolean(false)
@@ -76,6 +79,7 @@ class UsageGuardTimeoutOverlayService : LifecycleService(), SavedStateRegistryOw
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
         if (view != null) return START_NOT_STICKY
+        launchToken = intent?.getLongExtra(InterventionExecutor.EXTRA_LAUNCH_TOKEN, 0L) ?: 0L
         appId = intent?.getStringExtra("appId").orEmpty()
         displayTitle = intent?.getStringExtra(EXTRA_DISPLAY_TITLE).orEmpty()
         recordId = intent?.getLongExtra("recordId", 0L) ?: 0L
@@ -135,6 +139,7 @@ class UsageGuardTimeoutOverlayService : LifecycleService(), SavedStateRegistryOw
             view = null
             layoutParams = null
             LogUtils.d("usage guard timeout overlay mount rejected", error::class.java.simpleName)
+            InterventionExecutor.release(InterventionVerdict.Request, launchToken, mountFailed = true)
             UsageGuardEngine.onOverlayMountFailed("timeout", appId)
             stopSelf()
         }
@@ -142,6 +147,9 @@ class UsageGuardTimeoutOverlayService : LifecycleService(), SavedStateRegistryOw
 
     override fun onDestroy() {
         super.onDestroy()
+        val token = launchToken
+        launchToken = 0L
+        InterventionExecutor.release(InterventionVerdict.Request, token)
         blurController.detach(windowManager)
         view?.let { runCatching { windowManager.removeView(it) } }
         view = null

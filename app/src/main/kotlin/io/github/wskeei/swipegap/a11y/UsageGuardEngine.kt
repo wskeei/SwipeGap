@@ -1,6 +1,8 @@
 package io.github.wskeei.swipegap.a11y
 
+import io.github.wskeei.swipegap.policy.DecisionSource
 import io.github.wskeei.swipegap.policy.InterventionVerdict
+import io.github.wskeei.swipegap.policy.RuntimeSnapshot
 import android.content.Intent
 import android.os.SystemClock
 import io.github.wskeei.swipegap.data.RuleUsageRequestConfig
@@ -197,6 +199,7 @@ object UsageGuardEngine {
                 selfControlOverlayLauncher.stop(
                     Intent(app, UsageGuardTimeoutOverlayService::class.java),
                 )
+                InterventionExecutor.release(InterventionVerdict.Request)
             }
         }
     }
@@ -357,7 +360,7 @@ object UsageGuardEngine {
             stopCountdownOverlay(owner = owner, token = token)
             return
         }
-        val refreshed = ForegroundFrame(packageName)
+        val refreshed = ForegroundFrame(packageName, DecisionSource.UsageGrant)
         val now = refreshed.snapshot.nowMs
         if (refreshed.verdict != InterventionVerdict.Allow) {
             stopCountdownOverlay(owner = owner, token = token)
@@ -375,10 +378,18 @@ object UsageGuardEngine {
         val snapshot = refreshed.snapshot.copy(
             protected = shouldProtect, grantUntilMs = first?.expiresAt ?: 0L,
         )
-        val verdict = InterventionExecutor.evaluate(snapshot)
+        val verdict = InterventionExecutor.evaluate(snapshot, DecisionSource.UsageGrant)
         if (verdict == InterventionVerdict.Request && first == null) {
             cancelExpiryWatch(packageName)
-            val result = showRequestOverlay(verdict, packageName, profile, settings.usageGuardMinReasonLength, owner, token)
+            val result = showRequestOverlay(
+                verdict = verdict,
+                appId = packageName,
+                profile = profile,
+                minReasonLength = settings.usageGuardMinReasonLength,
+                owner = owner,
+                token = token,
+                snapshot = snapshot,
+            )
             sdpRuntimeFeatureCoordinator.recordDecision(owner, "usage-guard", packageName, "request_${result::class.simpleName}")
             if (result == OverlayLaunchResult.Accepted) blockingOverlayState.markRequestStarted(packageName)
             return
@@ -483,10 +494,20 @@ object UsageGuardEngine {
                     putExtra(UsageGuardRequestOverlayService.EXTRA_RULE_GROUP_KEY, groupKey)
                     putExtra(UsageGuardRequestOverlayService.EXTRA_RULE_GROUP_NAME, groupName)
                 }
-                val verdict = InterventionExecutor.evaluate(
-                    ForegroundFrame(actualAppId).snapshot.copy(protected = true),
+                val ruleSnapshot = ForegroundFrame(actualAppId, DecisionSource.RuleRequest)
+                    .snapshot.copy(protected = true)
+                val verdict = InterventionExecutor.evaluate(ruleSnapshot, DecisionSource.RuleRequest)
+                val result = InterventionExecutor.launch(
+                    verdict = verdict,
+                    expected = InterventionVerdict.Request,
+                    owner = owner,
+                    intent = intent,
+                    expectedPackage = actualAppId,
+                    visitToken = token,
+                    isVisitValid = { appChangeToken.get() == it },
+                    snapshot = ruleSnapshot,
+                    source = DecisionSource.RuleRequest,
                 )
-                val result = InterventionExecutor.launch(verdict, InterventionVerdict.Request, owner, intent)
                 if (result == OverlayLaunchResult.Accepted) {
                     stopCountdownOverlay(owner = owner, token = token)
                     blockingOverlayState.markRuleRequestStarted(key, SystemClock.elapsedRealtime())
@@ -709,25 +730,36 @@ object UsageGuardEngine {
         minReasonLength: Int,
         owner: SdpRuntimeFeatureCoordinator.RuntimeOwner? = null,
         token: Long = appChangeToken.get(),
+        snapshot: RuntimeSnapshot? = null,
     ): OverlayLaunchResult {
         stopCountdownOverlay(appId = appId, owner = owner, token = token)
         val appName = appInfoMapFlow.value[appId]?.name ?: appId
         val grantMode = profile?.grantMode ?: storeFlow.value.usageGuardDefaultGrantMode
-        return InterventionExecutor.launch(verdict, InterventionVerdict.Request, owner, Intent(app, UsageGuardRequestOverlayService::class.java).apply {
-            putExtra("appId", appId)
-            val settings = storeFlow.value
-            val limit = UsageGuardQuotaPolicy.effectiveLimit(
-                profile?.dailyMaxRequests, profile?.dailyMaxMinutes,
-                settings.usageGuardDefaultDailyMaxRequests, settings.usageGuardDefaultDailyMaxMinutes,
-            )
-            putExtra(UsageGuardRequestOverlayService.EXTRA_TARGET_KEY, appId)
-            putExtra(UsageGuardRequestOverlayService.EXTRA_REQUEST_SOURCE, UsageGuardPolicy.REQUEST_SOURCE_APP)
-            putExtra(UsageGuardRequestOverlayService.EXTRA_DAILY_MAX_REQUESTS, limit.maxRequests ?: 0)
-            putExtra(UsageGuardRequestOverlayService.EXTRA_DAILY_MAX_MINUTES, limit.maxMinutes ?: 0)
-            putExtra("appName", appName)
-            putExtra("grantMode", grantMode)
-            putExtra("minReasonLength", minReasonLength)
-        })
+        return InterventionExecutor.launch(
+            verdict = verdict,
+            expected = InterventionVerdict.Request,
+            owner = owner,
+            intent = Intent(app, UsageGuardRequestOverlayService::class.java).apply {
+                putExtra("appId", appId)
+                val settings = storeFlow.value
+                val limit = UsageGuardQuotaPolicy.effectiveLimit(
+                    profile?.dailyMaxRequests, profile?.dailyMaxMinutes,
+                    settings.usageGuardDefaultDailyMaxRequests, settings.usageGuardDefaultDailyMaxMinutes,
+                )
+                putExtra(UsageGuardRequestOverlayService.EXTRA_TARGET_KEY, appId)
+                putExtra(UsageGuardRequestOverlayService.EXTRA_REQUEST_SOURCE, UsageGuardPolicy.REQUEST_SOURCE_APP)
+                putExtra(UsageGuardRequestOverlayService.EXTRA_DAILY_MAX_REQUESTS, limit.maxRequests ?: 0)
+                putExtra(UsageGuardRequestOverlayService.EXTRA_DAILY_MAX_MINUTES, limit.maxMinutes ?: 0)
+                putExtra("appName", appName)
+                putExtra("grantMode", grantMode)
+                putExtra("minReasonLength", minReasonLength)
+            },
+            expectedPackage = appId,
+            visitToken = token,
+            isVisitValid = { appChangeToken.get() == it },
+            snapshot = snapshot,
+            source = DecisionSource.UsageGrant,
+        )
     }
 
     private fun showTimeoutOverlay(
@@ -736,13 +768,26 @@ object UsageGuardEngine {
         token: Long,
     ): OverlayLaunchResult {
         stopCountdownOverlay(appId = record.appId, owner = owner, token = token)
-        return selfControlOverlayLauncher.launch(Intent(app, UsageGuardTimeoutOverlayService::class.java).apply {
-            putExtra("appId", record.appId)
-            putExtra("recordId", record.id)
-            putExtra("reasonText", record.reasonText)
-            putExtra(UsageGuardTimeoutOverlayService.EXTRA_TARGET_KEY, record.effectiveTargetKey)
-            putExtra(UsageGuardTimeoutOverlayService.EXTRA_DISPLAY_TITLE, record.appName)
-        })
+        val timeoutSnapshot = ForegroundFrame(record.appId, DecisionSource.UsageTimeout)
+            .snapshot.copy(protected = true, grantUntilMs = 0L)
+        val verdict = InterventionExecutor.evaluate(timeoutSnapshot, DecisionSource.UsageTimeout)
+        return InterventionExecutor.launch(
+            verdict = verdict,
+            expected = InterventionVerdict.Request,
+            owner = owner,
+            intent = Intent(app, UsageGuardTimeoutOverlayService::class.java).apply {
+                putExtra("appId", record.appId)
+                putExtra("recordId", record.id)
+                putExtra("reasonText", record.reasonText)
+                putExtra(UsageGuardTimeoutOverlayService.EXTRA_TARGET_KEY, record.effectiveTargetKey)
+                putExtra(UsageGuardTimeoutOverlayService.EXTRA_DISPLAY_TITLE, record.appName)
+            },
+            expectedPackage = record.appId,
+            visitToken = token,
+            isVisitValid = { appChangeToken.get() == it },
+            snapshot = timeoutSnapshot,
+            source = DecisionSource.UsageTimeout,
+        )
     }
 
     private fun clearCountdownOverlayState() {

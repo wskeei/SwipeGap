@@ -1,6 +1,8 @@
 package io.github.wskeei.swipegap.a11y
 
+import io.github.wskeei.swipegap.policy.DecisionSource
 import io.github.wskeei.swipegap.policy.InterventionVerdict
+import io.github.wskeei.swipegap.policy.RuntimeSnapshot
 import android.content.Intent
 import android.os.SystemClock
 import android.util.Log
@@ -342,7 +344,7 @@ object AppBlockerEngine {
         }
 
         if (visit == null) {
-            InterventionExecutor.evaluate(frame.snapshot.copy(coolingDown = true))
+            InterventionExecutor.evaluate(frame.snapshot.copy(coolingDown = true), frame.source)
             return
         }
 
@@ -382,6 +384,8 @@ object AppBlockerEngine {
                 rule = decision.ruleSnapshot,
                 reason = decision.reason,
                 owner = owner,
+                snapshot = frame.snapshot,
+                source = frame.source,
             )
             sdpRuntimeFeatureCoordinator.recordDecision(
                 owner,
@@ -408,6 +412,8 @@ object AppBlockerEngine {
         rule: BlockTimeRule?,
         reason: AppBlockerBlockReason,
         owner: SdpRuntimeFeatureCoordinator.RuntimeOwner? = null,
+        snapshot: RuntimeSnapshot? = null,
+        source: DecisionSource = DecisionSource.Foreground,
     ): OverlayLaunchResult {
         val intent = android.content.Intent(app, AppBlockerOverlayService::class.java).apply {
             putExtra(AppBlockerOverlayService.EXTRA_BLOCK_REASON, reason.name)
@@ -438,7 +444,17 @@ object AppBlockerEngine {
             }
         }
         return if (owner == null || sdpRuntimeFeatureCoordinator.isCurrent(owner)) {
-            val result = InterventionExecutor.launch(verdict, InterventionVerdict.BlockApp, owner, intent)
+            val result = InterventionExecutor.launch(
+                verdict = verdict,
+                expected = InterventionVerdict.BlockApp,
+                owner = owner,
+                intent = intent,
+                expectedPackage = packageName,
+                visitToken = visit.id,
+                isVisitValid = { visitId -> cooldown.isCurrentVisit(packageName, visitId) },
+                snapshot = snapshot,
+                source = source,
+            )
             if (result == OverlayLaunchResult.Accepted &&
                 owner != null && !sdpRuntimeFeatureCoordinator.isCurrent(owner)
             ) {

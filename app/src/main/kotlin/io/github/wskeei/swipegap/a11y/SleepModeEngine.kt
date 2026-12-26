@@ -1,6 +1,8 @@
 package io.github.wskeei.swipegap.a11y
 
+import io.github.wskeei.swipegap.policy.DecisionSource
 import io.github.wskeei.swipegap.policy.InterventionVerdict
+import io.github.wskeei.swipegap.policy.RuntimeSnapshot
 import android.content.Intent
 import android.media.AudioManager
 import android.provider.Settings
@@ -122,13 +124,12 @@ object SleepModeEngine {
         val started = SleepModePolicy.startSession(current, now)
         if (started.activeEndEpochMs != confirmedEndMs) return StartSleepResult.DEADLINE_CHANGED
         pending = started
-        val verdict = InterventionExecutor.evaluate(
-            io.github.wskeei.swipegap.policy.RuntimeSnapshot(
-                app.packageName, null, nowMs, now.hour * 60 + now.minute, isInteractive,
-                sleepUntilMs = started.activeEndEpochMs,
-            ),
+        val snapshot = RuntimeSnapshot(
+            app.packageName, null, nowMs, now.hour * 60 + now.minute, isInteractive,
+            sleepUntilMs = started.activeEndEpochMs,
         )
-        val result = launchOverlay(started, verdict)
+        val verdict = InterventionExecutor.evaluate(snapshot, DecisionSource.Manual)
+        val result = launchOverlay(started, verdict, snapshot = snapshot, source = DecisionSource.Manual)
         if (result == OverlayLaunchResult.Accepted) {
             appScope.launch(Dispatchers.Main) {
                 delay(10_000L)
@@ -251,7 +252,13 @@ object SleepModeEngine {
             sdpRuntimeFeatureCoordinator.recordDecision(owner, "sleep-mode", packageName, "suspended_for_call")
         } else {
             suspendedForCall = false
-            val mounted = ensureOverlayMounted(config, frame.verdict, owner)
+            val mounted = ensureOverlayMounted(
+                config = config,
+                verdict = frame.verdict,
+                owner = owner,
+                snapshot = frame.snapshot,
+                source = frame.source,
+            )
             sdpRuntimeFeatureCoordinator.recordDecision(
                 owner,
                 "sleep-mode",
@@ -353,7 +360,26 @@ object SleepModeEngine {
             }
         } else {
             suspendedForCall = false
-            ensureOverlayMounted(config)
+            val nowMs = System.currentTimeMillis()
+            val local = java.time.Instant.ofEpochMilli(nowMs).atZone(ZoneId.systemDefault())
+            val snapshot = RuntimeSnapshot(
+                packageName = foregroundPackage.ifBlank { app.packageName },
+                activity = topActivityFlow.value.takeIf { it.appId == foregroundPackage }?.activityId,
+                nowMs = nowMs,
+                minuteOfDay = local.hour * 60 + local.minute,
+                interactive = isInteractive,
+                sleepUntilMs = config.activeEndEpochMs,
+                inCall = false,
+                scheduleLocked = SleepModePolicy.isLockedAt(config, nowMs),
+            )
+            val verdict = InterventionExecutor.evaluate(snapshot, DecisionSource.SleepCall)
+            ensureOverlayMounted(
+                config = config,
+                verdict = verdict,
+                owner = null,
+                snapshot = snapshot,
+                source = DecisionSource.SleepCall,
+            )
         }
     }
 
@@ -378,24 +404,36 @@ object SleepModeEngine {
         config: SleepModeConfig,
         verdict: InterventionVerdict = InterventionVerdict.Sleep,
         owner: SdpRuntimeFeatureCoordinator.RuntimeOwner? = null,
+        snapshot: RuntimeSnapshot? = null,
+        source: DecisionSource = DecisionSource.Foreground,
     ): Boolean {
         if (SleepModeOverlayService.isRunning.value) return true
-        return launchOverlay(config, verdict, owner) == OverlayLaunchResult.Accepted
+        return launchOverlay(config, verdict, owner, snapshot, source) == OverlayLaunchResult.Accepted
     }
 
     private fun launchOverlay(
         config: SleepModeConfig,
         verdict: InterventionVerdict,
         owner: SdpRuntimeFeatureCoordinator.RuntimeOwner? = null,
+        snapshot: RuntimeSnapshot? = null,
+        source: DecisionSource = DecisionSource.Foreground,
     ): OverlayLaunchResult {
         val intent = Intent(app, SleepModeOverlayService::class.java).apply {
             putExtra(SleepModeOverlayService.EXTRA_START_EPOCH_MS, config.activeStartEpochMs)
             putExtra(SleepModeOverlayService.EXTRA_END_EPOCH_MS, config.activeEndEpochMs)
         }
-        return InterventionExecutor.launch(verdict, InterventionVerdict.Sleep, owner, intent)
+        return InterventionExecutor.launch(
+            verdict = verdict,
+            expected = InterventionVerdict.Sleep,
+            owner = owner,
+            intent = intent,
+            snapshot = snapshot,
+            source = source,
+        )
     }
 
     private fun stopOverlay() {
         selfControlOverlayLauncher.stop(Intent(app, SleepModeOverlayService::class.java))
+        InterventionExecutor.release(InterventionVerdict.Sleep)
     }
 }

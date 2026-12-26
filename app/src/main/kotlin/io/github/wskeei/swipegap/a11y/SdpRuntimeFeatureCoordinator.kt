@@ -65,6 +65,7 @@ class SdpRuntimeFeatureCoordinator<T>(
 
     private val lock = Any()
     private var generation = 0L
+    private var visitSequence = 0L
     private var currentOwner: RuntimeOwner? = null
     private var latestAppId = appIdOf(foregroundApps.value)
     private var dispatchedGeneration = -1L
@@ -154,8 +155,13 @@ class SdpRuntimeFeatureCoordinator<T>(
 
     fun currentOwner(): RuntimeOwner? = synchronized(lock) { currentOwner }
 
+    internal fun currentVisitSeq(): Long = synchronized(lock) { visitSequence }
+
     fun onForegroundAppChanged(appId: String) {
         val owner = synchronized(lock) {
+            if (appId != latestAppId) {
+                visitSequence += 1L
+            }
             latestAppId = appId
             val active = currentOwner
             if (appId.isEmpty()) {
@@ -267,7 +273,12 @@ class SdpRuntimeFeatureCoordinator<T>(
     }
 
     private fun dispatchHandlers(owner: RuntimeOwner, appId: String, scheduled: Boolean) {
-        val frame by lazy(LazyThreadSafetyMode.NONE) { ForegroundFrame(appId) }
+        val source = if (scheduled) {
+            io.github.wskeei.swipegap.policy.DecisionSource.Schedule
+        } else {
+            io.github.wskeei.swipegap.policy.DecisionSource.Foreground
+        }
+        val frame by lazy(LazyThreadSafetyMode.NONE) { ForegroundFrame(appId, source) }
         for (handler in handlers) {
             synchronized(lock) {
                 if (currentOwner !== owner) return
@@ -322,6 +333,7 @@ private val selfControlRuntimeHandlers: List<SdpRuntimeFeatureCoordinator.Handle
             name = "usage-guard",
             onFrame = { packageName, owner, frame -> UsageGuardEngine.onAppChanged(packageName, owner, frame.verdict) },
             onDetached = { owner ->
+                InterventionExecutor.onOwnerDetached(owner.generation)
                 UsageGuardEngine.onRuntimeDisconnected()
             },
         ),
