@@ -5,6 +5,8 @@ import io.github.wskeei.swipegap.ui.component.PositiveReinforcementPresentation.
 import io.github.wskeei.swipegap.ui.component.PositiveReinforcementPresentation.DurationLabels
 import io.github.wskeei.swipegap.ui.component.PositiveReinforcementPresentation.EmblemKind
 import io.github.wskeei.swipegap.ui.component.PositiveReinforcementPresentation.MetricKind
+import io.github.wskeei.swipegap.ui.component.PositiveReinforcementPresentation.ParticleShape
+import io.github.wskeei.swipegap.ui.component.PositiveReinforcementPresentation.ParticleWave
 import io.github.wskeei.swipegap.util.PositiveReinforcementPolicy.HapticTier
 import io.github.wskeei.swipegap.util.PositiveReinforcementPolicy.Snapshot
 import org.junit.Assert.assertEquals
@@ -129,5 +131,125 @@ class PositiveReinforcementPresentationTest {
         assertEquals(24, a.size)
         assertEquals(a, b)
         assertTrue(PositiveReinforcementPresentation.generateParticles(seed = 42L, count = 0, calmStarlight = true).isEmpty())
+    }
+
+    @Test
+    fun daytimeCelebrationGeneratesMultiWaveFullScreenParticlesWithRibbonsAndDepth() {
+        val standard = sampleSnapshot(PositiveReinforcementEvent.TYPE_APP_BLOCKER_EARLY_END, isMilestone = false)
+        val milestone = sampleSnapshot(PositiveReinforcementEvent.TYPE_APP_BLOCKER_EARLY_END, isMilestone = true)
+        val resisted = sampleSnapshot(PositiveReinforcementEvent.TYPE_USAGE_GUARD_REQUEST_RESISTED)
+
+        assertTrue(PositiveReinforcementPresentation.particleCount(milestone) > PositiveReinforcementPresentation.particleCount(standard))
+        assertTrue(PositiveReinforcementPresentation.particleCount(standard) > PositiveReinforcementPresentation.particleCount(resisted))
+        assertTrue(
+            PositiveReinforcementPresentation.particleAnimationDurationMs(milestone) >
+                PositiveReinforcementPresentation.particleAnimationDurationMs(standard),
+        )
+
+        val particles = PositiveReinforcementPresentation.generateParticles(
+            seed = 777L,
+            count = PositiveReinforcementPresentation.particleCount(milestone),
+            calmStarlight = false,
+            isMilestone = true,
+        )
+        val waves = particles.map { it.wave }.toSet()
+        assertTrue(ParticleWave.CENTER_BURST in waves)
+        assertTrue(ParticleWave.LEFT_CANNON in waves)
+        assertTrue(ParticleWave.RIGHT_CANNON in waves)
+        assertTrue(ParticleWave.SECONDARY_BURST in waves)
+        assertTrue(ParticleWave.TOP_SHOWER in waves)
+        assertFalse(ParticleWave.CALM_STARLIGHT in waves)
+
+        // Multi-wave staggered launch timings, curling ribbons, and foreground/background depth
+        assertTrue(particles.any { it.shape == ParticleShape.RIBBON })
+        assertTrue(particles.any { it.shape == ParticleShape.FOIL })
+        assertTrue(particles.any { it.foreground })
+        assertTrue(particles.any { !it.foreground })
+        val minDelay = particles.minOf { it.delayFraction }
+        val maxDelay = particles.maxOf { it.delayFraction }
+        assertTrue("expected staggered multi-wave delays, got $minDelay..$maxDelay", maxDelay - minDelay >= 0.25f)
+    }
+
+    @Test
+    fun fullScreenPhysicsSpansEntireViewportAcrossTime() {
+        val particles = PositiveReinforcementPresentation.generateParticles(
+            seed = 2026L,
+            count = 112,
+            calmStarlight = false,
+            isMilestone = false,
+        )
+        val width = 1080f
+        val height = 2400f
+        val density = 3f
+
+        var hitLeft = false
+        var hitCenterX = false
+        var hitRight = false
+        var hitTop = false
+        var hitMiddleY = false
+        var hitBottom = false
+
+        for (step in 1..19) {
+            val progress = step / 20f
+            for (p in particles) {
+                val sample = PositiveReinforcementPresentation.sampleParticle(
+                    particle = p,
+                    globalProgress = progress,
+                    widthPx = width,
+                    heightPx = height,
+                    density = density,
+                ) ?: continue
+                assertTrue(sample.x.isFinite())
+                assertTrue(sample.y.isFinite())
+                assertTrue(sample.alpha in 0f..1f)
+                assertTrue(sample.tumbleCos in -1.001f..1.001f)
+                if (sample.x in 0f..(width * 0.30f)) hitLeft = true
+                if (sample.x in (width * 0.35f)..(width * 0.65f)) hitCenterX = true
+                if (sample.x in (width * 0.70f)..width) hitRight = true
+                if (sample.y in 0f..(height * 0.30f)) hitTop = true
+                if (sample.y in (height * 0.35f)..(height * 0.65f)) hitMiddleY = true
+                if (sample.y in (height * 0.70f)..height) hitBottom = true
+            }
+        }
+        assertTrue("particles should reach left third", hitLeft)
+        assertTrue("particles should reach center third", hitCenterX)
+        assertTrue("particles should reach right third", hitRight)
+        assertTrue("particles should reach top third", hitTop)
+        assertTrue("particles should reach middle third", hitMiddleY)
+        assertTrue("particles should reach bottom third", hitBottom)
+
+        // Invalid viewport / out-of-window returns null safely
+        val first = particles.first()
+        assertEquals(null, PositiveReinforcementPresentation.sampleParticle(first, 0f, width, height, density))
+        assertEquals(null, PositiveReinforcementPresentation.sampleParticle(first, 1f, width, height, density))
+        assertEquals(null, PositiveReinforcementPresentation.sampleParticle(first, 0.5f, 0f, height, density))
+        assertEquals(null, PositiveReinforcementPresentation.sampleParticle(first, 0.5f, width, height, 0f))
+    }
+
+    @Test
+    fun sleepStarlightOnlyUsesCalmFullScreenWaveAndDriftsUpward() {
+        val particles = PositiveReinforcementPresentation.generateParticles(
+            seed = 99L,
+            count = 56,
+            calmStarlight = true,
+        )
+        assertTrue(particles.all { it.wave == ParticleWave.CALM_STARLIGHT })
+        val p = particles.first()
+        val early = PositiveReinforcementPresentation.sampleParticle(
+            particle = p,
+            globalProgress = p.delayFraction + p.durationFraction * 0.2f,
+            widthPx = 1080f,
+            heightPx = 2400f,
+            density = 3f,
+        )
+        val late = PositiveReinforcementPresentation.sampleParticle(
+            particle = p,
+            globalProgress = p.delayFraction + p.durationFraction * 0.8f,
+            widthPx = 1080f,
+            heightPx = 2400f,
+            density = 3f,
+        )
+        assertTrue("expected valid starlight samples", early != null && late != null)
+        assertTrue("expected calm starlight to drift gently upward", late!!.y < early!!.y)
     }
 }
