@@ -1,48 +1,144 @@
-# SwipeGap
+<div align="center">
 
-[中文](README.md) · [Download the stable Android APK](https://github.com/wskeei/SwipeGap/releases/latest) · [Quick guide](docs/guide.en.md) · [Privacy](PRIVACY.en.md)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/hero-light.svg">
+  <img alt="SwipeGap — Keep the apps. Break the scroll." src="docs/assets/hero-dark.svg" width="100%">
+</picture>
 
-**Keep the apps. Break the scroll.** SwipeGap is an open-source Android focus tool. Keep the apps you need and add a pause before a distracting feed. Instead of giving you a score, it helps you see when you reach for your phone, why and for how long.
+<br/>
+<br/>
 
-[Website](https://wskeei.github.io/SwipeGap/en/) · [Source and preview instructions](website/README.md)
+[![Latest release](https://img.shields.io/github/v/release/wskeei/SwipeGap?display_name=tag&style=flat-square&label=Release&labelColor=13191e&color=14a883)](https://github.com/wskeei/SwipeGap/releases/latest)
+[![CI](https://img.shields.io/github/actions/workflow/status/wskeei/SwipeGap/ci.yml?branch=main&style=flat-square&label=CI&labelColor=13191e)](https://github.com/wskeei/SwipeGap/actions/workflows/ci.yml)
+[![Nightly](https://img.shields.io/github/actions/workflow/status/wskeei/SwipeGap/nightly.yml?branch=main&style=flat-square&label=Nightly&labelColor=13191e)](https://github.com/wskeei/SwipeGap/actions/workflows/nightly.yml)
+[![Android API](https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-14a883?style=flat-square&labelColor=13191e)](README_DEV.md)
+[![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-2d6a5c?style=flat-square&labelColor=13191e)](LICENSE)
 
-## Start small
+<p>
+  <a href="README.md">中文</a> ·
+  <strong>English</strong> ·
+  <a href="https://wskeei.github.io/SwipeGap/en/">Website</a> ·
+  <a href="https://github.com/wskeei/SwipeGap/releases/latest">Download APK</a> ·
+  <a href="docs/guide.en.md">Quick Guide</a> ·
+  <a href="PRIVACY.en.md">Privacy</a> ·
+  <a href="https://github.com/wskeei/SwipeGap/issues">Issues</a>
+</p>
 
-The bottom tabs are Home, Pause, Analytics, and Settings, from left to right.
+<p>
+  <strong>Keep the apps. Break the scroll.</strong><br/>
+  SwipeGap is an open-source Android focus tool that adds a deliberate pause before a distracting feed — helping you see when you reach for your phone, why, and for how long, without giving you a score.
+</p>
 
-Home shows runtime conditions and the next action. Open runtime details to check the service, change modes or investigate recent triggers. Manage the persistent notification in Settings and rules, subscriptions and installation monitoring in Pause. When protection is ready and no focus session is active, browse the last seven local dates on the Home filmstrip. Drag to scrub through requests, cancellations and blocks. Tap the center icon for details or the date to switch days. Longer gaps are compressed. Start focus in Pause. The Today link and the daily summary open Analytics for today. The Analytics tab keeps the last selected range.
+</div>
 
-Install the stable APK, open Home and follow the [accessibility setup](docs/guide.en.md#accessibility). Pick one distracting app or feed. Set a block schedule if you do not need it then, or require a usage request if you still need occasional access. Test a normal page that should stay available. You can revoke permissions at any time in Android Settings.
+---
 
-## What it does
+## How It Works
 
-- **Usage requests:** Choose individual apps or a global policy. Pick a tag, enter a reason and choose a duration. Normal mode lets you leave and return within the grant; if it expires while you are away, the next visit asks for a fresh request. Staying until expiry shows a timeout. Strict mode requires a new request after leaving. Requests record the app, tag, reason, duration and outcome. The home-screen widget summarizes today's requests.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/loop-en-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/loop-en-light.svg">
+  <img alt="SwipeGap core pause loop: Spot the Trigger, Insert a Pause, Hold the Boundary, Review On-Device" src="docs/assets/loop-en-dark.svg" width="100%">
+</picture>
+
+---
+
+## Start Small & Navigation
+
+The bottom tabs are **Home**, **Pause**, **Analytics**, and **Settings**, from left to right:
+
+| Tab | Role |
+| :--- | :--- |
+| **Home** | Shows runtime conditions and the next action; open runtime details to check the service, change modes, or investigate recent triggers. When protection is ready and no focus session is active, browse the last seven local dates on the **Home filmstrip** (drag to scrub through requests, cancellations, and blocks; tap the center icon for details or the date to switch days; longer gaps are compressed). The Today link and daily summary open Analytics for today. |
+| **Pause** | Manage usage requests, focus sessions, app/URL rules, subscriptions, and installation monitoring. Start focus sessions here. |
+| **Analytics** | Inspect on-device requests, blocks, gap-to-use ratios, sleep estimates, and Sleep Mode. The Analytics tab keeps your last selected range. |
+| **Settings** | Manage the persistent notification, work mode, and built-in per-app feed exit presets under App list. |
+
+> [!TIP]
+> Install the [stable APK](https://github.com/wskeei/SwipeGap/releases/latest), open **Home**, and follow the [accessibility setup](docs/guide.en.md#accessibility). Pick one distracting app or feed, set a block schedule or require a usage request, and test a normal page that should stay available. You can revoke permissions at any time in Android Settings.
+
+---
+
+## What It Does
+
+### Capabilities at a Glance
+
+| Module | Summary | Highlights |
+| :--- | :--- | :--- |
+| **Usage Requests** | Turn impulsive opens into timed, intentional grants | Per-app or global · Normal & strict modes · Tags, reasons & duration · Gap-to-use ratio · Home widget |
+| **Focus Sessions** | Keep temporary distractions out during deep work | Manual or scheduled rules · Allowlist overlay · Optional lock windows |
+| **App & URL Blocking** | Enforce time windows across apps, groups, and browsers | Shared group time budgets · Home-first blocker · Address-bar URL match & redirect |
+| **Feed Exit Presets** | Keep the app while exiting swipeable feeds automatically | X Video · Alipay channels & Panyouquan · Pinduoduo Duoduo Video · Taobao Video · JD Discover |
+| **Activity Reviews** | Understand your habits locally — never a guilt score | Today / 7d / 30d views · Gap-to-use ratios & intervals · Drill-down to latest 10 items |
+| **Sleep Estimates & Mode** | Track phone-inactivity rest windows locally | 7 / 14 / 30 / 90d charts · Opt-in with secure lock · Bedtime reminder & fullscreen overlay |
+| **Installation Monitor** | See install and uninstall patterns over 90 days | Local 90-day heatmap · Same-day reinstall timeline · Optional CSV export |
+| **Recovery & A11y Guard** | Protect rules and permissions from hasty disabling | 15s or 1–240 min auto-recovery · 72h interval cooldown · Staged reminders (direct-download build) |
+
+### Detailed Behavior & Rules
+
+<details>
+<summary><strong>Usage Requests, Focus Sessions & App/URL Blocking</strong></summary>
+
+- **Usage requests:** Choose individual apps or a global policy. Pick a tag, enter a reason, and choose a duration. Normal mode lets you leave and return within the grant; if it expires while you are away, the next visit asks for a fresh request. Staying until expiry shows a timeout. Strict mode requires a new request after leaving. Requests record the app, tag, reason, duration, and outcome. The home-screen widget summarizes today's requests.
 - **Focus sessions:** Set a session manually or by rule. An overlay blocks apps outside the allowed list. Optional lock windows make it harder to end a session early.
 - **App and URL blocking:** Schedule restrictions on apps or groups. On an app block, SwipeGap requests Home before displaying the blocker; retry if the system refuses. Opaque request and blocker windows cover the allowed area and leave space for system bars and input. Android can still display its own bars and keyboard. URL rules match the address bar of supported browsers using accessibility; configure browser and URL rule groups to block or redirect.
 - Each allowed window tracks time spent in the foreground. Apps in the same group share a budget. Existing rules stay uncapped until edited and saved; the editor defaults to 60 minutes. Tracking pauses when the screen turns off or the service disconnects.
-- The blocker shows today’s open attempts and blocks separately. A schedule change during a visit adds only a block. URL blocks are counted by rule and focus blocks by app. Rule requests show today’s successful group actions in the current app. Counts use the local calendar day and retained records.
+- The blocker shows today's open attempts and blocks separately. A schedule change during a visit adds only a block. URL blocks are counted by rule and focus blocks by app. Rule requests show today's successful group actions in the current app. Counts use the local calendar day and retained records.
 - For scheduled apps, the next block measures the gap from the most recent opening attempt, including a return to the foreground during allowed hours. Allowed opens do not count as blocks.
 - While the service is connected, app and focus schedules are rechecked even if you stay in one app. An end time of 23:59 includes the last minute of the day. When a URL restriction starts, SwipeGap rechecks the visible address bar if accessible.
-- **Trigger history:** See where a match came from: the subscription, group and exact rule when available, or the app/URL rule source. History distinguishes an action from an interception and records a selector interception only after its overlay attaches. Source statistics are local and do not add copies of node text, selectors, URL patterns, actual URLs or reasons.
-- **Activity reviews:** Compare requests and interceptions over today, seven or thirty days. A request's gap-to-use ratio is the time since the last confirmed end divided by the requested duration, in matching units. Switch between ratios and gaps, or inspect intervals shown at each block. See current and previous averages, sample coverage, distributions and the ten latest items. Invalid or unknown values are not displayed as zero. Analytics counts successful requests, cancellations and displayed blocks separately. Total authorized time includes time away and counts overlapping grants separately by request date. Select a time bucket or ranked target to see up to ten matching records. Dates without valid averages leave gaps. Failed queries can be retried. Request reasons and raw screen or URL details are not included in review copy.
-- **Installation monitor:** A local 90-day heatmap counts each app once per device-local date, including the day it is uninstalled. Tap a date for event times and reinstalls. Check the recipient before exporting a CSV containing names, packages and installation history.
-- **Sleep estimates:** In Analytics, switch between 7, 14, 30 or 90 days of schedule range and phone-inactivity duration charts, set an optional schedule goal, add or edit daily times, restore automatic estimates or clear a day's record. Automatic estimates are opt-in and require a secure screen lock. Screen-off and sustained or repeated use after unlocking help distinguish getting up from an alarm lighting the screen or a brief nighttime glance. Missing evidence leaves gaps. These are local phone-use estimates, not sleep measurements.
-- **Sleep Mode** lets you set a bedtime reminder and exit time on the same page. A reminder opens the page for confirmation. The overlay requires permission, has no early exit button and can pause for calls. Locking the schedule also prevents disabling Accessibility Guard. System windows and background restrictions can affect reminders and blocking. Even with automatic estimates off, a manually started session lasting at least 15 minutes and under 24 hours fills an empty day unless cleared. It represents scheduled rest.
+
+</details>
+
+<details>
+<summary><strong>Trigger History, Activity Reviews, Sleep Estimates & Installation Monitor</strong></summary>
+
+- **Trigger history:** See where a match came from: the subscription, group, and exact rule when available, or the app/URL rule source. History distinguishes an action from an interception and records a selector interception only after its overlay attaches. Source statistics are local and do not add copies of node text, selectors, URL patterns, actual URLs, or reasons.
+- **Activity reviews:** Compare requests and interceptions over today, seven, or thirty days. A request's gap-to-use ratio is the time since the last confirmed end divided by the requested duration, in matching units. Switch between ratios and gaps, or inspect intervals shown at each block. See current and previous averages, sample coverage, distributions, and the ten latest items. Invalid or unknown values are not displayed as zero. Analytics counts successful requests, cancellations, and displayed blocks separately. Total authorized time includes time away and counts overlapping grants separately by request date. Select a time bucket or ranked target to see up to ten matching records. Dates without valid averages leave gaps. Failed queries can be retried. Request reasons and raw screen or URL details are not included in review copy.
+- **Installation monitor:** A local 90-day heatmap counts each app once per device-local date, including the day it is uninstalled. Tap a date for event times and reinstalls. Check the recipient before exporting a CSV containing names, packages, and installation history.
+- **Sleep estimates:** In Analytics, switch between 7, 14, 30, or 90 days of schedule range and phone-inactivity duration charts, set an optional schedule goal, add or edit daily times, restore automatic estimates, or clear a day's record. Automatic estimates are opt-in and require a secure screen lock. Screen-off and sustained or repeated use after unlocking help distinguish getting up from an alarm lighting the screen or a brief nighttime glance. Missing evidence leaves gaps. These are local phone-use estimates, not sleep measurements.
+- **Sleep Mode:** Set a bedtime reminder and exit time on the same page. A reminder opens the page for confirmation. The overlay requires permission, has no early exit button, and can pause for calls. Locking the schedule also prevents disabling Accessibility Guard. System windows and background restrictions can affect reminders and blocking. Even with automatic estimates off, a manually started session lasting at least 15 minutes and under 24 hours fills an empty day unless cleared. It represents scheduled rest.
+
+</details>
+
+<details>
+<summary><strong>Automatic Recovery & Accessibility Guard</strong></summary>
+
 - **Automatic recovery:** Restore temporarily disabled request or rule/block protections. Choose a 15-second check or an interval from one to 240 minutes. Changes reschedule the check; a further interval change has a 72-hour cooldown. Background scheduling can be delayed.
-- **Accessibility guard:** In accessibility mode in the direct-download edition, an enabled guard schedules reminders 15, 25, 30, 33, 35 and 36 minutes after the service turns off. After a delay it emits only the latest due reminder. After minute 36 it rechecks the persistent reminder and full-screen prompt each minute while awake and unlocked, and stops once access is restored. It relies on the status service, notification and overlay permissions. It cannot run after Android force-stops the app; manufacturers may freeze background work. The Home service control enables or repairs; Android Settings remains available for manual management.
-- **Rules and subscriptions:** Use [selectors](docs/guide.en.md#selectors) to identify controls and [subscriptions](docs/guide.en.md#subscriptions) to organize rules. For example, open X under Settings → App list and enable its local video exit preset. With local subscription and rule matching enabled, SwipeGap goes back from the swipeable video feed without stopping inline timeline playback.
+- **Accessibility guard:** In accessibility mode in the direct-download edition, an enabled guard schedules reminders 15, 25, 30, 33, 35, and 36 minutes after the service turns off. After a delay it emits only the latest due reminder. After minute 36 it rechecks the persistent reminder and full-screen prompt each minute while awake and unlocked, and stops once access is restored. It relies on the status service, notification, and overlay permissions. It cannot run after Android force-stops the app; manufacturers may freeze background work. The Home service control enables or repairs; Android Settings remains available for manual management.
 
-- **Alipay:** Under Settings → App list → Alipay, enable automatic return separately for Index+, Gold, Stocks and Funds. A separate preset exits stock and index quote details, including those opened from search. Search results and the main finance page remain accessible.
-  Two independent Panyouquan presets go back from pages titled “理财盘友圈” and switch from 盘友圈 to 理财好品 on the Finance tab. You can enable both. A different tab order or layout may prevent switching.
-- **Pinduoduo:** Under Settings → App list → Pinduoduo, enable the Duoduo Video preset to tap the in-page back button when you enter the video tab. Both apps require the local subscription and rule matching to be enabled.
-- **Taobao:** Under Settings → App list → Taobao, enable Exit Taobao Video with the local subscription and rule matching enabled. Opening the Video tab switches you back to Home. If the bottom bar is hidden, the preset presses Back first to reveal it.
-- **JD.com:** Under Settings → App list → JD.com, enable Exit JD Discover. With the local subscription and rule matching enabled, opening the Discover tab triggers Back.
+</details>
 
-## Install, build and contribute
+<details>
+<summary><strong>Selectors, Subscriptions & Built-in Feed Exit Presets</strong></summary>
 
-Stable versions, APKs and changelogs are on [Releases](https://github.com/wskeei/SwipeGap/releases). [Nightly artifacts](https://github.com/wskeei/SwipeGap/actions/workflows/nightly.yml) expire after seven days. See the [release process](docs/releasing.md) for version and verification policies.
+Use [selectors](docs/guide.en.md#selectors) to identify controls and [subscriptions](docs/guide.en.md#subscriptions) to organize rules. All built-in presets below require the local subscription and rule matching to be enabled under **Settings → App list**:
 
-Package: `io.github.wskeei.swipegap`. Minimum Android SDK: 26. Compile/target SDK: 37. The main app uses Kotlin, Compose, Room, Kotlinx Serialization and Ktor; `selector` is a Kotlin Multiplatform module and `hidden_api` supplies compile-time stubs for optional integrations.
+| App | Preset Behavior |
+| :--- | :--- |
+| **X** | Enable its local video exit preset to go back from the swipeable video feed without stopping inline timeline playback. |
+| **Alipay** | Enable automatic return separately for Index+, Gold, Stocks, and Funds, plus a separate preset for stock and index quote details (including from search); search results and the main finance page remain accessible. Two independent Panyouquan presets go back from pages titled “理财盘友圈” and switch from 盘友圈 to 理财好品 on the Finance tab (both can be enabled; a different tab order or layout may prevent switching). |
+| **Pinduoduo** | Enable the Duoduo Video preset to tap the in-page back button when entering the video tab. |
+| **Taobao** | Enable Exit Taobao Video to switch back to Home from the Video tab. If the bottom bar is hidden, the preset presses Back first to reveal it. |
+| **JD.com** | Enable Exit JD Discover to trigger Back when opening the Discover tab. |
+
+</details>
+
+---
+
+## Install, Build & Contribute
+
+> [!NOTE]
+> Stable versions, APKs, and changelogs are published on [Releases](https://github.com/wskeei/SwipeGap/releases). [Nightly artifacts](https://github.com/wskeei/SwipeGap/actions/workflows/nightly.yml) expire after seven days. See the [release process](docs/releasing.md) for version and verification policies.
+
+| Field | Value |
+| :--- | :--- |
+| **Package** | `io.github.wskeei.swipegap` |
+| **Android SDK** | `minSdk`: 26 · `compileSdk` / `targetSdk`: 37 |
+| **Stack & Modules** | Kotlin, Jetpack Compose, Room, Kotlinx Serialization, Ktor · `app` (Android), `selector` (KMP), `hidden_api` (compile-time stubs) |
+
+<details>
+<summary><strong>Build & Unit Test Commands (Unix / Windows PowerShell)</strong></summary>
 
 On Unix run the following, or replace `./gradlew` with `.\gradlew.bat` in Windows PowerShell:
 
@@ -52,8 +148,21 @@ On Unix run the following, or replace `./gradlew` with `.\gradlew.bat` in Window
 ./gradlew :selector:jvmTest
 ```
 
-[CI](https://github.com/wskeei/SwipeGap/actions) checks Android builds and PRs. See the [developer guide](README_DEV.md) before changing interconnected accessibility, blocking, usage-request or recovery logic. [Contribute](CONTRIBUTING.md) · [Support](SUPPORT.en.md) · [Security](SECURITY.md) · [Upstream policy](UPSTREAM.md).
+[CI](https://github.com/wskeei/SwipeGap/actions) checks Android builds and PRs. See the [developer guide](README_DEV.md) before changing interconnected accessibility, blocking, usage-request, or recovery logic.
 
-## License and acknowledgments
+</details>
 
-[GPL-3.0](LICENSE) governs use, modification and redistribution. SwipeGap does not encourage or guarantee use that violates law, app/system security policies or a target app's terms. Understand the risks of accessibility, overlays and Shizuku and follow applicable law. SwipeGap uses selector, subscription and accessibility automation components derived from [GKD](https://github.com/gkd-kit/gkd); upstream copyright notices and GPL-3.0 licensing are retained.
+| Link | Purpose |
+| :--- | :--- |
+| [Website](https://wskeei.github.io/SwipeGap/en/) · [Source & preview](website/README.md) | Product showcase and static Next.js export docs |
+| [Developer guide](README_DEV.md) · [Contribute](CONTRIBUTING.md) | Architecture, runtime invariants, and PR workflow |
+| [Support](SUPPORT.en.md) · [Privacy](PRIVACY.en.md) · [Security](SECURITY.md) | Help channels, data boundaries, and vulnerability reporting |
+| [Upstream policy](UPSTREAM.md) · [Release process](docs/releasing.md) | GKD sync boundaries and release verification |
+
+---
+
+## License & Acknowledgments
+
+[GPL-3.0](LICENSE) governs use, modification, and redistribution. SwipeGap does not encourage or guarantee use that violates law, app/system security policies, or a target app's terms. Understand the risks of accessibility, overlays, and Shizuku and follow applicable law.
+
+SwipeGap uses selector, subscription, and accessibility automation components derived from [GKD](https://github.com/gkd-kit/gkd); upstream copyright notices and GPL-3.0 licensing are retained.
