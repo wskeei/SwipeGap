@@ -192,6 +192,20 @@ data class UsageGuardRecord(
         )
         fun queryByRequestedAtRange(startAt: Long, endAt: Long): Flow<List<UsageGuardRecord>>
 
+        @Query(
+            """
+            SELECT * FROM usage_guard_record
+            WHERE requested_at < :endAt
+              AND (
+                  (ended_at = 0 AND expires_at > :startAt)
+                  OR (ended_at > :startAt)
+                  OR (requested_at >= :startAt)
+              )
+            ORDER BY requested_at ASC, id ASC
+            """
+        )
+        fun queryOverlappingRange(startAt: Long, endAt: Long): Flow<List<UsageGuardRecord>>
+
         @Query("SELECT COUNT(*) FROM usage_guard_record WHERE requested_at >= :startAt AND requested_at < :endAt")
         fun countRequests(startAt: Long, endAt: Long): Flow<Int>
 
