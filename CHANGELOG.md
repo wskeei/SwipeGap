@@ -5,6 +5,14 @@ All notable SwipeGap changes are documented here. The format follows
 
 ## [Unreleased]
 
+### 中文
+
+- 睡眠模式自动退出不再写入起床时间。睡眠估计移至分析页顶部，开启正向激励时显示本机累计开启次数和结束鼓励。
+
+### English
+
+- Sleep mode no longer sets wake time on auto-exit. Sleep estimates now appear near the top of Analytics, with numbered start and completion messages when positive reinforcement is enabled.
+
 ## [26.1227.1] - 2026-12-27
 
 ### 中文

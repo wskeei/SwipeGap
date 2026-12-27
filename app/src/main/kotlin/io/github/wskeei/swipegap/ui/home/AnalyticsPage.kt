@@ -188,6 +188,14 @@ fun useAnalyticsPage(): ScaffoldExt {
                     onSelect = { _, range -> vm.updateDashboardRange(range) },
                 )
 
+                // Compact single-row Sleep Estimates entry (always accessible)
+                CompactEntryCard(
+                    icon = PerfIcon.DarkMode,
+                    title = homeResources.getString(R.string.i18n_home_sleep_estimates),
+                    subtitle = homeResources.getString(R.string.i18n_home_review_your_last_phone_use_and_first),
+                    onClick = { mainVm.navigatePage(SleepEstimateRoute) },
+                )
+
                 // Reinvented Question-Driven Insights (Weekly Report, Attention Timeline, Reopen Habits, Rule Review)
                 when (val insights = insightsState) {
                     AnalyticsInsightsState.Loading -> Unit
@@ -576,14 +584,6 @@ fun useAnalyticsPage(): ScaffoldExt {
                         )
                     }
                 }
-
-                // Compact single-row Sleep Estimates entry (always accessible)
-                CompactEntryCard(
-                    icon = PerfIcon.DarkMode,
-                    title = homeResources.getString(R.string.i18n_home_sleep_estimates),
-                    subtitle = homeResources.getString(R.string.i18n_home_review_your_last_phone_use_and_first),
-                    onClick = { mainVm.navigatePage(SleepEstimateRoute) },
-                )
 
                 // Quiet methodology & privacy footer button
                 Row(

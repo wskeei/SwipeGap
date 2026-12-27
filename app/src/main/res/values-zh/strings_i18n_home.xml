@@ -468,7 +468,7 @@
     <string name="sleep_footer_disclaimer">手机停用时间仅作参考，不代表医学睡眠监测 · 点击右上角查看说明</string>
     <string name="sleep_methodology_title">睡眠估计说明</string>
     <string name="sleep_methodology_p1">SwipeGap 仅根据已接收的夜间息屏与安全解锁事件推算手机停用区间，并非医学或睡眠分期监测。</string>
-    <string name="sleep_methodology_p2">清晨确认会保留醒来后的首次有效使用（即使随后洗漱再长时使用手机），同时过滤锁屏闹钟与短暂误触；数据仅用于本地复盘。</string>
+    <string name="sleep_methodology_p2">自动退出仅结束睡眠模式，不代表起床。清晨确认会保留醒来后的首次有效使用（即使随后洗漱再长时使用手机），同时过滤锁屏闹钟与短暂误触；数据仅用于本地复盘。</string>
     <string name="sleep_methodology_p3">所有估计结果、手动修正与目标配置均仅保存在本机且排除在系统备份之外，不申请使用情况权限，也不记录具体应用。</string>
     <string name="app_blocker_analytics_title">应用拦截使用时长</string>
     <string name="app_blocker_analytics_subtitle">追踪应用组与单独应用在允许时段内的每日使用时长及趋势变化</string>
@@ -516,6 +516,8 @@
     <string name="sleep_mode_reminder_notif_text">已到设定的睡前时间，点击进入睡眠模式并放下手机休息。</string>
     <string name="sleep_mode_complete_notif_title">睡眠模式已自动结束</string>
     <string name="sleep_mode_complete_notif_text">已到自动退出时间，点击查看睡眠统计。</string>
+    <string name="sleep_mode_encouragement_start">第 %1$d 次开启睡眠模式，今晚也给自己留点休息时间。</string>
+    <string name="sleep_mode_encouragement_done">第 %1$d 次睡眠模式已完成。谢谢你为休息留出时间。</string>
     <string name="sleep_overlay_prompt">现在已经是睡眠时间，请睡觉吧。</string>
     <string name="sleep_overlay_auto_exit_label">自动退出时间</string>
     <string name="sleep_overlay_remaining_label">距离退出剩余</string>
@@ -550,8 +552,8 @@
     <string name="sleep_mode_lock_sheet_title">锁定睡眠时间</string>
     <string name="sleep_mode_lock_sheet_desc">锁定后，在锁定期内不允许修改睡前提醒时间与每日自动退出时间，也不允许关闭睡前提醒。</string>
     <string name="sleep_mode_start_confirm_title">确认开启睡眠模式？</string>
-    <string name="sleep_mode_start_confirm_body_calls">开启后将通过全屏悬浮窗拦截手机操作，直到 %1$s（约 %2$s 后）自动退出。期间无法提前退出，仅保留接打电话；满 15 分钟且不足 24 小时的时段会补入空白日期，已清除的日期除外。</string>
-    <string name="sleep_mode_start_confirm_body_full">开启后将通过全屏悬浮窗拦截手机所有操作，直到 %1$s（约 %2$s 后）自动退出。期间无法提前退出；满 15 分钟且不足 24 小时的时段会补入空白日期，已清除的日期除外。</string>
+    <string name="sleep_mode_start_confirm_body_calls">开启后将通过全屏悬浮窗拦截手机操作，直到 %1$s（约 %2$s 后）自动退出。期间无法提前退出，仅保留接打电话。自动退出不会设定起床时间。</string>
+    <string name="sleep_mode_start_confirm_body_full">开启后将通过全屏悬浮窗拦截手机所有操作，直到 %1$s（约 %2$s 后）自动退出。期间无法提前退出。自动退出不会设定起床时间。</string>
     <string name="sleep_mode_start_confirm_btn">立即进入睡眠</string>
     <string name="sleep_mode_overlay_permission_title">需要悬浮窗权限</string>
     <string name="sleep_mode_overlay_permission_body">睡眠模式需要“显示在其他应用上层”权限才能在全屏拦截手机操作。</string>

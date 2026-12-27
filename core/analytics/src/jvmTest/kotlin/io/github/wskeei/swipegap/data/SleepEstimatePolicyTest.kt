@@ -11,6 +11,18 @@ import java.time.ZoneId
 
 class SleepEstimatePolicyTest {
     @Test
+    fun fiveAmScreenOffWithoutUnlockDoesNotEndTheNight() {
+        val detector = SleepEstimateDetector()
+        detector.reset(enabledFromUi = true)
+        assertNull(detector.off("2026-12-18T22:30:00Z"))
+        assertNull(detector.off("2026-12-19T05:00:00Z"))
+        assertNull(detector.unlock("2026-12-19T07:45:00Z"))
+        val day = requireNotNull(detector.off("2026-12-19T08:00:00Z"))
+        assertEquals(Instant.parse("2026-12-18T22:30:00Z"), day.bedtime)
+        assertEquals(Instant.parse("2026-12-19T07:45:00Z"), day.wakeTime)
+    }
+
+    @Test
     fun midnightBedSurvivesBathroomUnlockAndAlarmScreenOff() {
         val d = SleepEstimateDetector()
         d.reset(enabledFromUi = true)

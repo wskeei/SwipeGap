@@ -2,11 +2,8 @@ package io.github.wskeei.swipegap.data
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -154,26 +151,6 @@ class SleepModePolicyTest {
     }
 
     @Test
-    fun buildCompletedSleepRecord_buildsValidRecordAndRejectsInvalidDurations() {
-        val start = ZonedDateTime.of(2026, 4, 15, 22, 30, 0, 0, zone).toInstant().toEpochMilli()
-        val end = ZonedDateTime.of(2026, 4, 16, 5, 0, 0, 0, zone).toInstant().toEpochMilli()
-        val record = SleepModePolicy.buildCompletedSleepRecord(start, end, zone)
-        assertNotNull(record)
-        assertEquals(LocalDate.of(2026, 4, 16), record!!.wakeDate)
-        assertEquals(Instant.ofEpochMilli(start), record.bedtime)
-        assertEquals(Instant.ofEpochMilli(end), record.wakeTime)
-        assertEquals(SleepEstimateSource.AUTOMATIC, record.source)
-
-        // Too short (< 15 minutes)
-        val shortEnd = start + 10L * 60_000L
-        assertNull(SleepModePolicy.buildCompletedSleepRecord(start, shortEnd, zone))
-
-        // Too long (>= 24 hours)
-        val tooLongEnd = start + 24L * 60L * 60_000L
-        assertNull(SleepModePolicy.buildCompletedSleepRecord(start, tooLongEnd, zone))
-    }
-
-    @Test
     fun sessionLifecycle_transitionsActiveToExpiredToCleared() {
         val startTime = ZonedDateTime.of(2026, 4, 15, 23, 0, 0, 0, zone)
         val started = SleepModePolicy.startSession(SleepModeConfig(autoExitMinuteOfDay = 5 * 60), startTime)
@@ -236,17 +213,18 @@ class SleepModePolicyTest {
     }
 
     @Test
-    fun completedSessionOnlyFillsAnEmptyUndismissedDay() {
-        val record = requireNotNull(SleepModePolicy.buildCompletedSleepRecord(1, 900_001, zone))
-        val date = record.wakeDate
-        val empty = SleepEstimateHistory(false, emptyMap(), emptyMap())
-        val saved = empty.withSleepModeRecord(record)
-        assertEquals(record, saved.day(date, zone))
-        val later = record.copy(wakeTime = Instant.ofEpochMilli(1_800_001))
-        assertEquals(saved, saved.withSleepModeRecord(later))
-        val dismissed = saved.deleteRecord(date)
-        assertEquals(dismissed, dismissed.withSleepModeRecord(later))
-        val manual = empty.copy(manual = mapOf(date to record.copy(source = SleepEstimateSource.MANUAL)))
-        assertEquals(manual, manual.withSleepModeRecord(later))
+    fun sessionNumberSurvivesExitAndIncrementsOnlyOnNewMount() {
+        val now = ZonedDateTime.of(2026, 4, 15, 22, 30, 0, 0, zone)
+        val idle = SleepModeConfig()
+        val pending = SleepModePolicy.startSession(idle, now)
+        assertEquals(0L, pending.sessionCount)
+        val first = SleepModePolicy.commitFirstMount(idle, pending)
+        assertEquals(1L, first.sessionCount)
+        assertEquals(SleepModePolicy.MountDecision.RESTORE,
+            SleepModePolicy.classifyMount(first, pending, first.activeStartEpochMs + 1))
+        val cleared = SleepModePolicy.clearSession(first)
+        assertEquals(1L, cleared.sessionCount)
+        val next = SleepModePolicy.startSession(cleared, now.plusDays(1))
+        assertEquals(2L, SleepModePolicy.commitFirstMount(cleared, next).sessionCount)
     }
 }

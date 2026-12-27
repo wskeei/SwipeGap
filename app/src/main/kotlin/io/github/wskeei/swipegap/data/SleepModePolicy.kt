@@ -2,11 +2,9 @@ package io.github.wskeei.swipegap.data
 
 import kotlinx.serialization.Serializable
 import java.time.Duration
-import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
-import java.time.ZoneId
 import java.time.ZonedDateTime
 
 @Serializable
@@ -19,6 +17,7 @@ data class SleepModeConfig(
     val lastReminderDate: String? = null,
     val activeStartEpochMs: Long = 0L,
     val activeEndEpochMs: Long = 0L,
+    val sessionCount: Long = 0L,
     val activeZoneId: String? = null,
 ) {
     fun isValid(): Boolean =
@@ -27,7 +26,6 @@ data class SleepModeConfig(
 
 object SleepModePolicy {
     const val REMINDER_WINDOW_MINUTES = 30
-    const val MIN_RECORDABLE_SESSION_MINUTES = 15L
 
     private val KNOWN_PHONE_CALL_PACKAGES = setOf(
         "com.android.incallui",
@@ -154,29 +152,13 @@ object SleepModePolicy {
         return isPhoneCallPackage(foregroundPackage, defaultDialerPackage)
     }
 
-    fun buildCompletedSleepRecord(
-        startEpochMs: Long,
-        endEpochMs: Long,
-        zoneId: ZoneId,
-    ): SleepEstimateDay? {
-        if (startEpochMs <= 0L || endEpochMs <= startEpochMs) return null
-        val start = Instant.ofEpochMilli(startEpochMs)
-        val end = Instant.ofEpochMilli(endEpochMs)
-        val duration = Duration.between(start, end)
-        if (duration.toMinutes() < MIN_RECORDABLE_SESSION_MINUTES) return null
-        if (duration >= Duration.ofHours(24)) return null
-        val wakeDate = end.atZone(zoneId).toLocalDate()
-        val bedDate = start.atZone(zoneId).toLocalDate()
-        if (bedDate != wakeDate && bedDate != wakeDate.minusDays(1)) return null
-        return SleepEstimateDay(
-            wakeDate = wakeDate,
-            bedtime = start,
-            wakeTime = end,
-            source = SleepEstimateSource.AUTOMATIC,
-            zoneId = zoneId,
-            nightWakeCount = 0,
-        )
-    }
+    // Called only for FIRST_MOUNT. A restore keeps the original session number.
+    fun commitFirstMount(current: SleepModeConfig, session: SleepModeConfig) = current.copy(
+        activeStartEpochMs = session.activeStartEpochMs,
+        activeEndEpochMs = session.activeEndEpochMs,
+        activeZoneId = session.activeZoneId,
+        sessionCount = current.sessionCount + 1L,
+    )
 
     fun startSession(
         config: SleepModeConfig,
