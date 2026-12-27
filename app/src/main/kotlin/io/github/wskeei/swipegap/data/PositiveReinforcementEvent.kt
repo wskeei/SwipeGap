@@ -52,8 +52,30 @@ data class PositiveReinforcementEvent(
     }
 }
 
+data class RewardDay(
+    @ColumnInfo(name = "local_date") val date: String,
+    val wins: Int,
+    val saved: Long,
+)
+
 @Dao
 interface PositiveReinforcementDao {
+    // Only a committed grant for this exact target breaks a run of resisted requests.
+    // Bound both sides by event time because the dispatcher can persist events asynchronously.
+    @Query("""
+        SELECT local_date, COUNT(*) AS wins, SUM(saved_duration_ms) AS saved
+        FROM positive_reinforcement_event
+        WHERE event_type = :eventType AND target_key = :targetKey AND occurred_at <= :atMs
+          AND (:resetOnGrant = 0 OR occurred_at > COALESCE((
+              SELECT MAX(granted_at) FROM usage_guard_record
+              WHERE (target_key = :targetKey OR (target_key = '' AND app_id = :targetKey))
+                AND granted_at < :atMs
+          ), -1))
+        GROUP BY local_date
+    """)
+    suspend fun rewardDays(eventType: Int, targetKey: String, atMs: Long, resetOnGrant: Boolean): List<RewardDay>
+
+
     @Insert
     suspend fun insert(event: PositiveReinforcementEvent): Long
 

@@ -7,9 +7,13 @@ All notable SwipeGap changes are documented here. The format follows
 
 ### 中文
 
+- 正向激励按目标和行为分别计数。同一应用或规则获批使用后，下一次主动放弃申请从第 1 次开始。动画和读屏直接显示本次数字。
+
 - 睡眠模式自动退出不再写入起床时间。睡眠估计移至分析页顶部，开启正向激励时显示本机累计开启次数和结束鼓励。
 
 ### English
+
+- Reward counts now follow each target and action. Granting access resets that target’s resisted-request streak. Animations and screen readers show the current count immediately.
 
 - Sleep mode no longer sets wake time on auto-exit. Sleep estimates now appear near the top of Analytics, with numbered start and completion messages when positive reinforcement is enabled.
 

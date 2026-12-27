@@ -20,6 +20,16 @@ class PositiveReinforcementPolicyTest {
     private val today = LocalDate.of(2024, 3, 1)
 
     @Test
+    fun onlyResistedRequestsResetOnGrant() {
+        for (eventType in 1..8) {
+            assertEquals(eventType in setOf(4, 5), policy.isResistedRequest(eventType))
+        }
+        assertTrue(policy.isMilestone(4, 3, todayCount = 1))
+        assertFalse(policy.isMilestone(4, 3, todayCount = 2))
+        assertTrue(policy.isMilestone(5, 3, todayCount = 3))
+    }
+
+    @Test
     fun dateUsesEventZone() {
         assertEquals("1969-12-31", policy.localDateString(0, ZoneOffset.ofHours(-1)))
         assertEquals("1970-01-01", policy.localDateString(0, ZoneOffset.UTC))

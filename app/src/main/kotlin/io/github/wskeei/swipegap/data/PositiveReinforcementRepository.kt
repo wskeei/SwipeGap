@@ -34,11 +34,15 @@ object PositiveReinforcementRepository {
             ),
         )
         dao.prune(occurredAt)
-        val total = dao.countAll()
-        val streak = PositiveReinforcementPolicy.computeStreakDays(
-            dao.queryDistinctLocalDates(), LocalDate.parse(date),
+        val days = dao.rewardDays(
+            eventType, targetKey, occurredAt, PositiveReinforcementPolicy.isResistedRequest(eventType),
         )
-        val milestone = PositiveReinforcementPolicy.isMilestone(total, streak)
+        val total = days.sumOf { it.wins }
+        val today = days.first { it.date == date }.wins
+        val streak = PositiveReinforcementPolicy.computeStreakDays(
+            days.map { it.date }, LocalDate.parse(date),
+        )
+        val milestone = PositiveReinforcementPolicy.isMilestone(total, streak, today)
         PositiveReinforcementPolicy.Snapshot(
             eventType = eventType,
             targetKey = targetKey,
@@ -48,10 +52,10 @@ object PositiveReinforcementRepository {
             savedDurationMs = savedDurationMs,
             plannedDurationMs = plannedDurationMs,
             totalSuccessCount = total,
-            todaySuccessCount = dao.countForLocalDate(date),
+            todaySuccessCount = today,
             typeSuccessCount = dao.countByType(eventType),
             streakDays = streak,
-            totalSavedDurationMs = dao.sumSavedDurationMs(),
+            totalSavedDurationMs = days.sumOf { it.saved },
             isMilestone = milestone,
             hapticTier = PositiveReinforcementPolicy.resolveHapticTier(eventType, milestone),
             occurredAt = occurredAt,

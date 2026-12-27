@@ -10,6 +10,11 @@ import java.time.format.DateTimeParseException
 object PositiveReinforcementPolicy {
     enum class HapticTier { GENTLE_SPARK, CELEBRATION_CHIME, MILESTONE_FANFARE, CALM_SETTLE }
 
+    fun isResistedRequest(eventType: Int): Boolean =
+        eventType == PositiveReinforcementEvent.TYPE_USAGE_GUARD_REQUEST_RESISTED ||
+            eventType == PositiveReinforcementEvent.TYPE_RULE_REQUEST_RESISTED
+
+    // Overlay totals belong to this action and target. Summary remains global.
     data class Snapshot(
         val eventType: Int,
         val targetKey: String,
@@ -77,10 +82,10 @@ object PositiveReinforcementPolicy {
     private val countMilestones = setOf(1, 3, 5, 10, 20, 30, 50, 75, 100)
     private val streakMilestones = setOf(3, 7, 14, 21, 30, 60, 100)
 
-    fun isMilestone(totalSuccessCount: Int, streakDays: Int): Boolean =
+    fun isMilestone(totalSuccessCount: Int, streakDays: Int, todayCount: Int = 1): Boolean =
         totalSuccessCount in countMilestones ||
             (totalSuccessCount > 100 && totalSuccessCount % 50 == 0) ||
-            streakDays in streakMilestones
+            (todayCount == 1 && streakDays in streakMilestones)
 
     fun resolveHapticTier(eventType: Int, isMilestone: Boolean): HapticTier = when {
         eventType == PositiveReinforcementEvent.TYPE_SLEEP_MODE_ENTERED -> HapticTier.CALM_SETTLE

@@ -44,7 +44,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -86,13 +85,13 @@ import io.github.wskeei.swipegap.ui.style.LiquidGlassColors
 import io.github.wskeei.swipegap.ui.style.LiquidGlassShapes
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassAccessibility
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassPalette
+import io.github.wskeei.swipegap.util.PositiveReinforcementPolicy
 import io.github.wskeei.swipegap.util.PositiveReinforcementPolicy.Snapshot
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
-import kotlin.math.roundToInt
 import kotlin.math.sin
 
 private data class CelebrationPalette(
@@ -305,7 +304,6 @@ fun PositiveReinforcementFullScreenStage(
     val haloProgress = remember(replayKey) { Animatable(0f) }
     val secondaryHaloProgress = remember(replayKey) { Animatable(0f) }
     val particleProgress = remember(replayKey) { Animatable(0f) }
-    val countRollProgress = remember(replayKey) { Animatable(if (a11y.reduceMotion) 1f else 0f) }
 
     val particleDurationMs = remember(snapshot) {
         PositiveReinforcementPresentation.particleAnimationDurationMs(snapshot)
@@ -321,7 +319,6 @@ fun PositiveReinforcementFullScreenStage(
             haloProgress.snapTo(0f)
             secondaryHaloProgress.snapTo(0f)
             particleProgress.snapTo(0f)
-            countRollProgress.snapTo(1f)
             cardAlpha.animateTo(1f, tween(160))
         } else {
             launch { backdropAlpha.animateTo(1f, tween(220, easing = FastOutSlowInEasing)) }
@@ -395,13 +392,6 @@ fun PositiveReinforcementFullScreenStage(
                     tween(durationMillis = particleDurationMs, easing = LinearEasing),
                 )
             }
-            launch {
-                delay(160)
-                countRollProgress.animateTo(
-                    1f,
-                    tween(durationMillis = 560, easing = FastOutSlowInEasing),
-                )
-            }
         }
     }
 
@@ -427,13 +417,8 @@ fun PositiveReinforcementFullScreenStage(
         snapshot.targetLabel
     }
 
-    val animatedTotal by remember(snapshot.totalSuccessCount, countRollProgress) {
-        val target = snapshot.totalSuccessCount.coerceAtLeast(1)
-        val start = if (target > 1) (target - 1).coerceAtLeast(1) else 1
-        derivedStateOf { (start + (target - start) * countRollProgress.value).roundToInt().coerceIn(1, target) }
-    }
-    val totalCountText = resources.getString(R.string.positive_reinforcement_total_count, animatedTotal)
-    val todayCountText = resources.getString(R.string.positive_reinforcement_today_count, snapshot.todaySuccessCount)
+    val totalCountText = rewardCountText(snapshot)
+    val todayCountText = rewardTodayText(snapshot)
     val streakText = if (snapshot.streakDays >= 2) {
         resources.getString(R.string.positive_reinforcement_streak_days, snapshot.streakDays)
     } else {
@@ -787,7 +772,6 @@ fun PositiveReinforcementCelebrationCard(
     val emblemProgress = remember(replayKey) { Animatable(if (a11y.reduceMotion) 1f else 0f) }
     val haloProgress = remember(replayKey) { Animatable(0f) }
     val particleProgress = remember(replayKey) { Animatable(0f) }
-    val countRollProgress = remember(replayKey) { Animatable(if (a11y.reduceMotion) 1f else 0f) }
 
     val particleDurationMs = remember(snapshot) {
         PositiveReinforcementPresentation.particleAnimationDurationMs(snapshot)
@@ -799,7 +783,6 @@ fun PositiveReinforcementCelebrationCard(
             emblemProgress.snapTo(1f)
             haloProgress.snapTo(0f)
             particleProgress.snapTo(0f)
-            countRollProgress.snapTo(1f)
             cardAlpha.animateTo(1f, tween(150))
         } else {
             launch { cardAlpha.animateTo(1f, tween(180, easing = FastOutSlowInEasing)) }
@@ -833,13 +816,6 @@ fun PositiveReinforcementCelebrationCard(
                     tween(durationMillis = particleDurationMs, easing = LinearEasing),
                 )
             }
-            launch {
-                delay(150)
-                countRollProgress.animateTo(
-                    1f,
-                    tween(durationMillis = 520, easing = FastOutSlowInEasing),
-                )
-            }
         }
     }
 
@@ -862,13 +838,8 @@ fun PositiveReinforcementCelebrationCard(
         snapshot.targetLabel
     }
 
-    val animatedTotal by remember(snapshot.totalSuccessCount, countRollProgress) {
-        val target = snapshot.totalSuccessCount.coerceAtLeast(1)
-        val start = if (target > 1) (target - 1).coerceAtLeast(1) else 1
-        derivedStateOf { (start + (target - start) * countRollProgress.value).roundToInt().coerceIn(1, target) }
-    }
-    val totalCountText = resources.getString(R.string.positive_reinforcement_total_count, animatedTotal)
-    val todayCountText = resources.getString(R.string.positive_reinforcement_today_count, snapshot.todaySuccessCount)
+    val totalCountText = rewardCountText(snapshot)
+    val todayCountText = rewardTodayText(snapshot)
     val streakText = if (snapshot.streakDays >= 2) {
         resources.getString(R.string.positive_reinforcement_streak_days, snapshot.streakDays)
     } else {
@@ -1295,6 +1266,26 @@ private fun MetricsFeedbackPanel(
 }
 
 @Composable
+private fun rewardCountText(snapshot: Snapshot): String = LocalResources.current.getString(
+    if (PositiveReinforcementPolicy.isResistedRequest(snapshot.eventType)) {
+        R.string.positive_reinforcement_resisted_run
+    } else {
+        R.string.positive_reinforcement_total_count
+    },
+    snapshot.totalSuccessCount,
+)
+
+@Composable
+private fun rewardTodayText(snapshot: Snapshot): String = LocalResources.current.getString(
+    if (PositiveReinforcementPolicy.isResistedRequest(snapshot.eventType)) {
+        R.string.positive_reinforcement_run_today
+    } else {
+        R.string.positive_reinforcement_today_count
+    },
+    snapshot.todaySuccessCount,
+)
+
+@Composable
 private fun resolveBadgeText(snapshot: Snapshot): String {
     val resources = LocalResources.current
     return when {
@@ -1355,7 +1346,8 @@ private fun buildSemanticSummary(
     metrics: List<PositiveReinforcementPresentation.MetricDisplay>,
     durationLabels: DurationLabels,
 ): String {
-    val resources = LocalResources.current
+    val count = rewardCountText(snapshot)
+    val today = rewardTodayText(snapshot)
     return buildString {
         append(badgeText)
         append("，")
@@ -1365,7 +1357,9 @@ private fun buildSemanticSummary(
             append(resolvedTargetLabel)
         }
         append("，")
-        append(resources.getString(R.string.positive_reinforcement_total_count, snapshot.totalSuccessCount))
+        append(count)
+        append("，")
+        append(today)
         if (streakText != null) {
             append("，")
             append(streakText)
