@@ -552,8 +552,8 @@
     <string name="sleep_mode_lock_sheet_title">Lock sleep schedule</string>
     <string name="sleep_mode_lock_sheet_desc">While locked, bedtime reminder and daily auto-exit times cannot be modified or disabled.</string>
     <string name="sleep_mode_start_confirm_title">Enter sleep mode now?</string>
-    <string name="sleep_mode_start_confirm_body_calls">Your phone will be locked by a full-screen sleep overlay until %1$s (%2$s). You cannot exit early; only phone calls remain available. Sessions of at least 15 minutes and under 24 hours fill empty days unless cleared.</string>
-    <string name="sleep_mode_start_confirm_body_full">Your phone will be locked by a full-screen sleep overlay until %1$s (%2$s). You cannot exit early. Sessions of at least 15 minutes and under 24 hours fill empty days unless cleared.</string>
+    <string name="sleep_mode_start_confirm_body_calls">Your phone will be locked by a full-screen sleep overlay until %1$s (%2$s). You cannot exit early; only phone calls remain available. Auto-exit does not set your wake time.</string>
+    <string name="sleep_mode_start_confirm_body_full">Your phone will be locked by a full-screen sleep overlay until %1$s (%2$s). You cannot exit early. Auto-exit does not set your wake time.</string>
     <string name="sleep_mode_start_confirm_btn">Start sleeping</string>
     <string name="sleep_mode_overlay_permission_title">Overlay permission required</string>
     <string name="sleep_mode_overlay_permission_body">Sleep mode needs permission to display over other apps to keep the sleep screen active.</string>

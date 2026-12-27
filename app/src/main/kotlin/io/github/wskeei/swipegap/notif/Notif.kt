@@ -48,6 +48,7 @@ data class Notif(
     val usesChronometer: Boolean = false,
     val chronometerCountDown: Boolean = false,
     val onlyAlertOnce: Boolean = false,
+    val silent: Boolean = false,
     val stopService: KClass<out Service>? = null,
 ) {
     private fun toNotification(): Notification {
@@ -71,6 +72,7 @@ data class Notif(
             .setPriority(priority)
             .setOnlyAlertOnce(onlyAlertOnce)
             .apply {
+                if (silent) setSilent(true)
                 if (category != null) setCategory(category)
                 if (whenEpochMs != null) {
                     setWhen(whenEpochMs)
@@ -203,6 +205,7 @@ val sleepReminderNotif: Notif get() = Notif(
 fun sleepCompleteNotif(sessionCount: Long?): Notif = Notif(
     channel = NotifChannel.SleepMode,
     id = 118,
+    silent = true,
     title = localizedCoreText(R.string.sleep_mode_complete_notif_title),
     text = sessionCount?.let { localizedCoreText(R.string.sleep_mode_encouragement_done, it) }
         ?: localizedCoreText(R.string.sleep_mode_complete_notif_text),
