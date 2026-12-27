@@ -41,6 +41,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import io.github.wskeei.swipegap.store.storeFlow
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -271,6 +273,8 @@ internal fun SleepModeOverlayScreen(
     allowPhoneCalls: Boolean,
     onExpired: () -> Unit,
 ) {
+    val session by SleepModeEngine.configFlow.collectAsState()
+    val encouragement = storeFlow.collectAsState().value.enablePositiveReinforcement
     val resources = LocalResources.current
     val a11y = LocalLiquidGlassAccessibility.current
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -471,7 +475,11 @@ internal fun SleepModeOverlayScreen(
 
                 // Primary prompt message
                 Text(
-                    text = resources.getString(R.string.sleep_overlay_prompt),
+                    text = if (encouragement && session.activeEndEpochMs == endEpochMs && session.sessionCount > 0) {
+                        resources.getString(R.string.sleep_mode_encouragement_start, session.sessionCount)
+                    } else {
+                        resources.getString(R.string.sleep_overlay_prompt)
+                    },
                     style = MaterialTheme.typography.headlineSmall.copy(
                         fontWeight = FontWeight.SemiBold,
                         lineHeight = 32.sp,

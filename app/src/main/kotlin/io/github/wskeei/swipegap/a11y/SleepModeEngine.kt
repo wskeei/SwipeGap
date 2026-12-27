@@ -12,7 +12,6 @@ import android.telecom.TelecomManager
 import androidx.annotation.MainThread
 import io.github.wskeei.swipegap.app
 import io.github.wskeei.swipegap.appScope
-import io.github.wskeei.swipegap.data.SleepEstimateRepository
 import io.github.wskeei.swipegap.data.PositiveReinforcementEvent
 import io.github.wskeei.swipegap.store.storeFlow
 import io.github.wskeei.swipegap.ui.style.PositiveHaptics
@@ -51,7 +50,6 @@ object SleepModeEngine {
     private val lastCompletion = MutableStateFlow(0L)
     val completion = lastCompletion.asStateFlow()
     private val initialized = AtomicBoolean(false)
-    private val sleepRepository by lazy { SleepEstimateRepository(app) }
     @Volatile
     private var suspendedForCall = false
 
@@ -170,11 +168,7 @@ object SleepModeEngine {
                 SleepModePolicy.MountDecision.RESTORE -> return true
                 SleepModePolicy.MountDecision.FIRST_MOUNT -> Unit
             }
-            val updated = current.copy(
-                activeStartEpochMs = session.activeStartEpochMs,
-                activeEndEpochMs = session.activeEndEpochMs,
-                activeZoneId = session.activeZoneId,
-            )
+            val updated = SleepModePolicy.commitFirstMount(current, session)
             if (sleepModeFlow.compareAndSet(current, updated)) {
                 WidgetRefreshCoordinator.requestRefresh(RefreshScope.SLEEP, RefreshScope.TILES)
                 // Reward only the first successful mount; restoring after a call returns above.
@@ -324,32 +318,24 @@ object SleepModeEngine {
 
     private suspend fun finishExpiredSessionIfNeeded() {
         val nowMs = System.currentTimeMillis()
-        var completed: Triple<Long, Long, ZoneId>? = null
+        // The deadline only releases the overlay. Wake time requires independent screen signals.
+        val completed: SleepModeConfig
         while (true) {
             val current = sleepModeFlow.value
-            if (!SleepModePolicy.hasExpiredSession(current, nowMs)) break
-            val cleared = SleepModePolicy.clearSession(current)
-            if (sleepModeFlow.compareAndSet(current, cleared)) {
-                val zone = current.activeZoneId
-                    ?.let { runCatching { ZoneId.of(it) }.getOrNull() }
-                    ?: ZoneId.systemDefault()
-                completed = Triple(current.activeStartEpochMs, current.activeEndEpochMs, zone)
+            if (!SleepModePolicy.hasExpiredSession(current, nowMs)) return
+            if (sleepModeFlow.compareAndSet(current, SleepModePolicy.clearSession(current))) {
+                completed = current
                 break
             }
         }
-        val (startMs, endMs, zone) = completed ?: return
         suspendedForCall = false
         stopOverlay()
-        runCatching {
-            sleepRepository.recordSleepModeSession(startMs, endMs, zone)
-        }.onFailure {
-            LogUtils.d("sleep mode record save failed", it::class.java.simpleName)
-        }
         sdpRuntimeFeatureCoordinator.reconcileSchedule { true }
-        lastCompletion.value = endMs
+        lastCompletion.value = completed.activeEndEpochMs
         WidgetRefreshCoordinator.requestRefresh(RefreshScope.SLEEP, RefreshScope.TILES)
         runCatching {
-            sleepCompleteNotif.notifySelf()
+            val count = completed.sessionCount.takeIf { it > 0 && storeFlow.value.enablePositiveReinforcement }
+            sleepCompleteNotif(count).notifySelf()
         }.onFailure {
             LogUtils.d("sleep complete notif failed", it::class.java.simpleName)
         }

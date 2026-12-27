@@ -5,6 +5,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SleepModeOverlayContractTest {
+    @Test
+    fun modeDeadlineCannotWriteSleepEstimates() {
+        val engine = serviceDir().parentFile.resolve("a11y/SleepModeEngine.kt").readText()
+        assertTrue("Expiry must leave wake detection to screen signals",
+            !engine.contains("SleepEstimateRepository") && !engine.contains("recordSleepModeSession"))
+    }
+
 
     @Test
     fun sleepModeOverlayInstallsViewTreeOwnersOnWindowRootContainer() {

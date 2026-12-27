@@ -200,11 +200,12 @@ val sleepReminderNotif: Notif get() = Notif(
     uri = "swipegap://page/sleep",
 )
 
-val sleepCompleteNotif: Notif get() = Notif(
+fun sleepCompleteNotif(sessionCount: Long?): Notif = Notif(
     channel = NotifChannel.SleepMode,
     id = 118,
     title = localizedCoreText(R.string.sleep_mode_complete_notif_title),
-    text = localizedCoreText(R.string.sleep_mode_complete_notif_text),
+    text = sessionCount?.let { localizedCoreText(R.string.sleep_mode_encouragement_done, it) }
+        ?: localizedCoreText(R.string.sleep_mode_complete_notif_text),
     ongoing = false,
     autoCancel = true,
     uri = "swipegap://page/sleep",

@@ -24,6 +24,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import io.github.wskeei.swipegap.store.storeFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -147,6 +149,16 @@ internal fun SleepModeControlCard(
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
                     )
                 }
+            }
+
+            if (config.activeStartEpochMs == 0L && config.sessionCount > 0 &&
+                storeFlow.collectAsState().value.enablePositiveReinforcement
+            ) {
+                Text(
+                    text = homeResources.getString(R.string.sleep_mode_encouragement_done, config.sessionCount),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.bedtime,
+                )
             }
 
             Row(
