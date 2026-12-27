@@ -277,6 +277,8 @@
     <string name="positive_reinforcement_title_focus_completed">Focus session complete</string>
     <string name="positive_reinforcement_title_sleep_started">Time to unwind and rest</string>
     <string name="positive_reinforcement_sleep_mode_label">Sleep mode</string>
+    <string name="positive_reinforcement_resisted_run">Resisted %1$d in a row</string>
+    <string name="positive_reinforcement_run_today">%1$d today in this run</string>
     <string name="positive_reinforcement_total_count">Win #%1$d</string>
     <string name="positive_reinforcement_today_count">#%1$d today</string>
     <string name="positive_reinforcement_streak_days">%1$d-day streak</string>

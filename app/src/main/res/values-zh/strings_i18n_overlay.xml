@@ -241,7 +241,7 @@
     <string name="i18n_overlay_today_url_blocks">今天第 %1$d 次触发这条网址拦截规则</string>
     <string name="i18n_overlay_today_rule_blocks">今天第 %1$d 次触发这条拦截规则</string>
     <string name="i18n_overlay_today_focus_blocks">该应用今天第 %1$d 次被专注模式拦截</string>
-    <string name="i18n_overlay_today_group_triggers">今天在此应用触发该规则组 %1$d 次</string>
+    <string name="i18n_overlay_today_group_triggers">今日该规则组在此应用累计触发 %1$d 次</string>
     <string name="app_blocker_pill_click_label">查看本次允许使用时间段并管理计时</string>
     <string name="app_blocker_pill_used_prefix">已用 %1$s</string>
     <string name="app_blocker_pill_group_badge">应用组 · 累计计时</string>
@@ -272,11 +272,13 @@
     <string name="positive_reinforcement_title_app_blocker_early">主动收尾，干得漂亮</string>
     <string name="positive_reinforcement_title_usage_app_early">提前退出，节奏稳住了</string>
     <string name="positive_reinforcement_title_usage_rule_early">提前恢复拦截，干得漂亮</string>
-    <string name="positive_reinforcement_title_resisted">又守住了一次冲动</string>
+    <string name="positive_reinforcement_title_resisted">守住了这次冲动</string>
     <string name="positive_reinforcement_title_focus_started">进入专注，屏蔽干扰</string>
     <string name="positive_reinforcement_title_focus_completed">本次专注圆满完成</string>
     <string name="positive_reinforcement_title_sleep_started">放下手机，安心入眠</string>
     <string name="positive_reinforcement_sleep_mode_label">睡眠模式</string>
+    <string name="positive_reinforcement_resisted_run">连续守住 %1$d 次</string>
+    <string name="positive_reinforcement_run_today">本轮今日 %1$d 次</string>
     <string name="positive_reinforcement_total_count">第 %1$d 次成功</string>
     <string name="positive_reinforcement_today_count">今日第 %1$d 次</string>
     <string name="positive_reinforcement_streak_days">连续 %1$d 天</string>

@@ -127,6 +127,44 @@ class RoomSchema33Test(unittest.TestCase):
             r'@Query\(\s*"(.*?)"\s*\)\s+(?:suspend )?fun (\w+)', source.replace('"""', '"'), re.S
         )}
 
+    def test_reward_runs_follow_grants_for_one_target_and_action(self):
+        query = self.queries("PositiveReinforcementEvent.kt")["rewardDays"]
+        with closing(sqlite3.connect(":memory:")) as db:
+            for table in ("positive_reinforcement_event", "usage_guard_record"):
+                entity = self.table(self.load(38), table)
+                db.execute(entity["createSql"].replace("${TABLE_NAME}", table))
+
+            def win(kind, key, at, date="2026-01-01", saved=0):
+                db.execute("INSERT INTO positive_reinforcement_event VALUES "
+                           "(NULL, ?, ?, 'Example', 0, ?, 0, ?, ?)", (kind, key, saved, date, at))
+
+            def grant(key, at):
+                db.execute("INSERT INTO usage_guard_record VALUES "
+                           "(NULL, 'app', 'Example', '[]', '', 0, 5, ?, ?, ?, ?, 1, NULL, NULL, ?)",
+                           (at, at, at + 300000, at + 300000, key))
+
+            def days(kind, key, at):
+                return sorted(db.execute(query, dict(eventType=kind, targetKey=key, atMs=at,
+                                                     resetOnGrant=kind in (4, 5))))
+
+            for at in range(1, 11):
+                win(5, "moments", at)
+            win(5, "other", 10)
+            win(4, "app", 10)
+            win(3, "moments", 10, saved=50)
+            grant("moments", 11)
+            win(5, "moments", 300012)
+            win(5, "moments", 300013, "2026-01-02")
+            self.assertEqual([("2026-01-01", 10, 0)], days(5, "moments", 10))
+            self.assertEqual([("2026-01-01", 1, 0)], days(5, "moments", 300012))
+            self.assertEqual([("2026-01-01", 1, 0), ("2026-01-02", 1, 0)], days(5, "moments", 300013))
+            self.assertEqual([("2026-01-01", 1, 0)], days(5, "other", 300013))
+            self.assertEqual([("2026-01-01", 1, 0)], days(4, "app", 300013))
+            self.assertEqual([("2026-01-01", 1, 50)], days(3, "moments", 300013))
+            grant("", 300014)  # Legacy app grant without target_key
+            win(4, "app", 600015, "2026-01-02")
+            self.assertEqual([("2026-01-02", 1, 0)], days(4, "app", 600015))
+
     def test_positive_reinforcement_queries_and_retention(self):
         queries = self.queries("PositiveReinforcementEvent.kt")
         table = "positive_reinforcement_event"
