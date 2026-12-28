@@ -90,6 +90,7 @@ object ReopenHabitPolicy {
         val reBlockDominantPeriod: DayPeriodCount?,
         val reBlockTargets: List<AppReopenHabit>,
         val longestChain: ReopenChain?,
+        val isInProgress: Boolean = true,
     ) {
         val hasAnyRapidHabit: Boolean get() = rapidReRequestCount > 0 || rapidReBlockCount > 0
         val hasAnyData: Boolean get() = validGapSampleCount > 0 || rapidReBlockCount > 0

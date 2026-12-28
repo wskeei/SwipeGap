@@ -3,8 +3,14 @@ package io.github.wskeei.swipegap.ui
 import androidx.navigation3.runtime.NavKey
 import io.github.wskeei.swipegap.data.SelfControlAttemptEvent
 import io.github.wskeei.swipegap.data.SelfControlIntervalRepository.ReviewSource
+import io.github.wskeei.swipegap.ui.home.AppBlockerAnalyticsRoute
 import io.github.wskeei.swipegap.ui.home.HomeDashboardPolicy
+import io.github.wskeei.swipegap.ui.home.SleepEstimateRoute
+import io.github.wskeei.swipegap.ui.home.WeeklyReportRoute
+import io.github.wskeei.swipegap.util.AttentionRiverPolicy
+import io.github.wskeei.swipegap.util.AttentionTimelinePolicy.TimelineKind
 import io.github.wskeei.swipegap.util.DigitalSelfDisciplineReviewPolicy
+import java.time.LocalDate
 import kotlinx.serialization.Serializable
 import java.security.MessageDigest
 
@@ -77,4 +83,92 @@ internal fun rankingRoute(
     return if (selected.isRemainder) {
         route.copy(tags = tags, exclude = slices.dropLast(1).map(::id))
     } else route.copy(tags = tags, target = id(selected))
+}
+
+internal fun timelineReview(date: LocalDate, today: LocalDate, kind: TimelineKind, blockerUsage: Boolean = false): NavKey {
+    val ago = (today.toEpochDay() - date.toEpochDay()).coerceIn(0L, 6L).toInt()
+    val range = if (ago == 0) ReviewRange.Today else ReviewRange.SevenDays
+    when (kind) {
+        TimelineKind.BEDTIME, TimelineKind.WAKE_UP -> return SleepEstimateRoute
+        TimelineKind.FOCUS, TimelineKind.EARLY_EXIT -> return WeeklyReportRoute(ReviewRange.Today, ago)
+        TimelineKind.USAGE_SESSION -> if (blockerUsage) return AppBlockerAnalyticsRoute(range)
+        else -> Unit
+    }
+    return UsageGuardReviewRoute(
+        range = range,
+        metric = if (kind == TimelineKind.INTERCEPTION) ReviewMetric.INTERCEPT_INTERVAL else ReviewMetric.USAGE_GAP,
+        periodIndex = if (ago == 0) null else 6 - ago,
+        cancellations = kind == TimelineKind.VOLUNTARY_RESIST,
+    )
+}
+
+internal fun attentionRiverReview(
+    date: LocalDate,
+    today: LocalDate,
+    segment: AttentionRiverPolicy.RiverSegment,
+): NavKey? {
+    val ago = today.toEpochDay() - date.toEpochDay()
+    if (ago !in 0L..29L) return null
+    val range = when {
+        ago == 0L -> ReviewRange.Today
+        ago < 7L -> ReviewRange.SevenDays
+        else -> ReviewRange.ThirtyDays
+    }
+    val periodIndex = when (range) {
+        ReviewRange.Today -> null
+        ReviewRange.SevenDays -> (6L - ago).toInt()
+        ReviewRange.ThirtyDays -> ((29L - ago) / 5L).toInt()
+    }
+    return when (segment.kind) {
+        AttentionRiverPolicy.RiverKind.SLEEP,
+        AttentionRiverPolicy.RiverKind.PRE_SLEEP,
+        AttentionRiverPolicy.RiverKind.WAKE_ESTIMATE,
+        -> SleepEstimateRoute
+
+        AttentionRiverPolicy.RiverKind.FOCUS,
+        AttentionRiverPolicy.RiverKind.DEEP_FOCUS,
+        -> if (ago <= 12L) {
+            WeeklyReportRoute(ReviewRange.Today, ago.toInt())
+        } else {
+            WeeklyReportRoute(ReviewRange.ThirtyDays, 0)
+        }
+
+        AttentionRiverPolicy.RiverKind.INTERCEPTION -> UsageGuardReviewRoute(
+            range = range,
+            metric = ReviewMetric.INTERCEPT_INTERVAL,
+            periodIndex = periodIndex,
+        )
+
+        AttentionRiverPolicy.RiverKind.VOLUNTARY_WIN -> when {
+            segment.id.startsWith("res_") -> UsageGuardReviewRoute(
+                range = range,
+                metric = ReviewMetric.USAGE_GAP,
+                periodIndex = periodIndex,
+                cancellations = true,
+            )
+
+            segment.id.startsWith("early_") -> AppBlockerAnalyticsRoute(range)
+
+            else -> UsageGuardReviewRoute(
+                range = range,
+                metric = ReviewMetric.USAGE_RATIO,
+                periodIndex = periodIndex,
+            )
+        }
+
+        AttentionRiverPolicy.RiverKind.USAGE_REQUEST -> UsageGuardReviewRoute(
+            range = range,
+            metric = ReviewMetric.USAGE_GAP,
+            periodIndex = periodIndex,
+        )
+
+        AttentionRiverPolicy.RiverKind.ENTERTAINMENT,
+        AttentionRiverPolicy.RiverKind.SOCIAL,
+        AttentionRiverPolicy.RiverKind.MANAGED_USAGE,
+        -> UsageGuardReviewRoute(
+            range = range,
+            metric = ReviewMetric.USAGE_RATIO,
+            periodIndex = periodIndex,
+        )
+    }
 }

@@ -28,6 +28,7 @@ class FocusModeVm : BaseViewModel() {
     }
 
     val allRulesFlow = FocusModeEngine.allRulesFlow
+    internal val effectiveFocusFlow = FocusModeEngine.focusFlow
     val activeSessionFlow = FocusModeEngine.activeSessionFlow
     val isActiveFlow = FocusModeEngine.isActiveFlow
     val currentWhitelistFlow = FocusModeEngine.currentWhitelistFlow
@@ -47,7 +48,6 @@ class FocusModeVm : BaseViewModel() {
     var ruleWhitelistApps by mutableStateOf(ensureSelfWhitelisted(emptyList()))
     var ruleInterceptMessage by mutableStateOf(pagesText(R.string.i18n_pages_focus_on_the_present))
     var ruleIsLocked by mutableStateOf(false)
-    var ruleLockDurationMinutes by mutableIntStateOf(30)
 
     val ruleTotalDurationMinutes: Int
         get() = ruleDurationHours * 60 + ruleDurationMinutes
@@ -61,7 +61,6 @@ class FocusModeVm : BaseViewModel() {
     var manualWhitelistApps by mutableStateOf(ensureSelfWhitelisted(emptyList()))
     var manualMessage by mutableStateOf(pagesText(R.string.i18n_pages_focus_on_the_present))
     var manualIsLocked by mutableStateOf(false)
-    var manualLockDurationMinutes by mutableIntStateOf(30)
 
     // 锁定时长选择
     internal val lockState = BlockerLockState()
@@ -82,7 +81,6 @@ class FocusModeVm : BaseViewModel() {
         ruleWhitelistApps = ensureSelfWhitelisted(emptyList())
         ruleInterceptMessage = pagesText(R.string.i18n_pages_focus_on_the_present)
         ruleIsLocked = false
-        ruleLockDurationMinutes = 30
         showRuleEditor = false
     }
 
@@ -98,11 +96,11 @@ class FocusModeVm : BaseViewModel() {
         ruleWhitelistApps = rule.getWhitelistPackages()
         ruleInterceptMessage = rule.interceptMessage
         ruleIsLocked = rule.isLocked
-        ruleLockDurationMinutes = rule.lockDurationMinutes
         showRuleEditor = true
     }
 
     fun saveRule() = viewModelScope.launch(Dispatchers.IO) {
+        val original = editingRule
         if (ruleName.isBlank()) {
             toast(pagesText(R.string.i18n_pages_enter_a_rule_name))
             return@launch
@@ -114,25 +112,29 @@ class FocusModeVm : BaseViewModel() {
             return@launch
         }
 
-        val rule = FocusRule(
-            id = editingRule?.id ?: 0,
+        val rule = (original ?: FocusRule(name = ruleName)).copy(
             name = ruleName.trim(),
             ruleType = ruleType,
             startTime = ruleStartTime,
             endTime = ruleEndTime,
             durationMinutes = ruleTotalDurationMinutes,
             daysOfWeek = ruleDaysOfWeek.joinToString(","),
-            enabled = editingRule?.enabled ?: true,
             whitelistApps = json.encodeToString(ruleWhitelistApps),
             interceptMessage = ruleInterceptMessage.ifBlank { pagesText(R.string.i18n_pages_focus_on_the_present) },
-            isLocked = editingRule?.isLocked ?: false,
-            lockEndTime = editingRule?.lockEndTime ?: 0,
-            lockDurationMinutes = ruleLockDurationMinutes,
-            orderIndex = editingRule?.orderIndex ?: 0
-        )
+        ).withTemplateLock(ruleIsLocked)
 
-        val insertedId = DbSet.focusRuleDao.insert(rule)
-        if (editingRule == null && rule.enabled) {
+        val insertedId = DbSet.withTransaction {
+            if (original != null) {
+                val latest = DbSet.focusRuleDao.getById(original.id)
+                if (!canEditFocusRule(original, latest, System.currentTimeMillis())) return@withTransaction null
+            }
+            DbSet.focusRuleDao.insert(rule)
+        }
+        if (insertedId == null) {
+            toast(pagesText(R.string.i18n_pages_this_rule_is_locked_and_cannot))
+            return@launch
+        }
+        if (original == null && rule.enabled) {
             RuleLifecycleRepository.record(
                 ruleKey = RuleLifecycleEvent.focusRuleKey(insertedId),
                 ruleKind = RuleLifecycleEvent.KIND_FOCUS_RULE,
@@ -146,22 +148,31 @@ class FocusModeVm : BaseViewModel() {
     }
 
     fun deleteRule(rule: FocusRule) = viewModelScope.launch(Dispatchers.IO) {
-        if (rule.isCurrentlyLocked) {
+        val deleted = DbSet.withTransaction {
+            val latest = DbSet.focusRuleDao.getById(rule.id)
+            if (!canEditFocusRule(rule, latest, System.currentTimeMillis())) return@withTransaction false
+            DbSet.focusRuleDao.delete(rule)
+            true
+        }
+        if (!deleted) {
             toast(pagesText(R.string.i18n_pages_this_rule_is_locked_and_cannot_7e2a34))
             return@launch
         }
-        DbSet.focusRuleDao.delete(rule)
         toast(pagesText(R.string.i18n_pages_rule_deleted))
     }
 
     fun toggleRuleEnabled(rule: FocusRule) = viewModelScope.launch(Dispatchers.IO) {
-        // 锁定状态下不允许关闭规则
-        if (rule.enabled && rule.isCurrentlyLocked) {
+        val nextEnabled = !rule.enabled
+        val updated = DbSet.withTransaction {
+            val latest = DbSet.focusRuleDao.getById(rule.id)
+            if (!canEditFocusRule(rule, latest, System.currentTimeMillis())) return@withTransaction false
+            DbSet.focusRuleDao.update(rule.copy(enabled = nextEnabled))
+            true
+        }
+        if (!updated) {
             toast(pagesText(R.string.i18n_pages_this_rule_is_locked_and_cannot_e27c08))
             return@launch
         }
-        val nextEnabled = !rule.enabled
-        DbSet.focusRuleDao.update(rule.copy(enabled = nextEnabled))
         RuleLifecycleRepository.record(
             ruleKey = RuleLifecycleEvent.focusRuleKey(rule.id),
             ruleKind = RuleLifecycleEvent.KIND_FOCUS_RULE,
@@ -177,14 +188,16 @@ class FocusModeVm : BaseViewModel() {
             return@launch
         }
 
-        FocusModeEngine.startManualSession(
+        val started = FocusModeEngine.startManualSession(
             durationMinutes = totalDurationMinutes,
             whitelistApps = manualWhitelistApps,
             interceptMessage = manualMessage.ifBlank { pagesText(R.string.i18n_pages_focus_on_the_present) },
             isLocked = manualIsLocked,
-            lockDurationMinutes = if (manualIsLocked) manualLockDurationMinutes else 0
         )
-        toast(pagesText(R.string.i18n_pages_focus_session_started))
+        toast(pagesText(
+            if (started) R.string.i18n_pages_focus_session_started
+            else R.string.i18n_pages_this_focus_session_is_locked_and
+        ))
     }
 
     fun stopManualSession() = viewModelScope.launch(Dispatchers.IO) {
@@ -193,8 +206,9 @@ class FocusModeVm : BaseViewModel() {
             toast(pagesText(R.string.i18n_pages_this_focus_session_is_locked_and))
             return@launch
         }
-        FocusModeEngine.stopManualSession()
-        toast(pagesText(R.string.i18n_pages_focus_session_ended))
+        if (FocusModeEngine.stopManualSession()) {
+            toast(pagesText(R.string.i18n_pages_focus_session_ended))
+        }
     }
 
     fun lockRule(rule: FocusRule) = viewModelScope.launch(Dispatchers.IO) {
@@ -204,22 +218,13 @@ class FocusModeVm : BaseViewModel() {
             return@launch
         }
 
-        val now = System.currentTimeMillis()
-        val currentEndTime = if (rule.isCurrentlyLocked) rule.lockEndTime else now
-
-        val newEndTime = if (currentEndTime > now) {
-            currentEndTime + durationMillis  // 延长锁定
-        } else {
-            now + durationMillis  // 新锁定
+        DbSet.withTransaction {
+            val current = DbSet.focusRuleDao.getById(rule.id) ?: return@withTransaction
+            if (current.isQuickStart) return@withTransaction
+            val now = System.currentTimeMillis()
+            val until = if (current.isCurrentlyLocked) current.lockEndTime else now
+            DbSet.focusRuleDao.update(current.copy(isLocked = true, lockEndTime = until + durationMillis, enabled = true))
         }
-
-        val updatedRule = rule.copy(
-            isLocked = true,
-            lockEndTime = newEndTime,
-            enabled = true  // 锁定时自动启用
-        )
-
-        DbSet.focusRuleDao.update(updatedRule)
         toast(pagesText(R.string.i18n_pages_rule_locked))
     }
 
@@ -242,7 +247,7 @@ class FocusModeVm : BaseViewModel() {
      * 从快速启动模板启动专注会话
      */
     fun startQuickRule(rule: FocusRule) = viewModelScope.launch(Dispatchers.IO) {
-        if (!rule.isQuickStart) {
+        if (!rule.isQuickStart || DbSet.focusRuleDao.getById(rule.id) != rule) {
             toast(pagesText(R.string.i18n_pages_not_a_quick_start_template))
             return@launch
         }
@@ -252,14 +257,26 @@ class FocusModeVm : BaseViewModel() {
             return@launch
         }
 
-        FocusModeEngine.startManualSession(
+        val started = FocusModeEngine.startManualSession(
             durationMinutes = rule.durationMinutes,
             whitelistApps = rule.getWhitelistPackages(),
             interceptMessage = rule.interceptMessage,
             isLocked = rule.isLocked,
-            lockDurationMinutes = rule.lockDurationMinutes,
             sessionName = rule.name,
+            ruleId = rule.id,
         )
-        toast(pagesText(R.string.i18n_pages_focus_session_started))
+        toast(pagesText(
+            if (started) R.string.i18n_pages_focus_session_started
+            else R.string.i18n_pages_this_focus_session_is_locked_and
+        ))
     }
 }
+
+internal fun FocusRule.withTemplateLock(locked: Boolean): FocusRule = copy(
+    isLocked = isQuickStart && locked,
+    lockDurationMinutes = if (isQuickStart && locked) durationMinutes else 0,
+    lockEndTime = 0L,
+)
+
+internal fun canEditFocusRule(original: FocusRule, latest: FocusRule?, now: Long): Boolean =
+    latest == original && !(original.isLocked && original.lockEndTime > now)

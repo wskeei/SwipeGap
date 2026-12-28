@@ -73,10 +73,11 @@ internal fun AppBlockerHeroCard(
     globalLock: AppBlockerLock?,
     onOpenAnalytics: () -> Unit,
     onLockClick: () -> Unit,
+    nowEpochMs: Long = rememberPeriodicEpochMillis(30_000L),
 ) {
     val resources = LocalResources.current
     val cs = MaterialTheme.colorScheme
-    val isLocked = globalLock?.isCurrentlyLocked == true
+    val activeGlobalLock = globalLock?.takeIf { it.isLocked && it.lockEndTime > nowEpochMs }
 
     LiquidGlassGroupedCard {
         Column(
@@ -139,9 +140,9 @@ internal fun AppBlockerHeroCard(
                 )
             }
 
-            if (globalLock != null && globalLock.isCurrentlyLocked) {
+            if (activeGlobalLock != null) {
                 val remainingStr = LockRemainingFormatter.formatRemaining(
-                    (globalLock.lockEndTime - System.currentTimeMillis()).coerceAtLeast(0L),
+                    (activeGlobalLock.lockEndTime - nowEpochMs).coerceAtLeast(0L),
                 )
                 Row(
                     modifier = Modifier
@@ -442,13 +443,15 @@ internal fun AppGroupCard(
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(pageResources.getString(R.string.i18n_pages_add_app))
                     }
+                }
+                if (!group.isCurrentlyLocked) {
                     TextButton(onClick = onAddRule) {
                         PerfIcon(PerfIcon.Schedule, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(pageResources.getString(R.string.i18n_pages_add_rule))
                     }
                 }
-                TextButton(onClick = onLockGroup) {
+                TextButton(onClick = onLockGroup, enabled = globalLock?.isCurrentlyLocked != true) {
                     PerfIcon(
                         PerfIcon.Lock,
                         contentDescription = null,

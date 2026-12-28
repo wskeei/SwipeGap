@@ -75,7 +75,10 @@ fun AppBlockerPage() {
     val allRules by vm.allRulesFlow.collectAsState()
     val globalLock by vm.globalLockFlow.collectAsState()
     val activeOverrides by vm.activeOverridesFlow.collectAsState()
-    val todayUsageByTarget by vm.todayUsageByTargetFlow.collectAsState()
+    val todayUsage by vm.todayUsageFlow.collectAsState()
+    val todayUsageByTarget = remember(todayUsage) {
+        todayUsage?.allItems.orEmpty().associate { (it.targetType to it.targetId) to it.currentMs }
+    }
     val appInfoMap by appInfoMapFlow.collectAsState()
 
     var activeTab by rememberSaveable { mutableStateOf(AppBlockerTab.Groups) }
@@ -85,13 +88,12 @@ fun AppBlockerPage() {
     var lockTargetGroup by remember { mutableStateOf<AppGroup?>(null) }
     var lockTargetRule by remember { mutableStateOf<BlockTimeRule?>(null) }
 
-    val isGloballyLocked = globalLock?.isCurrentlyLocked == true
+    val nowEpochMs = rememberPeriodicEpochMillis(30_000L)
+    val isGloballyLocked = globalLock?.let { it.isLocked && it.lockEndTime > nowEpochMs } == true
     val activeOverrideRuleIds = remember(activeOverrides) {
         activeOverrides.mapTo(mutableSetOf()) { it.ruleId }
     }
-    val todayTotalMs = remember(todayUsageByTarget) {
-        todayUsageByTarget.values.sum()
-    }
+    val todayTotalMs = todayUsage?.totalUsageMs ?: 0L
 
     val listState = rememberLazyListState()
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
@@ -217,6 +219,7 @@ fun AppBlockerPage() {
                             )
                         },
                         onLockClick = { showGlobalLockSheet = true },
+                        nowEpochMs = nowEpochMs,
                     )
                 }
             }
@@ -278,7 +281,7 @@ fun AppBlockerPage() {
                                     modifier = Modifier.semantics { heading() },
                                 )
                                 LiquidGlassTonalButton(
-                                    enabled = !isGloballyLocked,
+                                    enabled = true,
                                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 7.dp),
                                     onClick = {
                                         vm.resetGroupForm()
@@ -304,7 +307,7 @@ fun AppBlockerPage() {
                                     title = pageResources.getString(R.string.app_blocker_empty_groups_title),
                                     description = pageResources.getString(R.string.app_blocker_empty_groups_desc),
                                     actionLabel = pageResources.getString(R.string.app_blocker_add_first_group),
-                                    enabled = !isGloballyLocked,
+                                    enabled = true,
                                     onAction = {
                                         vm.resetGroupForm()
                                         vm.showGroupEditor = true
@@ -372,7 +375,7 @@ fun AppBlockerPage() {
                                     modifier = Modifier.semantics { heading() },
                                 )
                                 LiquidGlassTonalButton(
-                                    enabled = !isGloballyLocked,
+                                    enabled = true,
                                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 7.dp),
                                     onClick = {
                                         vm.resetRuleForm()
@@ -399,7 +402,7 @@ fun AppBlockerPage() {
                                     title = pageResources.getString(R.string.app_blocker_empty_apps_title),
                                     description = pageResources.getString(R.string.app_blocker_empty_apps_desc),
                                     actionLabel = pageResources.getString(R.string.app_blocker_add_first_app_rule),
-                                    enabled = !isGloballyLocked,
+                                    enabled = true,
                                     onAction = {
                                         vm.resetRuleForm()
                                         vm.ruleTargetType = BlockTimeRule.TARGET_TYPE_APP
@@ -444,7 +447,7 @@ fun AppBlockerPage() {
 
     // 应用组编辑器
     if (vm.showGroupEditor) {
-        val isLocked = isGloballyLocked || vm.editingGroup?.isCurrentlyLocked == true
+        val isLocked = !canWriteBlocker(vm.editingGroup == null, isGloballyLocked) || vm.editingGroup?.isCurrentlyLocked == true
         GroupEditorSheet(
             vm = vm,
             isLocked = isLocked,
@@ -458,7 +461,8 @@ fun AppBlockerPage() {
         val targetIsLocked = if (vm.ruleTargetType == BlockTimeRule.TARGET_TYPE_GROUP) {
             allGroups.find { it.id == vm.ruleTargetId.toLongOrNull() }?.isCurrentlyLocked == true
         } else false
-        val isLocked = isGloballyLocked || vm.editingRule?.isCurrentlyLocked == true || targetIsLocked
+        val isLocked = !canWriteBlocker(vm.editingRule == null, isGloballyLocked) ||
+            vm.editingRule?.isCurrentlyLocked == true || targetIsLocked
         RuleEditorSheet(
             vm = vm,
             allGroups = allGroups,

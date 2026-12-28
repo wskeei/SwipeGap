@@ -78,15 +78,15 @@ object WidgetActionCoordinator {
             val rule = quickPresets(rules).find { it.id == ruleId }
                 ?: return@withTransaction FocusActionResult.RuleNotFoundOrInvalid
             access(rules).rejection(stopping = false)?.let { return@withTransaction it }
-            FocusModeEngine.startManualSession(
+            val started = FocusModeEngine.startManualSession(
                 durationMinutes = rule.durationMinutes,
                 whitelistApps = rule.getWhitelistPackages(),
                 interceptMessage = rule.interceptMessage,
                 isLocked = rule.isLocked,
-                lockDurationMinutes = rule.lockDurationMinutes,
                 sessionName = rule.name,
                 ruleId = rule.id,
             )
+            if (!started) return@withTransaction FocusActionResult.BlockedByLock
             FocusActionResult.Started(rule.id, widgetLabel(rule.name), rule.durationMinutes, rule.isLocked)
         }
         if (result is FocusActionResult.Started) {

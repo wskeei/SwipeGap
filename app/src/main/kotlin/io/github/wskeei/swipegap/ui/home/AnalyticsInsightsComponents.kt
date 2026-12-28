@@ -121,6 +121,16 @@ internal fun formatRuleKindLabel(resources: Resources, kind: RuleEffectivenessPo
 internal fun formatPeakWindowSpan(window: AttentionTimelinePolicy.PeakInterruptionWindow): String =
     "%02d:00–%02d:00".format(Locale.ROOT, window.startHour, window.endHourExclusive)
 
+internal fun reportTitle(range: DigitalSelfDisciplineReviewPolicy.Range, historical: Boolean = false): Int =
+    when (range) {
+        DigitalSelfDisciplineReviewPolicy.Range.Today ->
+            if (historical) R.string.report_daily else R.string.report_today
+        DigitalSelfDisciplineReviewPolicy.Range.SevenDays ->
+            if (historical) R.string.report_seven_days else R.string.report_last_seven_days
+        DigitalSelfDisciplineReviewPolicy.Range.ThirtyDays ->
+            if (historical) R.string.report_thirty_days else R.string.report_last_thirty_days
+    }
+
 internal fun buildWeeklyHeadline(
     resources: Resources,
     report: WeeklyReportPolicy.WeeklyReportSnapshot,
@@ -134,12 +144,12 @@ internal fun buildWeeklyHeadline(
         val currentText = formatCompactDuration(report.totalFocusMs)
         parts.add(
             when {
-                report.previousFocusMs > 0L && diff >= 60_000L -> resources.getString(
+                !report.isInProgress && report.previousFocusMs > 0L && diff >= 60_000L -> resources.getString(
                     R.string.weekly_report_narrative_focus_up,
                     currentText,
                     formatCompactDuration(diff),
                 )
-                report.previousFocusMs > 0L && diff <= -60_000L -> resources.getString(
+                !report.isInProgress && report.previousFocusMs > 0L && diff <= -60_000L -> resources.getString(
                     R.string.weekly_report_narrative_focus_down,
                     currentText,
                     formatCompactDuration(abs(diff)),
@@ -187,12 +197,12 @@ internal fun buildWeeklyHeadline(
     return if (parts.isNotEmpty()) {
         parts.joinToString(" ")
     } else {
-        resources.getString(R.string.analytics_weekly_report_no_score_note)
+        resources.getString(R.string.report_activity_summary, report.totalRequests, report.totalIntercepts, report.trackedSleepNights)
     }
 }
 
 /**
- * Editorial Apple Health / Oura style Weekly Personal Report banner card on AnalyticsPage.
+ * Editorial Apple Health / Oura style personal report banner card on AnalyticsPage.
  * Never shows an arbitrary composite score.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -207,7 +217,8 @@ internal fun WeeklyReportHeroCard(
     val indigo = if (isDark) LiquidGlassColors.DarkIndigo else LiquidGlassColors.LightIndigo
     val teal = if (isDark) LiquidGlassColors.DarkTeal else LiquidGlassColors.LightTeal
     val coral = if (isDark) LiquidGlassColors.DarkRed else LiquidGlassColors.LightRed
-    val dateRangeText = "${report.startDate.format(shortDateFmt)} – ${report.endDate.format(shortDateFmt)}"
+    val dateRangeText = if (report.startDate == report.endDate) report.startDate.format(shortDateFmt)
+    else "${report.startDate.format(shortDateFmt)} – ${report.endDate.format(shortDateFmt)}"
     val headline = remember(report, resources) { buildWeeklyHeadline(resources, report) }
 
     val gradient = Brush.linearGradient(
@@ -255,7 +266,7 @@ internal fun WeeklyReportHeroCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    if (report.isIncompleteCurrentWeek) {
+                    if (report.isInProgress) {
                         Box(
                             modifier = Modifier
                                 .clip(CircleShape)
@@ -272,7 +283,7 @@ internal fun WeeklyReportHeroCard(
                 }
 
                 Text(
-                    text = resources.getString(R.string.analytics_weekly_report_title),
+                    text = resources.getString(reportTitle(report.range)),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -390,7 +401,7 @@ internal fun AttentionTimelineCard(
     today: LocalDate,
     palette: AnalyticsPalette,
     onSelectDate: (LocalDate) -> Unit,
-    onOpenFullReview: () -> Unit,
+    onOpenFullReview: (LocalDate, AttentionTimelinePolicy.TimelineEntry) -> Unit,
 ) {
     val resources = LocalResources.current
     val view = LocalView.current
@@ -411,6 +422,7 @@ internal fun AttentionTimelineCard(
     AnalyticsSectionCard(
         title = resources.getString(R.string.analytics_timeline_section_title),
         subtitle = resources.getString(R.string.analytics_timeline_section_subtitle),
+        trailingBadge = resources.getString(R.string.analytics_single_day, timeline.date.format(shortDateFmt)),
     ) {
         // 7-day interactive day selector strip
         if (dayStrip.isNotEmpty()) {
@@ -618,7 +630,7 @@ internal fun AttentionTimelineCard(
                             coral = coral,
                             emerald = palette.resist,
                             amber = palette.warning,
-                            onClick = onOpenFullReview,
+                            onClick = { onOpenFullReview(daySnapshot.date, entry) },
                         )
                     }
                     if (daySnapshot.entries.size > 8) {
@@ -1200,7 +1212,12 @@ internal fun ReopenHabitCard(
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
-                    snapshot.rapidReRequestDelta?.let { delta ->
+                    if (snapshot.isInProgress) {
+                        Text(
+                            text = resources.getString(R.string.analytics_weekly_report_current_badge),
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    } else snapshot.rapidReRequestDelta?.let { delta ->
                         val deltaColor = when {
                             delta < 0 -> palette.resist
                             delta > 0 -> coral

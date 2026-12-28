@@ -1,11 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Weekly Report Hero Banner on Analytics Page -->
-    <string name="analytics_weekly_report_kicker">每周个人复盘</string>
-    <string name="analytics_weekly_report_title">你的每周报告</string>
-    <string name="analytics_weekly_report_read_cta">阅读周报</string>
-    <string name="analytics_weekly_report_current_badge">本周进行中</string>
-    <string name="analytics_weekly_report_empty_summary">本周尚无足够记录。保持日常使用后，这里会生成属于你的趋势与节奏复盘。</string>
+    <string name="analytics_weekly_report_kicker">个人复盘</string>
+    <string name="report_today">今日报告</string>
+    <string name="report_last_seven_days">近 7 天报告</string>
+    <string name="report_last_thirty_days">近 30 天报告</string>
+    <string name="report_daily">单日报告</string>
+    <string name="report_seven_days">7 天报告</string>
+    <string name="report_thirty_days">30 天报告</string>
+    <string name="report_activity_summary">申请 %1$d 次 · 拦截 %2$d 次 · 睡眠记录 %3$d 晚</string>
+    <string name="analytics_weekly_report_read_cta">阅读报告</string>
+    <string name="analytics_weekly_report_current_badge">进行中</string>
+    <string name="analytics_weekly_report_empty_summary">所选日期内暂无记录。</string>
     <string name="analytics_weekly_report_no_score_note">不设综合自律评分 —— 只用真实趋势、上下文和原始记录帮助你理解自己。</string>
 
     <!-- Q1: Attention Timeline -->
@@ -134,50 +140,57 @@
     <string name="rule_review_event_auto_reenabled">自动重开规则</string>
 
     <!-- Weekly Report Page -->
-    <string name="weekly_report_page_title">每周报告</string>
-    <string name="weekly_report_prev_week">上一周</string>
-    <string name="weekly_report_next_week">下一周</string>
-    <string name="weekly_report_compared_with">对比上一周：%1$s</string>
-    <string name="weekly_report_incomplete_note">本周尚未结束，总量将随今日继续记录而更新。</string>
-    <string name="weekly_report_narrative_title">本周观察</string>
-    <string name="weekly_report_narrative_focus_up">本周累计专注 %1$s，比上周增加了 %2$s。</string>
-    <string name="weekly_report_narrative_focus_down">本周累计专注 %1$s，比上周减少了 %2$s。</string>
-    <string name="weekly_report_narrative_focus_steady">本周累计专注 %1$s（共 %2$d 次专注）。</string>
+    <string name="weekly_report_prev_week">上一期</string>
+    <string name="weekly_report_next_week">下一期</string>
+    <string name="weekly_report_compared_with">对比上期 %1$s</string>
+    <string name="weekly_report_incomplete_note">今日尚未结束，本期数据会继续更新，对比基准为此前完整的同等天数。</string>
+    <string name="weekly_report_narrative_title">本期观察</string>
+    <string name="weekly_report_narrative_focus_up">本期累计专注 %1$s，比上期增加了 %2$s。</string>
+    <string name="weekly_report_narrative_focus_down">本期累计专注 %1$s，比上期减少了 %2$s。</string>
+    <string name="weekly_report_narrative_focus_steady">本期累计专注 %1$s（共 %2$d 次专注）。</string>
     <string name="weekly_report_narrative_reopen">观察到 %1$d 次在 3 分钟内重新申请同一应用，其中 %2$d 次集中在%3$s。</string>
     <string name="weekly_report_narrative_reopen_simple">观察到 %1$d 次在 3 分钟内重新申请同一应用。</string>
-    <string name="weekly_report_narrative_wins">本周共主动放弃或提前结束 %1$d 次，为自己留出了 %2$s。</string>
-    <string name="weekly_report_rhythm_title">七日行为节律</string>
+    <string name="weekly_report_narrative_wins">本期共主动放弃或提前结束 %1$d 次，为自己留出了 %2$s。</string>
+    <string name="weekly_report_rhythm_title">每日行为明细</string>
     <string name="weekly_report_rhythm_subtitle">点选任意一天查看当日专注、申请与主动克制明细</string>
+    <string name="weekly_report_rhythm_legend_focus">专注时长</string>
+    <string name="weekly_report_rhythm_legend_events">申请+拦截次数</string>
+    <string name="weekly_report_rhythm_legend_wins">主动克制次数</string>
+    <string name="weekly_report_rhythm_scale_note">专注时长与事件次数分别按各自峰值归一化展示，点选日期可查看具体数值。</string>
     <string name="weekly_report_day_detail">%1$s · 专注 %2$d 分 · 申请 %3$d · 拦截 %4$d · 克制 %5$d</string>
-    <string name="weekly_report_trends_title">核心趋势与周对比</string>
+    <string name="weekly_report_trends_title">与上期对比</string>
     <string name="weekly_report_metric_focus">专注累计</string>
     <string name="weekly_report_metric_wins">主动克制</string>
     <string name="weekly_report_metric_reopens">3 分钟内重开</string>
     <string name="weekly_report_metric_gap">申请中位间隔</string>
     <string name="weekly_report_metric_blocks">规则拦截</string>
     <string name="weekly_report_metric_sleep">平均睡眠估算</string>
-    <string name="weekly_report_last_week_value">上周 %1$s</string>
+    <string name="weekly_report_last_week_value">上期 %1$s</string>
     <string name="weekly_report_highlights_title">值得关注的线索</string>
     <string name="weekly_report_highlight_peak_title">最易分心窗口</string>
     <string name="weekly_report_highlight_loop_title">高频反复打开</string>
     <string name="weekly_report_highlight_calm_title">最长连续冷静间隔</string>
     <string name="weekly_report_highlight_disabled_title">常被临时关闭的规则</string>
-    <string name="weekly_report_highlight_disabled_value">%1$s（本周关闭 %2$d 次）</string>
+    <string name="weekly_report_highlight_disabled_value">%1$s（本期关闭 %2$d 次）</string>
     <string name="weekly_report_raw_title">探索原始数据</string>
-    <string name="weekly_report_raw_subtitle">周报中的每一项趋势都可以追溯到以下本机记录</string>
+    <string name="weekly_report_raw_subtitle">查看所选日期内的本机事件记录</string>
     <string name="weekly_report_raw_filter_all">全部</string>
     <string name="weekly_report_raw_filter_focus">专注</string>
     <string name="weekly_report_raw_filter_request">申请</string>
     <string name="weekly_report_raw_filter_block">拦截</string>
     <string name="weekly_report_raw_filter_win">克制</string>
     <string name="weekly_report_raw_filter_rule">规则开关</string>
-    <string name="weekly_report_raw_empty">该分类下本周没有记录</string>
+    <string name="weekly_report_raw_empty">所选日期内该分类下没有记录</string>
     <string name="weekly_report_raw_show_more">展开更多原始记录（共 %1$d 条）</string>
 
     <!-- Deeper Analytics Section Divider -->
     <string name="analytics_deeper_exploration_title">时段分布与历史对比</string>
-    <string name="analytics_deeper_exploration_subtitle">按时段对比申请与拦截，查看更细颗粒度的统计与睡眠记录</string>
+    <string name="analytics_deeper_exploration_subtitle">按时段对比申请与拦截，查看更细颗粒度的统计</string>
     <string name="analytics_retry_insights">重试加载洞察</string>
     <string name="analytics_insights_load_error">加载深度洞察时遇到问题，可点击重试。</string>
     <string name="rule_review_focus_attribution_note">仅计入能明确对应到已结束专注规则会话的拦截；无法归属的历史记录仍保留在总体统计中。</string>
+    <string name="analytics_all_time">累计</string>
+    <string name="analytics_single_day">单日 · %1$s</string>
+    <string name="rule_review_intercept_title">启用前后拦截间隔变化</string>
+    <string name="analytics_monthly_regularity">月均睡眠规律度</string>
 </resources>

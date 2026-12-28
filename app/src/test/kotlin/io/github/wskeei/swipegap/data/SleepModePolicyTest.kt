@@ -227,4 +227,41 @@ class SleepModePolicyTest {
         val next = SleepModePolicy.startSession(cleared, now.plusDays(1))
         assertEquals(2L, SleepModePolicy.commitFirstMount(cleared, next).sessionCount)
     }
+
+    @Test
+    fun completionEncouragementShownOnlyWithinWindowAfterSessionEnds() {
+        val start = ZonedDateTime.of(2026, 4, 15, 22, 30, 0, 0, zone)
+        val idle = SleepModeConfig()
+        val started = SleepModePolicy.startSession(idle, start)
+        val committed = SleepModePolicy.commitFirstMount(idle, started)
+        val endMs = committed.activeEndEpochMs
+
+        // Never shown while active
+        assertFalse(SleepModePolicy.shouldShowCompletionEncouragement(committed, endMs - 1_000L))
+
+        val cleared = SleepModePolicy.clearSession(committed)
+        assertEquals(endMs, cleared.lastCompletedAtEpochMs)
+
+        // Shown immediately after completion through the 12-hour window
+        assertTrue(SleepModePolicy.shouldShowCompletionEncouragement(cleared, endMs))
+        assertTrue(
+            SleepModePolicy.shouldShowCompletionEncouragement(
+                cleared,
+                endMs + SleepModePolicy.COMPLETION_BANNER_WINDOW_MS,
+            ),
+        )
+
+        // Hidden after window expires or on clock rollback
+        assertFalse(
+            SleepModePolicy.shouldShowCompletionEncouragement(
+                cleared,
+                endMs + SleepModePolicy.COMPLETION_BANNER_WINDOW_MS + 1L,
+            ),
+        )
+        assertFalse(SleepModePolicy.shouldShowCompletionEncouragement(cleared, endMs - 1L))
+
+        // Legacy upgraded state with sessionCount > 0 but no completion timestamp does not linger
+        val legacy = SleepModeConfig(sessionCount = 5L, lastCompletedAtEpochMs = 0L)
+        assertFalse(SleepModePolicy.shouldShowCompletionEncouragement(legacy, endMs))
+    }
 }

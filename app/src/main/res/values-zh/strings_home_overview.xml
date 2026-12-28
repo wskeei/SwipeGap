@@ -61,6 +61,7 @@
     <string name="home_overview_briefing_counts">"今日申请 %1$d 次 · 取消 %2$d 次 · 展示拦截 %3$d 次"</string>
     <string name="home_overview_briefing_a11y_summary">"今日简报：今日申请 %1$d 次，取消 %2$d 次，展示拦截 %3$d 次。"</string>
     <string name="home_overview_briefing_open_today_analytics">"进入今日分析"</string>
+    <string name="film_open_day_analytics">"查看当日分析"</string>
     <string name="home_overview_briefing_empty_title">"今日暂无本机记录"</string>
     <string name="home_overview_briefing_empty_hint">"仅统计本机记录的使用申请与拦截"</string>
     <string name="home_overview_briefing_loading">"正在读取今日简报…"</string>

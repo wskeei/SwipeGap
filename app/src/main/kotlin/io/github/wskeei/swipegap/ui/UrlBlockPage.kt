@@ -61,6 +61,11 @@ fun UrlBlockPage() {
     val allTimeRules by vm.allTimeRulesFlow.collectAsState()
     val globalLock by vm.globalLockFlow.collectAsState()
     val browsers by vm.browsersFlow.collectAsState()
+    val nowEpochMs = rememberPeriodicEpochMillis(30_000L)
+    val isGloballyLocked = globalLock?.let { it.isLocked && it.lockEndTime > nowEpochMs } == true
+    val access = UrlEditPolicy(
+        isGloballyLocked, allGroups, allUrlRules, allTimeRules, nowEpochMs,
+    )
 
     var showGlobalLockSheet by remember { mutableStateOf(false) }
     var showGroupLockSheet by remember { mutableStateOf(false) }
@@ -96,7 +101,7 @@ fun UrlBlockPage() {
                             Icon(
                                 PerfIcon.Lock,
                                 contentDescription = pageResources.getString(R.string.i18n_pages_global_lock),
-                                tint = if (globalLock?.isCurrentlyLocked == true) {
+                                tint = if (isGloballyLocked) {
                                     MaterialTheme.colorScheme.error
                                 } else {
                                     MaterialTheme.colorScheme.onSurface
@@ -135,7 +140,7 @@ fun UrlBlockPage() {
             }
 
             // 全局锁定状态提示
-            if (globalLock?.isCurrentlyLocked == true) {
+            if (isGloballyLocked) {
                 item(key = "global_lock_status") {
                     Card(
                         modifier = Modifier
@@ -157,7 +162,7 @@ fun UrlBlockPage() {
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold
                                 )
-                                val remainingMinutes = ((globalLock!!.lockEndTime - System.currentTimeMillis()) / 60000).coerceAtLeast(0)
+                                val remainingMinutes = ((globalLock!!.lockEndTime - nowEpochMs) / 60_000L).coerceAtLeast(0L)
                                 Text(
                                     text = pageResources.getString(R.string.i18n_pages_remaining, if (remainingMinutes >= 60) pageResources.getString(R.string.i18n_pages_h_min, (remainingMinutes / 60).toString(), (remainingMinutes % 60).toString()) else pageResources.getString(R.string.i18n_pages_min, remainingMinutes.toString())),
                                     style = MaterialTheme.typography.bodySmall,
@@ -218,7 +223,7 @@ fun UrlBlockPage() {
                         group = group,
                         rules = groupTimeRules,
                         urlRules = groupUrlRules,
-                        globalLock = globalLock,
+                        access = access,
                         onToggleEnabled = { vm.toggleGroupEnabled(group) },
                         onEdit = {
                             vm.loadGroupForEdit(group)
@@ -251,7 +256,6 @@ fun UrlBlockPage() {
                         },
                         onEditUrlRule = { rule ->
                             vm.loadUrlForEdit(rule)
-                            vm.showUrlEditor = true
                         },
                         onDeleteUrlRule = { rule ->
                             vm.deleteUrlRule(rule)
@@ -312,11 +316,10 @@ fun UrlBlockPage() {
                     UrlItemCard(
                         rule = rule,
                         timeRules = ruleTimeRules,
-                        globalLock = globalLock,
+                        access = access,
                         onToggleEnabled = { vm.toggleUrlRuleEnabled(rule) },
                         onEdit = {
                             vm.loadUrlForEdit(rule)
-                            vm.showUrlEditor = true
                         },
                         onDelete = { vm.deleteUrlRule(rule) },
                         onAddTimeRule = {
@@ -352,55 +355,41 @@ fun UrlBlockPage() {
     // ================== Editors ==================
 
     if (vm.showGroupEditor) {
-        val isLocked = vm.editingGroup?.isCurrentlyLocked == true || globalLock?.isCurrentlyLocked == true
+        val isLocked = !access.canSaveGroup(vm.editingGroup)
         UrlGroupEditorSheet(
             vm = vm,
             isLocked = isLocked,
             onDismiss = { vm.showGroupEditor = false },
-            onSave = { 
-                vm.saveGroup()
-                vm.showGroupEditor = false 
-            }
+            onSave = { vm.saveGroup() }
         )
     }
 
     if (vm.showUrlEditor) {
         val editingRule = vm.editingUrlRule
-        val isLocked = globalLock?.isCurrentlyLocked == true || editingRule?.isCurrentlyLocked == true || (editingRule?.groupId ?: 0L > 0 && allGroups.find { it.id == editingRule?.groupId }?.isCurrentlyLocked == true)
+        val isLocked = !access.canSaveRule(editingRule, editingRule?.groupId ?: vm.urlGroupId)
         UrlRuleEditorSheet(
             vm = vm,
             allGroups = allGroups,
             isLocked = isLocked,
             onDismiss = { vm.showUrlEditor = false },
-            onSave = { 
-                vm.saveUrlRule()
-                vm.showUrlEditor = false
-            }
+            onSave = { vm.saveUrlRule() }
         )
     }
     
     if (vm.showTimeRuleEditor) {
         val editingTimeRule = vm.editingTimeRule
-        val targetIsLocked = if (vm.timeRuleTargetType == UrlTimeRule.TARGET_TYPE_RULE) {
-            allUrlRules.find { it.id == vm.timeRuleTargetId }?.isCurrentlyLocked == true
-        } else {
-            allGroups.find { it.id == vm.timeRuleTargetId }?.isCurrentlyLocked == true
-        }
-        val isLocked = globalLock?.isCurrentlyLocked == true || editingTimeRule?.isCurrentlyLocked == true || targetIsLocked
-        
+        val isLocked = !access.canSaveTime(editingTimeRule, vm.timeRuleTargetType, vm.timeRuleTargetId)
         TimeRuleEditorSheet(
             vm = vm,
             isLocked = isLocked,
             onDismiss = { vm.showTimeRuleEditor = false },
-            onSave = {
-                vm.saveTimeRule()
-                vm.showTimeRuleEditor = false
-            }
+            onSave = { vm.saveTimeRule() }
         )
     }
 
     if (vm.showBrowserList) {
         BrowserListSheet(
+            locked = isGloballyLocked,
             browsers = browsers,
             onDismiss = { vm.showBrowserList = false },
             onAdd = {
@@ -420,10 +409,7 @@ fun UrlBlockPage() {
         BrowserEditSheet(
             vm = vm,
             onDismiss = { vm.showBrowserEditor = false },
-            onSave = {
-                vm.saveBrowser()
-                vm.showBrowserEditor = false
-            }
+            onSave = { vm.saveBrowser() }
         )
     }
 
@@ -432,9 +418,9 @@ fun UrlBlockPage() {
     // 全局锁定 Sheet
     if (showGlobalLockSheet) {
         BlockerLockSheet(
-            title = if (globalLock?.isCurrentlyLocked == true) pageResources.getString(R.string.i18n_pages_extend_global_lock) else pageResources.getString(R.string.i18n_pages_global_lock),
+            title = if (isGloballyLocked) pageResources.getString(R.string.i18n_pages_extend_global_lock) else pageResources.getString(R.string.i18n_pages_global_lock),
             description = pageResources.getString(R.string.i18n_pages_while_locked_you_can_add_rules),
-            currentLockEndTime = globalLock?.lockEndTime,
+            currentLockEndTime = if (isGloballyLocked) globalLock?.lockEndTime else null,
             state = vm.lockState,
             onDismiss = { showGlobalLockSheet = false },
             onLock = {

@@ -320,3 +320,10 @@ data class UsageGuardRecord(
         suspend fun updateEndReason(id: Long, endReason: Int): Int
     }
 }
+
+/** The overlap query uses a strict end bound. Include exits exactly at local midnight. */
+internal fun usageHistoryStart(startAt: Long): Long = if (startAt == Long.MIN_VALUE) startAt else startAt - 1L
+
+internal fun UsageGuardRecord.earlyExitIn(startAt: Long, endAt: Long): Boolean =
+    endReason == UsageGuardRecord.END_REASON_USER_TERMINATED &&
+        endedAt in grantedAt until expiresAt && endedAt in startAt until endAt

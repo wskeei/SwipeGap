@@ -151,7 +151,7 @@ internal fun SleepModeControlCard(
                 }
             }
 
-            if (config.activeStartEpochMs == 0L && config.sessionCount > 0 &&
+            if (SleepModePolicy.shouldShowCompletionEncouragement(config, nowEpochMs) &&
                 storeFlow.collectAsState().value.enablePositiveReinforcement
             ) {
                 Text(
@@ -379,7 +379,7 @@ internal fun SleepModeConfigBottomSheet(
                     accentContainer = palette.bedtimeContainer,
                     title = homeResources.getString(R.string.sleep_mode_config_reminder_time),
                     timeText = sleepTimeLabel(reminderTime),
-                    enabled = !isLocked,
+                    enabled = !isLocked && reminderEnabled,
                     onPickTime = { pickTime(reminderTime) { reminderTime = it } },
                     onStepMinus = {
                         LiquidGlassHaptics.segmentTick(view)

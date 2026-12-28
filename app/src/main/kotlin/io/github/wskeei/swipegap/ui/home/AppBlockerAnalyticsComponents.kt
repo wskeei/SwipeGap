@@ -226,6 +226,7 @@ internal fun AppBlockerUsageAnalyticsCard(
                             previousTotalMs = previousTotalMs,
                             dailyAvgMs = currentAvgMs,
                             previousDailyAvgMs = prevAvgMs,
+                            isInProgress = snapshot.isInProgress,
                             direction = direction,
                             deltaPercent = deltaPct,
                             palette = palette,
@@ -240,7 +241,9 @@ internal fun AppBlockerUsageAnalyticsCard(
                                 columns = columns,
                                 dailyAverageMs = currentAvgMs,
                                 totalMs = currentTotalMs,
-                                deltaSummaryText = AppBlockerAnalyticsPresentation.formatDeltaSummary(
+                                deltaSummaryText = if (snapshot.isInProgress) {
+                                    resources.getString(R.string.analytics_weekly_report_current_badge)
+                                } else AppBlockerAnalyticsPresentation.formatDeltaSummary(
                                     resources,
                                     direction,
                                     deltaPct,
@@ -291,6 +294,7 @@ internal fun AppBlockerUsageAnalyticsCard(
 @Composable
 internal fun AppBlockerMetricHeader(
     isToday: Boolean,
+    isInProgress: Boolean,
     totalMs: Long,
     previousTotalMs: Long,
     dailyAvgMs: Long,
@@ -339,7 +343,12 @@ internal fun AppBlockerMetricHeader(
                 ),
                 color = MaterialTheme.colorScheme.onSurface,
             )
-            UsageTrendBadge(
+            if (isInProgress) {
+                Text(
+                    text = resources.getString(R.string.analytics_weekly_report_current_badge),
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            } else UsageTrendBadge(
                 direction = direction,
                 deltaPercent = deltaPercent,
                 palette = palette,
@@ -888,12 +897,6 @@ internal fun AppBlockerTargetUsageRow(
                         fontFeatureSettings = "tnum",
                     ),
                     color = MaterialTheme.colorScheme.onSurface,
-                )
-                UsageTrendBadge(
-                    direction = item.trendDirection,
-                    deltaPercent = item.deltaPercent,
-                    palette = palette,
-                    compact = true,
                 )
             }
         }

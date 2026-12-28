@@ -45,6 +45,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
 import io.github.wskeei.swipegap.ui.ActionLogRoute
 import io.github.wskeei.swipegap.ui.AppBlockerRoute
+import io.github.wskeei.swipegap.ui.timelineReview
 import io.github.wskeei.swipegap.ui.ReviewMetric
 import io.github.wskeei.swipegap.ui.UsageGuardReviewRoute
 import io.github.wskeei.swipegap.ui.component.LiquidGlassLargeTitle
@@ -197,12 +198,14 @@ fun useAnalyticsPage(): ScaffoldExt {
                     onClick = { mainVm.navigatePage(SleepEstimateRoute) },
                 )
 
-                // Reinvented Question-Driven Insights (Weekly Report, Attention Timeline, Reopen Habits, Rule Review)
-                when (val insights = insightsState) {
+                // Reinvented Question-Driven Insights (Report, Attention Timeline, Reopen Habits, Rule Review)
+                when (val insights = insightsState.takeUnless {
+                    it is AnalyticsInsightsState.Ready && it.bundle.range != selectedRange
+                } ?: AnalyticsInsightsState.Loading) {
                     AnalyticsInsightsState.Loading -> Unit
                     AnalyticsInsightsState.Error -> {
                         AnalyticsSectionCard(
-                            title = homeResources.getString(R.string.analytics_weekly_report_title),
+                            title = homeResources.getString(reportTitle(selectedRange)),
                             subtitle = homeResources.getString(R.string.analytics_insights_load_error),
                         ) {
                             TextButton(onClick = { vm.retryDashboard(selectedRange) }) {
@@ -215,11 +218,11 @@ fun useAnalyticsPage(): ScaffoldExt {
                         val bundle = insights.bundle
                         val todayDate = bundle.dayStrip.lastOrNull()?.date ?: LocalDate.now()
 
-                        // 0. Personal Weekly Report Banner (Apple Health / Oura style, no composite score)
+                        // 0. Personal Report Banner (Apple Health / Oura style, no composite score)
                         WeeklyReportHeroCard(
-                            report = bundle.weeklyReportPreview,
+                            report = bundle.reportPreview,
                             palette = palette,
-                            onOpenReport = { mainVm.navigatePage(WeeklyReportRoute(initialWeekOffset = 0)) },
+                            onOpenReport = { mainVm.navigatePage(WeeklyReportRoute(range = selectedRange)) },
                         )
 
                         // 1. When is my attention most easily interrupted? (Daily Behavior Timeline)
@@ -229,13 +232,8 @@ fun useAnalyticsPage(): ScaffoldExt {
                             today = todayDate,
                             palette = palette,
                             onSelectDate = { date -> vm.selectTimelineDate(date) },
-                            onOpenFullReview = {
-                                mainVm.navigatePage(
-                                    UsageGuardReviewRoute(
-                                        selectedRange,
-                                        ReviewMetric.USAGE_GAP,
-                                    ),
-                                )
+                            onOpenFullReview = { date, entry ->
+                                mainVm.navigatePage(timelineReview(date, todayDate, entry.kind, entry.blockerUsage))
                             },
                         )
 
@@ -244,10 +242,7 @@ fun useAnalyticsPage(): ScaffoldExt {
                             snapshot = bundle.reopenHabit,
                             palette = palette,
                             onOpenAppReview = { targetKey ->
-                                val matchingRule = bundle.ruleCatalog.rules.firstOrNull {
-                                    it.targetId == targetKey || it.ruleKey == targetKey ||
-                                        it.ruleKey == "usage_guard_app:$targetKey"
-                                }
+                                val matchingRule = bundle.ruleCatalog.usageRule(targetKey)
                                 if (matchingRule != null) {
                                     mainVm.navigatePage(RuleReviewRoute(matchingRule.ruleKey, selectedRange))
                                 } else {

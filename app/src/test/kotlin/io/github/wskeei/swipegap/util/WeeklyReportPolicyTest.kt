@@ -73,7 +73,7 @@ class WeeklyReportPolicyTest {
 
         val report = WeeklyReportPolicy.buildReport(
             today = today,
-            weekOffset = 0,
+            periodOffset = 0,
             zoneId = zone,
             nowEpochMs = at(today, 18, 0),
             usageRecords = listOf(thisWeekReq),
@@ -84,7 +84,7 @@ class WeeklyReportPolicyTest {
         )
 
         assertFalse(report.isEmpty)
-        assertTrue(report.isIncompleteCurrentWeek)
+        assertTrue(report.isInProgress)
         assertEquals(today.minusDays(6), report.startDate)
         assertEquals(today, report.endDate)
         assertEquals(120L * 60_000L, report.totalFocusMs)
@@ -93,6 +93,8 @@ class WeeklyReportPolicyTest {
         assertEquals(1, report.rapidReopenCount)
         assertEquals(480L, report.averageSleepMinutes)
         assertEquals(7, report.dailyBars.size)
+        val gaps = report.metricCards.single { it.kind == WeeklyReportPolicy.MetricKind.REQUEST_INTERVAL }
+        assertEquals(listOf(null, null, null, null, null, 120_000L, null), gaps.dailySparkline)
         assertNotNull(report.peakHourWindow)
 
         // Verify raw events expose every category and never leak private reasonText
@@ -105,14 +107,14 @@ class WeeklyReportPolicyTest {
         // Verify previous week stepping marks week as complete
         val previousWeekReport = WeeklyReportPolicy.buildReport(
             today = today,
-            weekOffset = 1,
+            periodOffset = 1,
             zoneId = zone,
             nowEpochMs = at(today, 18, 0),
             usageRecords = listOf(thisWeekReq),
             attemptEvents = listOf(cancelEvent),
             focusSessionLogs = listOf(thisWeekFocus, lastWeekFocus),
         )
-        assertFalse(previousWeekReport.isIncompleteCurrentWeek)
+        assertFalse(previousWeekReport.isInProgress)
         assertEquals(60L * 60_000L, previousWeekReport.totalFocusMs)
     }
 
@@ -140,4 +142,64 @@ class WeeklyReportPolicyTest {
         assertTrue(report.rawEvents.none { it.occurredAt == start })
     }
 
+    @Test
+    fun selectedRangeUsesAdjacentCalendarPeriodsForEventsSleepAndHistory() {
+        for (range in DigitalSelfDisciplineReviewPolicy.Range.entries) {
+            val days = range.days
+            val events = (-1L..2 * days).map { index ->
+                SelfControlAttemptEvent(
+                    id = index + 2, eventKey = "cancel", eventKind = SelfControlAttempt.KIND_USAGE_GUARD_CANCELLED,
+                    subjectId = "feed", subjectLabel = "Feed",
+                    occurredAt = at(today.minusDays(index), 0), intervalMs = null,
+                )
+            }
+            val sleep = (0L until 2 * days).map { index ->
+                val date = today.minusDays(index)
+                SleepEstimateDay(
+                    wakeDate = date, bedtime = Instant.ofEpochMilli(at(date, 0)),
+                    wakeTime = Instant.ofEpochMilli(at(date, if (index < days) 8 else 6)),
+                    source = SleepEstimateSource.AUTOMATIC, zoneId = zone,
+                )
+            }
+            fun report(offset: Int) = WeeklyReportPolicy.buildReport(
+                today, offset, zone, at(today, 18), emptyList(), events, emptyList(),
+                range = range, sleepDays = sleep,
+            )
+            val current = report(0)
+            assertEquals(range, current.range)
+            assertEquals(today.minusDays(days - 1), current.startDate)
+            assertEquals(today.minusDays(2 * days - 1), current.previousStartDate)
+            assertEquals(days.toInt(), current.totalVoluntaryWins)
+            assertEquals(days.toInt(), current.previousVoluntaryWins)
+            assertEquals(days.toInt(), current.rawEvents.size)
+            assertEquals(List(days.toInt()) { 1 }, current.dailyBars.map { it.voluntaryWinCount })
+            assertEquals(480L, current.averageSleepMinutes)
+            assertEquals(360L, current.previousAverageSleepMinutes)
+            assertTrue(current.isInProgress)
+            val wins = WeeklyReportPolicy.MetricKind.VOLUNTARY_WINS
+            assertEquals(null, current.metricCards.single { it.kind == wins }.delta)
+            val previous = report(1)
+            assertEquals(current.previousStartDate, previous.startDate)
+            assertEquals(current.previousEndDate, previous.endDate)
+            assertFalse(previous.isInProgress)
+            assertEquals(days - 1, previous.metricCards.single { it.kind == wins }.delta)
+            assertTrue(report(3).isEmpty)
+        }
+    }
+
+    @Test
+    fun sleepAverageRoundsHalfMinutesUp() {
+        val nights = (0L..1L).map { offset ->
+            val day = today.minusDays(offset)
+            SleepEstimateDay(
+                wakeDate = day, bedtime = Instant.ofEpochMilli(at(day, 0)),
+                wakeTime = Instant.ofEpochMilli(at(day, 8, offset.toInt())),
+                source = SleepEstimateSource.AUTOMATIC, zoneId = zone,
+            )
+        }
+        val report = WeeklyReportPolicy.buildReport(
+            today, 0, zone, at(today, 18), emptyList(), emptyList(), emptyList(), sleepDays = nights,
+        )
+        assertEquals(481L, report.averageSleepMinutes)
+    }
 }

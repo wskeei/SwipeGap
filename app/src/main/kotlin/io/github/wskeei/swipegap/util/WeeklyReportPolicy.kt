@@ -15,14 +15,9 @@ import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToLong
 
-/**
- * Pure weekly personal report policy designed for an Apple Health / Oura reading experience.
- *
- * Intentionally omits any composite self-discipline score — a person's week is represented
- * through transparent, observable trends, week-over-week comparisons, context highlights,
- * and direct access to raw recorded events.
- */
+/** Rolling calendar periods compared with the immediately preceding equal number of days. */
 object WeeklyReportPolicy {
 
     enum class MetricKind {
@@ -50,7 +45,7 @@ object WeeklyReportPolicy {
         val delta: Long?,
         val secondaryCount: Int = 0,
         val higherIsCalmer: Boolean = true,
-        val dailySparkline: List<Long>,
+        val dailySparkline: List<Long?>,
     )
 
     data class DailyRhythmBar(
@@ -61,6 +56,7 @@ object WeeklyReportPolicy {
         val voluntaryWinCount: Int,
         val rapidReopenCount: Int,
         val sleepMinutes: Int?,
+        val medianGapMs: Long?,
     ) {
         val totalEvents: Int get() = requestCount + interceptCount + voluntaryWinCount
     }
@@ -77,12 +73,13 @@ object WeeklyReportPolicy {
     )
 
     data class WeeklyReportSnapshot(
-        val weekOffset: Int,
+        val range: DigitalSelfDisciplineReviewPolicy.Range,
+        val periodOffset: Int,
         val startDate: LocalDate,
         val endDate: LocalDate,
         val previousStartDate: LocalDate,
         val previousEndDate: LocalDate,
-        val isIncompleteCurrentWeek: Boolean,
+        val isInProgress: Boolean,
         val totalFocusMs: Long,
         val previousFocusMs: Long,
         val focusSessionCount: Int,
@@ -115,14 +112,24 @@ object WeeklyReportPolicy {
                 totalVoluntaryWins == 0 && trackedSleepNights == 0 && rawEvents.isEmpty()
     }
 
+    fun periodBounds(
+        range: DigitalSelfDisciplineReviewPolicy.Range,
+        today: LocalDate,
+        periodOffset: Int,
+        zoneId: ZoneId,
+    ) = DigitalSelfDisciplineReviewPolicy.rangeBounds(
+        range, today.minusDays(periodOffset.coerceAtLeast(0) * range.days), zoneId,
+    )
+
     fun buildReport(
         today: LocalDate,
-        weekOffset: Int = 0,
+        periodOffset: Int = 0,
         zoneId: ZoneId = ZoneId.systemDefault(),
         nowEpochMs: Long = System.currentTimeMillis(),
         usageRecords: List<UsageGuardRecord>,
         attemptEvents: List<SelfControlAttemptEvent>,
         focusSessionLogs: List<FocusSessionLog>,
+        range: DigitalSelfDisciplineReviewPolicy.Range = DigitalSelfDisciplineReviewPolicy.Range.SevenDays,
         activeFocusSession: FocusSession? = null,
         positiveEvents: List<PositiveReinforcementEvent> = emptyList(),
         lifecycleEvents: List<RuleLifecycleEvent> = emptyList(),
@@ -131,16 +138,16 @@ object WeeklyReportPolicy {
         appNameResolver: (String) -> String? = { null },
         defaultFocusLabel: String = "专注",
     ): WeeklyReportSnapshot {
-        val normalizedOffset = weekOffset.coerceAtLeast(0)
-        val endDate = today.minusDays(normalizedOffset * 7L)
-        val startDate = endDate.minusDays(6L)
-        val prevEndDate = startDate.minusDays(1L)
-        val prevStartDate = prevEndDate.minusDays(6L)
-
-        val startAt = startDate.atStartOfDay(zoneId).toInstant().toEpochMilli()
-        val endAt = endDate.plusDays(1L).atStartOfDay(zoneId).toInstant().toEpochMilli()
-        val prevStartAt = prevStartDate.atStartOfDay(zoneId).toInstant().toEpochMilli()
-        val prevEndAt = startAt
+        val normalizedOffset = periodOffset.coerceAtLeast(0)
+        val bounds = periodBounds(range, today, normalizedOffset, zoneId)
+        val startDate = bounds.startDate
+        val endDate = bounds.endDateExclusive.minusDays(1)
+        val prevStartDate = bounds.previousStartDate
+        val prevEndDate = bounds.previousEndDateExclusive.minusDays(1)
+        val startAt = bounds.startAt
+        val endAt = bounds.endAt
+        val prevStartAt = bounds.previousStartAt
+        val prevEndAt = bounds.previousEndAt
 
         val curUsage = usageRecords.filter { it.requestedAt in startAt until endAt }
         val prevUsage = usageRecords.filter { it.requestedAt in prevStartAt until prevEndAt }
@@ -190,7 +197,7 @@ object WeeklyReportPolicy {
             dayEnd = prevEndAt,
             effectiveNow = prevEndAt,
             focusSessionLogs = focusSessionLogs,
-            activeFocusSession = null,
+            activeFocusSession = activeFocusSession,
             positiveEvents = positiveEvents,
             defaultFocusLabel = defaultFocusLabel,
         )
@@ -203,7 +210,7 @@ object WeeklyReportPolicy {
         val curReviewRows = curUsage.map { it.toReviewRow() }
         val prevReviewRows = prevUsage.map { it.toReviewRow() }
         val habit = ReopenHabitPolicy.analyze(
-            rangeDays = 7L,
+            rangeDays = range.days,
             currentUsageRows = curReviewRows,
             currentAttemptEvents = curAttempts,
             previousUsageRows = prevReviewRows,
@@ -222,21 +229,21 @@ object WeeklyReportPolicy {
 
         // Sleep averages
         val sleepByDate = sleepDays.associateBy { it.wakeDate }
-        val curSleepMinutes = (0L..6L).mapNotNull { offset ->
+        val curSleepMinutes = (0L until range.days).mapNotNull { offset ->
             sleepByDate[startDate.plusDays(offset)]
                 ?.takeIf { it.source != SleepEstimateSource.MISSING }
                 ?.durationMinutes?.takeIf { it > 0L }
         }
-        val prevSleepMinutes = (0L..6L).mapNotNull { offset ->
+        val prevSleepMinutes = (0L until range.days).mapNotNull { offset ->
             sleepByDate[prevStartDate.plusDays(offset)]
                 ?.takeIf { it.source != SleepEstimateSource.MISSING }
                 ?.durationMinutes?.takeIf { it > 0L }
         }
-        val avgSleepMin = curSleepMinutes.takeIf { it.isNotEmpty() }?.let { it.sum() / it.size }
-        val prevAvgSleepMin = prevSleepMinutes.takeIf { it.isNotEmpty() }?.let { it.sum() / it.size }
+        val avgSleepMin = curSleepMinutes.takeIf { it.isNotEmpty() }?.let { it.average().roundToLong() }
+        val prevAvgSleepMin = prevSleepMinutes.takeIf { it.isNotEmpty() }?.let { it.average().roundToLong() }
 
         // Daily bars
-        val dailyBars = (0L..6L).map { offset ->
+        val dailyBars = (0L until range.days).map { offset ->
             val day = startDate.plusDays(offset)
             val dStart = day.atStartOfDay(zoneId).toInstant().toEpochMilli()
             val dEnd = day.plusDays(1L).atStartOfDay(zoneId).toInstant().toEpochMilli()
@@ -276,11 +283,14 @@ object WeeklyReportPolicy {
                 voluntaryWinCount = dayCan + dayEarly,
                 rapidReopenCount = dayRapid,
                 sleepMinutes = daySleep,
+                medianGapMs = medianOfSorted(
+                    dayUsage.mapNotNull { it.requestGapMs?.takeIf { gap -> gap >= 0L } }.sorted(),
+                ),
             )
         }
 
-        // Peak 2h interruption window across the entire week
-        val weekInterruptionPoints = buildList {
+        // Peak 2h interruption window across the selected period
+        val interruptionPoints = buildList {
             curUsage.forEach { rec ->
                 add(rec.requestedAt to rec.appName.ifBlank { appNameResolver(rec.appId) ?: rec.appId })
             }
@@ -288,7 +298,7 @@ object WeeklyReportPolicy {
                 add(ev.occurredAt to ev.subjectLabel.ifBlank { appNameResolver(ev.subjectId) ?: ev.subjectId })
             }
         }
-        val peakWindow = computeWeeklyPeakWindow(weekInterruptionPoints, zoneId)
+        val peakWindow = computePeakWindow(interruptionPoints, zoneId)
 
         // Metric comparison cards
         val metricCards = buildList {
@@ -333,7 +343,7 @@ object WeeklyReportPolicy {
                     delta = if (medianGapMs != null && prevMedianGapMs != null) medianGapMs - prevMedianGapMs else null,
                     secondaryCount = curGaps.size,
                     higherIsCalmer = true,
-                    dailySparkline = dailyBars.map { it.requestCount.toLong() },
+                    dailySparkline = dailyBars.map { it.medianGapMs },
                 ),
             )
             add(
@@ -356,7 +366,7 @@ object WeeklyReportPolicy {
                         delta = if (avgSleepMin != null && prevAvgSleepMin != null) avgSleepMin - prevAvgSleepMin else null,
                         secondaryCount = curSleepMinutes.size,
                         higherIsCalmer = true,
-                        dailySparkline = dailyBars.map { (it.sleepMinutes ?: 0).toLong() },
+                        dailySparkline = dailyBars.map { it.sleepMinutes?.toLong() },
                     ),
                 )
             }
@@ -375,12 +385,13 @@ object WeeklyReportPolicy {
         )
 
         return WeeklyReportSnapshot(
-            weekOffset = normalizedOffset,
+            range = range,
+            periodOffset = normalizedOffset,
             startDate = startDate,
             endDate = endDate,
             previousStartDate = prevStartDate,
             previousEndDate = prevEndDate,
-            isIncompleteCurrentWeek = normalizedOffset == 0,
+            isInProgress = normalizedOffset == 0,
             totalFocusMs = totalFocusMs,
             previousFocusMs = previousFocusMs,
             focusSessionCount = curFocusSpans.size,
@@ -404,13 +415,18 @@ object WeeklyReportPolicy {
             peakHourWindow = peakWindow,
             topLoopApp = habit.appLoops.firstOrNull(),
             topDisabledRule = ruleCatalog?.frequentlyDisabledRules?.firstOrNull(),
-            metricCards = metricCards,
+            metricCards = if (normalizedOffset == 0) metricCards.map { card ->
+                when (card.kind) {
+                    MetricKind.SLEEP_AVERAGE, MetricKind.REQUEST_INTERVAL -> card
+                    else -> card.copy(delta = null)
+                }
+            } else metricCards,
             dailyBars = dailyBars,
             rawEvents = rawEvents,
         )
     }
 
-    private fun computeWeeklyPeakWindow(
+    private fun computePeakWindow(
         points: List<Pair<Long, String>>,
         zoneId: ZoneId,
     ): AttentionTimelinePolicy.PeakInterruptionWindow? {
@@ -566,6 +582,6 @@ object WeeklyReportPolicy {
     private fun medianOfSorted(sorted: List<Long>): Long? {
         if (sorted.isEmpty()) return null
         val mid = sorted.size / 2
-        return if (sorted.size % 2 == 1) sorted[mid] else (sorted[mid - 1] + sorted[mid]) / 2L
+        return if (sorted.size % 2 == 1) sorted[mid] else sorted[mid - 1] + (sorted[mid] - sorted[mid - 1]) / 2L
     }
 }

@@ -59,7 +59,7 @@ object DigitalLifeVisualizationRepository {
         endDate: LocalDate,
     ): Flow<RawStreams> {
         val partA = combine(
-            DbSet.usageGuardRecordDao.queryOverlappingRange(startAt, endAt),
+            DbSet.usageGuardRecordDao.queryOverlappingRange(usageHistoryStart(startAt), endAt),
             DbSet.selfControlAttemptDao.queryByOccurredAtRange(startAt, endAt),
             DbSet.focusSessionLogDao.queryOverlappingRange(startAt, endAt),
             DbSet.focusSessionDao.getSession(),
@@ -293,8 +293,7 @@ object DigitalLifeVisualizationRepository {
                 }
 
             val usageEarlyExits = streams.usageRecords
-                .filter { rec -> rec.endReason == UsageGuardRecord.END_REASON_USER_TERMINATED &&
-                    rec.endedAt in rec.grantedAt until rec.expiresAt && rec.endedAt in startAt until endAt }
+                .filter { rec -> rec.earlyExitIn(startAt, endAt) }
                 .map { rec ->
                     AnnualReportPolicy.EarlyExitInput(
                         targetKey = rec.effectiveTargetKey,
@@ -758,9 +757,7 @@ object DigitalLifeVisualizationRepository {
 
         // End timestamps (not request dates) define early-exit days; include overlapping records.
         streams.usageRecords.forEach { rec ->
-            if (rec.endReason == UsageGuardRecord.END_REASON_USER_TERMINATED &&
-                rec.endedAt in rec.grantedAt until rec.expiresAt && rec.endedAt in yearStart until yearEnd
-            ) {
+            if (rec.earlyExitIn(yearStart, yearEnd)) {
                 val endDate = Instant.ofEpochMilli(rec.endedAt).atZone(zoneId).toLocalDate()
                 earlyByDate[endDate] = (earlyByDate[endDate] ?: 0) + 1
             }

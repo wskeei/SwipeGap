@@ -1,11 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Weekly Report Hero Banner on Analytics Page -->
-    <string name="analytics_weekly_report_kicker">WEEKLY PERSONAL REPORT</string>
-    <string name="analytics_weekly_report_title">Your Weekly Report</string>
+    <string name="analytics_weekly_report_kicker">PERSONAL REPORT</string>
+    <string name="report_today">Today’s Report</string>
+    <string name="report_last_seven_days">Last 7 Days Report</string>
+    <string name="report_last_thirty_days">Last 30 Days Report</string>
+    <string name="report_daily">Daily Report</string>
+    <string name="report_seven_days">7-Day Report</string>
+    <string name="report_thirty_days">30-Day Report</string>
+    <string name="report_activity_summary">Requests %1$d · Blocks %2$d · Nights tracked %3$d</string>
     <string name="analytics_weekly_report_read_cta">Read Report</string>
     <string name="analytics_weekly_report_current_badge">In progress</string>
-    <string name="analytics_weekly_report_empty_summary">Not enough activity recorded this week yet. As you use SwipeGap, your trends and rhythm summary will appear here.</string>
+    <string name="analytics_weekly_report_empty_summary">No records for the selected dates.</string>
     <string name="analytics_weekly_report_no_score_note">No composite self-discipline score — only transparent trends, context, and raw local records to help you understand yourself.</string>
 
     <!-- Q1: Attention Timeline -->
@@ -134,22 +140,25 @@
     <string name="rule_review_event_auto_reenabled">Auto re-enabled</string>
 
     <!-- Weekly Report Page -->
-    <string name="weekly_report_page_title">Weekly Report</string>
     <string name="weekly_report_prev_week">Previous</string>
     <string name="weekly_report_next_week">Next</string>
     <string name="weekly_report_compared_with">Compared with %1$s</string>
-    <string name="weekly_report_incomplete_note">This week is still in progress; totals will continue updating today.</string>
-    <string name="weekly_report_narrative_title">This Week in Context</string>
-    <string name="weekly_report_narrative_focus_up">You focused for %1$s this week, %2$s more than last week.</string>
-    <string name="weekly_report_narrative_focus_down">You focused for %1$s this week, %2$s less than last week.</string>
-    <string name="weekly_report_narrative_focus_steady">You logged %1$s of focus across %2$d sessions this week.</string>
+    <string name="weekly_report_incomplete_note">Today is still in progress. Totals so far are compared with the full previous period.</string>
+    <string name="weekly_report_narrative_title">Period Summary</string>
+    <string name="weekly_report_narrative_focus_up">You focused for %1$s, %2$s more than the previous period.</string>
+    <string name="weekly_report_narrative_focus_down">You focused for %1$s, %2$s less than the previous period.</string>
+    <string name="weekly_report_narrative_focus_steady">You logged %1$s of focus across %2$d sessions.</string>
     <string name="weekly_report_narrative_reopen">%1$d rapid re-requests within 3 minutes were recorded, with %2$d concentrated in the %3$s.</string>
-    <string name="weekly_report_narrative_reopen_simple">%1$d rapid re-requests within 3 minutes were recorded this week.</string>
+    <string name="weekly_report_narrative_reopen_simple">%1$d rapid re-requests within 3 minutes were recorded.</string>
     <string name="weekly_report_narrative_wins">You stepped away or ended early %1$d times, reclaiming %2$s.</string>
-    <string name="weekly_report_rhythm_title">7-Day Behavior Rhythm</string>
+    <string name="weekly_report_rhythm_title">Daily Activity</string>
     <string name="weekly_report_rhythm_subtitle">Tap any day to inspect focus, requests, and mindful exits</string>
+    <string name="weekly_report_rhythm_legend_focus">Focus time</string>
+    <string name="weekly_report_rhythm_legend_events">Requests + blocks</string>
+    <string name="weekly_report_rhythm_legend_wins">Mindful exits</string>
+    <string name="weekly_report_rhythm_scale_note">Focus time and event counts are scaled separately by their own peaks; tap a day for exact values.</string>
     <string name="weekly_report_day_detail">%1$s · Focus %2$dm · Requests %3$d · Blocks %4$d · Wins %5$d</string>
-    <string name="weekly_report_trends_title">Trends &amp; Week-over-Week</string>
+    <string name="weekly_report_trends_title">Comparison with Previous Period</string>
     <string name="weekly_report_metric_focus">Focus Time</string>
     <string name="weekly_report_metric_wins">Mindful Exits</string>
     <string name="weekly_report_metric_reopens">Reopens ≤3m</string>
@@ -164,20 +173,24 @@
     <string name="weekly_report_highlight_disabled_title">Frequently disabled rule</string>
     <string name="weekly_report_highlight_disabled_value">%1$s (disabled %2$d×)</string>
     <string name="weekly_report_raw_title">Explore Raw Data</string>
-    <string name="weekly_report_raw_subtitle">Every number above traces directly back to these local records</string>
+    <string name="weekly_report_raw_subtitle">Browse local events for the selected dates</string>
     <string name="weekly_report_raw_filter_all">All</string>
     <string name="weekly_report_raw_filter_focus">Focus</string>
     <string name="weekly_report_raw_filter_request">Requests</string>
     <string name="weekly_report_raw_filter_block">Blocks</string>
     <string name="weekly_report_raw_filter_win">Mindful</string>
     <string name="weekly_report_raw_filter_rule">Rule Toggles</string>
-    <string name="weekly_report_raw_empty">No records in this category for this week</string>
+    <string name="weekly_report_raw_empty">No records in this category for the selected dates</string>
     <string name="weekly_report_raw_show_more">Show more raw records (%1$d total)</string>
 
     <!-- Deeper Analytics Section Divider -->
     <string name="analytics_deeper_exploration_title">Period Breakdown &amp; History</string>
-    <string name="analytics_deeper_exploration_subtitle">Detailed period charts, rhythm comparisons, allowed-window usage, and sleep records</string>
+    <string name="analytics_deeper_exploration_subtitle">Detailed period charts, rhythm comparisons, and allowed-window usage</string>
     <string name="analytics_retry_insights">Retry loading insights</string>
     <string name="analytics_insights_load_error">Could not load behavioral insights. Tap to retry.</string>
     <string name="rule_review_focus_attribution_note">Only interceptions linked unambiguously to a completed scheduled focus session are included here. Unattributed history remains in overall statistics.</string>
+    <string name="analytics_all_time">All-time</string>
+    <string name="analytics_single_day">Single day · %1$s</string>
+    <string name="rule_review_intercept_title">Interception intervals before and after enabling</string>
+    <string name="analytics_monthly_regularity">Monthly average sleep regularity</string>
 </resources>

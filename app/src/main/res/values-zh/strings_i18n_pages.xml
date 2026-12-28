@@ -1066,4 +1066,6 @@
     <string name="intent_reminder_interval_hint">从授权开始按固定间隔提醒，最后 45 秒不提醒。</string>
     <string name="intent_reminder_card_hint">确认卡会保留到你选择继续或提前结束，或授权到期。</string>
     <string name="intent_reminder_example">示例 · 查一下明天的列车时刻</string>
+    <string name="focus_whitelist_locked">允许的应用（已锁定）</string>
+    <string name="focus_whitelist_read_only">允许的应用</string>
 </resources>

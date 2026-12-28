@@ -24,6 +24,11 @@ import kotlin.math.min
  */
 object AttentionTimelinePolicy {
 
+    const val STRIP_DAYS = 7
+
+    fun visibleDate(selected: LocalDate?, today: LocalDate): LocalDate =
+        selected?.takeIf { it in today.minusDays(STRIP_DAYS - 1L)..today } ?: today
+
     enum class TimelineKind {
         WAKE_UP,
         BEDTIME,
@@ -46,6 +51,7 @@ object AttentionTimelinePolicy {
         val savedDurationMs: Long = 0L,
         val endedEarly: Boolean = false,
         val isActiveNow: Boolean = false,
+        val blockerUsage: Boolean = false,
         val eventKind: Int? = null,
     )
 
@@ -245,6 +251,7 @@ object AttentionTimelinePolicy {
                         endAt = end,
                         title = label,
                         targetKey = log.packageName,
+                        blockerUsage = true,
                         durationMs = end - start,
                     ),
                 )

@@ -50,6 +50,7 @@ import androidx.navigation3.runtime.NavKey
 import io.github.wskeei.swipegap.MainActivity
 import io.github.wskeei.swipegap.R
 import io.github.wskeei.swipegap.data.DigitalLifeVisualizationRepository
+import io.github.wskeei.swipegap.store.storeFlow
 import io.github.wskeei.swipegap.ui.component.DigitalGardenRenderer
 import io.github.wskeei.swipegap.ui.component.LiquidGlassButton
 import io.github.wskeei.swipegap.ui.component.LiquidGlassLargeTitle
@@ -77,8 +78,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -135,6 +138,9 @@ fun AnnualReportPage(route: AnnualReportRoute = AnnualReportRoute()) {
     }
     val year by vm.yearFlow.collectAsState()
     val state by vm.stateFlow.collectAsState()
+    val digitalGardenEnabled by remember {
+        storeFlow.map { it.enableDigitalGarden }.distinctUntilChanged()
+    }.collectAsState(initial = storeFlow.value.enableDigitalGarden)
     val currentYear = remember { LocalDate.now().year }
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val scrollState = rememberScrollState()
@@ -148,6 +154,7 @@ fun AnnualReportPage(route: AnnualReportRoute = AnnualReportRoute()) {
     fun exportPoster(report: AnnualReportPolicy.AnnualReportSnapshot) {
         val host = activity ?: return
         if (exporting) return
+        val includeGarden = storeFlow.value.enableDigitalGarden
         exporting = true
         scope.launch {
             runCatching {
@@ -156,19 +163,28 @@ fun AnnualReportPage(route: AnnualReportRoute = AnnualReportRoute()) {
                         add(resources.getString(R.string.viz2_yearbook_ch1_title) to "${report.completedFocusCount} · ${formatCompactDuration(report.totalFocusMs)}")
                         add(resources.getString(R.string.viz2_yearbook_ch2_title) to "${report.totalEarlyExitCount} · ${formatCompactDuration(report.totalSavedMs)}")
                         report.longestFocusSession?.let { best ->
-                            add("Longest Focus" to formatCompactDuration(best.durationMs))
+                            add(
+                                resources.getString(R.string.viz2_yearbook_poster_longest_focus) to
+                                    formatCompactDuration(best.durationMs),
+                            )
                         }
                         report.stableLifePeriod?.let { stable ->
                             add(resources.getString(R.string.viz2_yearbook_ch3_title) to "%02d:00–%02d:00".format(stable.startHour, stable.endHourExclusive))
                         }
                         add(resources.getString(R.string.viz2_yearbook_ch4_title) to "${report.ruleEvolution.totalTransitions}")
-                        add("Forest" to report.annualGarden.forestTier.name)
+                        if (includeGarden) {
+                            add(
+                                resources.getString(R.string.viz2_yearbook_poster_forest) to
+                                    forestTierLabel(resources, report.annualGarden.forestTier),
+                            )
+                        }
                     }
                     val bmp = DigitalGardenRenderer.renderAnnualYearbookPoster(
                         report = report,
                         title = resources.getString(R.string.viz2_yearbook_title),
                         subtitle = "${report.year} · ${report.totalActiveDays}d",
                         statLines = stats,
+                        includeGarden = includeGarden,
                     )
                     try {
                         DigitalGardenRenderer.exportBitmapToCachePng(
@@ -663,42 +679,44 @@ fun AnnualReportPage(route: AnnualReportRoute = AnnualReportRoute()) {
                             }
 
                             // Chapter 6: Full-Year Digital Garden 2.0
-                            AnalyticsSectionCard(
-                                title = resources.getString(R.string.viz2_yearbook_ch6_title),
-                                subtitle = "${forestTierLabel(report.annualGarden.forestTier)} · ${resources.getString(R.string.digital_garden_metric_active_days, report.annualGarden.activeDayCount)}",
-                            ) {
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    report.annualGarden.months.chunked(3).forEach { rowScenes ->
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        ) {
-                                            rowScenes.forEach { mScene ->
-                                                Box(
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .height(68.dp)
-                                                        .clip(RoundedCornerShape(10.dp)),
-                                                ) {
-                                                    GardenArtwork(mScene)
-                                                    Text(
-                                                        text = "%02d".format(mScene.yearMonth.monthValue),
-                                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                                        color = Color(0xDDF2F7F5),
+                            if (digitalGardenEnabled) {
+                                AnalyticsSectionCard(
+                                    title = resources.getString(R.string.viz2_yearbook_ch6_title),
+                                    subtitle = "${forestTierLabel(report.annualGarden.forestTier)} · ${resources.getString(R.string.digital_garden_metric_active_days, report.annualGarden.activeDayCount)}",
+                                ) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        report.annualGarden.months.chunked(3).forEach { rowScenes ->
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            ) {
+                                                rowScenes.forEach { mScene ->
+                                                    Box(
                                                         modifier = Modifier
-                                                            .align(Alignment.TopStart)
-                                                            .padding(5.dp),
-                                                    )
+                                                            .weight(1f)
+                                                            .height(68.dp)
+                                                            .clip(RoundedCornerShape(10.dp)),
+                                                    ) {
+                                                        GardenArtwork(mScene)
+                                                        Text(
+                                                            text = "%02d".format(mScene.yearMonth.monthValue),
+                                                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                                            color = Color(0xDDF2F7F5),
+                                                            modifier = Modifier
+                                                                .align(Alignment.TopStart)
+                                                                .padding(5.dp),
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
                                     }
-                                }
-                                LiquidGlassTonalButton(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    onClick = { mainVm.navigatePage(DigitalGardenPlaybackRoute(report.year)) },
-                                ) {
-                                    Text(resources.getString(R.string.viz2_yearbook_ch6_playback_cta))
+                                    LiquidGlassTonalButton(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        onClick = { mainVm.navigatePage(DigitalGardenPlaybackRoute(report.year)) },
+                                    ) {
+                                        Text(resources.getString(R.string.viz2_yearbook_ch6_playback_cta))
+                                    }
                                 }
                             }
 

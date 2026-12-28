@@ -1069,4 +1069,6 @@
     <string name="intent_reminder_interval_hint">Repeat from the start of the grant. No reminders in the last 45 seconds.</string>
     <string name="intent_reminder_card_hint">The card stays until you continue, end early, or the grant expires.</string>
     <string name="intent_reminder_example">Example · Check tomorrow’s train times</string>
+    <string name="focus_whitelist_locked">Allowed apps (locked)</string>
+    <string name="focus_whitelist_read_only">Allowed apps</string>
 </resources>

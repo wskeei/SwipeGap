@@ -31,6 +31,7 @@ class AppBlockerAnalyticsPolicyTest {
             liveLogs = listOf(row(80, 150), row(80, 150)),
         ) { "app-$it" }
         assertEquals(200L, result.totalUsageMs)
+        assertTrue(result.allItems.sumOf { it.currentMs } > result.totalUsageMs)
         assertEquals(200L, result.groupTotalMs)
         assertEquals(120L, result.appTotalMs)
         assertEquals(200L, result.dailySeries.single().totalMs)
@@ -62,6 +63,7 @@ class AppBlockerAnalyticsPolicyTest {
             assertEquals(200 * days, result.dailySeries.last().previousTotalMs)
             assertEquals(100L, result.dailyAverageMs)
             assertEquals(200L, result.previousDailyAverageMs)
+            assertTrue(result.isInProgress)
             assertEquals(-100L, result.deltaMs)
             assertEquals(-50.0, result.deltaPercent!!, 0.0)
             assertEquals(UsageTrendDirection.Decreased, result.trendDirection)

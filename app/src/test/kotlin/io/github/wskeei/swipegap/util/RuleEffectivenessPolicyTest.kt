@@ -1,6 +1,9 @@
 package io.github.wskeei.swipegap.util
 
 import io.github.wskeei.swipegap.data.BlockTimeRule
+import io.github.wskeei.swipegap.data.PositiveReinforcementEvent
+import io.github.wskeei.swipegap.data.earlyExitIn
+import io.github.wskeei.swipegap.data.usageHistoryStart
 import io.github.wskeei.swipegap.data.RuleLifecycleEvent
 import io.github.wskeei.swipegap.data.SelfControlAttempt
 import io.github.wskeei.swipegap.data.SelfControlAttemptEvent
@@ -201,4 +204,57 @@ class RuleEffectivenessPolicyTest {
         assertEquals(7, raw.size)
     }
 
+
+    @Test
+    fun newYearMidnightExitIsReadAndAttributedOnlyToItsEndPeriod() {
+        val start = dayMs(LocalDate.of(2027, 1, 1), 0)
+        val record = UsageGuardRecord(
+            id = 1, appId = "feed", appName = "Feed", tagNames = emptyList(), reasonText = "",
+            requestedDurationMinutes = 10, requestedAt = start - 60_000, grantedAt = start - 60_000,
+            endedAt = start, expiresAt = start + 540_000, endReason = UsageGuardRecord.END_REASON_USER_TERMINATED,
+        )
+        assertTrue(record.endedAt > usageHistoryStart(start))
+        assertTrue(record.earlyExitIn(start, start + 1))
+        assertTrue(!record.earlyExitIn(start - 60_000, start))
+        val positive = PositiveReinforcementEvent(
+            eventType = PositiveReinforcementEvent.TYPE_USAGE_GUARD_APP_EARLY_EXIT,
+            targetKey = "feed", targetLabel = "Feed", localDate = "2027-01-01", occurredAt = start,
+            savedDurationMs = 540_000,
+        )
+        val second = record.copy(id = 2, requestedAt = start + 10, grantedAt = start + 10, endedAt = start + 40_000)
+        val records = listOf(record, second, second.copy(id = 3, endedAt = second.expiresAt))
+        fun catalog(from: Long, until: Long) = RuleEffectivenessPolicy.buildCatalog(
+            from, until, records, emptyList(), listOf(positive), emptyList(),
+        )
+        val yesterday = catalog(start - 60_000, start).rules.single()
+        assertEquals(1, yesterday.requestCount)
+        assertEquals(0, yesterday.earlyExitCount)
+        val today = catalog(start, start + 600_000).usageRule("feed")!!
+        assertEquals(2, today.earlyExitCount)
+        assertEquals(1_040_000L, today.savedDurationMs)
+        assertEquals(2, today.recentEvents.count { it.type == RuleEffectivenessPolicy.RuleEventType.EARLY_EXIT })
+    }
+
+    @Test
+    fun ambiguousAndPreCreationBlocksStayAtTargetLevelAndSelectorHasNoAnchor() {
+        val start = dayMs(anchorDay)
+        val first = BlockTimeRule(1, 0, "feed", "12:00", "13:00", "1", createdAt = start + 1)
+        val second = first.copy(id = 2, createdAt = start + 2)
+        val events = (0L..2L).map {
+            SelfControlAttemptEvent(it, "block", SelfControlAttempt.KIND_APP_BLOCKER, "feed", "Feed", start + it, 10)
+        }
+        val selector = events.first().copy(eventKey = "selector", eventKind = SelfControlAttempt.KIND_SELECTOR_INTERCEPT)
+        val catalog = RuleEffectivenessPolicy.buildCatalog(
+            start, start + 10, emptyList(), events + selector, emptyList(), emptyList(),
+            blockTimeRules = listOf(first, second),
+        )
+        val counts = catalog.rules.associate { it.ruleKey to it.interceptCount }
+        assertEquals(2, counts["app_blocker_app:feed"])
+        assertEquals(1, counts[RuleLifecycleEvent.appBlockerRuleKey(1)])
+        assertEquals(0, counts[RuleLifecycleEvent.appBlockerRuleKey(2)])
+        assertEquals(null, catalog.usageRule("feed"))
+        val historical = catalog.rules.single { it.ruleKey == "selector" }
+        assertEquals(1, historical.interceptCount)
+        assertEquals(RuleEffectivenessPolicy.ComparisonStatus.NO_ANCHOR, historical.beforeAfterComparison.status)
+    }
 }

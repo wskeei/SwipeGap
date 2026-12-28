@@ -3,11 +3,23 @@ package io.github.wskeei.swipegap.ui
 import io.github.wskeei.swipegap.data.SelfControlAttemptEvent
 import io.github.wskeei.swipegap.data.SelfControlIntervalRepository.ReviewSource
 import io.github.wskeei.swipegap.data.UsageReviewRow
+import io.github.wskeei.swipegap.ui.home.AppBlockerAnalyticsRoute
+import io.github.wskeei.swipegap.ui.home.GardenViewMode
 import io.github.wskeei.swipegap.ui.home.HomeDashboardPolicy
+import io.github.wskeei.swipegap.ui.home.SleepEstimateRoute
+import io.github.wskeei.swipegap.ui.home.WeeklyReportRoute
+import io.github.wskeei.swipegap.ui.home.resolveGardenExportFileName
+import io.github.wskeei.swipegap.util.AttentionRiverPolicy
+import io.github.wskeei.swipegap.util.AttentionRiverPolicy.RiverKind
+import io.github.wskeei.swipegap.util.AttentionRiverPolicy.RiverSegment
 import io.github.wskeei.swipegap.util.DigitalSelfDisciplineReviewPolicy
+import io.github.wskeei.swipegap.util.AttentionTimelinePolicy
+import io.github.wskeei.swipegap.util.AttentionTimelinePolicy.TimelineKind
 import java.io.File
+import java.time.YearMonth
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -157,5 +169,132 @@ class UsageGuardReviewStateContractTest {
         }
         val morning = UsageGuardReviewRoute(periodIndex = 1).filter(source, bounds)
         assertEquals(listOf(5L, 6L), morning.usageRows.map { it.id })
+    }
+
+    @Test
+    fun timelineUsesItsVisibleDateAndEventType() {
+        val today = java.time.LocalDate.of(2026, 12, 31)
+        val date = today.minusDays(4)
+        assertEquals(today, AttentionTimelinePolicy.visibleDate(today.minusDays(7), today))
+        assertEquals(today, AttentionTimelinePolicy.visibleDate(today.plusDays(1), today))
+        assertEquals(date, AttentionTimelinePolicy.visibleDate(date, today))
+        assertEquals(
+            UsageGuardReviewRoute(ReviewRange.SevenDays, ReviewMetric.INTERCEPT_INTERVAL, periodIndex = 2),
+            timelineReview(date, today, TimelineKind.INTERCEPTION),
+        )
+        assertEquals(
+            UsageGuardReviewRoute(ReviewRange.Today, ReviewMetric.USAGE_GAP, cancellations = true),
+            timelineReview(today, today, TimelineKind.VOLUNTARY_RESIST),
+        )
+    }
+
+    @Test
+    fun attentionRiverReviewMatchesDateDistanceAndKindWithinThirtyDays() {
+        val today = java.time.LocalDate.of(2026, 12, 31)
+        val zone = java.time.ZoneOffset.UTC
+        fun seg(kind: RiverKind, id: String = "seg_1") = RiverSegment(
+            id = id,
+            kind = kind,
+            startAt = 0L,
+            endAt = 60_000L,
+            startFraction = 0.2f,
+            endFraction = 0.3f,
+            label = "Sample",
+            durationMs = 60_000L,
+        )
+
+        // Today -> Range.Today
+        assertEquals(
+            UsageGuardReviewRoute(ReviewRange.Today, ReviewMetric.USAGE_GAP, periodIndex = null),
+            attentionRiverReview(today, today, seg(RiverKind.USAGE_REQUEST)),
+        )
+        assertEquals(
+            UsageGuardReviewRoute(ReviewRange.Today, ReviewMetric.USAGE_RATIO, periodIndex = null),
+            attentionRiverReview(today, today, seg(RiverKind.ENTERTAINMENT)),
+        )
+
+        // 4 days ago -> Range.SevenDays with matching period bucket
+        val fourDaysAgo = today.minusDays(4)
+        val sevenRoute = attentionRiverReview(fourDaysAgo, today, seg(RiverKind.INTERCEPTION)) as UsageGuardReviewRoute
+        assertEquals(ReviewRange.SevenDays, sevenRoute.range)
+        assertEquals(ReviewMetric.INTERCEPT_INTERVAL, sevenRoute.metric)
+        assertEquals(2, sevenRoute.periodIndex)
+        val sevenBounds = DigitalSelfDisciplineReviewPolicy.rangeBounds(ReviewRange.SevenDays, today, zone)
+        val sevenBucket = HomeDashboardPolicy.periods(sevenBounds)[sevenRoute.periodIndex!!]
+        val fourDaysAgoStart = fourDaysAgo.atStartOfDay(zone).toInstant().toEpochMilli()
+        assertTrue(fourDaysAgoStart in sevenBucket.startAt until sevenBucket.endAt)
+
+        // 15 days ago -> Range.ThirtyDays with valid containing 5-day bucket
+        val fifteenDaysAgo = today.minusDays(15)
+        val thirtyRoute = attentionRiverReview(fifteenDaysAgo, today, seg(RiverKind.USAGE_REQUEST)) as UsageGuardReviewRoute
+        assertEquals(ReviewRange.ThirtyDays, thirtyRoute.range)
+        assertEquals(ReviewMetric.USAGE_GAP, thirtyRoute.metric)
+        val thirtyBounds = DigitalSelfDisciplineReviewPolicy.rangeBounds(ReviewRange.ThirtyDays, today, zone)
+        val thirtyBucket = HomeDashboardPolicy.periods(thirtyBounds)[thirtyRoute.periodIndex!!]
+        val fifteenDaysAgoStart = fifteenDaysAgo.atStartOfDay(zone).toInstant().toEpochMilli()
+        assertTrue(fifteenDaysAgoStart in thirtyBucket.startAt until thirtyBucket.endAt)
+
+        // Voluntary win subtypes, sleep, focus
+        assertEquals(
+            UsageGuardReviewRoute(ReviewRange.Today, ReviewMetric.USAGE_GAP, cancellations = true),
+            attentionRiverReview(today, today, seg(RiverKind.VOLUNTARY_WIN, id = "res_7")),
+        )
+        assertEquals(
+            AppBlockerAnalyticsRoute(ReviewRange.SevenDays),
+            attentionRiverReview(fourDaysAgo, today, seg(RiverKind.VOLUNTARY_WIN, id = "early_9")),
+        )
+        assertEquals(SleepEstimateRoute, attentionRiverReview(fourDaysAgo, today, seg(RiverKind.SLEEP)))
+        assertEquals(
+            WeeklyReportRoute(ReviewRange.Today, 4),
+            attentionRiverReview(fourDaysAgo, today, seg(RiverKind.DEEP_FOCUS)),
+        )
+        assertEquals(
+            WeeklyReportRoute(ReviewRange.ThirtyDays, 0),
+            attentionRiverReview(fifteenDaysAgo, today, seg(RiverKind.FOCUS)),
+        )
+
+        // Beyond 30 days or future date -> null
+        assertNull(attentionRiverReview(today.minusDays(30), today, seg(RiverKind.USAGE_REQUEST)))
+        assertNull(attentionRiverReview(today.plusDays(1), today, seg(RiverKind.USAGE_REQUEST)))
+    }
+
+    @Test
+    fun gardenExportFileNameUsesRenderedFrameMonthInPlaybackMode() {
+        assertEquals(
+            "swipegap_garden_2026_03_playback.png",
+            resolveGardenExportFileName(
+                exportMode = GardenViewMode.PLAYBACK,
+                hdWallpaper = false,
+                exportYear = 2026,
+                sceneYearMonth = YearMonth.of(2026, 3),
+            ),
+        )
+        assertEquals(
+            "swipegap_garden_wallpaper_2026_03.png",
+            resolveGardenExportFileName(
+                exportMode = GardenViewMode.PLAYBACK,
+                hdWallpaper = true,
+                exportYear = 2026,
+                sceneYearMonth = YearMonth.of(2026, 3),
+            ),
+        )
+        assertEquals(
+            "swipegap_garden_2026_annual.png",
+            resolveGardenExportFileName(
+                exportMode = GardenViewMode.YEAR,
+                hdWallpaper = false,
+                exportYear = 2026,
+                sceneYearMonth = YearMonth.of(2026, 12),
+            ),
+        )
+        assertEquals(
+            "swipegap_garden_2026_07.png",
+            resolveGardenExportFileName(
+                exportMode = GardenViewMode.MONTH,
+                hdWallpaper = false,
+                exportYear = 2026,
+                sceneYearMonth = YearMonth.of(2026, 7),
+            ),
+        )
     }
 }

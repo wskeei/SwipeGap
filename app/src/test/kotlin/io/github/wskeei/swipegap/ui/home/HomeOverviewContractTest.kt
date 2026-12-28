@@ -137,7 +137,9 @@ class HomeOverviewContractTest {
         val film = readAppFile("src/main/kotlin/io/github/wskeei/swipegap/ui/home/HomeFilm.kt")
         assertOrder(film, "is FilmPage.Loading", "is FilmPage.Error", "is FilmPage.Ready", "displayed.strip.rows.isEmpty()", "FilmPlayer(displayed)")
         assertTrue(film.contains("onClick = retry"))
-        assertTrue(film.contains("onClick = openToday"))
+        assertTrue(film.contains("onClick = { openAnalytics(week) }"))
+        assertTrue(film.contains("R.string.home_overview_briefing_open_today_analytics"))
+        assertTrue(film.contains("R.string.film_open_day_analytics"))
         assertTrue(film.contains("FilmReel(transport"))
         assertFalse(film.contains("liveRegion"))
 

@@ -54,6 +54,8 @@ import io.github.wskeei.swipegap.ui.share.LocalMainViewModel
 import io.github.wskeei.swipegap.ui.style.itemPadding
 import io.github.wskeei.swipegap.ui.style.scaffoldPadding
 import io.github.wskeei.swipegap.ui.style.surfaceCardColors
+import java.time.Instant
+import java.time.ZoneId
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Serializable
@@ -67,9 +69,11 @@ fun FocusModePage() {
     val allRules by vm.allRulesFlow.collectAsState()
     val quickStartRules = remember(allRules) { allRules.filter { it.isQuickStart } }
     val scheduledRules = remember(allRules) { allRules.filterNot { it.isQuickStart } }
-    val activeSession by vm.activeSessionFlow.collectAsState()
+    val effectiveFocus by vm.effectiveFocusFlow.collectAsState()
+    val activeSession = effectiveFocus.session
     val isActive by vm.isActiveFlow.collectAsState()
     val currentWhitelist by vm.currentWhitelistFlow.collectAsState()
+    val nowEpochMs = rememberPeriodicEpochMillis(30_000L)
 
     var showQuickStartSheet by remember { mutableStateOf(false) }
     var showRuleEditorSheet by remember { mutableStateOf(false) }
@@ -104,9 +108,12 @@ fun FocusModePage() {
         LazyColumn(modifier = Modifier.scaffoldPadding(padding)) {
             // 当前状态卡片
             item(key = "status") {
+                val scheduledLocked = effectiveFocus.rule?.let { it.isLocked && it.lockEndTime > nowEpochMs } == true
                 ActiveSessionCard(
                     session = activeSession,
+                    scheduledLocked = scheduledLocked,
                     isActive = isActive,
+                    nowEpochMs = nowEpochMs,
                     currentWhitelist = currentWhitelist,
                     onStop = { vm.stopManualSession() },
                     onRemoveWhitelist = { vm.removeFromSessionWhitelist(it) }
@@ -178,6 +185,7 @@ fun FocusModePage() {
                 items(quickStartRules, key = { "rule_${it.id}" }) { rule ->
                     FocusRuleCard(
                         rule = rule,
+                        nowEpochMs = nowEpochMs,
                         onToggleEnabled = { vm.toggleRuleEnabled(rule) },
                         onEdit = {
                             vm.loadRuleForEdit(rule)
@@ -221,6 +229,7 @@ fun FocusModePage() {
                 items(scheduledRules, key = { "rule_${it.id}" }) { rule ->
                     FocusRuleCard(
                         rule = rule,
+                        nowEpochMs = nowEpochMs,
                         onToggleEnabled = { vm.toggleRuleEnabled(rule) },
                         onEdit = {
                             vm.loadRuleForEdit(rule)
@@ -311,12 +320,15 @@ fun FocusModePage() {
 @Composable
 private fun ActiveSessionCard(
     session: FocusSession?,
+    scheduledLocked: Boolean,
     isActive: Boolean,
+    nowEpochMs: Long,
     currentWhitelist: List<String>,
     onStop: () -> Unit,
     onRemoveWhitelist: (String) -> Unit
 ) {
     val pageResources = androidx.compose.ui.platform.LocalResources.current
+    val sessionLocked = session?.let { it.isLocked && it.lockEndTime > nowEpochMs } == true
     ElevatedCard(
         colors = surfaceCardColors,
         modifier = Modifier
@@ -340,8 +352,8 @@ private fun ActiveSessionCard(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
-                    if (isActive && session?.isValidNow() == true) {
-                        val remainingMinutes = session.getRemainingTime() / 60000
+                    if (isActive && session?.isValidAt(nowEpochMs) == true) {
+                        val remainingMinutes = ((session.endTime - nowEpochMs).coerceAtLeast(0L)) / 60_000L
                         Text(
                             text = if (remainingMinutes >= 60) {
                                 pageResources.getString(R.string.i18n_pages_h_min_remaining, (remainingMinutes / 60).toString(), (remainingMinutes % 60).toString())
@@ -351,7 +363,7 @@ private fun ActiveSessionCard(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                         )
-                        if (session.isCurrentlyLocked) {
+                        if (sessionLocked) {
                             Text(
                                 text = pageResources.getString(R.string.i18n_pages_locked_491a7f),
                                 style = MaterialTheme.typography.bodySmall,
@@ -360,7 +372,7 @@ private fun ActiveSessionCard(
                         }
                     }
                 }
-                if (isActive && session?.isManual == true && !session.isCurrentlyLocked) {
+                if (isActive && session?.isManual == true && !sessionLocked) {
                     OutlinedButton(onClick = onStop) {
                         Text(pageResources.getString(R.string.i18n_pages_end))
                     }
@@ -371,8 +383,15 @@ private fun ActiveSessionCard(
                 Spacer(modifier = Modifier.height(12.dp))
                 HorizontalDivider()
                 Spacer(modifier = Modifier.height(12.dp))
+                val canRemove = session?.isManual == true && !sessionLocked
                 Text(
-                    text = pageResources.getString(R.string.i18n_pages_allowed_apps_tap_to_remove),
+                    text = pageResources.getString(
+                        when {
+                            canRemove -> R.string.i18n_pages_allowed_apps_tap_to_remove
+                            scheduledLocked || sessionLocked -> R.string.focus_whitelist_locked
+                            else -> R.string.focus_whitelist_read_only
+                        },
+                    ),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                 )
@@ -380,7 +399,7 @@ private fun ActiveSessionCard(
                 currentWhitelist.forEach { packageName ->
                     WhitelistAppRow(
                         packageName = packageName,
-                        canRemove = session?.isCurrentlyLocked != true,
+                        canRemove = canRemove,
                         onRemove = { onRemoveWhitelist(packageName) }
                     )
                 }
@@ -432,6 +451,7 @@ private fun WhitelistAppRow(
 @Composable
 private fun FocusRuleCard(
     rule: FocusRule,
+    nowEpochMs: Long,
     onToggleEnabled: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
@@ -440,13 +460,19 @@ private fun FocusRuleCard(
 ) {
     val pageResources = androidx.compose.ui.platform.LocalResources.current
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    val ruleLocked = rule.isLocked && rule.lockEndTime > nowEpochMs
+    val ruleActive = remember(rule, nowEpochMs) {
+        !rule.isQuickStart && rule.isActiveAt(
+            Instant.ofEpochMilli(nowEpochMs).atZone(ZoneId.systemDefault()).toLocalDateTime(),
+        )
+    }
 
     ElevatedCard(
         colors = surfaceCardColors,
         modifier = Modifier
             .fillMaxWidth()
             .itemPadding()
-            .clickable(onClick = onEdit)
+            .clickable(enabled = !ruleLocked, onClick = onEdit)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
@@ -472,14 +498,14 @@ private fun FocusRuleCard(
                                 color = MaterialTheme.colorScheme.secondary
                             )
                         }
-                        if (rule.isCurrentlyLocked) {
+                        if (ruleLocked) {
                             Icon(
                                 PerfIcon.Lock,
                                 contentDescription = pageResources.getString(R.string.i18n_pages_locked),
                                 tint = MaterialTheme.colorScheme.error
                             )
                         }
-                        if (!rule.isQuickStart && rule.isActiveNow()) {
+                        if (ruleActive) {
                             Text(
                                 text = pageResources.getString(R.string.i18n_pages_in_progress),
                                 style = MaterialTheme.typography.labelSmall,
@@ -526,6 +552,7 @@ private fun FocusRuleCard(
                     // 定时规则：显示开关
                     Switch(
                         checked = rule.enabled,
+                        enabled = !ruleLocked,
                         onCheckedChange = { onToggleEnabled() }
                     )
                 }
@@ -543,10 +570,10 @@ private fun FocusRuleCard(
                     TextButton(onClick = onLock) {
                         Icon(PerfIcon.Lock, contentDescription = null)
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(if (rule.isCurrentlyLocked) pageResources.getString(R.string.i18n_pages_extend_lock) else pageResources.getString(R.string.i18n_pages_lock))
+                        Text(if (ruleLocked) pageResources.getString(R.string.i18n_pages_extend_lock) else pageResources.getString(R.string.i18n_pages_lock))
                     }
                 }
-                if (!rule.isCurrentlyLocked) {
+                if (!ruleLocked) {
                     TextButton(onClick = { showDeleteConfirm = true }) {
                         Icon(PerfIcon.Delete, contentDescription = null)
                         Spacer(modifier = Modifier.width(4.dp))

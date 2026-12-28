@@ -46,6 +46,7 @@ internal fun PositiveReinforcementAnalyticsCard(
     AnalyticsSectionCard(
         title = homeResources.getString(R.string.positive_analytics_title),
         subtitle = homeResources.getString(R.string.positive_analytics_subtitle),
+        trailingBadge = homeResources.getString(R.string.analytics_all_time),
     ) {
         if (summary.totalSuccessCount <= 0) {
             Text(

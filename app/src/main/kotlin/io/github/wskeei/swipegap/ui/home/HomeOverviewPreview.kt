@@ -308,7 +308,7 @@ private fun HomeOverviewPreviewFrame(
                         }
                         else -> FilmPage.Loading(week)
                     }
-                    HomeFilm(page, {}, {}, {})
+                    HomeFilm(page, {}, {}, { _ -> })
                 },
                 scrollState = scrollState,
                 contentPadding = contentPadding,

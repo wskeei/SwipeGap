@@ -428,6 +428,7 @@
     <string name="sleep_chart_empty_hint">Turn on automatic estimates or add a record below to see your schedule and trends.</string>
     <string name="sleep_chart_legend_auto">Automatic</string>
     <string name="sleep_chart_legend_manual">Edited</string>
+    <string name="sleep_chart_legend_goal_met">Goal met</string>
     <string name="sleep_chart_legend_goal">Goal</string>
     <string name="sleep_chart_legend_avg">Average</string>
     <string name="sleep_inspector_time_range">%1$s – %2$s</string>
@@ -547,10 +548,10 @@
     <string name="sleep_mode_config_auto_exit_time">Auto-exit time</string>
     <string name="sleep_mode_config_allow_calls_switch">Allow phone calls</string>
     <string name="sleep_mode_config_allow_calls_subtitle">Temporarily hide the sleep screen during incoming or active calls, then restore automatically</string>
-    <string name="sleep_mode_config_locked_banner">Schedule is locked for %1$s. Reminder and auto-exit times cannot be changed until the lock expires.</string>
+    <string name="sleep_mode_config_locked_banner">Schedule is locked for %1$s. Reminder, auto-exit times, and the “Allow phone calls” setting cannot be changed until the lock expires.</string>
     <string name="sleep_mode_config_save">Save schedule</string>
     <string name="sleep_mode_lock_sheet_title">Lock sleep schedule</string>
-    <string name="sleep_mode_lock_sheet_desc">While locked, bedtime reminder and daily auto-exit times cannot be modified or disabled.</string>
+    <string name="sleep_mode_lock_sheet_desc">While locked, bedtime reminder, daily auto-exit times, and the “Allow phone calls” setting cannot be modified or disabled.</string>
     <string name="sleep_mode_start_confirm_title">Enter sleep mode now?</string>
     <string name="sleep_mode_start_confirm_body_calls">Your phone will be locked by a full-screen sleep overlay until %1$s (%2$s). You cannot exit early; only phone calls remain available. Auto-exit does not set your wake time.</string>
     <string name="sleep_mode_start_confirm_body_full">Your phone will be locked by a full-screen sleep overlay until %1$s (%2$s). You cannot exit early. Auto-exit does not set your wake time.</string>

@@ -33,6 +33,7 @@
     <string name="viz2_river_drill_span">%1$s – %2$s · %3$s</string>
     <string name="viz2_river_drill_saved">Ended early · saved %1$s</string>
     <string name="viz2_river_drill_open_review">Open related review</string>
+    <string name="viz2_river_drill_review_range_limit">Related review is available for the last 30 days.</string>
     <string name="viz2_river_semantics">Attention river for %1$s: %2$d segments, %3$s focused, %4$d requests, %5$s blank.</string>
 
     <!-- 7.2 Behavior Flow Sankey -->
@@ -112,6 +113,8 @@
     <string name="viz2_yearbook_export_section">Local Export (You Decide)</string>
     <string name="viz2_yearbook_export_include_apps">Include app names in exported report</string>
     <string name="viz2_yearbook_export_poster">Save Yearbook Poster PNG</string>
+    <string name="viz2_yearbook_poster_longest_focus">Longest Focus</string>
+    <string name="viz2_yearbook_poster_forest">Digital Forest</string>
     <string name="viz2_yearbook_export_markdown">Share Markdown Summary</string>
     <string name="viz2_yearbook_export_privacy_note">Exports never include usage request reasons, raw URLs, or screen text.</string>
 </resources>

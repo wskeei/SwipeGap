@@ -4,6 +4,9 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -110,7 +113,7 @@ internal fun WeeklyNarrativeEditorialCard(
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-                if (report.isIncompleteCurrentWeek) {
+                if (report.isInProgress) {
                     Text(
                         text = resources.getString(R.string.weekly_report_incomplete_note),
                         style = MaterialTheme.typography.bodySmall,
@@ -127,8 +130,9 @@ internal fun WeeklyNarrativeEditorialCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun WeeklySevenDayRhythmCard(
+internal fun DailyRhythmCard(
     bars: List<WeeklyReportPolicy.DailyRhythmBar>,
     indigo: Color,
     blue: Color,
@@ -156,7 +160,7 @@ internal fun WeeklySevenDayRhythmCard(
 
     AnalyticsSectionCard(
         title = resources.getString(R.string.weekly_report_rhythm_title),
-        subtitle = resources.getString(R.string.weekly_report_rhythm_subtitle),
+        subtitle = if (bars.size > 1) resources.getString(R.string.weekly_report_rhythm_subtitle) else null,
     ) {
         val selectedDay = bars.getOrNull(selectedIdx)
         selectedDay?.let { d ->
@@ -182,94 +186,134 @@ internal fun WeeklySevenDayRhythmCard(
             }
         }
 
-        val highlightTrack = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(124.dp),
+        if (bars.size < 2) return@AnalyticsSectionCard
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            if (bars.isEmpty()) return@Canvas
-            val topY = 8.dp.toPx()
-            val bottomY = size.height - 6.dp.toPx()
-            val chartH = (bottomY - topY).coerceAtLeast(20f)
-            val slotW = size.width / bars.size
-            val barW = (slotW * 0.22f).coerceIn(5.dp.toPx(), 12.dp.toPx())
-            val gap = 2.5.dp.toPx()
-            val corner = CornerRadius(3.5.dp.toPx(), 3.5.dp.toPx())
-            val progress = anim.value
-
-            drawLine(gridLine, Offset(0f, bottomY), Offset(size.width, bottomY), 1.2f)
-
-            bars.forEachIndexed { idx, day ->
-                val cx = slotW * (idx + 0.5f)
-                if (idx == selectedIdx) {
-                    drawRoundRect(
-                        color = highlightTrack,
-                        topLeft = Offset(cx - slotW * 0.44f, topY),
-                        size = Size(slotW * 0.88f, chartH),
-                        cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx()),
-                    )
-                }
-                val startX = cx - (barW * 3 + gap * 2) * 0.5f
-                val focusH = if (day.focusMinutes > 0) {
-                    ((day.focusMinutes.toFloat() / maxFocus) * chartH * progress).coerceAtLeast(5.dp.toPx())
-                } else 2.dp.toPx()
-                val intH = if (day.requestCount + day.interceptCount > 0) {
-                    (((day.requestCount + day.interceptCount).toFloat() / maxEvents) * chartH * progress)
-                        .coerceAtLeast(5.dp.toPx())
-                } else 2.dp.toPx()
-                val winH = if (day.voluntaryWinCount > 0) {
-                    ((day.voluntaryWinCount.toFloat() / maxEvents) * chartH * progress).coerceAtLeast(5.dp.toPx())
-                } else 2.dp.toPx()
-
-                drawRoundRect(
-                    color = if (day.focusMinutes > 0) indigo else gridLine.copy(alpha = 0.4f),
-                    topLeft = Offset(startX, bottomY - focusH),
-                    size = Size(barW, focusH),
-                    cornerRadius = corner,
-                )
-                drawRoundRect(
-                    color = if (day.requestCount + day.interceptCount > 0) coral else gridLine.copy(alpha = 0.4f),
-                    topLeft = Offset(startX + barW + gap, bottomY - intH),
-                    size = Size(barW, intH),
-                    cornerRadius = corner,
-                )
-                drawRoundRect(
-                    color = if (day.voluntaryWinCount > 0) emerald else gridLine.copy(alpha = 0.4f),
-                    topLeft = Offset(startX + (barW + gap) * 2, bottomY - winH),
-                    size = Size(barW, winH),
-                    cornerRadius = corner,
-                )
-            }
-        }
-
-        Row(modifier = Modifier.fillMaxWidth()) {
-            bars.forEachIndexed { idx, day ->
-                val isSelected = idx == selectedIdx
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(8.dp))
-                        .semantics { selected = isSelected }
-                        .clickable(role = Role.RadioButton) {
-                            if (!isSelected) {
-                                LiquidGlassHaptics.segmentTick(view)
-                                selectedIdx = idx
-                            }
-                        }
-                        .padding(vertical = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+            listOf(
+                indigo to resources.getString(R.string.weekly_report_rhythm_legend_focus),
+                coral to resources.getString(R.string.weekly_report_rhythm_legend_events),
+                emerald to resources.getString(R.string.weekly_report_rhythm_legend_wins),
+            ).forEach { (color, label) ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(color),
+                    )
                     Text(
-                        text = day.date.format(reportShortDate),
-                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
         }
+        val scroll = rememberScrollState(initial = Int.MAX_VALUE)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val chartWidth = maxOf(maxWidth, 48.dp * bars.size)
+            Column(Modifier.horizontalScroll(scroll).widthIn(min = chartWidth, max = chartWidth)) {
+                val highlightTrack = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(124.dp),
+                ) {
+                    if (bars.isEmpty()) return@Canvas
+                    val topY = 8.dp.toPx()
+                    val bottomY = size.height - 6.dp.toPx()
+                    val chartH = (bottomY - topY).coerceAtLeast(20f)
+                    val slotW = size.width / bars.size
+                    val barW = (slotW * 0.20f).coerceIn(5.dp.toPx(), 11.dp.toPx())
+                    val scaleGap = 4.5.dp.toPx()
+                    val countGap = 2.dp.toPx()
+                    val corner = CornerRadius(3.5.dp.toPx(), 3.5.dp.toPx())
+                    val progress = anim.value
+
+                    drawLine(gridLine, Offset(0f, bottomY), Offset(size.width, bottomY), 1.2f)
+
+                    bars.forEachIndexed { idx, day ->
+                        val cx = slotW * (idx + 0.5f)
+                        if (idx == selectedIdx) {
+                            drawRoundRect(
+                                color = highlightTrack,
+                                topLeft = Offset(cx - slotW * 0.44f, topY),
+                                size = Size(slotW * 0.88f, chartH),
+                                cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx()),
+                            )
+                        }
+                        val startX = cx - (barW * 3 + scaleGap + countGap) * 0.5f
+                        val focusH = if (day.focusMinutes > 0) {
+                            ((day.focusMinutes.toFloat() / maxFocus) * chartH * progress).coerceAtLeast(5.dp.toPx())
+                        } else 2.dp.toPx()
+                        val intH = if (day.requestCount + day.interceptCount > 0) {
+                            (((day.requestCount + day.interceptCount).toFloat() / maxEvents) * chartH * progress)
+                                .coerceAtLeast(5.dp.toPx())
+                        } else 2.dp.toPx()
+                        val winH = if (day.voluntaryWinCount > 0) {
+                            ((day.voluntaryWinCount.toFloat() / maxEvents) * chartH * progress).coerceAtLeast(5.dp.toPx())
+                        } else 2.dp.toPx()
+
+                        drawRoundRect(
+                            color = if (day.focusMinutes > 0) indigo else gridLine.copy(alpha = 0.4f),
+                            topLeft = Offset(startX, bottomY - focusH),
+                            size = Size(barW, focusH),
+                            cornerRadius = corner,
+                        )
+                        drawRoundRect(
+                            color = if (day.requestCount + day.interceptCount > 0) coral else gridLine.copy(alpha = 0.4f),
+                            topLeft = Offset(startX + barW + scaleGap, bottomY - intH),
+                            size = Size(barW, intH),
+                            cornerRadius = corner,
+                        )
+                        drawRoundRect(
+                            color = if (day.voluntaryWinCount > 0) emerald else gridLine.copy(alpha = 0.4f),
+                            topLeft = Offset(startX + barW * 2 + scaleGap + countGap, bottomY - winH),
+                            size = Size(barW, winH),
+                            cornerRadius = corner,
+                        )
+                    }
+                }
+
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    bars.forEachIndexed { idx, day ->
+                        val isSelected = idx == selectedIdx
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .semantics { selected = isSelected }
+                                .clickable(role = Role.RadioButton) {
+                                    if (!isSelected) {
+                                        LiquidGlassHaptics.segmentTick(view)
+                                        selectedIdx = idx
+                                    }
+                                }
+                                .padding(vertical = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                text = day.date.format(reportShortDate),
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        Text(
+            text = resources.getString(R.string.weekly_report_rhythm_scale_note),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -450,10 +494,11 @@ private fun WeeklyMetricCardItem(
 
 @Composable
 private fun MiniSparkline(
-    values: List<Long>,
+    values: List<Long?>,
     color: Color,
     reduceMotion: Boolean,
 ) {
+    if (values.size < 2 || values.all { it == null }) return
     val path = remember { Path() }
     val anim = remember(values, reduceMotion) { Animatable(if (reduceMotion) 1f else 0f) }
     LaunchedEffect(values, reduceMotion) {
@@ -468,16 +513,21 @@ private fun MiniSparkline(
             .fillMaxWidth()
             .height(26.dp),
     ) {
-        if (values.size < 2) return@Canvas
-        val maxV = values.maxOrNull()?.coerceAtLeast(1L)?.toFloat() ?: 1f
+        val maxV = values.filterNotNull().maxOrNull()?.coerceAtLeast(1L)?.toFloat() ?: 1f
         val pad = 3.dp.toPx()
         val w = (size.width - pad * 2).coerceAtLeast(1f)
         val h = (size.height - pad * 2).coerceAtLeast(1f)
         path.reset()
         values.forEachIndexed { idx, v ->
+            if (v == null) return@forEachIndexed
             val x = pad + w * (idx.toFloat() / values.lastIndex)
             val y = size.height - pad - (v.toFloat() / maxV) * h * anim.value
-            if (idx == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            if (values.getOrNull(idx - 1) == null) {
+                path.moveTo(x, y)
+                if (values.getOrNull(idx + 1) == null) drawCircle(color, 2.dp.toPx(), Offset(x, y))
+            } else {
+                path.lineTo(x, y)
+            }
         }
         drawPath(
             path = path,
@@ -533,7 +583,7 @@ internal fun WeeklyHighlightsCard(
                         rule.title,
                         rule.temporaryDisableCount,
                     ),
-                    indigo to { onOpenRule(rule.ruleKey) },
+                    indigo to if (report.isInProgress) ({ onOpenRule(rule.ruleKey) }) else null,
                 ),
             )
         }

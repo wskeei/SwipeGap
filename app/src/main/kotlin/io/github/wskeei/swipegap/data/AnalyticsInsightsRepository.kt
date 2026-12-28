@@ -26,7 +26,7 @@ data class AnalyticsInsightsBundle(
     val dailyTimeline: AttentionTimelinePolicy.DailyTimelineSnapshot,
     val reopenHabit: ReopenHabitPolicy.ReopenHabitSnapshot,
     val ruleCatalog: RuleEffectivenessPolicy.RuleReviewCatalog,
-    val weeklyReportPreview: WeeklyReportPolicy.WeeklyReportSnapshot,
+    val reportPreview: WeeklyReportPolicy.WeeklyReportSnapshot,
 )
 
 private data class BehaviorStreams(
@@ -49,6 +49,7 @@ private data class ConfiguredRuleInventory(
 )
 
 object AnalyticsInsightsRepository {
+    private const val RULE_HISTORY_DAYS = 60L
 
     private fun <T> Flow<T>.orEmpty(default: T): Flow<T> = catch { emit(default) }
 
@@ -66,7 +67,8 @@ object AnalyticsInsightsRepository {
         endDate: LocalDate,
     ): Flow<BehaviorStreams> {
         val primary = combine(
-            DbSet.usageGuardRecordDao.queryOverlappingRange(startAt, endAt),
+            // A user termination exactly at midnight belongs to the new period.
+            DbSet.usageGuardRecordDao.queryOverlappingRange(usageHistoryStart(startAt), endAt),
             DbSet.selfControlAttemptDao.queryByOccurredAtRange(startAt, endAt),
             DbSet.focusSessionLogDao.queryOverlappingRange(startAt, endAt),
             DbSet.focusSessionDao.getSession(),
@@ -127,10 +129,10 @@ object AnalyticsInsightsRepository {
         zoneId: ZoneId,
     ): Flow<AnalyticsInsightsBundle> {
         val bounds = DigitalSelfDisciplineReviewPolicy.rangeBounds(range, today, zoneId)
-        val historyStartDate = minOf(bounds.previousStartDate, today.minusDays(45L))
+        val historyStartDate = minOf(bounds.previousStartDate, today.minusDays(RULE_HISTORY_DAYS))
         val historyStartAt = historyStartDate.atStartOfDay(zoneId).toInstant().toEpochMilli()
         val endAt = bounds.endAt
-        val safeDate = if (selectedTimelineDate.isAfter(today)) today else selectedTimelineDate
+        val safeDate = AttentionTimelinePolicy.visibleDate(selectedTimelineDate, today)
 
         return combine(
             observeBehaviorStreams(historyStartAt, endAt, historyStartDate, today),
@@ -145,7 +147,7 @@ object AnalyticsInsightsRepository {
 
             val dayStrip = AttentionTimelinePolicy.buildDayStrip(
                 endDate = today,
-                days = 7,
+                days = AttentionTimelinePolicy.STRIP_DAYS,
                 zoneId = zoneId,
                 nowEpochMs = nowEpochMs,
                 usageRecords = behavior.usageRecords,
@@ -205,26 +207,9 @@ object AnalyticsInsightsRepository {
                 appNameResolver = resolver,
             )
 
-            val weekStartAt = today.minusDays(6).atStartOfDay(zoneId).toInstant().toEpochMilli()
-            val weeklyCatalog = if (bounds.startAt == weekStartAt) ruleCatalog else RuleEffectivenessPolicy.buildCatalog(
-                rangeStartAt = weekStartAt,
-                rangeEndAt = endAt,
-                usageRecordsAll = behavior.usageRecords,
-                attemptEventsAll = behavior.attemptEvents,
-                positiveEventsAll = behavior.positiveEvents,
-                lifecycleEventsAll = behavior.lifecycleEvents,
-                usageGuardProfiles = rules.usageProfiles,
-                ruleUsageConfigs = rules.ruleUsageConfigs,
-                blockTimeRules = rules.blockTimeRules,
-                appGroups = rules.appGroups,
-                urlBlockRules = rules.urlRules,
-                focusRules = rules.focusRules,
-                focusSessionLogs = behavior.focusLogs,
-                appNameResolver = resolver,
-            )
-            val weeklyReportPreview = WeeklyReportPolicy.buildReport(
+            val reportPreview = WeeklyReportPolicy.buildReport(
                 today = today,
-                weekOffset = 0,
+                range = range,
                 zoneId = zoneId,
                 nowEpochMs = nowEpochMs,
                 usageRecords = behavior.usageRecords,
@@ -234,7 +219,7 @@ object AnalyticsInsightsRepository {
                 positiveEvents = behavior.positiveEvents,
                 lifecycleEvents = behavior.lifecycleEvents,
                 sleepDays = sleepDays,
-                ruleCatalog = weeklyCatalog,
+                ruleCatalog = ruleCatalog,
                 appNameResolver = resolver,
                 defaultFocusLabel = defaultFocusLabel,
             )
@@ -246,7 +231,7 @@ object AnalyticsInsightsRepository {
                 dailyTimeline = dailyTimeline,
                 reopenHabit = reopenHabit,
                 ruleCatalog = ruleCatalog,
-                weeklyReportPreview = weeklyReportPreview,
+                reportPreview = reportPreview,
             )
         }.flowOn(Dispatchers.Default)
     }
@@ -258,7 +243,7 @@ object AnalyticsInsightsRepository {
         zoneId: ZoneId,
     ): Flow<RuleEffectivenessPolicy.RuleReviewSummary?> {
         val bounds = DigitalSelfDisciplineReviewPolicy.rangeBounds(range, today, zoneId)
-        val historyStartDate = minOf(bounds.previousStartDate, today.minusDays(60L))
+        val historyStartDate = minOf(bounds.previousStartDate, today.minusDays(RULE_HISTORY_DAYS))
         val historyStartAt = historyStartDate.atStartOfDay(zoneId).toInstant().toEpochMilli()
 
         return combine(
@@ -286,29 +271,29 @@ object AnalyticsInsightsRepository {
         }.flowOn(Dispatchers.Default)
     }
 
-    fun observeWeeklyReport(
-        weekOffset: Int,
+    fun observeReport(
+        range: DigitalSelfDisciplineReviewPolicy.Range,
+        periodOffset: Int,
         today: LocalDate,
         zoneId: ZoneId,
     ): Flow<WeeklyReportPolicy.WeeklyReportSnapshot> {
-        val normalizedOffset = weekOffset.coerceAtLeast(0)
-        val endDate = today.minusDays(normalizedOffset * 7L)
-        val startDate = endDate.minusDays(6L)
-        val historyStartDate = startDate.minusDays(21L)
-        val startAt = historyStartDate.atStartOfDay(zoneId).toInstant().toEpochMilli()
-        val endAt = endDate.plusDays(1L).atStartOfDay(zoneId).toInstant().toEpochMilli()
+        val bounds = WeeklyReportPolicy.periodBounds(range, today, periodOffset, zoneId)
+        val endDate = bounds.endDateExclusive.minusDays(1)
+        val endAt = bounds.endAt
 
         return combine(
-            observeBehaviorStreams(startAt, endAt, historyStartDate, endDate),
+            observeBehaviorStreams(bounds.previousStartAt, endAt, bounds.previousStartDate, endDate),
             observeConfiguredRules(),
-            sleepDaysFlow(90),
+            if (periodOffset == 0) sleepDaysFlow(90) else flow {
+                val repository = SleepEstimateRepository(app)
+                emit((bounds.previousStartDate.year..endDate.year).flatMap { repository.loadYear(it) })
+            }.orEmpty(emptyList()).flowOn(Dispatchers.IO),
             appInfoMapFlow.map { it }.orEmpty(emptyMap()),
         ) { behavior, rules, sleepDays, appInfoMap ->
             val nowEpochMs = System.currentTimeMillis()
             val resolver: (String) -> String? = { id -> appInfoMap[id]?.name }
-            val weekStartAt = startDate.atStartOfDay(zoneId).toInstant().toEpochMilli()
             val ruleCatalog = RuleEffectivenessPolicy.buildCatalog(
-                rangeStartAt = weekStartAt,
+                rangeStartAt = bounds.startAt,
                 rangeEndAt = endAt,
                 usageRecordsAll = behavior.usageRecords,
                 attemptEventsAll = behavior.attemptEvents,
@@ -325,7 +310,8 @@ object AnalyticsInsightsRepository {
             )
             WeeklyReportPolicy.buildReport(
                 today = today,
-                weekOffset = normalizedOffset,
+                range = range,
+                periodOffset = periodOffset,
                 zoneId = zoneId,
                 nowEpochMs = nowEpochMs,
                 usageRecords = behavior.usageRecords,

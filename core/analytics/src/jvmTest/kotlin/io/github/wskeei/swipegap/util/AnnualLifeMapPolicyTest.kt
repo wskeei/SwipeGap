@@ -63,4 +63,17 @@ class AnnualLifeMapPolicyTest {
         assertNull(snap.weeks.flatMap { it.days }.first { it.date == d.plusDays(1) }.metricValue)
     }
 
+
+    @Test
+    fun regularityUsesRecordedDayMeansInsteadOfAddingPercentages() {
+        val today = LocalDate.of(2026, 12, 31)
+        val days = (0L..9L).associate { offset ->
+            val date = today.minusDays(offset)
+            date to DailyLifeMetrics(date, sleepRegularityScore = if (offset < 5) 80 else 90)
+        }
+        val result = AnnualLifeMapPolicy.buildAnnualMap(2026, LifeMapMetric.SLEEP_REGULARITY, days, today)
+        assertEquals(85L, result.monthSummaries.last().totalValue)
+        assertEquals(85L, result.totalValue)
+        assertEquals(10, result.activeDays)
+    }
 }
