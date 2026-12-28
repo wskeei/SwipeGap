@@ -5,6 +5,14 @@ All notable SwipeGap changes are documented here. The format follows
 
 ## [Unreleased]
 
+### 中文
+
+- 分析页报告和详情现随今日、近 7 天或近 30 天切换，并与此前相同天数比较。申请间隔趋势显示每天的中位间隔。
+
+### English
+
+- Analytics reports and details now follow Today, Last 7 Days, or Last 30 Days and compare with the preceding period of equal length. Request gap trends show daily medians.
+
 ## [26.1228.1] - 2026-12-28
 
 ### 中文

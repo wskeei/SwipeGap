@@ -68,12 +68,14 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.serialization.Serializable
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @Serializable
 data class WeeklyReportRoute(
+    val range: DigitalSelfDisciplineReviewPolicy.Range = DigitalSelfDisciplineReviewPolicy.Range.SevenDays,
     val initialWeekOffset: Int = 0,
 ) : NavKey
 
@@ -83,18 +85,19 @@ sealed interface WeeklyReportUiState {
     data class Ready(val report: WeeklyReportPolicy.WeeklyReportSnapshot) : WeeklyReportUiState
 }
 
-class WeeklyReportVm(initialOffset: Int) : BaseViewModel() {
+class WeeklyReportVm(range: DigitalSelfDisciplineReviewPolicy.Range, initialOffset: Int) : BaseViewModel() {
     private val todayFlow = localDayState(viewModelScope)
-    val weekOffsetFlow = MutableStateFlow(initialOffset.coerceAtLeast(0))
+    val periodOffsetFlow = MutableStateFlow(initialOffset.coerceAtLeast(0))
     private val retryFlow = MutableStateFlow(0)
     private val whileVisible = SharingStarted.WhileSubscribed(replayExpirationMillis = 0)
 
-    val stateFlow = combine(todayFlow, weekOffsetFlow, retryFlow) { day, offset, _ -> day to offset }
+    val stateFlow = combine(todayFlow, periodOffsetFlow, retryFlow) { day, offset, _ -> day to offset }
         .flatMapLatest { (day, offset) ->
             flow<WeeklyReportUiState> {
                 emit(WeeklyReportUiState.Loading)
-                AnalyticsInsightsRepository.observeWeeklyReport(
-                    weekOffset = offset,
+                AnalyticsInsightsRepository.observeReport(
+                    range = range,
+                    periodOffset = offset,
                     today = day.date,
                     zoneId = day.zoneId,
                 ).collect { emit(WeeklyReportUiState.Ready(it)) }
@@ -102,12 +105,12 @@ class WeeklyReportVm(initialOffset: Int) : BaseViewModel() {
         }
         .stateIn(viewModelScope, whileVisible, WeeklyReportUiState.Loading)
 
-    fun previousWeek() {
-        weekOffsetFlow.value = (weekOffsetFlow.value + 1).coerceAtMost(12)
+    fun previousPeriod() {
+        periodOffsetFlow.value = (periodOffsetFlow.value + 1).coerceAtMost(12)
     }
 
-    fun nextWeek() {
-        weekOffsetFlow.value = (weekOffsetFlow.value - 1).coerceAtLeast(0)
+    fun nextPeriod() {
+        periodOffsetFlow.value = (periodOffsetFlow.value - 1).coerceAtLeast(0)
     }
 
     fun retry() {
@@ -116,6 +119,10 @@ class WeeklyReportVm(initialOffset: Int) : BaseViewModel() {
 }
 
 internal val reportShortDate = DateTimeFormatter.ofPattern("MM/dd", Locale.ROOT)
+private fun reportDates(start: LocalDate, end: LocalDate): String =
+    if (start == end) start.format(reportShortDate)
+    else "${start.format(reportShortDate)}–${end.format(reportShortDate)}"
+
 internal val rawEventTimeFmt = DateTimeFormatter.ofPattern("MM-dd HH:mm", Locale.ROOT)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -124,10 +131,11 @@ fun WeeklyReportPage(route: WeeklyReportRoute = WeeklyReportRoute()) {
     val resources = LocalResources.current
     val mainVm = LocalMainViewModel.current
     val view = LocalView.current
-    val vm = viewModel<WeeklyReportVm>(key = "weekly_${route.initialWeekOffset}") {
-        WeeklyReportVm(route.initialWeekOffset)
+    val vm = viewModel<WeeklyReportVm>(key = "report_${route.range}_${route.initialWeekOffset}") {
+        WeeklyReportVm(route.range, route.initialWeekOffset)
     }
-    val weekOffset by vm.weekOffsetFlow.collectAsState()
+    val periodOffset by vm.periodOffsetFlow.collectAsState()
+    val title = resources.getString(reportTitle(route.range, historical = periodOffset > 0))
     val state by vm.stateFlow.collectAsState()
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val scrollState = rememberScrollState()
@@ -151,7 +159,7 @@ fun WeeklyReportPage(route: WeeklyReportRoute = WeeklyReportRoute()) {
                         onClick = { mainVm.popPage() },
                     )
                 },
-                title = { Text(resources.getString(R.string.weekly_report_page_title)) },
+                title = { Text(title) },
             )
         },
     ) { contentPadding ->
@@ -171,11 +179,11 @@ fun WeeklyReportPage(route: WeeklyReportRoute = WeeklyReportRoute()) {
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 LiquidGlassLargeTitle(
-                    title = resources.getString(R.string.weekly_report_page_title),
+                    title = title,
                     collapseFraction = { (scrollState.value / 120f).coerceIn(0f, 1f) },
                 )
 
-                // Week stepper bar
+                // Period stepper bar
                 val readyReport = (state as? WeeklyReportUiState.Ready)?.report
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -192,16 +200,16 @@ fun WeeklyReportPage(route: WeeklyReportRoute = WeeklyReportRoute()) {
                         TextButton(
                             onClick = {
                                 LiquidGlassHaptics.segmentTick(view)
-                                vm.previousWeek()
+                                vm.previousPeriod()
                             },
-                            enabled = weekOffset < 12,
+                            enabled = periodOffset < 12,
                         ) {
                             Text("‹ ${resources.getString(R.string.weekly_report_prev_week)}")
                         }
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
                                 text = readyReport?.let {
-                                    "${it.startDate.format(reportShortDate)} – ${it.endDate.format(reportShortDate)}"
+                                    reportDates(it.startDate, it.endDate)
                                 } ?: "—",
                                 style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.Bold,
@@ -211,7 +219,7 @@ fun WeeklyReportPage(route: WeeklyReportRoute = WeeklyReportRoute()) {
                                 Text(
                                     text = resources.getString(
                                         R.string.weekly_report_compared_with,
-                                        "${it.previousStartDate.format(reportShortDate)}–${it.previousEndDate.format(reportShortDate)}",
+                                        reportDates(it.previousStartDate, it.previousEndDate),
                                     ),
                                     style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -221,9 +229,9 @@ fun WeeklyReportPage(route: WeeklyReportRoute = WeeklyReportRoute()) {
                         TextButton(
                             onClick = {
                                 LiquidGlassHaptics.segmentTick(view)
-                                vm.nextWeek()
+                                vm.nextPeriod()
                             },
-                            enabled = weekOffset > 0,
+                            enabled = periodOffset > 0,
                         ) {
                             Text("${resources.getString(R.string.weekly_report_next_week)} ›")
                         }
@@ -242,7 +250,7 @@ fun WeeklyReportPage(route: WeeklyReportRoute = WeeklyReportRoute()) {
 
                     WeeklyReportUiState.Error -> {
                         AnalyticsSectionCard(
-                            title = resources.getString(R.string.weekly_report_page_title),
+                            title = title,
                             subtitle = resources.getString(R.string.analytics_insights_load_error),
                         ) {
                             LiquidGlassTonalButton(onClick = { vm.retry() }) {
@@ -268,8 +276,8 @@ fun WeeklyReportPage(route: WeeklyReportRoute = WeeklyReportRoute()) {
                                     teal = teal,
                                 )
 
-                                // 2. 7-Day Behavior Rhythm Overview
-                                WeeklySevenDayRhythmCard(
+                                // 2. Daily Behavior Rhythm Overview
+                                DailyRhythmCard(
                                     bars = report.dailyBars,
                                     indigo = indigo,
                                     blue = palette.request,
@@ -279,7 +287,7 @@ fun WeeklyReportPage(route: WeeklyReportRoute = WeeklyReportRoute()) {
                                     reduceMotion = reduceMotion,
                                 )
 
-                                // 3. Core Week-over-Week Trend Comparison Cards with Sparklines
+                                // 3. Core Period Trend Comparison Cards with Sparklines
                                 WeeklyTrendsGridCard(
                                     cards = report.metricCards,
                                     indigo = indigo,
@@ -301,7 +309,7 @@ fun WeeklyReportPage(route: WeeklyReportRoute = WeeklyReportRoute()) {
                                         mainVm.navigatePage(
                                             RuleReviewRoute(
                                                 ruleKey = ruleKey,
-                                                initialRange = DigitalSelfDisciplineReviewPolicy.Range.SevenDays,
+                                                initialRange = report.range,
                                             ),
                                         )
                                     },

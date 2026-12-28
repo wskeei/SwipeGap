@@ -121,6 +121,16 @@ internal fun formatRuleKindLabel(resources: Resources, kind: RuleEffectivenessPo
 internal fun formatPeakWindowSpan(window: AttentionTimelinePolicy.PeakInterruptionWindow): String =
     "%02d:00–%02d:00".format(Locale.ROOT, window.startHour, window.endHourExclusive)
 
+internal fun reportTitle(range: DigitalSelfDisciplineReviewPolicy.Range, historical: Boolean = false): Int =
+    when (range) {
+        DigitalSelfDisciplineReviewPolicy.Range.Today ->
+            if (historical) R.string.report_daily else R.string.report_today
+        DigitalSelfDisciplineReviewPolicy.Range.SevenDays ->
+            if (historical) R.string.report_seven_days else R.string.report_last_seven_days
+        DigitalSelfDisciplineReviewPolicy.Range.ThirtyDays ->
+            if (historical) R.string.report_thirty_days else R.string.report_last_thirty_days
+    }
+
 internal fun buildWeeklyHeadline(
     resources: Resources,
     report: WeeklyReportPolicy.WeeklyReportSnapshot,
@@ -187,12 +197,12 @@ internal fun buildWeeklyHeadline(
     return if (parts.isNotEmpty()) {
         parts.joinToString(" ")
     } else {
-        resources.getString(R.string.analytics_weekly_report_no_score_note)
+        resources.getString(R.string.report_activity_summary, report.totalRequests, report.totalIntercepts, report.trackedSleepNights)
     }
 }
 
 /**
- * Editorial Apple Health / Oura style Weekly Personal Report banner card on AnalyticsPage.
+ * Editorial Apple Health / Oura style personal report banner card on AnalyticsPage.
  * Never shows an arbitrary composite score.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -207,7 +217,8 @@ internal fun WeeklyReportHeroCard(
     val indigo = if (isDark) LiquidGlassColors.DarkIndigo else LiquidGlassColors.LightIndigo
     val teal = if (isDark) LiquidGlassColors.DarkTeal else LiquidGlassColors.LightTeal
     val coral = if (isDark) LiquidGlassColors.DarkRed else LiquidGlassColors.LightRed
-    val dateRangeText = "${report.startDate.format(shortDateFmt)} – ${report.endDate.format(shortDateFmt)}"
+    val dateRangeText = if (report.startDate == report.endDate) report.startDate.format(shortDateFmt)
+    else "${report.startDate.format(shortDateFmt)} – ${report.endDate.format(shortDateFmt)}"
     val headline = remember(report, resources) { buildWeeklyHeadline(resources, report) }
 
     val gradient = Brush.linearGradient(
@@ -255,7 +266,7 @@ internal fun WeeklyReportHeroCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    if (report.isIncompleteCurrentWeek) {
+                    if (report.isInProgress) {
                         Box(
                             modifier = Modifier
                                 .clip(CircleShape)
@@ -272,7 +283,7 @@ internal fun WeeklyReportHeroCard(
                 }
 
                 Text(
-                    text = resources.getString(R.string.analytics_weekly_report_title),
+                    text = resources.getString(reportTitle(report.range)),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,

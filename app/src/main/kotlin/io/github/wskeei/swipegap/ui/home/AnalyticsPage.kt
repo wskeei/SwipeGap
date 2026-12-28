@@ -197,12 +197,14 @@ fun useAnalyticsPage(): ScaffoldExt {
                     onClick = { mainVm.navigatePage(SleepEstimateRoute) },
                 )
 
-                // Reinvented Question-Driven Insights (Weekly Report, Attention Timeline, Reopen Habits, Rule Review)
-                when (val insights = insightsState) {
+                // Reinvented Question-Driven Insights (Report, Attention Timeline, Reopen Habits, Rule Review)
+                when (val insights = insightsState.takeUnless {
+                    it is AnalyticsInsightsState.Ready && it.bundle.range != selectedRange
+                } ?: AnalyticsInsightsState.Loading) {
                     AnalyticsInsightsState.Loading -> Unit
                     AnalyticsInsightsState.Error -> {
                         AnalyticsSectionCard(
-                            title = homeResources.getString(R.string.analytics_weekly_report_title),
+                            title = homeResources.getString(reportTitle(selectedRange)),
                             subtitle = homeResources.getString(R.string.analytics_insights_load_error),
                         ) {
                             TextButton(onClick = { vm.retryDashboard(selectedRange) }) {
@@ -215,11 +217,11 @@ fun useAnalyticsPage(): ScaffoldExt {
                         val bundle = insights.bundle
                         val todayDate = bundle.dayStrip.lastOrNull()?.date ?: LocalDate.now()
 
-                        // 0. Personal Weekly Report Banner (Apple Health / Oura style, no composite score)
+                        // 0. Personal Report Banner (Apple Health / Oura style, no composite score)
                         WeeklyReportHeroCard(
-                            report = bundle.weeklyReportPreview,
+                            report = bundle.reportPreview,
                             palette = palette,
-                            onOpenReport = { mainVm.navigatePage(WeeklyReportRoute(initialWeekOffset = 0)) },
+                            onOpenReport = { mainVm.navigatePage(WeeklyReportRoute(range = selectedRange)) },
                         )
 
                         // 1. When is my attention most easily interrupted? (Daily Behavior Timeline)
