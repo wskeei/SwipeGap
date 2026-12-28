@@ -25,7 +25,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -73,6 +72,7 @@ import io.github.wskeei.swipegap.ui.component.PerfIcon
 import io.github.wskeei.swipegap.ui.component.PerfIconButton
 import io.github.wskeei.swipegap.ui.component.PerfTopAppBar
 import io.github.wskeei.swipegap.ui.component.PositiveReinforcementPresentation
+import io.github.wskeei.swipegap.ui.component.ScrollSafeDiscreteSlider
 import io.github.wskeei.swipegap.ui.component.liquidGlassContentWidth
 import io.github.wskeei.swipegap.ui.component.rememberPositiveDurationLabels
 import io.github.wskeei.swipegap.ui.component.useScrollBehaviorState
@@ -602,11 +602,10 @@ fun DigitalGardenPage(
                                         )
                                     }
 
-                                    Slider(
-                                        value = (activeDay ?: maxDays).toFloat(),
-                                        onValueChange = { v -> selectedDay = v.toInt().coerceIn(1, maxDays) },
-                                        valueRange = 1f..maxDays.toFloat(),
-                                        steps = (maxDays - 2).coerceAtLeast(0),
+                                    ScrollSafeDiscreteSlider(
+                                        value = activeDay ?: maxDays,
+                                        valueRange = 1..maxDays,
+                                        onValueChange = { v -> selectedDay = v.coerceIn(1, maxDays) },
                                     )
 
                                     if (activeDay != null) {
@@ -819,14 +818,13 @@ fun DigitalGardenPage(
                                         style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                                         color = MaterialTheme.colorScheme.onSurface,
                                     )
-                                    Slider(
-                                        value = playbackMonthIndex.toFloat(),
+                                    ScrollSafeDiscreteSlider(
+                                        value = playbackMonthIndex,
+                                        valueRange = 0..11,
                                         onValueChange = {
                                             playbackPlaying = false
-                                            playbackMonthIndex = it.toInt().coerceIn(0, 11)
+                                            playbackMonthIndex = it.coerceIn(0, 11)
                                         },
-                                        valueRange = 0f..11f,
-                                        steps = 10,
                                     )
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),

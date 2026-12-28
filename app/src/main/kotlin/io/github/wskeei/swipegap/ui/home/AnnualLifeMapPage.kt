@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -31,6 +32,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -169,7 +171,7 @@ fun AnnualLifeMapPage(route: AnnualLifeMapRoute = AnnualLifeMapRoute()) {
     ) { contentPadding ->
         Box(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .verticalScroll(scrollState)
                 .padding(
                     top = contentPadding.calculateTopPadding() + 4.dp,
@@ -529,15 +531,16 @@ private fun AnnualContributionGrid(
 
     val hScroll = rememberScrollState()
     val resources = LocalResources.current
+    val latestOnSelectDate by rememberUpdatedState(onSelectDate)
     val selectableDates = remember(snapshot) { snapshot.weeks.flatMap { it.days }.filter { it.inTargetYear && !it.isFuture }.map { it.date } }
     val selectedIndex = selectableDates.indexOfFirst { it == selectedDate }
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        // Month header markers aligned to week columns
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(hScroll),
-        ) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(hScroll),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            // Month header markers aligned to week columns
             Box(modifier = Modifier.width(totalWidthDp)) {
                 var lastMonth = -1
                 snapshot.weeks.forEachIndexed { colIdx, week ->
@@ -554,14 +557,8 @@ private fun AnnualContributionGrid(
                     }
                 }
             }
-        }
 
-        // Scrollable 53×7 Canvas grid
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(hScroll),
-        ) {
+            // Scrollable 53×7 Canvas grid
             Canvas(
                 modifier = Modifier
                     .width(totalWidthDp)
@@ -570,10 +567,10 @@ private fun AnnualContributionGrid(
                         contentDescription = semanticDescription
                         customActions = buildList {
                             selectableDates.getOrNull(if (selectedIndex < 0) selectableDates.lastIndex else selectedIndex - 1)?.let { date ->
-                                add(CustomAccessibilityAction(resources.getString(R.string.viz2_river_prev_day)) { onSelectDate(date); true })
+                                add(CustomAccessibilityAction(resources.getString(R.string.viz2_river_prev_day)) { latestOnSelectDate(date); true })
                             }
                             selectableDates.getOrNull(if (selectedIndex < 0) 0 else selectedIndex + 1)?.let { date ->
-                                add(CustomAccessibilityAction(resources.getString(R.string.viz2_river_next_day)) { onSelectDate(date); true })
+                                add(CustomAccessibilityAction(resources.getString(R.string.viz2_river_next_day)) { latestOnSelectDate(date); true })
                             }
                         }
                     }
@@ -584,7 +581,7 @@ private fun AnnualContributionGrid(
                             val row = (offset.y / stepPx).toInt().coerceIn(0, 6)
                             val cell = snapshot.weeks.getOrNull(col)?.days?.getOrNull(row)
                             if (cell != null && cell.inTargetYear && !cell.isFuture) {
-                                onSelectDate(cell.date)
+                                latestOnSelectDate(cell.date)
                             }
                         }
                     },

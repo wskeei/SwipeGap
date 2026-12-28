@@ -4,6 +4,7 @@ import io.github.wskeei.swipegap.util.AttentionRiverPolicy.RiverInputEvent
 import io.github.wskeei.swipegap.util.AttentionRiverPolicy.RiverKind
 import io.github.wskeei.swipegap.util.AttentionRiverPolicy.RiverViewport
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -106,5 +107,42 @@ class AttentionRiverPolicyTest {
         assertEquals(24, ticks.size)
         assertTrue(ticks.none { it.label == "02:00" })
         assertEquals(2f / 23f, ticks.first { it.label == "03:00" }.fraction, 0.001f)
+    }
+
+    @Test
+    fun `single finger drag yields to page vertical scroll at 1x and at zoomed boundaries`() {
+        val unzoomed = RiverViewport(zoom = 1f, offsetFraction = 0f)
+        assertFalse(AttentionRiverPolicy.shouldClaimSingleFingerDrag(unzoomed, totalDx = 0f, totalDy = -40f))
+        assertFalse(AttentionRiverPolicy.shouldClaimSingleFingerDrag(unzoomed, totalDx = 0f, totalDy = 40f))
+
+        val zoomedTop = RiverViewport(zoom = 2f, offsetFraction = 0f)
+        assertFalse("Dragging down at top edge should yield to parent scroll", AttentionRiverPolicy.shouldClaimSingleFingerDrag(zoomedTop, totalDx = 0f, totalDy = 40f))
+        assertTrue("Dragging up from top edge should pan river", AttentionRiverPolicy.shouldClaimSingleFingerDrag(zoomedTop, totalDx = 4f, totalDy = -40f))
+        assertFalse("Horizontal drag should not be claimed by vertical river", AttentionRiverPolicy.shouldClaimSingleFingerDrag(zoomedTop, totalDx = 45f, totalDy = -10f))
+
+        val zoomedBottom = RiverViewport(zoom = 2f, offsetFraction = 0.5f)
+        assertFalse("Dragging up at bottom edge should yield to parent scroll", AttentionRiverPolicy.shouldClaimSingleFingerDrag(zoomedBottom, totalDx = 0f, totalDy = -40f))
+        assertTrue("Dragging down from bottom edge should pan river", AttentionRiverPolicy.shouldClaimSingleFingerDrag(zoomedBottom, totalDx = 0f, totalDy = 40f))
+    }
+
+    @Test
+    fun `pixel pan splits consumed travel and unconsumed overflow cleanly at river bounds`() {
+        val unzoomed = RiverViewport(zoom = 1f, offsetFraction = 0f)
+        val unzoomedRes = AttentionRiverPolicy.panViewportByPixels(unzoomed, panDeltaPx = -100f, plotHeightPx = 400f)
+        assertEquals(0f, unzoomedRes.consumedPx, 0.001f)
+        assertEquals(-100f, unzoomedRes.unconsumedPx, 0.001f)
+
+        val nearBottom = RiverViewport(zoom = 2f, offsetFraction = 0.45f)
+        val overflowRes = AttentionRiverPolicy.panViewportByPixels(nearBottom, panDeltaPx = -100f, plotHeightPx = 400f)
+        assertEquals(0.5f, overflowRes.viewport.startFraction, 0.0001f)
+        assertEquals(1f, overflowRes.viewport.endFraction, 0.0001f)
+        assertEquals(-40f, overflowRes.consumedPx, 0.05f)
+        assertEquals(-60f, overflowRes.unconsumedPx, 0.05f)
+
+        val nearTop = RiverViewport(zoom = 2f, offsetFraction = 0.05f)
+        val topOverflowRes = AttentionRiverPolicy.panViewportByPixels(nearTop, panDeltaPx = 100f, plotHeightPx = 400f)
+        assertEquals(0f, topOverflowRes.viewport.startFraction, 0.0001f)
+        assertEquals(40f, topOverflowRes.consumedPx, 0.05f)
+        assertEquals(60f, topOverflowRes.unconsumedPx, 0.05f)
     }
 }

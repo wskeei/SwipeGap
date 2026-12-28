@@ -8,7 +8,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,7 +41,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
@@ -154,23 +152,24 @@ internal fun Modifier.glassScrubTrack(
     val view = LocalView.current
     val latestSelect by rememberUpdatedState(onSelect)
     val latestSelected by rememberUpdatedState(selected)
-    return pointerInput(state, view) {
-        detectHorizontalDragGestures(
-            onDragStart = { point ->
-                if (state.move(point.x, size.width.toFloat(), count, rtl, 0f)) {
-                    LiquidGlassHaptics.segmentTick(view)
-                }
-            },
-            onHorizontalDrag = { change, amount ->
-                change.consume()
-                if (state.move(change.position.x, size.width.toFloat(), count, rtl, amount)) {
-                    LiquidGlassHaptics.segmentTick(view)
-                }
-            },
-            onDragEnd = { state.finish(true, latestSelected, latestSelect) },
-            onDragCancel = { state.finish(false, latestSelected, latestSelect) },
-        )
-    }
+    val latestCount by rememberUpdatedState(count)
+    val latestRtl by rememberUpdatedState(rtl)
+    return directionLockedHorizontalDrag(
+        state,
+        view,
+        onDragStart = { point, size ->
+            if (state.move(point.x, size.width.toFloat(), latestCount, latestRtl, 0f)) {
+                LiquidGlassHaptics.segmentTick(view)
+            }
+        },
+        onHorizontalDrag = { position, amount, size ->
+            if (state.move(position.x, size.width.toFloat(), latestCount, latestRtl, amount)) {
+                LiquidGlassHaptics.segmentTick(view)
+            }
+        },
+        onDragEnd = { state.finish(true, latestSelected, latestSelect) },
+        onDragCancel = { state.finish(false, latestSelected, latestSelect) },
+    )
 }
 
 @Composable

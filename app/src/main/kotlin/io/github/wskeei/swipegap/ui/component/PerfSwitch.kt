@@ -8,7 +8,6 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
@@ -37,8 +36,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
@@ -146,46 +143,40 @@ fun PerfSwitch(
             .minimumInteractiveComponentSize()
             .then(
                 if (enabled) {
-                    Modifier.pointerInput(dragTravelPx) {
-                        val velocityTracker = VelocityTracker()
-                        detectHorizontalDragGestures(
-                            onDragStart = {
-                                val current = latestChecked
-                                velocityTracker.resetTracking()
-                                isDragging = true
-                                dragProgress = if (current) 1f else 0f
-                                lastHalfState = current
-                            },
-                            onHorizontalDrag = { change, dragAmount ->
-                                change.consume()
-                                velocityTracker.addPosition(change.uptimeMillis, change.position)
-                                val nextProgress = (dragProgress + dragAmount / dragTravelPx).coerceIn(0f, 1f)
-                                dragProgress = nextProgress
-                                val crossedHalf = nextProgress >= 0.5f
-                                if (crossedHalf != lastHalfState) {
-                                    lastHalfState = crossedHalf
-                                    LiquidGlassHaptics.segmentTick(view)
-                                }
-                            },
-                            onDragEnd = {
-                                val current = latestChecked
-                                val velocityX = velocityTracker.calculateVelocity().x
-                                val nextChecked = LiquidGlassMotion.resolveSwitchDragChecked(
-                                    progress = dragProgress,
-                                    velocityX = velocityX,
-                                    currentChecked = current,
-                                )
-                                isDragging = false
-                                if (nextChecked != current) {
-                                    LiquidGlassHaptics.toggle(view, nextChecked)
-                                    latestThrottledChange?.invoke(nextChecked)
-                                }
-                            },
-                            onDragCancel = {
-                                isDragging = false
-                            },
-                        )
-                    }
+                    Modifier.directionLockedHorizontalDrag(
+                        dragTravelPx,
+                        onDragStart = { _, _ ->
+                            val current = latestChecked
+                            isDragging = true
+                            dragProgress = if (current) 1f else 0f
+                            lastHalfState = current
+                        },
+                        onHorizontalDrag = { _, dragAmount, _ ->
+                            val nextProgress = (dragProgress + dragAmount / dragTravelPx).coerceIn(0f, 1f)
+                            dragProgress = nextProgress
+                            val crossedHalf = nextProgress >= 0.5f
+                            if (crossedHalf != lastHalfState) {
+                                lastHalfState = crossedHalf
+                                LiquidGlassHaptics.segmentTick(view)
+                            }
+                        },
+                        onDragEnd = { velocityX ->
+                            val current = latestChecked
+                            val nextChecked = LiquidGlassMotion.resolveSwitchDragChecked(
+                                progress = dragProgress,
+                                velocityX = velocityX,
+                                currentChecked = current,
+                            )
+                            isDragging = false
+                            if (nextChecked != current) {
+                                LiquidGlassHaptics.toggle(view, nextChecked)
+                                latestThrottledChange?.invoke(nextChecked)
+                            }
+                        },
+                        onDragCancel = {
+                            isDragging = false
+                        },
+                    )
                 } else {
                     Modifier
                 }

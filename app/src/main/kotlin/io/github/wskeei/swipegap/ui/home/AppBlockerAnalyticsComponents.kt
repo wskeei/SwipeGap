@@ -7,8 +7,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -50,7 +48,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
@@ -68,6 +65,7 @@ import io.github.wskeei.swipegap.ui.component.AppIcon
 import io.github.wskeei.swipegap.ui.component.LiquidGlassSegmentedControl
 import io.github.wskeei.swipegap.ui.component.LiquidGlassTonalButton
 import io.github.wskeei.swipegap.ui.component.OverlayStatusPill
+import io.github.wskeei.swipegap.ui.component.chartHorizontalScrub
 import io.github.wskeei.swipegap.ui.component.PerfIcon
 import io.github.wskeei.swipegap.ui.style.LiquidGlassContainer
 import io.github.wskeei.swipegap.ui.style.LiquidGlassHaptics
@@ -588,32 +586,15 @@ internal fun AppBlockerDailyComparisonBarChart(
                         .fillMaxWidth()
                         .height(152.dp)
                         .semantics { contentDescription = semanticSummary }
-                        .pointerInput(columns) {
-                            detectTapGestures { offset ->
-                                if (columns.isNotEmpty()) {
-                                    val idx = ((offset.x / size.width.coerceAtLeast(1)) * columns.size)
-                                        .toInt()
-                                        .coerceIn(0, columns.lastIndex)
-                                    val key = columns[idx].fullDateLabel
-                                    if (key != selectedDateStr) {
-                                        LiquidGlassHaptics.segmentTick(view)
-                                        selectedDateStr = key
-                                    }
-                                }
-                            }
-                        }
-                        .pointerInput(columns) {
-                            detectDragGestures { change, _ ->
-                                if (columns.isNotEmpty()) {
-                                    change.consume()
-                                    val idx = ((change.position.x / size.width.coerceAtLeast(1)) * columns.size)
-                                        .toInt()
-                                        .coerceIn(0, columns.lastIndex)
-                                    val key = columns[idx].fullDateLabel
-                                    if (key != selectedDateStr) {
-                                        LiquidGlassHaptics.segmentTick(view)
-                                        selectedDateStr = key
-                                    }
+                        .chartHorizontalScrub(columns) { x, width ->
+                            if (columns.isNotEmpty()) {
+                                val idx = ((x / width.coerceAtLeast(1)) * columns.size)
+                                    .toInt()
+                                    .coerceIn(0, columns.lastIndex)
+                                val key = columns[idx].fullDateLabel
+                                if (key != selectedDateStr) {
+                                    LiquidGlassHaptics.segmentTick(view)
+                                    selectedDateStr = key
                                 }
                             }
                         },
