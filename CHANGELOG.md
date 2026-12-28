@@ -5,6 +5,8 @@ All notable SwipeGap changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [26.1228.2] - 2026-12-28
+
 ### 中文
 
 - 补齐报告行为节律图三色图例与双量纲说明；修复数字花园生长回放的副标题与导出文件名；年度报告遵循数字花园开关并本地化海报标签；注意力河流无障碍列表支持展开事件详情并按日期距离动态匹配复盘范围。
@@ -14,6 +16,8 @@ All notable SwipeGap changes are documented here. The format follows
 - 时间轴按选中日期和事件类型打开复盘，累计激励单独标注。进行中的周期不再判断总量升降。修正跨日退出、规则归属和年度睡眠规律度均值。
 - 分析页报告和详情现随今日、近 7 天或近 30 天切换，并与此前相同天数比较。申请间隔趋势显示每天的中位间隔。
 
+- 验证范围：云端构建和模拟器检查；未进行真机长时锁定、OEM 后台行为或升级测试。
+
 ### English
 
 - Added a three-color legend and dual-scale note to the report daily activity chart; fixed Digital Garden playback subtitle and export filename; honored the Digital Garden switch and localized poster labels in the Annual Yearbook; enabled inline segment details in Attention River's accessible list and matched review drill-downs to the selected date range within 30 days.
@@ -22,6 +26,8 @@ All notable SwipeGap changes are documented here. The format follows
 
 - Timeline links follow the selected date and event type. All-time rewards are labeled separately. Ongoing periods no longer judge changes in totals. Fixed cross-day exits, rule attribution, and average sleep regularity on the annual map.
 - Analytics reports and details now follow Today, Last 7 Days, or Last 30 Days and compare with the preceding period of equal length. Request gap trends show daily medians.
+
+- Verification scope: cloud builds and emulator checks; long-running locks, OEM background behavior and upgrades on physical devices have not been tested.
 
 ## [26.1228.1] - 2026-12-28
 
