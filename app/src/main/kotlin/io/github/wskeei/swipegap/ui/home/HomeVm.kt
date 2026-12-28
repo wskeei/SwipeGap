@@ -16,6 +16,7 @@ import io.github.wskeei.swipegap.ui.localDayState
 import io.github.wskeei.swipegap.ui.share.BaseViewModel
 import io.github.wskeei.swipegap.util.AppBlockerAnalyticsPolicy.AppBlockerAnalyticsSnapshot
 import io.github.wskeei.swipegap.util.DigitalSelfDisciplineReviewPolicy
+import io.github.wskeei.swipegap.util.AttentionTimelinePolicy
 import io.github.wskeei.swipegap.util.PositiveReinforcementPolicy
 import io.github.wskeei.swipegap.util.EMPTY_RULE_TIP
 import io.github.wskeei.swipegap.util.appInfoMapFlow
@@ -230,7 +231,11 @@ class HomeVm : BaseViewModel() {
         analyticsRetry,
         languageTags,
     ) { day, range, selectedDate, _, _ ->
-        Triple(day, range, selectedDate ?: day.date)
+        val visible = AttentionTimelinePolicy.visibleDate(selectedDate, day.date)
+        if (selectedDate != null && visible != selectedDate) {
+            selectedTimelineDateFlow.compareAndSet(selectedDate, null)
+        }
+        Triple(day, range, visible)
     }.flatMapLatest { (day, range, selectedDate) ->
         flow<AnalyticsInsightsState> {
             emit(AnalyticsInsightsState.Loading)

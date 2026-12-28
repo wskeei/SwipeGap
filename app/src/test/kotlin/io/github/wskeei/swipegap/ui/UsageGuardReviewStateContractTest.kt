@@ -5,6 +5,8 @@ import io.github.wskeei.swipegap.data.SelfControlIntervalRepository.ReviewSource
 import io.github.wskeei.swipegap.data.UsageReviewRow
 import io.github.wskeei.swipegap.ui.home.HomeDashboardPolicy
 import io.github.wskeei.swipegap.util.DigitalSelfDisciplineReviewPolicy
+import io.github.wskeei.swipegap.util.AttentionTimelinePolicy
+import io.github.wskeei.swipegap.util.AttentionTimelinePolicy.TimelineKind
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -157,5 +159,22 @@ class UsageGuardReviewStateContractTest {
         }
         val morning = UsageGuardReviewRoute(periodIndex = 1).filter(source, bounds)
         assertEquals(listOf(5L, 6L), morning.usageRows.map { it.id })
+    }
+
+    @Test
+    fun timelineUsesItsVisibleDateAndEventType() {
+        val today = java.time.LocalDate.of(2026, 12, 31)
+        val date = today.minusDays(4)
+        assertEquals(today, AttentionTimelinePolicy.visibleDate(today.minusDays(7), today))
+        assertEquals(today, AttentionTimelinePolicy.visibleDate(today.plusDays(1), today))
+        assertEquals(date, AttentionTimelinePolicy.visibleDate(date, today))
+        assertEquals(
+            UsageGuardReviewRoute(ReviewRange.SevenDays, ReviewMetric.INTERCEPT_INTERVAL, periodIndex = 2),
+            timelineReview(date, today, TimelineKind.INTERCEPTION),
+        )
+        assertEquals(
+            UsageGuardReviewRoute(ReviewRange.Today, ReviewMetric.USAGE_GAP, cancellations = true),
+            timelineReview(today, today, TimelineKind.VOLUNTARY_RESIST),
+        )
     }
 }

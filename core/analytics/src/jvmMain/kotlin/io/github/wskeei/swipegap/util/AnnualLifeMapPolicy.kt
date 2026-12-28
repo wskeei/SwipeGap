@@ -5,6 +5,7 @@ import java.time.LocalDate
 import java.time.Year
 import java.time.temporal.TemporalAdjusters
 import kotlin.math.abs
+import kotlin.math.roundToLong
 
 /**
  * Pure Kotlin policy for 7.3 Annual Digital Life Map (年度数字生活地图).
@@ -107,6 +108,11 @@ object AnnualLifeMapPolicy {
         return score.coerceIn(10, 100)
     }
 
+    // Percentages are averaged over recorded dates, never accumulated.
+    private fun summaryValue(metric: LifeMapMetric, sum: Long, count: Int): Long =
+        if (metric == LifeMapMetric.SLEEP_REGULARITY && count > 0) (sum.toDouble() / count).roundToLong()
+        else sum
+
     fun buildAnnualMap(
         year: Int,
         metric: LifeMapMetric,
@@ -164,11 +170,11 @@ object AnnualLifeMapPolicy {
             if (d.isAfter(today)) return@forEach
             val m = dailyMetrics[d]
             val v = m?.let { extractValue(it, metric) }
-            if (v != null && v > 0) {
+            if (v != null && (v > 0 || metric == LifeMapMetric.SLEEP_REGULARITY)) {
                 activeDays++
                 totalValue += v.toLong()
                 monthBuckets[d.monthValue - 1].add(d to v)
-                if (v > peakValue) {
+                if (peakDate == null || v > peakValue) {
                     peakValue = v
                     peakDate = d
                 }
@@ -186,7 +192,7 @@ object AnnualLifeMapPolicy {
             MonthSummary(
                 month = month,
                 activeDays = items.size,
-                totalValue = sum,
+                totalValue = summaryValue(metric, sum, items.size),
                 averageValue = if (items.isEmpty()) 0.0 else sum.toDouble() / items.size.toDouble(),
                 peakDate = peak?.first,
                 peakValue = peak?.second ?: 0,
@@ -199,7 +205,7 @@ object AnnualLifeMapPolicy {
             weeks = weeks,
             monthSummaries = monthSummaries,
             activeDays = activeDays,
-            totalValue = totalValue,
+            totalValue = summaryValue(metric, totalValue, activeDays),
             averageActiveValue = if (activeDays == 0) 0.0 else totalValue.toDouble() / activeDays.toDouble(),
             peakDate = peakDate,
             peakValue = peakValue,

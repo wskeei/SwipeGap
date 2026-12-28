@@ -49,6 +49,7 @@ private data class ConfiguredRuleInventory(
 )
 
 object AnalyticsInsightsRepository {
+    private const val RULE_HISTORY_DAYS = 60L
 
     private fun <T> Flow<T>.orEmpty(default: T): Flow<T> = catch { emit(default) }
 
@@ -67,7 +68,7 @@ object AnalyticsInsightsRepository {
     ): Flow<BehaviorStreams> {
         val primary = combine(
             // A user termination exactly at midnight belongs to the new period.
-            DbSet.usageGuardRecordDao.queryOverlappingRange(startAt - 1L, endAt),
+            DbSet.usageGuardRecordDao.queryOverlappingRange(usageHistoryStart(startAt), endAt),
             DbSet.selfControlAttemptDao.queryByOccurredAtRange(startAt, endAt),
             DbSet.focusSessionLogDao.queryOverlappingRange(startAt, endAt),
             DbSet.focusSessionDao.getSession(),
@@ -128,10 +129,10 @@ object AnalyticsInsightsRepository {
         zoneId: ZoneId,
     ): Flow<AnalyticsInsightsBundle> {
         val bounds = DigitalSelfDisciplineReviewPolicy.rangeBounds(range, today, zoneId)
-        val historyStartDate = minOf(bounds.previousStartDate, today.minusDays(45L))
+        val historyStartDate = minOf(bounds.previousStartDate, today.minusDays(RULE_HISTORY_DAYS))
         val historyStartAt = historyStartDate.atStartOfDay(zoneId).toInstant().toEpochMilli()
         val endAt = bounds.endAt
-        val safeDate = if (selectedTimelineDate.isAfter(today)) today else selectedTimelineDate
+        val safeDate = AttentionTimelinePolicy.visibleDate(selectedTimelineDate, today)
 
         return combine(
             observeBehaviorStreams(historyStartAt, endAt, historyStartDate, today),
@@ -146,7 +147,7 @@ object AnalyticsInsightsRepository {
 
             val dayStrip = AttentionTimelinePolicy.buildDayStrip(
                 endDate = today,
-                days = 7,
+                days = AttentionTimelinePolicy.STRIP_DAYS,
                 zoneId = zoneId,
                 nowEpochMs = nowEpochMs,
                 usageRecords = behavior.usageRecords,
@@ -242,7 +243,7 @@ object AnalyticsInsightsRepository {
         zoneId: ZoneId,
     ): Flow<RuleEffectivenessPolicy.RuleReviewSummary?> {
         val bounds = DigitalSelfDisciplineReviewPolicy.rangeBounds(range, today, zoneId)
-        val historyStartDate = minOf(bounds.previousStartDate, today.minusDays(60L))
+        val historyStartDate = minOf(bounds.previousStartDate, today.minusDays(RULE_HISTORY_DAYS))
         val historyStartAt = historyStartDate.atStartOfDay(zoneId).toInstant().toEpochMilli()
 
         return combine(

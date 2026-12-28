@@ -14,6 +14,7 @@
 
 | requirement | data setup | automated test | expected result | device-only status |
 | --- | --- | --- | --- | --- |
+| 时间轴和规则复盘 | 跨年零点、重叠规则、过期日期 | `RuleEffectivenessPolicyTest`、`UsageGuardReviewStateContractTest`、`AnnualLifeMapPolicyTest` | 提前退出按结束日，归因不重复，历史拦截进入对应日，月均百分比不累加 | 未执行真机验证 |
 | 报告周期 | 今日、近 7 天、近 30 天和前一期午夜边界 | `WeeklyReportPolicyTest` | 预览与详情范围一致，翻页步长等于周期天数，睡眠按起床日统计 | 未执行。中英文检查空态、进行中、日期及 30 天横向滚动 |
 | exact selector attribution | 同一组两条带 key/无 key 规则、两个 app | `SelectorRuleSnapshotTest`、`SelfControlElapsedPolicyTest` | v2 key 隔离订阅/app/group/exact rule，来源只含安全名称/编号 | 未执行；用户选择在公开 prerelease 下载后自行验证，不作为本次发布门禁。 |
 | mounted success boundary | accepted、duplicate、invalid、mount failure | `MountedInterceptRecorderTest`、`SelfControlAttemptRecordingContractTest` | 只有 `addView` 成功写 ActionLog/attempt；失败不写冷却或历史 | 同上 |

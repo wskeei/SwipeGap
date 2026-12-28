@@ -15,6 +15,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToLong
 
 /** Rolling calendar periods compared with the immediately preceding equal number of days. */
 object WeeklyReportPolicy {
@@ -238,8 +239,8 @@ object WeeklyReportPolicy {
                 ?.takeIf { it.source != SleepEstimateSource.MISSING }
                 ?.durationMinutes?.takeIf { it > 0L }
         }
-        val avgSleepMin = curSleepMinutes.takeIf { it.isNotEmpty() }?.let { it.sum() / it.size }
-        val prevAvgSleepMin = prevSleepMinutes.takeIf { it.isNotEmpty() }?.let { it.sum() / it.size }
+        val avgSleepMin = curSleepMinutes.takeIf { it.isNotEmpty() }?.let { it.average().roundToLong() }
+        val prevAvgSleepMin = prevSleepMinutes.takeIf { it.isNotEmpty() }?.let { it.average().roundToLong() }
 
         // Daily bars
         val dailyBars = (0L until range.days).map { offset ->
@@ -414,7 +415,12 @@ object WeeklyReportPolicy {
             peakHourWindow = peakWindow,
             topLoopApp = habit.appLoops.firstOrNull(),
             topDisabledRule = ruleCatalog?.frequentlyDisabledRules?.firstOrNull(),
-            metricCards = metricCards,
+            metricCards = if (normalizedOffset == 0) metricCards.map { card ->
+                when (card.kind) {
+                    MetricKind.SLEEP_AVERAGE, MetricKind.REQUEST_INTERVAL -> card
+                    else -> card.copy(delta = null)
+                }
+            } else metricCards,
             dailyBars = dailyBars,
             rawEvents = rawEvents,
         )

@@ -62,6 +62,7 @@ class AppBlockerAnalyticsPolicyTest {
             assertEquals(200 * days, result.dailySeries.last().previousTotalMs)
             assertEquals(100L, result.dailyAverageMs)
             assertEquals(200L, result.previousDailyAverageMs)
+            assertTrue(result.isInProgress)
             assertEquals(-100L, result.deltaMs)
             assertEquals(-50.0, result.deltaPercent!!, 0.0)
             assertEquals(UsageTrendDirection.Decreased, result.trendDirection)

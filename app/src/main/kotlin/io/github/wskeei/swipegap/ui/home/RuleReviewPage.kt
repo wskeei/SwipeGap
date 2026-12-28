@@ -315,7 +315,7 @@ fun RuleReviewPage(route: RuleReviewRoute) {
                             }
 
                             // Before vs After Enable Interval Comparison Card
-                            BeforeAfterComparisonCard(
+                            if (rule.ruleKind != RuleEffectivenessPolicy.RuleKind.SELECTOR_INTERCEPT) BeforeAfterComparisonCard(
                                 comparison = rule.beforeAfterComparison,
                                 zoneId = zoneId,
                                 palette = palette,
@@ -451,7 +451,10 @@ private fun BeforeAfterComparisonCard(
     }
 
     AnalyticsSectionCard(
-        title = resources.getString(R.string.rule_review_before_after_title),
+        title = resources.getString(
+            if (comparison.measuresIntercepts) R.string.rule_review_intercept_title
+            else R.string.rule_review_before_after_title,
+        ),
         subtitle = anchorSubtitle,
     ) {
         when (comparison.status) {

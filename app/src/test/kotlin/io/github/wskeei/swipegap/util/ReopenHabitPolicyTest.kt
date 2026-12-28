@@ -97,6 +97,7 @@ class ReopenHabitPolicyTest {
 
         assertEquals(32, snapshot.rapidReRequestCount)
         assertEquals(40, snapshot.previousRapidReRequestCount)
+        assertTrue(snapshot.isInProgress)
         assertEquals(-8, snapshot.rapidReRequestDelta)
         assertEquals(36, snapshot.validGapSampleCount)
         val dominant = snapshot.dominantPeriod

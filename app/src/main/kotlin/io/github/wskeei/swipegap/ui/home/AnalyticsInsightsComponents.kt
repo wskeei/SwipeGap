@@ -144,12 +144,12 @@ internal fun buildWeeklyHeadline(
         val currentText = formatCompactDuration(report.totalFocusMs)
         parts.add(
             when {
-                report.previousFocusMs > 0L && diff >= 60_000L -> resources.getString(
+                !report.isInProgress && report.previousFocusMs > 0L && diff >= 60_000L -> resources.getString(
                     R.string.weekly_report_narrative_focus_up,
                     currentText,
                     formatCompactDuration(diff),
                 )
-                report.previousFocusMs > 0L && diff <= -60_000L -> resources.getString(
+                !report.isInProgress && report.previousFocusMs > 0L && diff <= -60_000L -> resources.getString(
                     R.string.weekly_report_narrative_focus_down,
                     currentText,
                     formatCompactDuration(abs(diff)),
@@ -401,7 +401,7 @@ internal fun AttentionTimelineCard(
     today: LocalDate,
     palette: AnalyticsPalette,
     onSelectDate: (LocalDate) -> Unit,
-    onOpenFullReview: () -> Unit,
+    onOpenFullReview: (LocalDate, AttentionTimelinePolicy.TimelineEntry) -> Unit,
 ) {
     val resources = LocalResources.current
     val view = LocalView.current
@@ -422,6 +422,7 @@ internal fun AttentionTimelineCard(
     AnalyticsSectionCard(
         title = resources.getString(R.string.analytics_timeline_section_title),
         subtitle = resources.getString(R.string.analytics_timeline_section_subtitle),
+        trailingBadge = resources.getString(R.string.analytics_single_day, timeline.date.format(shortDateFmt)),
     ) {
         // 7-day interactive day selector strip
         if (dayStrip.isNotEmpty()) {
@@ -629,7 +630,7 @@ internal fun AttentionTimelineCard(
                             coral = coral,
                             emerald = palette.resist,
                             amber = palette.warning,
-                            onClick = onOpenFullReview,
+                            onClick = { onOpenFullReview(daySnapshot.date, entry) },
                         )
                     }
                     if (daySnapshot.entries.size > 8) {
@@ -1211,7 +1212,12 @@ internal fun ReopenHabitCard(
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
-                    snapshot.rapidReRequestDelta?.let { delta ->
+                    if (snapshot.isInProgress) {
+                        Text(
+                            text = resources.getString(R.string.analytics_weekly_report_current_badge),
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    } else snapshot.rapidReRequestDelta?.let { delta ->
                         val deltaColor = when {
                             delta < 0 -> palette.resist
                             delta > 0 -> coral

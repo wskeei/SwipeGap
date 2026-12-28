@@ -12,6 +12,7 @@ import io.github.wskeei.swipegap.data.SelfControlAttemptEvent
 import io.github.wskeei.swipegap.data.UrlBlockRule
 import io.github.wskeei.swipegap.data.UsageGuardAppProfile
 import io.github.wskeei.swipegap.data.UsageGuardRecord
+import io.github.wskeei.swipegap.data.earlyExitIn
 
 /**
  * Pure per-rule review & effectiveness aggregation policy answering "Which rules help me?"
@@ -63,6 +64,7 @@ object RuleEffectivenessPolicy {
         val afterSampleCount: Int,
         val deltaMedianMs: Long?,
         val status: ComparisonStatus,
+        val measuresIntercepts: Boolean = false,
     )
 
     data class RuleReviewSummary(
@@ -94,7 +96,14 @@ object RuleEffectivenessPolicy {
         val rules: List<RuleReviewSummary>,
         val frequentlyDisabledRules: List<RuleReviewSummary>,
         val rulesWithBeforeAfter: List<RuleReviewSummary>,
-    )
+    ) {
+        fun usageRule(targetKey: String): RuleReviewSummary? {
+            val key = if (UsageGuardPolicy.isRuleTargetKey(targetKey)) targetKey
+            else RuleLifecycleEvent.usageGuardAppKey(targetKey)
+            return rules.firstOrNull { it.ruleKey == key &&
+                (it.ruleKind == RuleKind.USAGE_GUARD_APP || it.ruleKind == RuleKind.USAGE_GUARD_RULE) }
+        }
+    }
 
     private const val MIN_COMPARISON_SAMPLES = 2
     private const val BEFORE_AFTER_WINDOW_MS = 14L * 24L * 60L * 60L * 1_000L
@@ -117,6 +126,7 @@ object RuleEffectivenessPolicy {
     ): RuleReviewCatalog {
         val groupsById = appGroups.associateBy { it.id }
         val inRangeUsage = usageRecordsAll.filter { it.requestedAt in rangeStartAt until rangeEndAt }
+        val completedEarly = usageRecordsAll.filter { it.earlyExitIn(rangeStartAt, rangeEndAt) }
         val inRangeAttempts = attemptEventsAll.filter { it.occurredAt in rangeStartAt until rangeEndAt }
         val inRangePositive = positiveEventsAll.filter { it.occurredAt in rangeStartAt until rangeEndAt }
         val inRangeLifecycle = lifecycleEventsAll.filter { it.occurredAt in rangeStartAt until rangeEndAt }
@@ -126,6 +136,7 @@ object RuleEffectivenessPolicy {
         // 1. Usage Guard App Rules (configured profiles + any app with UsageGuard records/cancels)
         val usageAppIds = buildSet {
             usageGuardProfiles.filter { it.selectedTarget }.forEach { add(it.appId) }
+            completedEarly.filterNot { it.isRuleTarget }.forEach { add(it.appId) }
             inRangeUsage.filter { !it.isRuleTarget }.forEach { add(it.appId) }
             inRangeAttempts
                 .filter { it.eventKind == SelfControlAttempt.KIND_USAGE_GUARD_CANCELLED && !UsageGuardPolicy.isRuleTargetKey(it.subjectId) }
@@ -143,12 +154,8 @@ object RuleEffectivenessPolicy {
             val cancels = inRangeAttempts.filter {
                 it.eventKind == SelfControlAttempt.KIND_USAGE_GUARD_CANCELLED && it.subjectId == appId
             }
-            val earlyExits = appRecordsInRange.filter { it.endReason == UsageGuardRecord.END_REASON_USER_TERMINATED }
-            val earlyPositive = inRangePositive.filter {
-                it.eventType == PositiveReinforcementEvent.TYPE_USAGE_GUARD_APP_EARLY_EXIT && it.targetKey == appId
-            }
-            val savedMs = earlyPositive.sumOf { it.savedDurationMs }.takeIf { it > 0L }
-                ?: earlyExits.sumOf { (it.expiresAt - it.endedAt).coerceAtLeast(0L) }
+            val earlyExits = completedEarly.filter { !it.isRuleTarget && it.appId == appId }
+            val savedMs = earlyExits.sumOf { it.expiresAt - it.endedAt }
             val lifeAll = lifecycleEventsAll.filter { it.ruleKey == ruleKey }
             val lifeInRange = inRangeLifecycle.filter { it.ruleKey == ruleKey }
             val anchor = resolveEnableAnchor(lifeAll, profile?.updatedAt?.takeIf { it > 0L })
@@ -166,7 +173,7 @@ object RuleEffectivenessPolicy {
                 requests = appRecordsInRange,
                 intercepts = emptyList(),
                 cancels = cancels,
-                earlyExitPositive = earlyPositive,
+                earlyExitRecords = earlyExits,
                 lifecycle = lifeInRange,
             )
             val requestCount = appRecordsInRange.size
@@ -183,7 +190,7 @@ object RuleEffectivenessPolicy {
                 requestCount = requestCount,
                 abandonedRequestCount = abandonedCount,
                 abandonRate = if (denom > 0) abandonedCount.toDouble() / denom else null,
-                earlyExitCount = maxOf(earlyExits.size, earlyPositive.size),
+                earlyExitCount = earlyExits.size,
                 savedDurationMs = savedMs,
                 temporaryDisableCount = lifeInRange.count { it.action == RuleLifecycleEvent.ACTION_DISABLED },
                 autoReenableCount = lifeInRange.count { it.action == RuleLifecycleEvent.ACTION_AUTO_REENABLED },
@@ -198,6 +205,7 @@ object RuleEffectivenessPolicy {
             ruleUsageConfigs.filter { it.enabled }.forEach {
                 add(UsageGuardPolicy.ruleTargetKey(it.subsId, it.appId.takeIf { id -> id.isNotEmpty() }, it.groupKey))
             }
+            completedEarly.filter { it.isRuleTarget }.forEach { add(it.effectiveTargetKey) }
             inRangeUsage.filter { it.isRuleTarget }.forEach { add(it.effectiveTargetKey) }
             inRangeAttempts
                 .filter { it.eventKind == SelfControlAttempt.KIND_USAGE_GUARD_CANCELLED && UsageGuardPolicy.isRuleTargetKey(it.subjectId) }
@@ -213,12 +221,8 @@ object RuleEffectivenessPolicy {
             val cancels = inRangeAttempts.filter {
                 it.eventKind == SelfControlAttempt.KIND_USAGE_GUARD_CANCELLED && it.subjectId == ruleKey
             }
-            val earlyExits = recsInRange.filter { it.endReason == UsageGuardRecord.END_REASON_USER_TERMINATED }
-            val earlyPos = inRangePositive.filter {
-                it.eventType == PositiveReinforcementEvent.TYPE_USAGE_GUARD_RULE_EARLY_EXIT && it.targetKey == ruleKey
-            }
-            val savedMs = earlyPos.sumOf { it.savedDurationMs }.takeIf { it > 0L }
-                ?: earlyExits.sumOf { (it.expiresAt - it.endedAt).coerceAtLeast(0L) }
+            val earlyExits = completedEarly.filter { it.effectiveTargetKey == ruleKey }
+            val savedMs = earlyExits.sumOf { it.expiresAt - it.endedAt }
             val lifeAll = lifecycleEventsAll.filter { it.ruleKey == ruleKey }
             val lifeInRange = inRangeLifecycle.filter { it.ruleKey == ruleKey }
             val anchor = resolveEnableAnchor(lifeAll, config?.updatedAt?.takeIf { it > 0L })
@@ -245,7 +249,7 @@ object RuleEffectivenessPolicy {
                 requestCount = recsInRange.size,
                 abandonedRequestCount = cancels.size,
                 abandonRate = if (denom > 0) cancels.size.toDouble() / denom else null,
-                earlyExitCount = maxOf(earlyExits.size, earlyPos.size),
+                earlyExitCount = earlyExits.size,
                 savedDurationMs = savedMs,
                 temporaryDisableCount = lifeInRange.count { it.action == RuleLifecycleEvent.ACTION_DISABLED },
                 autoReenableCount = lifeInRange.count { it.action == RuleLifecycleEvent.ACTION_AUTO_REENABLED },
@@ -255,37 +259,42 @@ object RuleEffectivenessPolicy {
                     requests = recsInRange,
                     intercepts = emptyList(),
                     cancels = cancels,
-                    earlyExitPositive = earlyPos,
+                    earlyExitRecords = earlyExits,
                     lifecycle = lifeInRange,
                 ),
             )
         }
 
         // 3. App Blocker Rules (configured BlockTimeRule + historical app blocker attempts)
-        val matchedAppBlockerTargets = mutableSetOf<String>()
+        fun members(rule: BlockTimeRule): Set<String> =
+            if (rule.targetType == BlockTimeRule.TARGET_TYPE_GROUP) {
+                rule.targetId.toLongOrNull()?.let { groupsById[it]?.getAppList() }.orEmpty().toSet()
+            } else setOf(rule.targetId)
+
+        // Legacy events have only a package. Keep ambiguous attempts in a target-only row.
+        val candidates = blockTimeRules.flatMap { rule -> members(rule).map { it to rule } }
+            .groupBy({ it.first }, { it.second })
+        val attributed = attemptEventsAll.filter { it.eventKind == SelfControlAttempt.KIND_APP_BLOCKER }
+            .groupBy { event ->
+                candidates[event.subjectId]?.singleOrNull { it.createdAt <= event.occurredAt }?.id
+            }
+        val blockerExits = inRangePositive.filter { it.eventType == PositiveReinforcementEvent.TYPE_APP_BLOCKER_EARLY_END }
+            .groupBy { event ->
+                blockTimeRules.singleOrNull {
+                    it.targetId == event.targetKey.removePrefix("group:") && it.createdAt <= event.occurredAt
+                }?.id
+            }
         blockTimeRules.forEach { rule ->
             val ruleKey = RuleLifecycleEvent.appBlockerRuleKey(rule.id)
-            val memberApps = if (rule.targetType == BlockTimeRule.TARGET_TYPE_GROUP) {
-                rule.targetId.toLongOrNull()?.let { groupsById[it]?.getAppList() }.orEmpty().toSet()
-            } else {
-                setOf(rule.targetId)
-            }
-            matchedAppBlockerTargets.addAll(memberApps)
+            val memberApps = members(rule)
             val label = if (rule.targetType == BlockTimeRule.TARGET_TYPE_GROUP) {
                 rule.targetId.toLongOrNull()?.let { groupsById[it]?.name } ?: rule.targetId
             } else {
                 appNameResolver(rule.targetId)?.takeIf { it.isNotBlank() } ?: rule.targetId
             }
-            val interceptsInRange = inRangeAttempts.filter {
-                it.eventKind == SelfControlAttempt.KIND_APP_BLOCKER && it.subjectId in memberApps
-            }
-            val interceptsAll = attemptEventsAll.filter {
-                it.eventKind == SelfControlAttempt.KIND_APP_BLOCKER && it.subjectId in memberApps
-            }
-            val earlyPos = inRangePositive.filter {
-                it.eventType == PositiveReinforcementEvent.TYPE_APP_BLOCKER_EARLY_END &&
-                    (it.targetKey in memberApps || it.targetKey == rule.targetId || it.targetKey == "group:${rule.targetId}")
-            }
+            val interceptsAll = attributed[rule.id].orEmpty()
+            val interceptsInRange = interceptsAll.filter { it.occurredAt in rangeStartAt until rangeEndAt }
+            val earlyPos = blockerExits[rule.id].orEmpty()
             val lifeAll = lifecycleEventsAll.filter {
                 it.ruleKey == ruleKey ||
                     (rule.targetType == BlockTimeRule.TARGET_TYPE_GROUP &&
@@ -297,12 +306,13 @@ object RuleEffectivenessPolicy {
             val usageSamples = usageRecordsAll
                 .filter { !it.isRuleTarget && it.appId in memberApps }
                 .mapNotNull { rec -> rec.requestGapMs?.takeIf { it >= 0L }?.let { rec.requestedAt to it } }
-            val intervalSamples = if (usageSamples.size >= MIN_COMPARISON_SAMPLES * 2) {
-                usageSamples
-            } else {
-                interceptsAll.mapNotNull { ev -> ev.intervalMs?.takeIf { it >= 0L }?.let { ev.occurredAt to it } }
+            val usageComparison = compareIntervalsBeforeAfter(anchor, usageSamples)
+            val comparison = if (usageComparison.status == ComparisonStatus.OBSERVED) usageComparison else {
+                compareIntervalsBeforeAfter(
+                    anchor,
+                    interceptsAll.mapNotNull { ev -> ev.intervalMs?.let { ev.occurredAt to it } },
+                ).copy(measuresIntercepts = true)
             }
-            val comparison = compareIntervalsBeforeAfter(anchor, intervalSamples)
             summaries[ruleKey] = RuleReviewSummary(
                 ruleKey = ruleKey,
                 ruleKind = RuleKind.APP_BLOCKER,
@@ -331,8 +341,8 @@ object RuleEffectivenessPolicy {
         }
 
         // Unmatched App Blocker targets (e.g. deleted rules with historical blocks)
-        inRangeAttempts
-            .filter { it.eventKind == SelfControlAttempt.KIND_APP_BLOCKER && it.subjectId !in matchedAppBlockerTargets }
+        attributed[null].orEmpty()
+            .filter { it.occurredAt in rangeStartAt until rangeEndAt }
             .groupBy { it.subjectId }
             .forEach { (appId, intercepts) ->
                 val ruleKey = "app_blocker_app:$appId"
@@ -377,7 +387,7 @@ object RuleEffectivenessPolicy {
             val comparison = compareIntervalsBeforeAfter(
                 anchorEpochMs = anchor,
                 samples = interceptsAll.mapNotNull { ev -> ev.intervalMs?.takeIf { it >= 0L }?.let { ev.occurredAt to it } },
-            )
+            ).copy(measuresIntercepts = true)
             val safeLabel = RuleLifecycleEvent.sanitizeLabel(rule.name.ifBlank { rule.pattern }, "URL #${rule.id}")
             summaries[ruleKey] = RuleReviewSummary(
                 ruleKey = ruleKey,
@@ -422,7 +432,7 @@ object RuleEffectivenessPolicy {
             val comparison = compareIntervalsBeforeAfter(
                 anchorEpochMs = anchor,
                 samples = focusAllIntercepts.mapNotNull { ev -> ev.intervalMs?.takeIf { it >= 0L }?.let { ev.occurredAt to it } },
-            )
+            ).copy(measuresIntercepts = true)
             summaries[ruleKey] = RuleReviewSummary(
                 ruleKey = ruleKey,
                 ruleKind = RuleKind.FOCUS_RULE,
@@ -449,7 +459,6 @@ object RuleEffectivenessPolicy {
             .filter { it.eventKind == SelfControlAttempt.KIND_SELECTOR_INTERCEPT }
             .groupBy { it.eventKey }
             .forEach { (eventKey, intercepts) ->
-                val allForRule = attemptEventsAll.filter { it.eventKey == eventKey }
                 val label = intercepts.last().subjectLabel.ifBlank { intercepts.last().subjectId }
                 summaries[eventKey] = RuleReviewSummary(
                     ruleKey = eventKey,
@@ -467,10 +476,7 @@ object RuleEffectivenessPolicy {
                     temporaryDisableCount = 0,
                     autoReenableCount = 0,
                     lastDisabledAt = null,
-                    beforeAfterComparison = compareIntervalsBeforeAfter(
-                        anchorEpochMs = allForRule.firstOrNull()?.occurredAt,
-                        samples = allForRule.mapNotNull { ev -> ev.intervalMs?.takeIf { it >= 0L }?.let { ev.occurredAt to it } },
-                    ),
+                    beforeAfterComparison = compareIntervalsBeforeAfter(null, emptyList()),
                     recentEvents = buildRecentEvents(emptyList(), intercepts, emptyList(), emptyList(), emptyList()),
                 )
             }
@@ -526,7 +532,7 @@ object RuleEffectivenessPolicy {
             .map { it.second }
             .sorted()
         val after = samples
-            .filter { (ts, gap) -> ts in anchorEpochMs..afterWindowEnd && gap >= 0L }
+            .filter { (ts, gap) -> ts in anchorEpochMs until afterWindowEnd && gap >= 0L }
             .map { it.second }
             .sorted()
 
@@ -557,8 +563,9 @@ object RuleEffectivenessPolicy {
         requests: List<UsageGuardRecord>,
         intercepts: List<SelfControlAttemptEvent>,
         cancels: List<SelfControlAttemptEvent>,
-        earlyExitPositive: List<PositiveReinforcementEvent>,
+        earlyExitPositive: List<PositiveReinforcementEvent> = emptyList(),
         lifecycle: List<RuleLifecycleEvent>,
+        earlyExitRecords: List<UsageGuardRecord> = emptyList(),
     ): List<RuleTimelineEvent> {
         val all = mutableListOf<RuleTimelineEvent>()
         requests.forEach { rec ->
@@ -570,16 +577,16 @@ object RuleEffectivenessPolicy {
                     detailMs = rec.requestGapMs,
                 ),
             )
-            if (rec.endReason == UsageGuardRecord.END_REASON_USER_TERMINATED && rec.endedAt > rec.grantedAt) {
-                all.add(
-                    RuleTimelineEvent(
-                        id = "early_${rec.id}",
-                        type = RuleEventType.EARLY_EXIT,
-                        occurredAt = rec.endedAt,
-                        detailMs = (rec.expiresAt - rec.endedAt).coerceAtLeast(0L),
-                    ),
-                )
-            }
+        }
+        earlyExitRecords.forEach { rec ->
+            all.add(
+                RuleTimelineEvent(
+                    id = "early_${rec.id}",
+                    type = RuleEventType.EARLY_EXIT,
+                    occurredAt = rec.endedAt,
+                    detailMs = rec.expiresAt - rec.endedAt,
+                ),
+            )
         }
         intercepts.forEach { ev ->
             all.add(

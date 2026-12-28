@@ -109,7 +109,7 @@ class UsageGuardReviewVm(initial: UsageGuardReviewRoute) : BaseViewModel() {
         val current = repository.observeReviewSource(bounds.startAt, bounds.endAt)
         val results: kotlinx.coroutines.flow.Flow<DigitalSelfDisciplineReviewUiState> = if (route.cancellations) {
             current.map { source ->
-                val events = source.interceptEvents.filter {
+                val events = route.filter(source, bounds).interceptEvents.filter {
                     it.eventKind == SelfControlAttempt.KIND_USAGE_GUARD_CANCELLED
                 }
                 val formatter = java.time.format.DateTimeFormatter.ofPattern("MM-dd HH:mm").withZone(today.zoneId)

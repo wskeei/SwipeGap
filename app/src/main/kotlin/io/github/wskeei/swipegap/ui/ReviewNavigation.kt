@@ -3,8 +3,13 @@ package io.github.wskeei.swipegap.ui
 import androidx.navigation3.runtime.NavKey
 import io.github.wskeei.swipegap.data.SelfControlAttemptEvent
 import io.github.wskeei.swipegap.data.SelfControlIntervalRepository.ReviewSource
+import io.github.wskeei.swipegap.ui.home.AppBlockerAnalyticsRoute
 import io.github.wskeei.swipegap.ui.home.HomeDashboardPolicy
+import io.github.wskeei.swipegap.ui.home.SleepEstimateRoute
+import io.github.wskeei.swipegap.ui.home.WeeklyReportRoute
+import io.github.wskeei.swipegap.util.AttentionTimelinePolicy.TimelineKind
 import io.github.wskeei.swipegap.util.DigitalSelfDisciplineReviewPolicy
+import java.time.LocalDate
 import kotlinx.serialization.Serializable
 import java.security.MessageDigest
 
@@ -77,4 +82,21 @@ internal fun rankingRoute(
     return if (selected.isRemainder) {
         route.copy(tags = tags, exclude = slices.dropLast(1).map(::id))
     } else route.copy(tags = tags, target = id(selected))
+}
+
+internal fun timelineReview(date: LocalDate, today: LocalDate, kind: TimelineKind, blockerUsage: Boolean = false): NavKey {
+    val ago = (today.toEpochDay() - date.toEpochDay()).coerceIn(0L, 6L).toInt()
+    val range = if (ago == 0) ReviewRange.Today else ReviewRange.SevenDays
+    when (kind) {
+        TimelineKind.BEDTIME, TimelineKind.WAKE_UP -> return SleepEstimateRoute
+        TimelineKind.FOCUS, TimelineKind.EARLY_EXIT -> return WeeklyReportRoute(ReviewRange.Today, ago)
+        TimelineKind.USAGE_SESSION -> if (blockerUsage) return AppBlockerAnalyticsRoute(range)
+        else -> Unit
+    }
+    return UsageGuardReviewRoute(
+        range = range,
+        metric = if (kind == TimelineKind.INTERCEPTION) ReviewMetric.INTERCEPT_INTERVAL else ReviewMetric.USAGE_GAP,
+        periodIndex = if (ago == 0) null else 6 - ago,
+        cancellations = kind == TimelineKind.VOLUNTARY_RESIST,
+    )
 }

@@ -261,6 +261,7 @@ fun AnnualLifeMapPage(route: AnnualLifeMapRoute = AnnualLifeMapRoute()) {
 
                     is AnnualLifeMapUiState.Ready -> {
                         val snap = s.snapshot
+                        val metric = snap.metric
                         val ramp = metricColorRamp(metric, isDark)
                         val metricTitle = lifeMapMetricLabel(metric)
                         val mapSemantics = resources.getString(
@@ -288,12 +289,14 @@ fun AnnualLifeMapPage(route: AnnualLifeMapRoute = AnnualLifeMapRoute()) {
                                     accent = ramp[3],
                                     modifier = Modifier.weight(1f),
                                 )
-                                MapStatCell(
-                                    label = resources.getString(R.string.viz2_map_stat_total),
-                                    value = formatMetricValue(metric, snap.totalValue),
-                                    accent = ramp[4],
-                                    modifier = Modifier.weight(1f),
-                                )
+                                if (metric != LifeMapMetric.SLEEP_REGULARITY) {
+                                    MapStatCell(
+                                        label = resources.getString(R.string.viz2_map_stat_total),
+                                        value = formatMetricValue(metric, snap.totalValue),
+                                        accent = ramp[4],
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
                                 MapStatCell(
                                     label = resources.getString(R.string.viz2_map_stat_avg),
                                     value = formatMetricValue(metric, snap.averageActiveValue.roundToInt().toLong()),
@@ -302,7 +305,7 @@ fun AnnualLifeMapPage(route: AnnualLifeMapRoute = AnnualLifeMapRoute()) {
                                 )
                                 MapStatCell(
                                     label = resources.getString(R.string.viz2_map_stat_peak),
-                                    value = if (snap.peakValue > 0) formatMetricValue(metric, snap.peakValue.toLong()) else "—",
+                                    value = if (snap.peakDate != null) formatMetricValue(metric, snap.peakValue.toLong()) else "—",
                                     accent = ramp[4],
                                     modifier = Modifier.weight(1f),
                                 )
@@ -454,7 +457,10 @@ fun AnnualLifeMapPage(route: AnnualLifeMapRoute = AnnualLifeMapRoute()) {
 
                         // 4. Accessible Monthly Breakdown Table
                         AnalyticsSectionCard(
-                            title = resources.getString(R.string.viz2_map_monthly_table_title),
+                            title = resources.getString(
+                                if (metric == LifeMapMetric.SLEEP_REGULARITY) R.string.analytics_monthly_regularity
+                                else R.string.viz2_map_monthly_table_title,
+                            ),
                         ) {
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
@@ -484,7 +490,7 @@ fun AnnualLifeMapPage(route: AnnualLifeMapRoute = AnnualLifeMapRoute()) {
                                                 modifier = Modifier.width(46.dp),
                                             )
                                             Text(
-                                                text = if (ms.totalValue > 0L) formatMetricValue(metric, ms.totalValue) else "—",
+                                                text = if (ms.activeDays > 0) formatMetricValue(metric, ms.totalValue) else "—",
                                                 style = MaterialTheme.typography.bodySmall.copy(
                                                     fontWeight = FontWeight.SemiBold,
                                                     fontFeatureSettings = "tnum",

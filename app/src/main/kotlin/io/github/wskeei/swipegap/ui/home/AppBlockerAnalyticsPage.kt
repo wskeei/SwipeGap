@@ -368,6 +368,7 @@ fun AppBlockerAnalyticsPage(route: AppBlockerAnalyticsRoute) {
                                             previousTotalMs = prevTotal,
                                             dailyAvgMs = currentAvg,
                                             previousDailyAvgMs = prevAvg,
+                                            isInProgress = snapshot.isInProgress,
                                             direction = direction,
                                             deltaPercent = deltaPct,
                                             palette = palette,
@@ -378,7 +379,9 @@ fun AppBlockerAnalyticsPage(route: AppBlockerAnalyticsRoute) {
                                                 columns = columns,
                                                 dailyAverageMs = currentAvg,
                                                 totalMs = currentTotal,
-                                                deltaSummaryText = AppBlockerAnalyticsPresentation.formatDeltaSummary(
+                                                deltaSummaryText = if (snapshot.isInProgress) {
+                                                    resources.getString(R.string.analytics_weekly_report_current_badge)
+                                                } else AppBlockerAnalyticsPresentation.formatDeltaSummary(
                                                     resources,
                                                     direction,
                                                     deltaPct,

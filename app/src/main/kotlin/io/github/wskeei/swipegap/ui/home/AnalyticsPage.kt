@@ -45,6 +45,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
 import io.github.wskeei.swipegap.ui.ActionLogRoute
 import io.github.wskeei.swipegap.ui.AppBlockerRoute
+import io.github.wskeei.swipegap.ui.timelineReview
 import io.github.wskeei.swipegap.ui.ReviewMetric
 import io.github.wskeei.swipegap.ui.UsageGuardReviewRoute
 import io.github.wskeei.swipegap.ui.component.LiquidGlassLargeTitle
@@ -231,13 +232,8 @@ fun useAnalyticsPage(): ScaffoldExt {
                             today = todayDate,
                             palette = palette,
                             onSelectDate = { date -> vm.selectTimelineDate(date) },
-                            onOpenFullReview = {
-                                mainVm.navigatePage(
-                                    UsageGuardReviewRoute(
-                                        selectedRange,
-                                        ReviewMetric.USAGE_GAP,
-                                    ),
-                                )
+                            onOpenFullReview = { date, entry ->
+                                mainVm.navigatePage(timelineReview(date, todayDate, entry.kind, entry.blockerUsage))
                             },
                         )
 
@@ -246,10 +242,7 @@ fun useAnalyticsPage(): ScaffoldExt {
                             snapshot = bundle.reopenHabit,
                             palette = palette,
                             onOpenAppReview = { targetKey ->
-                                val matchingRule = bundle.ruleCatalog.rules.firstOrNull {
-                                    it.targetId == targetKey || it.ruleKey == targetKey ||
-                                        it.ruleKey == "usage_guard_app:$targetKey"
-                                }
+                                val matchingRule = bundle.ruleCatalog.usageRule(targetKey)
                                 if (matchingRule != null) {
                                     mainVm.navigatePage(RuleReviewRoute(matchingRule.ruleKey, selectedRange))
                                 } else {

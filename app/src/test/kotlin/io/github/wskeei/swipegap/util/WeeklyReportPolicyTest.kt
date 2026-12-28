@@ -176,11 +176,30 @@ class WeeklyReportPolicyTest {
             assertEquals(480L, current.averageSleepMinutes)
             assertEquals(360L, current.previousAverageSleepMinutes)
             assertTrue(current.isInProgress)
+            val wins = WeeklyReportPolicy.MetricKind.VOLUNTARY_WINS
+            assertEquals(null, current.metricCards.single { it.kind == wins }.delta)
             val previous = report(1)
             assertEquals(current.previousStartDate, previous.startDate)
             assertEquals(current.previousEndDate, previous.endDate)
             assertFalse(previous.isInProgress)
+            assertEquals(days - 1, previous.metricCards.single { it.kind == wins }.delta)
             assertTrue(report(3).isEmpty)
         }
+    }
+
+    @Test
+    fun sleepAverageRoundsHalfMinutesUp() {
+        val nights = (0L..1L).map { offset ->
+            val day = today.minusDays(offset)
+            SleepEstimateDay(
+                wakeDate = day, bedtime = Instant.ofEpochMilli(at(day, 0)),
+                wakeTime = Instant.ofEpochMilli(at(day, 8, offset.toInt())),
+                source = SleepEstimateSource.AUTOMATIC, zoneId = zone,
+            )
+        }
+        val report = WeeklyReportPolicy.buildReport(
+            today, 0, zone, at(today, 18), emptyList(), emptyList(), emptyList(), sleepDays = nights,
+        )
+        assertEquals(481L, report.averageSleepMinutes)
     }
 }

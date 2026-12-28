@@ -72,6 +72,7 @@ object AppBlockerAnalyticsPolicy {
         val appItems: List<TargetUsageSummary>,
         val allItems: List<TargetUsageSummary>,
         val hasData: Boolean,
+        val isInProgress: Boolean = true,
     ) {
         fun items(filter: TargetFilter) = when (filter) {
             TargetFilter.All -> allItems
