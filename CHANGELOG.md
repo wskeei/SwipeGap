@@ -11,11 +11,15 @@ All notable SwipeGap changes are documented here. The format follows
 
 - 睡眠模式自动退出不再写入起床时间。睡眠估计移至分析页顶部，开启正向激励时显示本机累计开启次数和结束鼓励。
 
+- 修复「数字生活可视化」（原「数字生活可视化 2.0」）及全应用可滚动页面中图表、分段选择器、开关、首页胶片卷与时间轴滑块在上下滑动时易误触发选中并卡住滚动的问题；优化注意力河流缩放边界与外层页面滚动交接，并修正年度地图共享滚动状态与点击取消选中问题。
+
 ### English
 
 - Reward counts now follow each target and action. Granting access resets that target’s resisted-request streak. Animations and screen readers show the current count immediately.
 
 - Sleep mode no longer sets wake time on auto-exit. Sleep estimates now appear near the top of Analytics, with numbered start and completion messages when positive reinforcement is enabled.
+
+- Renamed "Digital Life Visualization 2.0" to "Digital Life Visualization" and unified direction-locked horizontal gesture handling across interactive charts, segmented controls, switches, the home film reel, and garden sliders so vertical scrolling no longer stalls or accidentally selects controls; improved Attention River zoom/boundary scroll handoff and fixed Annual Life Map horizontal scroll contention and tap-to-deselect behavior.
 
 ## [26.1227.1] - 2026-12-27
 

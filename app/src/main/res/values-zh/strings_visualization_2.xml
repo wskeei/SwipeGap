@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Unified Visualization 2.0 Hub -->
-    <string name="viz2_hub_title">数字生活可视化 2.0</string>
-    <string name="viz2_hub_subtitle">统一呈现全天注意力河流、行为流向、年度地图、数字花园 2.0 与本机年度年鉴</string>
+    <string name="viz2_hub_title">数字生活可视化</string>
+    <string name="viz2_hub_subtitle">统一呈现全天注意力河流、行为流向、年度地图、数字花园与本机年度年鉴</string>
 
     <!-- 7.1 Attention River -->
     <string name="viz2_river_title">一天的注意力河流</string>
     <string name="viz2_river_subtitle">连续时间流呈现睡眠、专注、申请使用与娱乐片段，无可靠记录时段保持空白</string>
     <string name="viz2_river_entry_cta">展开全天河流</string>
-    <string name="viz2_river_zoom_hint">支持双指缩放（1×–6×）、左右拖动与点击事件钻取</string>
+    <string name="viz2_river_zoom_hint">支持双指缩放（1×–6×）、放大后上下拖动时间轴与点击事件钻取</string>
     <string name="viz2_river_reset_zoom">重置 1×</string>
     <string name="viz2_river_prev_day">前一天</string>
     <string name="viz2_river_next_day">后一天</string>

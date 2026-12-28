@@ -1,8 +1,6 @@
 package io.github.wskeei.swipegap.ui.component
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -28,7 +26,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
@@ -222,39 +219,21 @@ fun DigitalSelfDisciplineTrendChart(
             }
         }
 
+        val scrubPadPx = with(LocalDensity.current) { 14.dp.toPx() }
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(164.dp)
                 .semantics { contentDescription = presentation.semanticSummary }
-                .pointerInput(presentation.points) {
-                    detectTapGestures { offset ->
-                        if (presentation.points.size > 1) {
-                            val pad = 14.dp.toPx()
-                            val spanX = (size.width - pad * 2).coerceAtLeast(1f)
-                            val nextIdx = (((offset.x - pad) / spanX) * presentation.points.lastIndex)
-                                .roundToInt()
-                                .coerceIn(0, presentation.points.lastIndex)
-                            if (nextIdx != effectiveSelectedIndex) {
-                                LiquidGlassHaptics.segmentTick(view)
-                                selectedPointIndex = nextIdx
-                            }
-                        }
-                    }
-                }
-                .pointerInput(presentation.points) {
-                    detectDragGestures { change, _ ->
-                        if (presentation.points.size > 1) {
-                            change.consume()
-                            val pad = 14.dp.toPx()
-                            val spanX = (size.width - pad * 2).coerceAtLeast(1f)
-                            val nextIdx = (((change.position.x - pad) / spanX) * presentation.points.lastIndex)
-                                .roundToInt()
-                                .coerceIn(0, presentation.points.lastIndex)
-                            if (nextIdx != effectiveSelectedIndex) {
-                                LiquidGlassHaptics.segmentTick(view)
-                                selectedPointIndex = nextIdx
-                            }
+                .chartHorizontalScrub(presentation.points, scrubPadPx) { x, width ->
+                    if (presentation.points.size > 1) {
+                        val spanX = (width - scrubPadPx * 2).coerceAtLeast(1f)
+                        val nextIdx = (((x - scrubPadPx) / spanX) * presentation.points.lastIndex)
+                            .roundToInt()
+                            .coerceIn(0, presentation.points.lastIndex)
+                        if (nextIdx != effectiveSelectedIndex) {
+                            LiquidGlassHaptics.segmentTick(view)
+                            selectedPointIndex = nextIdx
                         }
                     }
                 },

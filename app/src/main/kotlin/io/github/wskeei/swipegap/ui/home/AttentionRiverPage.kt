@@ -4,8 +4,12 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculateCentroidSize
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,6 +18,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -36,6 +41,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -48,8 +54,16 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollDispatcher
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
@@ -103,10 +117,12 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.abs
 
 @Serializable
 data class AttentionRiverRoute(
@@ -194,7 +210,7 @@ fun AttentionRiverPage(route: AttentionRiverRoute = AttentionRiverRoute()) {
     ) { contentPadding ->
         Box(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .verticalScroll(scrollState)
                 .padding(
                     top = contentPadding.calculateTopPadding() + 4.dp,
@@ -604,6 +620,9 @@ private fun AttentionRiverCanvas(
     }
 
     val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
+    val nestedScrollDispatcher = remember { NestedScrollDispatcher() }
+    val nestedScrollConnection = remember { object : NestedScrollConnection {} }
     val segmentIndex = snapshot.segments.indexOfFirst { it.id == selectedSegmentId }
     val currentViewport by rememberUpdatedState(viewport)
     val changeViewport by rememberUpdatedState(onViewportChange)
@@ -615,6 +634,7 @@ private fun AttentionRiverCanvas(
             .height(460.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+            .nestedScroll(nestedScrollConnection, nestedScrollDispatcher)
             .semantics {
                 contentDescription = semanticDescription
                 customActions = buildList {
@@ -627,34 +647,157 @@ private fun AttentionRiverCanvas(
                 }
             }
             .pointerInput(snapshot) {
-                detectTransformGestures { centroid, pan, zoom, _ ->
-                    val h = size.height.coerceAtLeast(1).toFloat()
-                    val padding = 16.dp.toPx()
-                    val focalFrac = AttentionRiverPolicy.plotFraction(centroid.y, h, padding)
-                    val panFrac = pan.y / (h - 2f * padding).coerceAtLeast(1f)
-                    if (zoom != 1f || pan.y != 0f) {
-                        changeViewport(
-                            AttentionRiverPolicy.transformViewport(
-                                current = currentViewport,
-                                zoomFactor = zoom,
-                                panDeltaFraction = panFrac,
-                                focalFraction = focalFrac,
-                            ),
+                val touchSlop = viewConfiguration.touchSlop
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    var activeViewport = currentViewport
+                    var lockedToPinch = false
+                    var lockedToRiverPan = false
+                    var multiTouchSeen = false
+                    var movedBeyondSlop = false
+                    var accumulatedPan = Offset.Zero
+                    var accumulatedZoom = 1f
+                    var lastUnconsumedY = 0f
+                    val velocityTracker = VelocityTracker()
+                    val padPx = 16.dp.toPx()
+
+                    fun applyRiverPan(deltaY: Float) {
+                        val h = size.height.coerceAtLeast(1).toFloat()
+                        val plotH = (h - 2f * padPx).coerceAtLeast(1f)
+                        val preConsumed = nestedScrollDispatcher.dispatchPreScroll(
+                            available = Offset(0f, deltaY),
+                            source = NestedScrollSource.UserInput,
                         )
+                        val remainingY = deltaY - preConsumed.y
+                        val result = AttentionRiverPolicy.panViewportByPixels(
+                            current = activeViewport,
+                            panDeltaPx = remainingY,
+                            plotHeightPx = plotH,
+                        )
+                        if (result.viewport != activeViewport) {
+                            activeViewport = result.viewport
+                            changeViewport(activeViewport)
+                        }
+                        lastUnconsumedY = result.unconsumedPx
+                        if (abs(result.consumedPx) > 0.01f || abs(result.unconsumedPx) > 0.01f) {
+                            nestedScrollDispatcher.dispatchPostScroll(
+                                consumed = Offset(0f, result.consumedPx),
+                                available = Offset(0f, result.unconsumedPx),
+                                source = NestedScrollSource.UserInput,
+                            )
+                        }
                     }
-                }
-            }
-            .pointerInput(snapshot) {
-                detectTapGestures { offset ->
-                    val h = size.height.coerceAtLeast(1).toFloat()
-                    val viewFrac = AttentionRiverPolicy.plotFraction(offset.y, h, 16.dp.toPx())
-                    val worldFrac = currentViewport.startFraction + viewFrac * currentViewport.visibleSpan
-                    val hit = AttentionRiverPolicy.hitTestSegment(
-                        snapshot = snapshot,
-                        worldFraction = worldFrac,
-                        toleranceFraction = 0.022f / currentViewport.zoom.coerceAtLeast(1f),
-                    )
-                    selectSegment(hit)
+
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val pressed = event.changes.filter { it.pressed }
+                        if (pressed.isEmpty()) {
+                            val upPos = event.changes.firstOrNull { it.id == down.id }?.position ?: down.position
+                            if (
+                                !multiTouchSeen &&
+                                !movedBeyondSlop &&
+                                !lockedToRiverPan &&
+                                !lockedToPinch &&
+                                event.changes.none { it.isConsumed } &&
+                                (upPos - down.position).getDistance() <= touchSlop
+                            ) {
+                                val h = size.height.coerceAtLeast(1).toFloat()
+                                val viewFrac = AttentionRiverPolicy.plotFraction(down.position.y, h, padPx)
+                                val worldFrac = activeViewport.startFraction + viewFrac * activeViewport.visibleSpan
+                                val hit = AttentionRiverPolicy.hitTestSegment(
+                                    snapshot = snapshot,
+                                    worldFraction = worldFrac,
+                                    toleranceFraction = 0.022f / activeViewport.zoom.coerceAtLeast(1f),
+                                )
+                                selectSegment(hit)
+                            } else if (lockedToRiverPan && abs(lastUnconsumedY) > 0.01f) {
+                                val velocity = velocityTracker.calculateVelocity()
+                                scope.launch {
+                                    nestedScrollDispatcher.dispatchPostFling(
+                                        consumed = Velocity.Zero,
+                                        available = Velocity(0f, velocity.y),
+                                    )
+                                }
+                            }
+                            break
+                        }
+
+                        if (pressed.size >= 2) {
+                            multiTouchSeen = true
+                            val zoomChange = event.calculateZoom()
+                            val panChange = event.calculatePan()
+                            val centroid = event.calculateCentroid(useCurrent = false)
+                            if (!lockedToPinch) {
+                                accumulatedZoom *= zoomChange
+                                accumulatedPan += panChange
+                                val centroidSize = event.calculateCentroidSize(useCurrent = false)
+                                val zoomMotion = abs(1f - accumulatedZoom) * centroidSize
+                                if (zoomMotion > touchSlop || accumulatedPan.getDistance() > touchSlop) {
+                                    lockedToPinch = true
+                                }
+                            }
+                            event.changes.forEach { if (it.positionChanged()) it.consume() }
+                            if (lockedToPinch && (zoomChange != 1f || panChange.y != 0f)) {
+                                val h = size.height.coerceAtLeast(1).toFloat()
+                                val focalFrac = AttentionRiverPolicy.plotFraction(centroid.y, h, padPx)
+                                val panFrac = panChange.y / (h - 2f * padPx).coerceAtLeast(1f)
+                                val next = AttentionRiverPolicy.transformViewport(
+                                    current = activeViewport,
+                                    zoomFactor = zoomChange,
+                                    panDeltaFraction = panFrac,
+                                    focalFraction = focalFrac,
+                                )
+                                if (next != activeViewport) {
+                                    activeViewport = next
+                                    changeViewport(activeViewport)
+                                }
+                            }
+                            continue
+                        }
+
+                        val change = pressed.first()
+                        if (lockedToPinch) {
+                            val delta = change.positionChange()
+                            if (change.positionChanged()) change.consume()
+                            if (delta.y != 0f && activeViewport.zoom > AttentionRiverPolicy.MIN_ZOOM + AttentionRiverPolicy.ZOOM_ACTIVE_EPSILON) {
+                                applyRiverPan(delta.y)
+                            }
+                            continue
+                        }
+
+                        if (change.isConsumed && !lockedToRiverPan) {
+                            break
+                        }
+
+                        val delta = change.positionChange()
+                        if (delta == Offset.Zero) continue
+
+                        if (!lockedToRiverPan) {
+                            accumulatedPan += delta
+                            if (accumulatedPan.getDistance() >= touchSlop) {
+                                movedBeyondSlop = true
+                                if (
+                                    AttentionRiverPolicy.shouldClaimSingleFingerDrag(
+                                        viewport = activeViewport,
+                                        totalDx = accumulatedPan.x,
+                                        totalDy = accumulatedPan.y,
+                                    )
+                                ) {
+                                    lockedToRiverPan = true
+                                    velocityTracker.addPointerInputChange(change)
+                                    change.consume()
+                                    applyRiverPan(delta.y)
+                                } else {
+                                    // Yield immediately to outer page verticalScroll without consuming.
+                                    break
+                                }
+                            }
+                        } else {
+                            velocityTracker.addPointerInputChange(change)
+                            change.consume()
+                            applyRiverPan(delta.y)
+                        }
+                    }
                 }
             },
     ) {

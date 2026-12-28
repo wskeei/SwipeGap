@@ -3,6 +3,7 @@ package io.github.wskeei.swipegap.util
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
@@ -120,8 +121,16 @@ object AttentionRiverPolicy {
         val endFraction: Float get() = (startFraction + visibleSpan).coerceAtMost(1f)
     }
 
+    data class RiverPanResult(
+        val viewport: RiverViewport,
+        val consumedPx: Float,
+        val unconsumedPx: Float,
+    )
+
     const val MIN_ZOOM = 1f
     const val MAX_ZOOM = 6f
+    const val ZOOM_ACTIVE_EPSILON = 0.005f
+    const val EDGE_EPSILON = 0.0005f
     const val DEEP_FOCUS_THRESHOLD_MS = 45L * 60_000L
     private const val MIN_BLANK_GAP_MS = 10L * 60_000L
 
@@ -173,6 +182,58 @@ object AttentionRiverPolicy {
         val rawStart = anchorWorld - safeFocal * newSpan - panDeltaFraction * newSpan
         val clampedStart = rawStart.coerceIn(0f, (1f - newSpan).coerceAtLeast(0f))
         return RiverViewport(zoom = newZoom, offsetFraction = clampedStart)
+    }
+
+    /** Returns true only if the river is zoomed in and still has travel room in the drag direction. */
+    fun canPanVertically(viewport: RiverViewport, deltaY: Float): Boolean {
+        if (viewport.zoom <= MIN_ZOOM + ZOOM_ACTIVE_EPSILON) return false
+        return when {
+            deltaY > 0f -> viewport.startFraction > EDGE_EPSILON
+            deltaY < 0f -> viewport.endFraction < 1f - EDGE_EPSILON
+            else -> false
+        }
+    }
+
+    /**
+     * Decides whether the Attention River canvas should claim a single-finger drag or yield it to
+     * the outer page's verticalScroll. At 1× zoom, on horizontal drags, or when already pinned at
+     * the top/bottom edge in the drag direction, the canvas yields so page scrolling never sticks.
+     */
+    fun shouldClaimSingleFingerDrag(
+        viewport: RiverViewport,
+        totalDx: Float,
+        totalDy: Float,
+    ): Boolean {
+        if (viewport.zoom <= MIN_ZOOM + ZOOM_ACTIVE_EPSILON) return false
+        if (abs(totalDy) < abs(totalDx)) return false
+        return canPanVertically(viewport, totalDy)
+    }
+
+    /**
+     * Pans a zoomed river viewport by [panDeltaPx] along the vertical axis and reports how many
+     * pixels were consumed by the river vs left over to forward to the outer page scroll container.
+     */
+    fun panViewportByPixels(
+        current: RiverViewport,
+        panDeltaPx: Float,
+        plotHeightPx: Float,
+    ): RiverPanResult {
+        if (plotHeightPx <= 0f || current.zoom <= MIN_ZOOM + ZOOM_ACTIVE_EPSILON || panDeltaPx == 0f) {
+            return RiverPanResult(viewport = current, consumedPx = 0f, unconsumedPx = panDeltaPx)
+        }
+        val span = current.visibleSpan
+        val maxStart = (1f - span).coerceAtLeast(0f)
+        val currentStart = current.startFraction
+        val panFraction = panDeltaPx / plotHeightPx
+        val clampedStart = (currentStart - panFraction * span).coerceIn(0f, maxStart)
+        val actualDeltaStart = clampedStart - currentStart
+        val consumedPx = if (span > 0f) (-actualDeltaStart / span) * plotHeightPx else 0f
+        val unconsumedPx = panDeltaPx - consumedPx
+        return RiverPanResult(
+            viewport = current.copy(offsetFraction = clampedStart),
+            consumedPx = consumedPx,
+            unconsumedPx = unconsumedPx,
+        )
     }
 
     fun buildDayRiver(

@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Unified Visualization 2.0 Hub -->
-    <string name="viz2_hub_title">Digital Life Visualization 2.0</string>
+    <string name="viz2_hub_title">Digital Life Visualization</string>
     <string name="viz2_hub_subtitle">Unified on-device lens across daily attention flow, behavior transitions, annual rhythm, garden, and yearbook</string>
 
     <!-- 7.1 Attention River -->
     <string name="viz2_river_title">Attention River</string>
     <string name="viz2_river_subtitle">Continuous 24-hour stream of managed focus, usage, sleep, and calm intervals; unrecorded spans stay blank</string>
     <string name="viz2_river_entry_cta">Open full-day stream</string>
-    <string name="viz2_river_zoom_hint">Pinch to zoom (1×–6×) · drag to pan · tap any band to inspect</string>
+    <string name="viz2_river_zoom_hint">Pinch to zoom (1×–6×) · drag timeline when zoomed · tap any band to inspect</string>
     <string name="viz2_river_reset_zoom">Reset 1×</string>
     <string name="viz2_river_prev_day">Previous day</string>
     <string name="viz2_river_next_day">Next day</string>

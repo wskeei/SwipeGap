@@ -7,8 +7,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -42,7 +40,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
@@ -59,6 +56,7 @@ import io.github.wskeei.swipegap.R
 import io.github.wskeei.swipegap.data.SleepEstimateSource
 import io.github.wskeei.swipegap.ui.component.LiquidGlassGroupedCard
 import io.github.wskeei.swipegap.ui.component.LiquidGlassSegmentedControl
+import io.github.wskeei.swipegap.ui.component.chartHorizontalScrub
 import io.github.wskeei.swipegap.ui.style.LiquidGlassHaptics
 import kotlin.math.ceil
 
@@ -347,45 +345,20 @@ private fun SleepScheduleRangeCanvas(
         maxOf(with(density) { 24.dp.toPx() }, labelH + with(density) { 10.dp.toPx() })
     }
 
+    val scheduleRightPadPx = with(LocalDensity.current) { 8.dp.toPx() }
     Canvas(
         modifier = Modifier
             .fillMaxWidth()
             .height(212.dp)
             .semantics { contentDescription = chart.scheduleSemanticSummary }
-            .pointerInput(bars, dynamicLeftPadPx) {
-                val leftPad = dynamicLeftPadPx
-                val rightPad = 8.dp.toPx()
-                fun resolveIdx(x: Float): Int {
-                    val plotW = (size.width - leftPad - rightPad).coerceAtLeast(1f)
+            .chartHorizontalScrub(bars, dynamicLeftPadPx, scheduleRightPadPx) { x, width ->
+                if (bars.isNotEmpty()) {
+                    val plotW = (width - dynamicLeftPadPx - scheduleRightPadPx).coerceAtLeast(1f)
                     val slotW = plotW / count
-                    return ((x - leftPad) / slotW).toInt().coerceIn(0, bars.lastIndex)
-                }
-                detectTapGestures { offset ->
-                    if (bars.isNotEmpty()) {
-                        val idx = resolveIdx(offset.x)
-                        if (idx != selectedIndex) {
-                            LiquidGlassHaptics.segmentTick(view)
-                            onSelectIndex(idx)
-                        }
-                    }
-                }
-            }
-            .pointerInput(bars, dynamicLeftPadPx) {
-                val leftPad = dynamicLeftPadPx
-                val rightPad = 8.dp.toPx()
-                fun resolveIdx(x: Float): Int {
-                    val plotW = (size.width - leftPad - rightPad).coerceAtLeast(1f)
-                    val slotW = plotW / count
-                    return ((x - leftPad) / slotW).toInt().coerceIn(0, bars.lastIndex)
-                }
-                detectDragGestures { change, _ ->
-                    if (bars.isNotEmpty()) {
-                        change.consume()
-                        val idx = resolveIdx(change.position.x)
-                        if (idx != selectedIndex) {
-                            LiquidGlassHaptics.segmentTick(view)
-                            onSelectIndex(idx)
-                        }
+                    val idx = ((x - dynamicLeftPadPx) / slotW).toInt().coerceIn(0, bars.lastIndex)
+                    if (idx != selectedIndex) {
+                        LiquidGlassHaptics.segmentTick(view)
+                        onSelectIndex(idx)
                     }
                 }
             },
@@ -589,45 +562,20 @@ private fun SleepDurationBarCanvas(
         maxOf(with(density) { 24.dp.toPx() }, labelH + with(density) { 10.dp.toPx() })
     }
 
+    val durationRightPadPx = with(LocalDensity.current) { 8.dp.toPx() }
     Canvas(
         modifier = Modifier
             .fillMaxWidth()
             .height(212.dp)
             .semantics { contentDescription = chart.durationSemanticSummary }
-            .pointerInput(bars, dynamicLeftPadPx) {
-                val leftPad = dynamicLeftPadPx
-                val rightPad = 8.dp.toPx()
-                fun resolveIdx(x: Float): Int {
-                    val plotW = (size.width - leftPad - rightPad).coerceAtLeast(1f)
+            .chartHorizontalScrub(bars, dynamicLeftPadPx, durationRightPadPx) { x, width ->
+                if (bars.isNotEmpty()) {
+                    val plotW = (width - dynamicLeftPadPx - durationRightPadPx).coerceAtLeast(1f)
                     val slotW = plotW / count
-                    return ((x - leftPad) / slotW).toInt().coerceIn(0, bars.lastIndex)
-                }
-                detectTapGestures { offset ->
-                    if (bars.isNotEmpty()) {
-                        val idx = resolveIdx(offset.x)
-                        if (idx != selectedIndex) {
-                            LiquidGlassHaptics.segmentTick(view)
-                            onSelectIndex(idx)
-                        }
-                    }
-                }
-            }
-            .pointerInput(bars, dynamicLeftPadPx) {
-                val leftPad = dynamicLeftPadPx
-                val rightPad = 8.dp.toPx()
-                fun resolveIdx(x: Float): Int {
-                    val plotW = (size.width - leftPad - rightPad).coerceAtLeast(1f)
-                    val slotW = plotW / count
-                    return ((x - leftPad) / slotW).toInt().coerceIn(0, bars.lastIndex)
-                }
-                detectDragGestures { change, _ ->
-                    if (bars.isNotEmpty()) {
-                        change.consume()
-                        val idx = resolveIdx(change.position.x)
-                        if (idx != selectedIndex) {
-                            LiquidGlassHaptics.segmentTick(view)
-                            onSelectIndex(idx)
-                        }
+                    val idx = ((x - dynamicLeftPadPx) / slotW).toInt().coerceIn(0, bars.lastIndex)
+                    if (idx != selectedIndex) {
+                        LiquidGlassHaptics.segmentTick(view)
+                        onSelectIndex(idx)
                     }
                 }
             },

@@ -13,8 +13,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,7 +54,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
@@ -68,6 +65,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.wskeei.swipegap.R
+import io.github.wskeei.swipegap.ui.component.chartHorizontalScrub
 import io.github.wskeei.swipegap.ui.component.LiquidGlassChip
 import io.github.wskeei.swipegap.ui.component.PerfIcon
 import io.github.wskeei.swipegap.ui.style.LiquidGlassColors
@@ -698,23 +696,11 @@ private fun HourlyAttentionRhythmStrip(
                 .fillMaxWidth()
                 .height(68.dp)
                 .semantics { contentDescription = semanticDescription }
-                .pointerInput(hourly) {
-                    detectTapGestures { offset ->
-                        val h = ((offset.x / size.width.coerceAtLeast(1)) * 24f).toInt().coerceIn(0, 23)
-                        if (h != selectedHour) {
-                            LiquidGlassHaptics.segmentTick(view)
-                            selectedHour = h
-                        }
-                    }
-                }
-                .pointerInput(hourly) {
-                    detectDragGestures { change, _ ->
-                        change.consume()
-                        val h = ((change.position.x / size.width.coerceAtLeast(1)) * 24f).toInt().coerceIn(0, 23)
-                        if (h != selectedHour) {
-                            LiquidGlassHaptics.segmentTick(view)
-                            selectedHour = h
-                        }
+                .chartHorizontalScrub(hourly) { x, width ->
+                    val h = ((x / width.coerceAtLeast(1)) * 24f).toInt().coerceIn(0, 23)
+                    if (h != selectedHour) {
+                        LiquidGlassHaptics.segmentTick(view)
+                        selectedHour = h
                     }
                 },
         ) {

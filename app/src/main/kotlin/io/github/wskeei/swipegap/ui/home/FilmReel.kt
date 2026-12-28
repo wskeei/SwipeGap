@@ -5,10 +5,6 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -49,7 +45,6 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
@@ -65,6 +60,7 @@ import io.github.wskeei.swipegap.R
 import io.github.wskeei.swipegap.data.FilmRecord
 import io.github.wskeei.swipegap.ui.component.AppIcon
 import io.github.wskeei.swipegap.ui.component.PerfIcon
+import io.github.wskeei.swipegap.ui.component.directionLockedHorizontalDrag
 import io.github.wskeei.swipegap.ui.share.LocalDarkTheme
 import io.github.wskeei.swipegap.ui.style.LiquidGlassHaptics
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassAccessibility
@@ -298,11 +294,6 @@ internal fun FilmReel(
 
     val details = stringResource(R.string.film_details)
     val openDetails by rememberUpdatedState(onDetails)
-    val dragState = rememberDraggableState { delta ->
-        if (transport.drag(-delta / density)) {
-            LiquidGlassHaptics.softTap(view)
-        }
-    }
 
     BoxWithConstraints(
         contentAlignment = Alignment.Center,
@@ -332,14 +323,9 @@ internal fun FilmReel(
                     }
                 }
             }
-            .draggable(
-                state = dragState,
-                orientation = Orientation.Horizontal,
-                onDragStarted = { transport.beginDrag() },
-                onDragStopped = { transport.settle(-it / density) },
-            )
-            .pointerInput(transport) {
-                detectTapGestures { point ->
+            .directionLockedHorizontalDrag(
+                transport,
+                onTap = { point, size ->
                     val offset = (point.x - size.width / 2f) / density
                     val index = strip.nearest(transport.position + offset)
                     if (abs(strip[index] - transport.position - offset) < 46f) {
@@ -350,8 +336,16 @@ internal fun FilmReel(
                             transport.seek(index)
                         }
                     }
-                }
-            }
+                },
+                onDragStart = { _, _ -> transport.beginDrag() },
+                onHorizontalDrag = { _, deltaX, _ ->
+                    if (transport.drag(-deltaX / density)) {
+                        LiquidGlassHaptics.softTap(view)
+                    }
+                },
+                onDragEnd = { velocityX -> transport.settle(-velocityX / density) },
+                onDragCancel = { transport.settle(0f) },
+            )
             .emulsion(transport, MaterialTheme.colorScheme.onSurface, isDark, reduced),
     ) {
         val radius = (maxWidth.value / 150).roundToInt() + 2
