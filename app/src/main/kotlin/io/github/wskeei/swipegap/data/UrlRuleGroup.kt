@@ -41,6 +41,9 @@ data class UrlRuleGroup(
         @Query("SELECT * FROM url_rule_group ORDER BY order_index ASC, id ASC")
         fun queryAll(): Flow<List<UrlRuleGroup>>
 
+        @Query("SELECT * FROM url_rule_group")
+        suspend fun getAllNow(): List<UrlRuleGroup>
+
         @Query("SELECT * FROM url_rule_group WHERE enabled = 1 ORDER BY order_index ASC, id ASC")
         fun queryEnabled(): Flow<List<UrlRuleGroup>>
 

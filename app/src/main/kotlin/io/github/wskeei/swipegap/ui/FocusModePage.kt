@@ -67,7 +67,8 @@ fun FocusModePage() {
     val allRules by vm.allRulesFlow.collectAsState()
     val quickStartRules = remember(allRules) { allRules.filter { it.isQuickStart } }
     val scheduledRules = remember(allRules) { allRules.filterNot { it.isQuickStart } }
-    val activeSession by vm.activeSessionFlow.collectAsState()
+    val effectiveFocus by vm.effectiveFocusFlow.collectAsState()
+    val activeSession = effectiveFocus.session
     val isActive by vm.isActiveFlow.collectAsState()
     val currentWhitelist by vm.currentWhitelistFlow.collectAsState()
 
@@ -106,6 +107,7 @@ fun FocusModePage() {
             item(key = "status") {
                 ActiveSessionCard(
                     session = activeSession,
+                    scheduledLocked = effectiveFocus.rule?.isCurrentlyLocked == true,
                     isActive = isActive,
                     currentWhitelist = currentWhitelist,
                     onStop = { vm.stopManualSession() },
@@ -311,6 +313,7 @@ fun FocusModePage() {
 @Composable
 private fun ActiveSessionCard(
     session: FocusSession?,
+    scheduledLocked: Boolean,
     isActive: Boolean,
     currentWhitelist: List<String>,
     onStop: () -> Unit,
@@ -371,8 +374,15 @@ private fun ActiveSessionCard(
                 Spacer(modifier = Modifier.height(12.dp))
                 HorizontalDivider()
                 Spacer(modifier = Modifier.height(12.dp))
+                val canRemove = session?.isManual == true && !session.isCurrentlyLocked
                 Text(
-                    text = pageResources.getString(R.string.i18n_pages_allowed_apps_tap_to_remove),
+                    text = pageResources.getString(
+                        when {
+                            canRemove -> R.string.i18n_pages_allowed_apps_tap_to_remove
+                            scheduledLocked || session?.isCurrentlyLocked == true -> R.string.focus_whitelist_locked
+                            else -> R.string.focus_whitelist_read_only
+                        },
+                    ),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                 )
@@ -380,7 +390,7 @@ private fun ActiveSessionCard(
                 currentWhitelist.forEach { packageName ->
                     WhitelistAppRow(
                         packageName = packageName,
-                        canRemove = session?.isCurrentlyLocked != true,
+                        canRemove = canRemove,
                         onRemove = { onRemoveWhitelist(packageName) }
                     )
                 }
@@ -446,7 +456,7 @@ private fun FocusRuleCard(
         modifier = Modifier
             .fillMaxWidth()
             .itemPadding()
-            .clickable(onClick = onEdit)
+            .clickable(enabled = !rule.isCurrentlyLocked, onClick = onEdit)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
@@ -526,6 +536,7 @@ private fun FocusRuleCard(
                     // 定时规则：显示开关
                     Switch(
                         checked = rule.enabled,
+                        enabled = !rule.isCurrentlyLocked,
                         onCheckedChange = { onToggleEnabled() }
                     )
                 }

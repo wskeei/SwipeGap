@@ -88,12 +88,10 @@ internal fun AppRulesCard(
                         color = cs.onSurfaceVariant,
                     )
                 }
-                if (!isGloballyLocked) {
-                    TextButton(onClick = onAddRuleForApp) {
-                        PerfIcon(PerfIcon.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(2.dp))
-                        Text(pageResources.getString(R.string.i18n_pages_add_rule))
-                    }
+                TextButton(onClick = onAddRuleForApp) {
+                    PerfIcon(PerfIcon.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(2.dp))
+                    Text(pageResources.getString(R.string.i18n_pages_add_rule))
                 }
             }
 
@@ -273,7 +271,7 @@ internal fun RuleItemRow(
             }
         }
 
-        IconButton(onClick = onLock) {
+        IconButton(onClick = onLock, enabled = !parentLocked) {
             PerfIcon(
                 imageVector = PerfIcon.Lock,
                 contentDescription = if (rule.isCurrentlyLocked) {
@@ -298,7 +296,7 @@ internal fun RuleItemRow(
         PerfSwitch(
             checked = rule.enabled,
             onCheckedChange = { onToggleEnabled() },
-            enabled = !ruleLocked || !rule.enabled,
+            enabled = !ruleLocked,
         )
     }
 

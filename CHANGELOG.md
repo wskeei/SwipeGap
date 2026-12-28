@@ -7,10 +7,14 @@ All notable SwipeGap changes are documented here. The format follows
 
 ### 中文
 
+- 手动和快速启动专注可锁至会话结束。修复定时专注与网址父子规则的锁定校验，全局锁期间仍可新增拦截项。网址时段须选择生效日，应用拦截首页用时按重叠区间去重。
+
 - 时间轴按选中日期和事件类型打开复盘，累计激励单独标注。进行中的周期不再判断总量升降。修正跨日退出、规则归属和年度睡眠规律度均值。
 - 分析页报告和详情现随今日、近 7 天或近 30 天切换，并与此前相同天数比较。申请间隔趋势显示每天的中位间隔。
 
 ### English
+
+- Manual and quick-start focus locks now cover the full session. Fixed lock checks for scheduled focus and nested URL rules. Global locks allow new entries. URL schedules require an active day, and the app blocker overview counts overlapping usage once.
 
 - Timeline links follow the selected date and event type. All-time rewards are labeled separately. Ongoing periods no longer judge changes in totals. Fixed cross-day exits, rule attribution, and average sleep regularity on the annual map.
 - Analytics reports and details now follow Today, Last 7 Days, or Last 30 Days and compare with the preceding period of equal length. Request gap trends show daily medians.

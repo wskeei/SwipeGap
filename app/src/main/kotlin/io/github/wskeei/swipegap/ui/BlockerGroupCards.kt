@@ -442,13 +442,15 @@ internal fun AppGroupCard(
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(pageResources.getString(R.string.i18n_pages_add_app))
                     }
+                }
+                if (!group.isCurrentlyLocked) {
                     TextButton(onClick = onAddRule) {
                         PerfIcon(PerfIcon.Schedule, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(pageResources.getString(R.string.i18n_pages_add_rule))
                     }
                 }
-                TextButton(onClick = onLockGroup) {
+                TextButton(onClick = onLockGroup, enabled = globalLock?.isCurrentlyLocked != true) {
                     PerfIcon(
                         PerfIcon.Lock,
                         contentDescription = null,

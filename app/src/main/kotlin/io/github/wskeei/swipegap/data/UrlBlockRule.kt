@@ -91,6 +91,9 @@ data class UrlBlockRule(
         @Query("SELECT * FROM url_block_rule ORDER BY order_index ASC, id ASC")
         fun queryAll(): Flow<List<UrlBlockRule>>
 
+        @Query("SELECT * FROM url_block_rule")
+        suspend fun getAllNow(): List<UrlBlockRule>
+
         @Query("SELECT * FROM url_block_rule WHERE enabled = 1 ORDER BY order_index ASC, id ASC")
         fun queryEnabled(): Flow<List<UrlBlockRule>>
 

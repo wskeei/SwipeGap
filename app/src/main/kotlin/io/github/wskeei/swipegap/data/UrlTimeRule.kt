@@ -78,14 +78,17 @@ data class UrlTimeRule(
 
     @Dao
     interface UrlTimeRuleDao {
-        @Query("SELECT * FROM url_time_rule WHERE target_type = :type AND target_id = :id ORDER BY created_at DESC")
+        @Query("SELECT * FROM url_time_rule WHERE target_type = :type AND target_id = :id ORDER BY created_at DESC, id DESC")
         fun queryByTarget(type: Int, id: Long): Flow<List<UrlTimeRule>>
 
         @Query("SELECT * FROM url_time_rule WHERE enabled = 1")
         fun queryEnabled(): Flow<List<UrlTimeRule>>
 
-        @Query("SELECT * FROM url_time_rule ORDER BY created_at DESC")
+        @Query("SELECT * FROM url_time_rule ORDER BY created_at DESC, id DESC")
         fun queryAll(): Flow<List<UrlTimeRule>>
+
+        @Query("SELECT * FROM url_time_rule ORDER BY created_at DESC, id DESC")
+        suspend fun getAllNow(): List<UrlTimeRule>
 
         @Insert(onConflict = OnConflictStrategy.REPLACE)
         suspend fun insert(rule: UrlTimeRule): Long

@@ -26,7 +26,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -54,11 +53,9 @@ class AppBlockerVm : BaseViewModel() {
         rows.filter { it.suppressedUntil > now }
     }.stateIn(viewModelScope, whileVisible, emptyList())
 
-    val todayUsageByTargetFlow = localDayState(viewModelScope).flatMapLatest { day ->
+    val todayUsageFlow = localDayState(viewModelScope).flatMapLatest { day ->
         AppBlockerAnalyticsRepository.observeSnapshot(Range.Today, day.date)
-    }.map { snapshot ->
-        snapshot.allItems.associate { (it.targetType to it.targetId) to it.currentMs }
-    }.stateIn(viewModelScope, whileVisible, emptyMap())
+    }.stateIn(viewModelScope, whileVisible, null)
 
     // 编辑状态
     var editingGroup by mutableStateOf<AppGroup?>(null)
@@ -105,6 +102,7 @@ class AppBlockerVm : BaseViewModel() {
     }
 
     fun saveGroup() = viewModelScope.launch(Dispatchers.IO) {
+        val edited = editingGroup
         if (groupName.isBlank()) {
             toast(pagesText(R.string.i18n_pages_enter_an_app_group_name))
             return@launch
@@ -115,29 +113,28 @@ class AppBlockerVm : BaseViewModel() {
         }
 
         val globalLock = globalLockFlow.value
-        if (globalLock?.isCurrentlyLocked == true) {
+        if (edited != null && globalLock?.isCurrentlyLocked == true) {
             toast(pagesText(R.string.i18n_pages_cannot_edit_while_the_global_lock))
             return@launch
         }
-        if (editingGroup?.let { groupProtected(it.id) } == true) {
+        if (edited?.let { groupProtected(it.id) } == true) {
             toast(pagesText(R.string.i18n_pages_this_group_is_locked_and_cannot))
             return@launch
         }
 
         val group = AppGroup(
-            id = editingGroup?.id ?: 0,
+            id = edited?.id ?: 0,
             name = groupName.trim(),
             appIds = json.encodeToString(groupApps),
-            enabled = editingGroup?.enabled ?: true,
-            isLocked = editingGroup?.isLocked ?: false,
-            lockEndTime = editingGroup?.lockEndTime ?: 0,
-            orderIndex = editingGroup?.orderIndex ?: 0
+            enabled = edited?.enabled ?: true,
+            isLocked = edited?.isLocked ?: false,
+            lockEndTime = edited?.lockEndTime ?: 0,
+            orderIndex = edited?.orderIndex ?: 0
         )
 
         val saved = DbSet.withTransaction {
-            if (DbSet.appBlockerLockDao.getLockNow()?.isCurrentlyLocked == true) return@withTransaction false
             if (group.id != 0L && (groupProtected(group.id) ||
-                    DbSet.appGroupDao.getById(group.id) != editingGroup)
+                    DbSet.appGroupDao.getById(group.id) != edited)
             ) return@withTransaction false
             DbSet.appGroupDao.insert(group)
             true
@@ -146,7 +143,7 @@ class AppBlockerVm : BaseViewModel() {
             toast(pagesText(R.string.i18n_pages_this_group_is_locked_and_cannot))
             return@launch
         }
-        toast(if (editingGroup != null) pagesText(R.string.i18n_pages_app_group_updated) else pagesText(R.string.i18n_pages_app_group_added))
+        toast(if (edited != null) pagesText(R.string.i18n_pages_app_group_updated) else pagesText(R.string.i18n_pages_app_group_added))
         resetGroupForm()
     }
 
@@ -161,7 +158,7 @@ class AppBlockerVm : BaseViewModel() {
             return@launch
         }
         val deleted = DbSet.withTransaction {
-            if (groupProtected(group.id)) return@withTransaction false
+            if (DbSet.appGroupDao.getById(group.id) != group || groupProtected(group.id)) return@withTransaction false
             DbSet.appGroupDao.delete(group)
             DbSet.blockTimeRuleDao.deleteByTarget(BlockTimeRule.TARGET_TYPE_GROUP, group.id.toString())
             DbSet.appBlockerWindowOverrideDao.deleteByTarget(BlockTimeRule.TARGET_TYPE_GROUP, group.id.toString())
@@ -178,7 +175,7 @@ class AppBlockerVm : BaseViewModel() {
         DbSet.withTransaction {
             val current = DbSet.appGroupDao.getById(group.id) ?: return@withTransaction
             if (current.enabled != group.enabled) return@withTransaction
-            if (current.enabled && (groupProtected(group.id) || globalLockFlow.value?.isCurrentlyLocked == true)) {
+            if (groupProtected(group.id)) {
                 toast(pagesText(R.string.i18n_pages_this_app_group_is_locked_and_19c7b9))
                 return@withTransaction
             }
@@ -246,6 +243,7 @@ class AppBlockerVm : BaseViewModel() {
     }
 
     fun saveRule() = viewModelScope.launch(Dispatchers.IO) {
+        val edited = editingRule
         val duration = ruleAllowedDurationMinutes
         if (duration !in 1..1440) {
             toast(pagesText(R.string.i18n_pages_choose_duration))
@@ -273,11 +271,11 @@ class AppBlockerVm : BaseViewModel() {
         }
 
         val globalLock = globalLockFlow.value
-        if (globalLock?.isCurrentlyLocked == true) {
+        if (edited != null && globalLock?.isCurrentlyLocked == true) {
             toast(pagesText(R.string.i18n_pages_cannot_edit_while_the_global_lock))
             return@launch
         }
-        if (editingRule?.let { ruleProtected(it) } == true) {
+        if (edited?.let { ruleProtected(it) } == true) {
             toast(pagesText(R.string.i18n_pages_this_rule_is_locked_and_cannot))
             return@launch
         }
@@ -301,26 +299,26 @@ class AppBlockerVm : BaseViewModel() {
         }
 
         val rule = BlockTimeRule(
-            id = editingRule?.id ?: 0,
+            id = edited?.id ?: 0,
             targetType = ruleTargetType,
             targetId = ruleTargetId,
             startTime = ruleStartTime,
             endTime = ruleEndTime,
             daysOfWeek = ruleDaysOfWeek.joinToString(","),
-            enabled = editingRule?.enabled ?: true,
-            isLocked = editingRule?.isLocked ?: false,
-            lockEndTime = editingRule?.lockEndTime ?: 0,
-            createdAt = editingRule?.createdAt ?: System.currentTimeMillis(),
+            enabled = edited?.enabled ?: true,
+            isLocked = edited?.isLocked ?: false,
+            lockEndTime = edited?.lockEndTime ?: 0,
+            createdAt = edited?.createdAt ?: System.currentTimeMillis(),
             interceptMessage = ruleInterceptMessage.ifBlank { pagesText(R.string.i18n_pages_does_this_really_matter) },
             allowedDurationMinutes = duration,
             isAllowMode = ruleIsAllowMode,
         )
 
         val savedId = DbSet.withTransaction {
-            if (ruleProtected(rule)) return@withTransaction null
+            if (ruleProtected(rule, creating = edited == null)) return@withTransaction null
             if (rule.id != 0L) {
                 val original = DbSet.blockTimeRuleDao.getById(rule.id) ?: return@withTransaction null
-                if (original != editingRule || ruleProtected(original)) return@withTransaction null
+                if (original != edited || ruleProtected(original)) return@withTransaction null
             }
             DbSet.blockTimeRuleDao.insert(rule)
         }
@@ -328,7 +326,7 @@ class AppBlockerVm : BaseViewModel() {
             toast(pagesText(R.string.i18n_pages_this_rule_is_locked_and_cannot))
             return@launch
         }
-        if (editingRule == null && rule.enabled) {
+        if (edited == null && rule.enabled) {
             val label = if (rule.targetType == BlockTimeRule.TARGET_TYPE_GROUP) {
                 rule.targetId.toLongOrNull()?.let { DbSet.appGroupDao.getById(it)?.name } ?: rule.targetId
             } else {
@@ -342,7 +340,7 @@ class AppBlockerVm : BaseViewModel() {
                 action = RuleLifecycleEvent.ACTION_ENABLED,
             )
         }
-        toast(if (editingRule != null) pagesText(R.string.i18n_pages_rule_updated) else pagesText(R.string.i18n_pages_rule_added))
+        toast(if (edited != null) pagesText(R.string.i18n_pages_rule_updated) else pagesText(R.string.i18n_pages_rule_added))
         resetRuleForm()
     }
 
@@ -370,13 +368,12 @@ class AppBlockerVm : BaseViewModel() {
         toast(pagesText(R.string.i18n_pages_rule_deleted))
     }
 
-    private suspend fun ruleProtected(rule: BlockTimeRule): Boolean {
-        if (rule.isCurrentlyLocked || globalLockFlow.value?.isCurrentlyLocked == true ||
-            DbSet.appBlockerLockDao.getLockNow()?.isCurrentlyLocked == true
-        ) return true
+    private suspend fun ruleProtected(rule: BlockTimeRule, creating: Boolean = false): Boolean {
+        val globallyLocked = DbSet.appBlockerLockDao.getLockNow()?.isCurrentlyLocked == true
+        if (rule.isCurrentlyLocked || !canWriteBlocker(creating, globallyLocked)) return true
         if (rule.targetType != BlockTimeRule.TARGET_TYPE_GROUP) return false
-        val id = rule.targetId.toLongOrNull() ?: return false
-        return DbSet.appGroupDao.getById(id)?.isCurrentlyLocked == true
+        val id = rule.targetId.toLongOrNull() ?: return true
+        return DbSet.appGroupDao.getById(id)?.isCurrentlyLocked != false
     }
 
     private suspend fun groupProtected(id: Long) =
@@ -390,7 +387,7 @@ class AppBlockerVm : BaseViewModel() {
         DbSet.withTransaction {
             val current = DbSet.blockTimeRuleDao.getById(rule.id) ?: return@withTransaction
             if (current.enabled != rule.enabled) return@withTransaction
-            if (current.enabled && ruleProtected(current)) {
+            if (ruleProtected(current)) {
                 toast(pagesText(R.string.i18n_pages_this_rule_is_locked_and_cannot))
                 return@withTransaction
             }
@@ -425,23 +422,12 @@ class AppBlockerVm : BaseViewModel() {
             return@launch
         }
 
-        val now = System.currentTimeMillis()
-        val currentLock = globalLockFlow.value
-        val currentEndTime = currentLock?.lockEndTime ?: now
-
-        val newEndTime = if (currentEndTime > now) {
-            currentEndTime + durationMillis  // 延长锁定
-        } else {
-            now + durationMillis  // 新锁定
+        DbSet.withTransaction {
+            val now = System.currentTimeMillis()
+            val current = DbSet.appBlockerLockDao.getLockNow()
+            val until = maxOf(current?.lockEndTime ?: 0L, now)
+            DbSet.appBlockerLockDao.insert(AppBlockerLock(isLocked = true, lockEndTime = until + durationMillis))
         }
-
-        val lock = AppBlockerLock(
-            id = 1,
-            isLocked = true,
-            lockEndTime = newEndTime
-        )
-
-        DbSet.appBlockerLockDao.insert(lock)
         toast(pagesText(R.string.i18n_pages_global_lock_set))
     }
 
@@ -452,22 +438,17 @@ class AppBlockerVm : BaseViewModel() {
             return@launch
         }
 
-        val now = System.currentTimeMillis()
-        val currentEndTime = if (group.isCurrentlyLocked) group.lockEndTime else now
-
-        val newEndTime = if (currentEndTime > now) {
-            currentEndTime + durationMillis
-        } else {
-            now + durationMillis
+        val updated = DbSet.withTransaction {
+            if (DbSet.appBlockerLockDao.getLockNow()?.isCurrentlyLocked == true) return@withTransaction false
+            val latest = DbSet.appGroupDao.getById(group.id) ?: return@withTransaction false
+            val now = System.currentTimeMillis()
+            val until = if (latest.isCurrentlyLocked) latest.lockEndTime else now
+            DbSet.appGroupDao.update(
+                latest.copy(isLocked = true, lockEndTime = until + durationMillis, enabled = true),
+            )
+            true
         }
-
-        val updatedGroup = group.copy(
-            isLocked = true,
-            lockEndTime = newEndTime,
-            enabled = true  // 锁定时自动启用
-        )
-
-        DbSet.appGroupDao.update(updatedGroup)
+        if (!updated) return@launch
         toast(pagesText(R.string.i18n_pages_app_group_locked))
     }
 
@@ -478,22 +459,17 @@ class AppBlockerVm : BaseViewModel() {
             return@launch
         }
 
-        val now = System.currentTimeMillis()
-        val currentEndTime = if (rule.isCurrentlyLocked) rule.lockEndTime else now
-
-        val newEndTime = if (currentEndTime > now) {
-            currentEndTime + durationMillis
-        } else {
-            now + durationMillis
+        val updated = DbSet.withTransaction {
+            val latest = DbSet.blockTimeRuleDao.getById(rule.id) ?: return@withTransaction false
+            if (ruleProtected(latest.copy(isLocked = false))) return@withTransaction false
+            val now = System.currentTimeMillis()
+            val until = if (latest.isCurrentlyLocked) latest.lockEndTime else now
+            DbSet.blockTimeRuleDao.update(
+                latest.copy(isLocked = true, lockEndTime = until + durationMillis, enabled = true),
+            )
+            true
         }
-
-        val updatedRule = rule.copy(
-            isLocked = true,
-            lockEndTime = newEndTime,
-            enabled = true
-        )
-
-        DbSet.blockTimeRuleDao.update(updatedRule)
+        if (!updated) return@launch
         toast(pagesText(R.string.i18n_pages_rule_locked))
     }
 

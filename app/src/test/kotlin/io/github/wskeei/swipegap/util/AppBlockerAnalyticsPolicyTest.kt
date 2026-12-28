@@ -31,6 +31,7 @@ class AppBlockerAnalyticsPolicyTest {
             liveLogs = listOf(row(80, 150), row(80, 150)),
         ) { "app-$it" }
         assertEquals(200L, result.totalUsageMs)
+        assertTrue(result.allItems.sumOf { it.currentMs } > result.totalUsageMs)
         assertEquals(200L, result.groupTotalMs)
         assertEquals(120L, result.appTotalMs)
         assertEquals(200L, result.dailySeries.single().totalMs)

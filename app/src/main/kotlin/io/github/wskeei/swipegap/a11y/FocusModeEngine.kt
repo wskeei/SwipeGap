@@ -1,6 +1,8 @@
 package io.github.wskeei.swipegap.a11y
 
 import io.github.wskeei.swipegap.widget.WidgetRefreshCoordinator
+import io.github.wskeei.swipegap.widget.focusAccess
+import java.time.ZoneId
 import io.github.wskeei.swipegap.widget.RefreshScope
 import io.github.wskeei.swipegap.policy.DecisionSource
 import io.github.wskeei.swipegap.policy.InterventionVerdict
@@ -309,13 +311,12 @@ object FocusModeEngine {
         whitelistApps: List<String>,
         interceptMessage: String = app.getString(R.string.i18n_overlay_stay_focused),
         isLocked: Boolean = false,
-        lockDurationMinutes: Int = 0,
         sessionName: String = "",
         ruleId: Long? = null,
-    ) {
+    ): Boolean {
         val now = System.currentTimeMillis()
         val endTime = now + durationMinutes * 60_000L
-        val lockEndTime = if (isLocked) now + lockDurationMinutes * 60_000L else 0L
+        val lockEndTime = focusLockDeadline(isLocked, endTime)
 
         val session = FocusSession(
             id = 1,
@@ -330,7 +331,16 @@ object FocusModeEngine {
             lockEndTime = lockEndTime
         )
 
-        DbSet.focusSessionDao.insert(session)
+        val started = DbSet.withTransaction {
+            val access = focusAccess(
+                DbSet.focusSessionDao.getSessionNow(), DbSet.focusRuleDao.getEnabledList(),
+                System.currentTimeMillis(), ZoneId.systemDefault(),
+            )
+            if (access.lockEnd != 0L) return@withTransaction false
+            DbSet.focusSessionDao.insert(session)
+            true
+        }
+        if (!started) return false
         runCatching {
             FocusSessionLogRepository.recordSessionStarted(
                 ruleId = ruleId,
@@ -360,6 +370,7 @@ object FocusModeEngine {
             name = sessionName,
             plannedDurationMs = (durationMinutes.toLong() * 60_000L).coerceAtLeast(0L),
         )
+        return true
     }
 
     private fun dispatchEntry(targetKey: String, name: String, plannedDurationMs: Long) {
@@ -376,10 +387,14 @@ object FocusModeEngine {
         )
     }
 
-    suspend fun stopManualSession() {
-        val session = DbSet.focusSessionDao.getSessionNow()
-        if (session?.isManual == true && !session.isCurrentlyLocked) {
+    suspend fun stopManualSession(): Boolean {
+        val stopped = DbSet.withTransaction {
+            val session = DbSet.focusSessionDao.getSessionNow()
+            if (session?.isManual != true || session.isCurrentlyLocked) return@withTransaction false
             DbSet.focusSessionDao.deactivate()
+            true
+        }
+        if (stopped) {
             runCatching {
                 FocusSessionLogRepository.closeActiveManualSession(
                     endedAt = System.currentTimeMillis(),
@@ -389,17 +404,15 @@ object FocusModeEngine {
             WidgetRefreshCoordinator.requestRefresh(RefreshScope.FOCUS, RefreshScope.DAILY_RHYTHM, RefreshScope.TILES)
             LogUtils.d("Manual focus session stopped")
         }
+        return stopped
     }
 
-    suspend fun removeFromWhitelist(packageName: String) {
-        val session = activeSessionFlow.value ?: return
-        if (!session.isActive) return
-
+    suspend fun removeFromWhitelist(packageName: String) = DbSet.withTransaction {
+        val session = DbSet.focusSessionDao.getSessionNow() ?: return@withTransaction
+        if (!session.isValidNow() || !session.isManual || session.isCurrentlyLocked) return@withTransaction
         val currentWhitelist = session.getWhitelistPackages().toMutableList()
         if (currentWhitelist.remove(packageName)) {
-            val newWhitelistJson = json.encodeToString(currentWhitelist)
-            DbSet.focusSessionDao.updateWhitelist(newWhitelistJson)
-            LogUtils.d("Removed app from focus whitelist")
+            DbSet.focusSessionDao.updateWhitelist(json.encodeToString(currentWhitelist))
         }
     }
 
@@ -408,3 +421,5 @@ object FocusModeEngine {
         sdpRuntimeFeatureCoordinator.invalidateCurrentApp("focus-overlay-mount-failed")
     }
 }
+
+internal fun focusLockDeadline(locked: Boolean, sessionEnd: Long): Long = if (locked) sessionEnd else 0L

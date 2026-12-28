@@ -46,7 +46,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.wskeei.swipegap.data.BrowserConfig
 import io.github.wskeei.swipegap.data.UrlBlockRule
-import io.github.wskeei.swipegap.data.UrlBlockerLock
 import io.github.wskeei.swipegap.data.UrlRuleGroup
 import io.github.wskeei.swipegap.data.UrlTimeRule
 import io.github.wskeei.swipegap.ui.component.AppPickerDialog
@@ -62,11 +61,11 @@ import io.github.wskeei.swipegap.util.appInfoMapFlow
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 @android.annotation.SuppressLint("NonObservableLocale")
-fun UrlGroupCard(
+internal fun UrlGroupCard(
     group: UrlRuleGroup,
     rules: List<UrlTimeRule>,
     urlRules: List<UrlBlockRule>,
-    globalLock: UrlBlockerLock?,
+    access: UrlEditPolicy,
     onToggleEnabled: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
@@ -130,7 +129,7 @@ fun UrlGroupCard(
                 Switch(
                     checked = group.enabled,
                     onCheckedChange = { onToggleEnabled() },
-                    enabled = !group.isCurrentlyLocked && globalLock?.isCurrentlyLocked != true
+                    enabled = access.canSaveGroup(group)
                 )
             }
 
@@ -148,6 +147,7 @@ fun UrlGroupCard(
 
                 urlRules.forEach { urlRule ->
                     UrlInGroupRow(
+                        canDelete = access.canSaveRule(urlRule, urlRule.groupId),
                         rule = urlRule,
                         onEdit = { onEditUrlRule(urlRule) },
                         onDelete = { onDeleteUrlRule(urlRule) }
@@ -169,6 +169,8 @@ fun UrlGroupCard(
 
                 rules.forEach { rule ->
                     TimeRuleRow(
+                        canLock = access.canLock(rule),
+                        canDelete = access.canSaveTime(rule, rule.targetType, rule.targetId),
                         rule = rule,
                         onEdit = { onTimeRuleEdit(rule) },
                         onDelete = { onTimeRuleDelete(rule) },
@@ -187,21 +189,23 @@ fun UrlGroupCard(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                if (!group.isCurrentlyLocked) {
+                if (access.canSaveRule(null, group.id)) {
                     TextButton(onClick = onAddUrlRule) {
                         Icon(PerfIcon.Add, contentDescription = null)
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(pageResources.getString(R.string.i18n_pages_url))
                     }
                     
+                }
+                if (access.canSaveTime(null, UrlTimeRule.TARGET_TYPE_GROUP, group.id)) {
                     TextButton(onClick = onAddTimeRule) {
                         Icon(PerfIcon.Add, contentDescription = null)
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(pageResources.getString(R.string.i18n_pages_time))
                     }
                 }
-                
-                TextButton(onClick = onLock) {
+
+                TextButton(onClick = onLock, enabled = access.canLock(group)) {
                     Icon(
                         PerfIcon.Lock, 
                         contentDescription = null,
@@ -215,7 +219,7 @@ fun UrlGroupCard(
                     Text(if (group.isCurrentlyLocked) pageResources.getString(R.string.i18n_pages_extend_lock) else pageResources.getString(R.string.i18n_pages_lock))
                 }
                 
-                if (!group.isCurrentlyLocked) {
+                if (access.canSaveGroup(group)) {
                     TextButton(onClick = { showDeleteConfirm = true }) {
                         Icon(PerfIcon.Delete, contentDescription = null)
                         Spacer(modifier = Modifier.width(4.dp))
@@ -251,10 +255,10 @@ fun UrlGroupCard(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 @android.annotation.SuppressLint("NonObservableLocale")
-fun UrlItemCard(
+internal fun UrlItemCard(
     rule: UrlBlockRule,
     timeRules: List<UrlTimeRule>,
-    globalLock: UrlBlockerLock?,
+    access: UrlEditPolicy,
     onToggleEnabled: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
@@ -322,7 +326,7 @@ fun UrlItemCard(
                 Switch(
                     checked = rule.enabled,
                     onCheckedChange = { onToggleEnabled() },
-                    enabled = !rule.isCurrentlyLocked && globalLock?.isCurrentlyLocked != true
+                    enabled = access.canSaveRule(rule, rule.groupId)
                 )
             }
 
@@ -340,6 +344,8 @@ fun UrlItemCard(
 
                 timeRules.forEach { tr ->
                     TimeRuleRow(
+                        canLock = access.canLock(tr),
+                        canDelete = access.canSaveTime(tr, tr.targetType, tr.targetId),
                         rule = tr,
                         onEdit = { onTimeRuleEdit(tr) },
                         onDelete = { onTimeRuleDelete(tr) },
@@ -358,7 +364,7 @@ fun UrlItemCard(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                if (!rule.isCurrentlyLocked) {
+                if (access.canSaveTime(null, UrlTimeRule.TARGET_TYPE_RULE, rule.id)) {
                     TextButton(onClick = onAddTimeRule) {
                         Icon(PerfIcon.Add, contentDescription = null)
                         Spacer(modifier = Modifier.width(4.dp))
@@ -366,7 +372,7 @@ fun UrlItemCard(
                     }
                 }
                 
-                TextButton(onClick = onLock) {
+                TextButton(onClick = onLock, enabled = access.canLock(rule)) {
                     Icon(
                         PerfIcon.Lock,
                         contentDescription = null,
@@ -380,7 +386,7 @@ fun UrlItemCard(
                     Text(if (rule.isCurrentlyLocked) pageResources.getString(R.string.i18n_pages_extend_lock) else pageResources.getString(R.string.i18n_pages_lock))
                 }
                 
-                if (!rule.isCurrentlyLocked) {
+                if (access.canSaveRule(rule, rule.groupId)) {
                     TextButton(onClick = { showDeleteConfirm = true }) {
                         Icon(PerfIcon.Delete, contentDescription = null)
                         Spacer(modifier = Modifier.width(4.dp))
@@ -415,6 +421,7 @@ fun UrlItemCard(
 
 @Composable
 fun UrlInGroupRow(
+    canDelete: Boolean,
     rule: UrlBlockRule,
     onEdit: () -> Unit,
     onDelete: () -> Unit
@@ -446,7 +453,7 @@ fun UrlInGroupRow(
             )
         }
 
-        if (!rule.isCurrentlyLocked) {
+        if (canDelete) {
             IconButton(onClick = { showDeleteConfirm = true }) {
                 Icon(
                     PerfIcon.Delete,
@@ -488,6 +495,8 @@ fun UrlInGroupRow(
 @Composable
 @android.annotation.SuppressLint("NonObservableLocale")
 fun TimeRuleRow(
+    canLock: Boolean,
+    canDelete: Boolean,
     rule: UrlTimeRule,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
@@ -533,7 +542,7 @@ fun TimeRuleRow(
             }
         }
 
-        IconButton(onClick = onLock) {
+        IconButton(onClick = onLock, enabled = canLock) {
             Icon(
                 PerfIcon.Lock,
                 contentDescription = if (rule.isCurrentlyLocked) pageResources.getString(R.string.i18n_pages_extend_lock) else pageResources.getString(R.string.i18n_pages_lock),
@@ -545,7 +554,7 @@ fun TimeRuleRow(
             )
         }
 
-        if (!rule.isCurrentlyLocked) {
+        if (canDelete) {
             IconButton(onClick = { showDeleteConfirm = true }) {
                 Icon(
                     PerfIcon.Delete,
@@ -764,7 +773,7 @@ fun UrlRuleEditorSheet(
                             label = group.name,
                             selected = vm.urlGroupId == group.id,
                             onClick = { vm.urlGroupId = group.id },
-                            enabled = !isLocked,
+                            enabled = !isLocked && !group.isCurrentlyLocked,
                         )
                     }
                 }
@@ -852,7 +861,14 @@ fun UrlRuleEditorSheet(
                 Spacer(modifier = Modifier.height(24.dp))
 
                 if (!isLocked) {
-                    Button(onClick = onSave, modifier = Modifier.fillMaxWidth()) {
+                    val validDays = validUrlDays(vm.timeRuleDaysOfWeek)
+                    if (!validDays) {
+                        Text(
+                            text = pageResources.getString(R.string.i18n_pages_choose_at_least_one_active_day),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    Button(onClick = onSave, enabled = validDays, modifier = Modifier.fillMaxWidth()) {
                         Text(pageResources.getString(R.string.i18n_pages_save))
                     }
                 } else {
@@ -999,7 +1015,14 @@ fun TimeRuleEditorSheet(
                 Spacer(modifier = Modifier.height(24.dp))
 
                 if (!isLocked) {
-                    Button(onClick = onSave, modifier = Modifier.fillMaxWidth()) {
+                    val validDays = validUrlDays(vm.timeRuleDaysOfWeek)
+                    if (!validDays) {
+                        Text(
+                            text = pageResources.getString(R.string.i18n_pages_choose_at_least_one_active_day),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    Button(onClick = onSave, enabled = validDays, modifier = Modifier.fillMaxWidth()) {
                         Text(pageResources.getString(R.string.i18n_pages_save))
                     }
                 } else {
@@ -1034,6 +1057,7 @@ fun TimeRuleEditorSheet(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BrowserListSheet(
+    locked: Boolean,
     browsers: List<BrowserConfig>,
     onDismiss: () -> Unit,
     onAdd: () -> Unit,
@@ -1076,7 +1100,7 @@ fun BrowserListSheet(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onEdit(browser) }
+                            .clickable(enabled = !locked) { onEdit(browser) }
                             .padding(vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -1105,7 +1129,7 @@ fun BrowserListSheet(
                             )
                         }
 
-                        if (!browser.isBuiltin) {
+                        if (!locked && !browser.isBuiltin) {
                             IconButton(onClick = { onDelete(browser) }) {
                                 Icon(
                                     PerfIcon.Delete,
@@ -1117,6 +1141,7 @@ fun BrowserListSheet(
 
                         Switch(
                             checked = browser.enabled,
+                            enabled = !locked,
                             onCheckedChange = { onToggle(browser) }
                         )
                     }
