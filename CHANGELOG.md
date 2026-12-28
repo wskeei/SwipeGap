@@ -5,21 +5,19 @@ All notable SwipeGap changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [26.1228.1] - 2026-12-28
+
 ### 中文
 
-- 正向激励按目标和行为分别计数。同一应用或规则获批使用后，下一次主动放弃申请从第 1 次开始。动画和读屏直接显示本次数字。
-
-- 睡眠模式自动退出不再写入起床时间。睡眠估计移至分析页顶部，开启正向激励时显示本机累计开启次数和结束鼓励。
-
-- 修复「数字生活可视化」（原「数字生活可视化 2.0」）及全应用可滚动页面中图表、分段选择器、开关、首页胶片卷与时间轴滑块在上下滑动时易误触发选中并卡住滚动的问题；优化注意力河流缩放边界与外层页面滚动交接，并修正年度地图共享滚动状态与点击取消选中问题。
+- 睡眠模式自动退出时不再写入起床时间。睡眠估计移至分析页顶部。开启正向激励后，可查看本机累计开启睡眠模式的次数，并在结束时收到鼓励。
+- 正向激励按目标和行为分别计数。同一应用或规则获批使用后，下次主动放弃申请从第 1 次开始。动画和读屏会立即显示或读出本次数字。
+- 「数字生活可视化 2.0」更名为「数字生活可视化」。修复上下滚动时图表、分段选择器、开关、首页胶片卷和花园滑块容易误触、卡住页面的问题。改善注意力河流缩放到边界时的页面滚动，修复年度地图横向滚动冲突和再次点击无法取消选中的问题。
 
 ### English
 
-- Reward counts now follow each target and action. Granting access resets that target’s resisted-request streak. Animations and screen readers show the current count immediately.
-
-- Sleep mode no longer sets wake time on auto-exit. Sleep estimates now appear near the top of Analytics, with numbered start and completion messages when positive reinforcement is enabled.
-
-- Renamed "Digital Life Visualization 2.0" to "Digital Life Visualization" and unified direction-locked horizontal gesture handling across interactive charts, segmented controls, switches, the home film reel, and garden sliders so vertical scrolling no longer stalls or accidentally selects controls; improved Attention River zoom/boundary scroll handoff and fixed Annual Life Map horizontal scroll contention and tap-to-deselect behavior.
+- Sleep mode no longer records a wake time when it ends automatically. Sleep estimates now appear at the top of Analytics. With positive reinforcement enabled, you can see how many times you’ve started sleep mode on this device and receive encouragement when it ends.
+- Positive reinforcement counts are tracked separately for each target and action. After access to an app or rule is granted, the next request you voluntarily give up starts a new streak at one. Animations and screen readers now show or announce the current count immediately.
+- Renamed “Digital Life Visualization 2.0” to “Digital Life Visualization”. Fixed accidental selections and pauses during vertical scrolling over charts, segmented controls, switches, the home film reel and garden sliders. Improved page scrolling at the zoom limits of Attention River and fixed horizontal scrolling and tap-to-deselect in the Annual Life Map.
 
 ## [26.1227.1] - 2026-12-27
 
