@@ -130,6 +130,7 @@ internal fun WeeklyNarrativeEditorialCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DailyRhythmCard(
     bars: List<WeeklyReportPolicy.DailyRhythmBar>,
@@ -186,6 +187,33 @@ internal fun DailyRhythmCard(
         }
 
         if (bars.size < 2) return@AnalyticsSectionCard
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            listOf(
+                indigo to resources.getString(R.string.weekly_report_rhythm_legend_focus),
+                coral to resources.getString(R.string.weekly_report_rhythm_legend_events),
+                emerald to resources.getString(R.string.weekly_report_rhythm_legend_wins),
+            ).forEach { (color, label) ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(color),
+                    )
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
         val scroll = rememberScrollState(initial = Int.MAX_VALUE)
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val chartWidth = maxOf(maxWidth, 48.dp * bars.size)
@@ -201,8 +229,9 @@ internal fun DailyRhythmCard(
                     val bottomY = size.height - 6.dp.toPx()
                     val chartH = (bottomY - topY).coerceAtLeast(20f)
                     val slotW = size.width / bars.size
-                    val barW = (slotW * 0.22f).coerceIn(5.dp.toPx(), 12.dp.toPx())
-                    val gap = 2.5.dp.toPx()
+                    val barW = (slotW * 0.20f).coerceIn(5.dp.toPx(), 11.dp.toPx())
+                    val scaleGap = 4.5.dp.toPx()
+                    val countGap = 2.dp.toPx()
                     val corner = CornerRadius(3.5.dp.toPx(), 3.5.dp.toPx())
                     val progress = anim.value
 
@@ -218,7 +247,7 @@ internal fun DailyRhythmCard(
                                 cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx()),
                             )
                         }
-                        val startX = cx - (barW * 3 + gap * 2) * 0.5f
+                        val startX = cx - (barW * 3 + scaleGap + countGap) * 0.5f
                         val focusH = if (day.focusMinutes > 0) {
                             ((day.focusMinutes.toFloat() / maxFocus) * chartH * progress).coerceAtLeast(5.dp.toPx())
                         } else 2.dp.toPx()
@@ -238,13 +267,13 @@ internal fun DailyRhythmCard(
                         )
                         drawRoundRect(
                             color = if (day.requestCount + day.interceptCount > 0) coral else gridLine.copy(alpha = 0.4f),
-                            topLeft = Offset(startX + barW + gap, bottomY - intH),
+                            topLeft = Offset(startX + barW + scaleGap, bottomY - intH),
                             size = Size(barW, intH),
                             cornerRadius = corner,
                         )
                         drawRoundRect(
                             color = if (day.voluntaryWinCount > 0) emerald else gridLine.copy(alpha = 0.4f),
-                            topLeft = Offset(startX + (barW + gap) * 2, bottomY - winH),
+                            topLeft = Offset(startX + barW * 2 + scaleGap + countGap, bottomY - winH),
                             size = Size(barW, winH),
                             cornerRadius = corner,
                         )
@@ -280,6 +309,11 @@ internal fun DailyRhythmCard(
                 }
             }
         }
+        Text(
+            text = resources.getString(R.string.weekly_report_rhythm_scale_note),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

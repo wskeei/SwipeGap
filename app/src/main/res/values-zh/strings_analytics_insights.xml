@@ -153,6 +153,10 @@
     <string name="weekly_report_narrative_wins">本期共主动放弃或提前结束 %1$d 次，为自己留出了 %2$s。</string>
     <string name="weekly_report_rhythm_title">每日行为明细</string>
     <string name="weekly_report_rhythm_subtitle">点选任意一天查看当日专注、申请与主动克制明细</string>
+    <string name="weekly_report_rhythm_legend_focus">专注时长</string>
+    <string name="weekly_report_rhythm_legend_events">申请+拦截次数</string>
+    <string name="weekly_report_rhythm_legend_wins">主动克制次数</string>
+    <string name="weekly_report_rhythm_scale_note">专注时长与事件次数分别按各自峰值归一化展示，点选日期可查看具体数值。</string>
     <string name="weekly_report_day_detail">%1$s · 专注 %2$d 分 · 申请 %3$d · 拦截 %4$d · 克制 %5$d</string>
     <string name="weekly_report_trends_title">与上期对比</string>
     <string name="weekly_report_metric_focus">专注累计</string>

@@ -73,10 +73,11 @@ internal fun AppBlockerHeroCard(
     globalLock: AppBlockerLock?,
     onOpenAnalytics: () -> Unit,
     onLockClick: () -> Unit,
+    nowEpochMs: Long = rememberPeriodicEpochMillis(30_000L),
 ) {
     val resources = LocalResources.current
     val cs = MaterialTheme.colorScheme
-    val isLocked = globalLock?.isCurrentlyLocked == true
+    val activeGlobalLock = globalLock?.takeIf { it.isLocked && it.lockEndTime > nowEpochMs }
 
     LiquidGlassGroupedCard {
         Column(
@@ -139,9 +140,9 @@ internal fun AppBlockerHeroCard(
                 )
             }
 
-            if (globalLock != null && globalLock.isCurrentlyLocked) {
+            if (activeGlobalLock != null) {
                 val remainingStr = LockRemainingFormatter.formatRemaining(
-                    (globalLock.lockEndTime - System.currentTimeMillis()).coerceAtLeast(0L),
+                    (activeGlobalLock.lockEndTime - nowEpochMs).coerceAtLeast(0L),
                 )
                 Row(
                     modifier = Modifier

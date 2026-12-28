@@ -108,10 +108,22 @@ data object DigitalGardenRoute : NavKey
 @Serializable
 data class DigitalGardenPlaybackRoute(val year: Int) : NavKey
 
-private enum class GardenViewMode {
+internal enum class GardenViewMode {
     MONTH,
     YEAR,
     PLAYBACK,
+}
+
+internal fun resolveGardenExportFileName(
+    exportMode: GardenViewMode,
+    hdWallpaper: Boolean,
+    exportYear: Int,
+    sceneYearMonth: YearMonth,
+): String = when {
+    hdWallpaper -> "swipegap_garden_wallpaper_${sceneYearMonth.year}_${"%02d".format(sceneYearMonth.monthValue)}.png"
+    exportMode == GardenViewMode.YEAR -> "swipegap_garden_${exportYear}_annual.png"
+    exportMode == GardenViewMode.PLAYBACK -> "swipegap_garden_${sceneYearMonth.year}_${"%02d".format(sceneYearMonth.monthValue)}_playback.png"
+    else -> "swipegap_garden_${sceneYearMonth.year}_${"%02d".format(sceneYearMonth.monthValue)}.png"
 }
 
 private enum class GardenLightPreset {
@@ -240,6 +252,9 @@ fun DigitalGardenPage(
         DigitalGardenEngine.buildAnnualScroll(emptyList(), selectedYear, zoneId)
     }
     val playbackFrames = output?.playbackFrames.orEmpty()
+    val activePlaybackFrame = playbackFrames.getOrNull(
+        playbackMonthIndex.coerceIn(0, (playbackFrames.size - 1).coerceAtLeast(0)),
+    )
 
     val scrollKey = rememberSaveable { mutableIntStateOf(0) }
     val (scrollBehavior, scrollState) = useScrollBehaviorState(scrollKey)
@@ -258,11 +273,17 @@ fun DigitalGardenPage(
         if (exporting || !ready || !storeFlow.value.enableDigitalGarden) return
         val exportMode = viewMode
         val exportYear = selectedYear
-        val exportMonth = selectedMonthValue
         val sceneForWallpaper = when (exportMode) {
             GardenViewMode.MONTH -> monthScene
-            GardenViewMode.PLAYBACK -> playbackFrames.getOrNull(playbackMonthIndex)?.scene ?: monthScene
-            GardenViewMode.YEAR -> annualScroll.months.lastOrNull { !it.isEmpty } ?: monthScene
+            GardenViewMode.PLAYBACK -> activePlaybackFrame?.scene ?: monthScene
+            GardenViewMode.YEAR -> annualScroll.months.lastOrNull { !it.isEmpty }
+                ?: annualScroll.months.lastOrNull()
+                ?: monthScene
+        }
+        val exportPeriodLabel = if (exportMode == GardenViewMode.PLAYBACK) {
+            sceneForWallpaper.yearMonth.format(monthFormatter)
+        } else {
+            periodLabel
         }
         exporting = true
         scope.launch {
@@ -308,17 +329,18 @@ fun DigitalGardenPage(
                                 "${resources.getString(R.string.digital_garden_metric_saved)} $savedText"
                             DigitalGardenRenderer.renderMonthBitmap(
                                 scene = sceneForWallpaper,
-                                footerTitle = "${resources.getString(R.string.digital_garden_title)} · $periodLabel",
+                                footerTitle = "${resources.getString(R.string.digital_garden_title)} · $exportPeriodLabel",
                                 footerMeta = meta,
                             )
                         }
                     }
                     try {
-                        val name = when {
-                            hdWallpaper -> "swipegap_garden_wallpaper_${exportYear}_${"%02d".format(exportMonth)}.png"
-                            exportMode == GardenViewMode.YEAR -> "swipegap_garden_${exportYear}_annual.png"
-                            else -> "swipegap_garden_${exportYear}_${"%02d".format(exportMonth)}.png"
-                        }
+                        val name = resolveGardenExportFileName(
+                            exportMode = exportMode,
+                            hdWallpaper = hdWallpaper,
+                            exportYear = exportYear,
+                            sceneYearMonth = sceneForWallpaper.yearMonth,
+                        )
                         DigitalGardenRenderer.exportBitmapToCachePng(host, bitmap, name)
                     } finally {
                         bitmap.recycle()
@@ -440,22 +462,37 @@ fun DigitalGardenPage(
                                 fontFeatureSettings = "tnum",
                             ),
                         )
-                        if (viewMode == GardenViewMode.MONTH) {
-                            val atmLabel = atmosphereLabel(monthScene.atmosphere)
-                            val seasonLbl = seasonLabel(monthScene.season)
-                            val tierLbl = forestTierLabel(monthScene.forestTier)
-                            Text(
-                                text = "$seasonLbl · $atmLabel · $tierLbl",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        } else {
-                            val tierLbl = forestTierLabel(annualScroll.forestTier)
-                            Text(
-                                text = "$tierLbl · ${resources.getString(R.string.digital_garden_metric_active_days, annualScroll.activeDayCount)}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                        when (viewMode) {
+                            GardenViewMode.MONTH -> {
+                                val atmLabel = atmosphereLabel(monthScene.atmosphere)
+                                val seasonLbl = seasonLabel(monthScene.season)
+                                val tierLbl = forestTierLabel(monthScene.forestTier)
+                                Text(
+                                    text = "$seasonLbl · $atmLabel · $tierLbl",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+
+                            GardenViewMode.YEAR -> {
+                                val tierLbl = forestTierLabel(annualScroll.forestTier)
+                                Text(
+                                    text = "$tierLbl · ${resources.getString(R.string.digital_garden_metric_active_days, annualScroll.activeDayCount)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+
+                            GardenViewMode.PLAYBACK -> {
+                                activePlaybackFrame?.let { frame ->
+                                    val tierLbl = forestTierLabel(frame.cumulativeForestTier)
+                                    Text(
+                                        text = "$tierLbl · ${resources.getString(R.string.digital_garden_metric_active_days, frame.cumulativeActiveDays)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
                         }
                     }
                     val canGoNext = if (viewMode == GardenViewMode.MONTH) {
@@ -760,7 +797,7 @@ fun DigitalGardenPage(
                     }
 
                     GardenViewMode.PLAYBACK -> {
-                        val frame = playbackFrames.getOrNull(playbackMonthIndex.coerceIn(0, (playbackFrames.size - 1).coerceAtLeast(0)))
+                        val frame = activePlaybackFrame
                         if (frame != null) {
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1112,17 +1149,17 @@ internal fun seasonLabel(season: SeasonTone): String {
     }
 }
 
-@Composable
-internal fun forestTierLabel(tier: ForestTier): String {
-    val resources = LocalResources.current
-    return when (tier) {
-        ForestTier.SEEDLING -> resources.getString(R.string.digital_garden_forest_seedling)
-        ForestTier.MEADOW -> resources.getString(R.string.digital_garden_forest_meadow)
-        ForestTier.GROVE -> resources.getString(R.string.digital_garden_forest_grove)
-        ForestTier.WOODLAND -> resources.getString(R.string.digital_garden_forest_woodland)
-        ForestTier.ANCIENT_FOREST -> resources.getString(R.string.digital_garden_forest_ancient)
-    }
+internal fun forestTierLabel(resources: android.content.res.Resources, tier: ForestTier): String = when (tier) {
+    ForestTier.SEEDLING -> resources.getString(R.string.digital_garden_forest_seedling)
+    ForestTier.MEADOW -> resources.getString(R.string.digital_garden_forest_meadow)
+    ForestTier.GROVE -> resources.getString(R.string.digital_garden_forest_grove)
+    ForestTier.WOODLAND -> resources.getString(R.string.digital_garden_forest_woodland)
+    ForestTier.ANCIENT_FOREST -> resources.getString(R.string.digital_garden_forest_ancient)
 }
+
+@Composable
+internal fun forestTierLabel(tier: ForestTier): String =
+    forestTierLabel(LocalResources.current, tier)
 
 @Composable
 internal fun speciesLabel(species: PlantSpecies): String {

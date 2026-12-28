@@ -40,7 +40,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import io.github.wskeei.swipegap.MainActivity
@@ -85,7 +87,6 @@ import io.github.wskeei.swipegap.util.BackupUtils
 import io.github.wskeei.swipegap.util.DarkThemeOption
 import io.github.wskeei.swipegap.util.findOption
 import io.github.wskeei.swipegap.util.launchAsFn
-import io.github.wskeei.swipegap.util.mapState
 import io.github.wskeei.swipegap.util.saveFileToDownloads
 import io.github.wskeei.swipegap.util.shareFile
 import io.github.wskeei.swipegap.util.throttle
@@ -271,7 +272,7 @@ fun useSettingsPage(): ScaffoldExt {
             confirmButton = {
                 TextButton(onClick = {
                     context.justHideSoftInput()
-                    if (store.customNotifTitle != textValue || store.customNotifText != textValue) {
+                    if (store.customNotifTitle != titleValue || store.customNotifText != textValue) {
                         storeFlow.update {
                             it.copy(
                                 customNotifTitle = titleValue,
@@ -555,9 +556,19 @@ fun useSettingsPage(): ScaffoldExt {
             }
 
             val scope = rememberCoroutineScope()
-            val lazyOn = remember {
-                storeFlow.mapState(scope) { it.enableBlockA11yAppList }.debounce(300)
-                    .stateIn(scope, SharingStarted.Eagerly, store.enableBlockA11yAppList)
+            val shizukuContext by shizukuContextFlow.collectAsState()
+            val pauseForSelectedAppsEnabled = store.enableBlockA11yAppList && shizukuContext.ok
+            val lazyOn = remember(scope) {
+                combine(storeFlow, shizukuContextFlow) { s, ctx ->
+                    s.enableBlockA11yAppList && ctx.ok
+                }
+                    .distinctUntilChanged()
+                    .debounce(300)
+                    .stateIn(
+                        scope,
+                        SharingStarted.Eagerly,
+                        storeFlow.value.enableBlockA11yAppList && shizukuContextFlow.value.ok,
+                    )
             }.collectAsState()
             LiquidGlassSectionHeader(title = homeResources.getString(R.string.i18n_home_accessibility))
             LiquidGlassGroupedCard(
@@ -566,7 +577,7 @@ fun useSettingsPage(): ScaffoldExt {
                 TextSwitch(
                     title = homeResources.getString(R.string.i18n_home_pause_for_selected_apps),
                     subtitle = homeResources.getString(R.string.i18n_home_pause_the_service_in_allowlisted_apps),
-                    checked = store.enableBlockA11yAppList && shizukuContextFlow.collectAsState().value.ok,
+                    checked = pauseForSelectedAppsEnabled,
                     onCheckedChange = vm.viewModelScope.launchAsFn<Boolean> {
                         if (it) {
                             showA11yBlockDlg = true

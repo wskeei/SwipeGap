@@ -19,6 +19,7 @@ data class SleepModeConfig(
     val activeEndEpochMs: Long = 0L,
     val sessionCount: Long = 0L,
     val activeZoneId: String? = null,
+    val lastCompletedAtEpochMs: Long = 0L,
 ) {
     fun isValid(): Boolean =
         reminderMinuteOfDay in 0..1439 && autoExitMinuteOfDay in 0..1439
@@ -26,6 +27,7 @@ data class SleepModeConfig(
 
 object SleepModePolicy {
     const val REMINDER_WINDOW_MINUTES = 30
+    const val COMPLETION_BANNER_WINDOW_MS = 12L * 60L * 60L * 1_000L
 
     private val KNOWN_PHONE_CALL_PACKAGES = setOf(
         "com.android.incallui",
@@ -177,7 +179,19 @@ object SleepModePolicy {
         activeStartEpochMs = 0L,
         activeEndEpochMs = 0L,
         activeZoneId = null,
+        lastCompletedAtEpochMs = config.activeEndEpochMs.takeIf { it > 0L } ?: config.lastCompletedAtEpochMs,
     )
+
+    fun shouldShowCompletionEncouragement(
+        config: SleepModeConfig,
+        nowEpochMs: Long,
+    ): Boolean {
+        if (config.activeStartEpochMs != 0L || config.sessionCount <= 0L) return false
+        val completedAt = config.lastCompletedAtEpochMs
+        if (completedAt <= 0L) return false
+        val elapsed = nowEpochMs - completedAt
+        return elapsed in 0L..COMPLETION_BANNER_WINDOW_MS
+    }
 
     fun markReminderSent(config: SleepModeConfig, date: LocalDate): SleepModeConfig =
         config.copy(lastReminderDate = date.toString())

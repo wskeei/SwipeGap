@@ -1077,8 +1077,9 @@ object DigitalGardenRenderer {
         title: String,
         subtitle: String,
         statLines: List<Pair<String, String>>,
+        includeGarden: Boolean = true,
         widthPx: Int = 1440,
-        heightPx: Int = 2560,
+        heightPx: Int = if (includeGarden) 2560 else 1120,
     ): Bitmap {
         val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
@@ -1145,45 +1146,46 @@ object DigitalGardenRenderer {
         }
 
         // Embedded 12-month Digital Garden tapestry strip (4x3 grid)
-        val gardenTop = 980f
-        val gardenSectionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF50E4BC.toInt()
-            textSize = 32f
-            typeface = Typeface.MONOSPACE
-        }
-        canvas.drawText("DIGITAL GARDEN · 12 MONTHS", margin, gardenTop, gardenSectionPaint)
-
-        val tileGap = 18f
-        val cols = 3
-        val rows = 4
-        val tileW = (widthPx - margin * 2f - tileGap * (cols - 1)) / cols
-        val tileH = 310f
-        val monthTagPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xDDF4F8F6.toInt()
-            textSize = 24f
-            typeface = Typeface.MONOSPACE
-        }
-        report.annualGarden.months.forEachIndexed { idx, scene ->
-            val r = idx / cols
-            val c = idx % cols
-            val left = margin + c * (tileW + tileGap)
-            val top = gardenTop + 36f + r * (tileH + tileGap)
-            canvas.save()
-            val clipPath = Path().apply {
-                addRoundRect(RectF(left, top, left + tileW, top + tileH), 22f, 22f, Path.Direction.CW)
+        if (includeGarden) {
+            val gardenTop = 980f
+            val gardenSectionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = 0xFF50E4BC.toInt()
+                textSize = 32f
+                typeface = Typeface.MONOSPACE
             }
-            canvas.clipPath(clipPath)
-            canvas.translate(left, top)
-            drawMonthScene(
-                canvas = canvas,
-                width = tileW,
-                height = tileH,
-                scene = scene,
-                selectedDay = null,
-                showDayAxisMarkers = false,
-            )
-            canvas.drawText("%02d".format(scene.yearMonth.monthValue), 22f, 40f, monthTagPaint)
-            canvas.restore()
+            canvas.drawText("DIGITAL GARDEN · 12 MONTHS", margin, gardenTop, gardenSectionPaint)
+
+            val tileGap = 18f
+            val cols = 3
+            val tileW = (widthPx - margin * 2f - tileGap * (cols - 1)) / cols
+            val tileH = 310f
+            val monthTagPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = 0xDDF4F8F6.toInt()
+                textSize = 24f
+                typeface = Typeface.MONOSPACE
+            }
+            report.annualGarden.months.forEachIndexed { idx, scene ->
+                val r = idx / cols
+                val c = idx % cols
+                val left = margin + c * (tileW + tileGap)
+                val top = gardenTop + 36f + r * (tileH + tileGap)
+                canvas.save()
+                val clipPath = Path().apply {
+                    addRoundRect(RectF(left, top, left + tileW, top + tileH), 22f, 22f, Path.Direction.CW)
+                }
+                canvas.clipPath(clipPath)
+                canvas.translate(left, top)
+                drawMonthScene(
+                    canvas = canvas,
+                    width = tileW,
+                    height = tileH,
+                    scene = scene,
+                    selectedDay = null,
+                    showDayAxisMarkers = false,
+                )
+                canvas.drawText("%02d".format(scene.yearMonth.monthValue), 22f, 40f, monthTagPaint)
+                canvas.restore()
+            }
         }
 
         // Footer colophon

@@ -61,6 +61,7 @@
     <string name="home_overview_briefing_counts">"%1$d requests · %2$d cancelled · %3$d blocks shown"</string>
     <string name="home_overview_briefing_a11y_summary">"Today's summary: %1$d requests, %2$d cancelled, %3$d blocks shown."</string>
     <string name="home_overview_briefing_open_today_analytics">"Open today's analytics"</string>
+    <string name="film_open_day_analytics">"Open day's analytics"</string>
     <string name="home_overview_briefing_empty_title">"No local records today"</string>
     <string name="home_overview_briefing_empty_hint">"Covers only requests and blocks recorded on this device."</string>
     <string name="home_overview_briefing_loading">"Loading today's summary…"</string>

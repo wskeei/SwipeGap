@@ -7,6 +7,8 @@ All notable SwipeGap changes are documented here. The format follows
 
 ### 中文
 
+- 补齐报告行为节律图三色图例与双量纲说明；修复数字花园生长回放的副标题与导出文件名；年度报告遵循数字花园开关并本地化海报标签；注意力河流无障碍列表支持展开事件详情并按日期距离动态匹配复盘范围。
+- 明确睡眠锁定范围包含「允许接打电话」，限制睡眠完成鼓励语仅在结束后 12 小时内显示；补齐睡眠时长达标图例、禁用态睡前提醒时间卡片、设置页通知保存判断与局部关闭白名单联动、首页历史胶片日期分析入口、专注与拦截页定时刷新时钟，并同步更新官网上手指南与范围口径。
 - 手动和快速启动专注可锁至会话结束。修复定时专注与网址父子规则的锁定校验，全局锁期间仍可新增拦截项。网址时段须选择生效日，应用拦截首页用时按重叠区间去重。
 
 - 时间轴按选中日期和事件类型打开复盘，累计激励单独标注。进行中的周期不再判断总量升降。修正跨日退出、规则归属和年度睡眠规律度均值。
@@ -14,6 +16,8 @@ All notable SwipeGap changes are documented here. The format follows
 
 ### English
 
+- Added a three-color legend and dual-scale note to the report daily activity chart; fixed Digital Garden playback subtitle and export filename; honored the Digital Garden switch and localized poster labels in the Annual Yearbook; enabled inline segment details in Attention River's accessible list and matched review drill-downs to the selected date range within 30 days.
+- Clarified that sleep schedule locks also cover the Allow phone calls toggle and scoped the sleep completion banner to 12 hours after a session ends; added the goal-met legend dot, disabled styling for inactive reminder time, fixed settings notification dirty-check and allowlist visibility parity, aligned historical home film links, added periodic countdown/lock clocks on focus and blocker screens, and updated website onboarding and range copy.
 - Manual and quick-start focus locks now cover the full session. Fixed lock checks for scheduled focus and nested URL rules. Global locks allow new entries. URL schedules require an active day, and the app blocker overview counts overlapping usage once.
 
 - Timeline links follow the selected date and event type. All-time rewards are labeled separately. Ongoing periods no longer judge changes in totals. Fixed cross-day exits, rule attribution, and average sleep regularity on the annual map.

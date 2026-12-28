@@ -10,7 +10,7 @@ export const guideCopy = {
     install: "安装前，认准来源。", installBody: "正式安装包由 wskeei/SwipeGap 的 GitHub Releases 发布。下载不需要另一个应用商店。",
     steps: [
       ["找到安装包", "打开正式发布页，展开 Assets，选文件名以 .apk 结尾的文件。Source code 是源码，不是手机安装包。"],
-      ["安装并开启服务", "按 Android 提示安装。打开 SwipeGap，在首页右上角点火箭图标，进入「工作模式」→「手动授权」。在系统无障碍设置里选 SwipeGap，返回首页确认服务已运行。"],
+      ["安装并开启服务", "按 Android 提示安装。打开 SwipeGap，在首页点「查看授权步骤」（或点右上角「运行详情」进入「工作模式」），再点「手动授权」。在系统无障碍设置里开启 SwipeGap，返回首页确认显示「保护正常」。"],
       ["只打开要用的权限", "打算使用拦截窗口或使用申请时，再按提示允许「显示在其他应用上层」。第一次试用不需要 Shizuku 或调试工具。"],
     ],
     verify: "如何核对下载文件？", verifyBody: "在同一次发布的 Assets 中找到 SHA256SUMS.txt。在电脑上计算下载的 APK 的 SHA-256，与文件中对应文件名的整行摘要对照。摘要不一致就不要安装。校验用于发现文件不一致，仍要核对发布仓库。",
@@ -40,7 +40,7 @@ export const guideCopy = {
     install: "Install from the source.", installBody: "The official APK is published in the GitHub releases for wskeei/SwipeGap. No separate app store is required.",
     steps: [
       ["Choose the APK", "On the stable release page, expand Assets and choose the file ending in .apk. The Source code archives are for developers, not for installation."],
-      ["Install and enable the service", "Follow Android’s installation prompt. In SwipeGap, tap the rocket on Home, open Work mode and choose manual authorization. Select SwipeGap in Android’s accessibility settings, then return to Home and check that the service is running."],
+      ["Install and enable the service", "Follow Android’s installation prompt. In SwipeGap, tap “View authorization steps” on Home (or open “Runtime details” in the top-right pill and choose “Operating mode”), then tap “Authorize manually”. Enable SwipeGap in Android’s accessibility settings, then return to Home and check that protection is active."],
       ["Grant only what you use", "Allow display over other apps when you want a blocker or usage-request window. You don’t need Shizuku or debugging tools for this first setup."],
     ],
     verify: "How do I check my download?", verifyBody: "Find SHA256SUMS.txt under Assets on the same release as your APK. Calculate the downloaded APK’s SHA-256 on a computer and compare the full digest for that filename. Do not install if it differs. A matching checksum checks the file; still verify the repository you downloaded it from.",

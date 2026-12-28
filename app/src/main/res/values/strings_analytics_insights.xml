@@ -153,6 +153,10 @@
     <string name="weekly_report_narrative_wins">You stepped away or ended early %1$d times, reclaiming %2$s.</string>
     <string name="weekly_report_rhythm_title">Daily Activity</string>
     <string name="weekly_report_rhythm_subtitle">Tap any day to inspect focus, requests, and mindful exits</string>
+    <string name="weekly_report_rhythm_legend_focus">Focus time</string>
+    <string name="weekly_report_rhythm_legend_events">Requests + blocks</string>
+    <string name="weekly_report_rhythm_legend_wins">Mindful exits</string>
+    <string name="weekly_report_rhythm_scale_note">Focus time and event counts are scaled separately by their own peaks; tap a day for exact values.</string>
     <string name="weekly_report_day_detail">%1$s · Focus %2$dm · Requests %3$d · Blocks %4$d · Wins %5$d</string>
     <string name="weekly_report_trends_title">Comparison with Previous Period</string>
     <string name="weekly_report_metric_focus">Focus Time</string>

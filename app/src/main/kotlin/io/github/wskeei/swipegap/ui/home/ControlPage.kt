@@ -299,6 +299,7 @@ fun useControlPage(): ScaffoldExt {
             },
             onOpenTodayAnalytics = throttle {
                 vm.updateDashboardRange(DigitalSelfDisciplineReviewPolicy.Range.Today)
+                vm.selectTimelineDate(java.time.LocalDate.now())
                 mainVm.handleClickTab(BottomNavItem.Analytics)
                 vm.viewModelScope.launch {
                     mainVm.resetPageScrollEvent.emit(BottomNavItem.Analytics)
@@ -318,7 +319,18 @@ fun useControlPage(): ScaffoldExt {
                     page = page,
                     changeDay = vm::selectFilmDay,
                     retry = vm::retryFilm,
-                    openToday = overviewActions.onOpenTodayAnalytics,
+                    openAnalytics = throttle { week ->
+                        if (week.offset == 0) {
+                            overviewActions.onOpenTodayAnalytics()
+                        } else {
+                            mainVm.navigatePage(
+                                WeeklyReportRoute(
+                                    range = DigitalSelfDisciplineReviewPolicy.Range.Today,
+                                    initialWeekOffset = week.offset,
+                                ),
+                            )
+                        }
+                    },
                 )
             },
             scrollState = scrollState,

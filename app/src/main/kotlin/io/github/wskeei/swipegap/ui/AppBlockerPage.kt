@@ -88,7 +88,8 @@ fun AppBlockerPage() {
     var lockTargetGroup by remember { mutableStateOf<AppGroup?>(null) }
     var lockTargetRule by remember { mutableStateOf<BlockTimeRule?>(null) }
 
-    val isGloballyLocked = globalLock?.isCurrentlyLocked == true
+    val nowEpochMs = rememberPeriodicEpochMillis(30_000L)
+    val isGloballyLocked = globalLock?.let { it.isLocked && it.lockEndTime > nowEpochMs } == true
     val activeOverrideRuleIds = remember(activeOverrides) {
         activeOverrides.mapTo(mutableSetOf()) { it.ruleId }
     }
@@ -218,6 +219,7 @@ fun AppBlockerPage() {
                             )
                         },
                         onLockClick = { showGlobalLockSheet = true },
+                        nowEpochMs = nowEpochMs,
                     )
                 }
             }

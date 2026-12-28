@@ -99,7 +99,7 @@ internal fun HomeFilm(
     page: FilmPage?,
     changeDay: (Int) -> Unit,
     retry: () -> Unit,
-    openToday: () -> Unit,
+    openAnalytics: (FilmWeek) -> Unit,
 ) {
     if (page == null) {
         Column(
@@ -248,13 +248,18 @@ internal fun HomeFilm(
         }
 
         Spacer(Modifier.height(8.dp))
+        val openAnalyticsLabel = if (week.offset == 0) {
+            stringResource(R.string.home_overview_briefing_open_today_analytics)
+        } else {
+            stringResource(R.string.film_open_day_analytics)
+        }
         TextButton(
-            onClick = openToday,
+            onClick = { openAnalytics(week) },
             modifier = Modifier.heightIn(min = 48.dp),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
         ) {
             Text(
-                stringResource(R.string.home_overview_briefing_open_today_analytics),
+                openAnalyticsLabel,
                 style = MaterialTheme.typography.labelLarge,
             )
             PerfIcon(PerfIcon.KeyboardArrowRight, Modifier.size(18.dp), contentDescription = null)

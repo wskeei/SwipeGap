@@ -86,7 +86,7 @@ export const en = {
     ],
     [
       "On-device rhythm & ratio",
-      "See your live gap-to-usage ratio (unused gap ÷ requested time) and review 24h, 7-day, and 30-day patterns locally.",
+      "See your live gap-to-usage ratio (unused gap ÷ requested time) and review today, 7-day, and 30-day patterns locally.",
     ],
     [
       "Anti-bypass guardrails",

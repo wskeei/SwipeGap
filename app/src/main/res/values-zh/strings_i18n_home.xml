@@ -428,6 +428,7 @@
     <string name="sleep_chart_empty_hint">开启自动估计或在下方手动补记，即可查看每日作息区间与趋势变化。</string>
     <string name="sleep_chart_legend_auto">自动估计</string>
     <string name="sleep_chart_legend_manual">手动修正</string>
+    <string name="sleep_chart_legend_goal_met">达标</string>
     <string name="sleep_chart_legend_goal">目标线</string>
     <string name="sleep_chart_legend_avg">均值线</string>
     <string name="sleep_inspector_time_range">%1$s – %2$s</string>
@@ -547,10 +548,10 @@
     <string name="sleep_mode_config_auto_exit_time">每日自动退出</string>
     <string name="sleep_mode_config_allow_calls_switch">允许接打电话</string>
     <string name="sleep_mode_config_allow_calls_subtitle">来电或通话时临时收起拦截页，挂断后自动恢复拦截；关闭则全程拦截</string>
-    <string name="sleep_mode_config_locked_banner">睡眠时间已锁定（剩余 %1$s），锁定期内不允许修改开始提醒与自动退出时间。</string>
+    <string name="sleep_mode_config_locked_banner">睡眠设置已锁定（剩余 %1$s），锁定期内不允许修改睡前提醒、自动退出时间及「允许接打电话」开关。</string>
     <string name="sleep_mode_config_save">保存设置</string>
     <string name="sleep_mode_lock_sheet_title">锁定睡眠时间</string>
-    <string name="sleep_mode_lock_sheet_desc">锁定后，在锁定期内不允许修改睡前提醒时间与每日自动退出时间，也不允许关闭睡前提醒。</string>
+    <string name="sleep_mode_lock_sheet_desc">锁定后，在锁定期内不允许修改睡前提醒时间与每日自动退出时间，也不允许关闭睡前提醒或更改「允许接打电话」设置。</string>
     <string name="sleep_mode_start_confirm_title">确认开启睡眠模式？</string>
     <string name="sleep_mode_start_confirm_body_calls">开启后将通过全屏悬浮窗拦截手机操作，直到 %1$s（约 %2$s 后）自动退出。期间无法提前退出，仅保留接打电话。自动退出不会设定起床时间。</string>
     <string name="sleep_mode_start_confirm_body_full">开启后将通过全屏悬浮窗拦截手机所有操作，直到 %1$s（约 %2$s 后）自动退出。期间无法提前退出。自动退出不会设定起床时间。</string>

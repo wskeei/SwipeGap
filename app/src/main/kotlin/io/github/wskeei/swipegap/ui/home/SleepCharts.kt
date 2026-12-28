@@ -196,6 +196,12 @@ internal fun SleepInteractiveChartCard(
                         color = palette.manual,
                         label = homeResources.getString(R.string.sleep_chart_legend_manual),
                     )
+                    if (mode == SleepChartMode.DURATION && chart.targetDurationMinutes != null) {
+                        ChartLegendDot(
+                            color = palette.goal,
+                            label = homeResources.getString(R.string.sleep_chart_legend_goal_met),
+                        )
+                    }
                     if (chart.targetDurationMinutes != null) {
                         ChartLegendDash(
                             color = palette.goal,

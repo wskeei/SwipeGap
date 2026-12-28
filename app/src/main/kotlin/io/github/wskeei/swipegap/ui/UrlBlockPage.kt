@@ -61,8 +61,10 @@ fun UrlBlockPage() {
     val allTimeRules by vm.allTimeRulesFlow.collectAsState()
     val globalLock by vm.globalLockFlow.collectAsState()
     val browsers by vm.browsersFlow.collectAsState()
+    val nowEpochMs = rememberPeriodicEpochMillis(30_000L)
+    val isGloballyLocked = globalLock?.let { it.isLocked && it.lockEndTime > nowEpochMs } == true
     val access = UrlEditPolicy(
-        globalLock?.isCurrentlyLocked == true, allGroups, allUrlRules, allTimeRules, System.currentTimeMillis(),
+        isGloballyLocked, allGroups, allUrlRules, allTimeRules, nowEpochMs,
     )
 
     var showGlobalLockSheet by remember { mutableStateOf(false) }
@@ -99,7 +101,7 @@ fun UrlBlockPage() {
                             Icon(
                                 PerfIcon.Lock,
                                 contentDescription = pageResources.getString(R.string.i18n_pages_global_lock),
-                                tint = if (globalLock?.isCurrentlyLocked == true) {
+                                tint = if (isGloballyLocked) {
                                     MaterialTheme.colorScheme.error
                                 } else {
                                     MaterialTheme.colorScheme.onSurface
@@ -138,7 +140,7 @@ fun UrlBlockPage() {
             }
 
             // 全局锁定状态提示
-            if (globalLock?.isCurrentlyLocked == true) {
+            if (isGloballyLocked) {
                 item(key = "global_lock_status") {
                     Card(
                         modifier = Modifier
@@ -160,7 +162,7 @@ fun UrlBlockPage() {
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold
                                 )
-                                val remainingMinutes = ((globalLock!!.lockEndTime - System.currentTimeMillis()) / 60000).coerceAtLeast(0)
+                                val remainingMinutes = ((globalLock!!.lockEndTime - nowEpochMs) / 60_000L).coerceAtLeast(0L)
                                 Text(
                                     text = pageResources.getString(R.string.i18n_pages_remaining, if (remainingMinutes >= 60) pageResources.getString(R.string.i18n_pages_h_min, (remainingMinutes / 60).toString(), (remainingMinutes % 60).toString()) else pageResources.getString(R.string.i18n_pages_min, remainingMinutes.toString())),
                                     style = MaterialTheme.typography.bodySmall,
@@ -387,7 +389,7 @@ fun UrlBlockPage() {
 
     if (vm.showBrowserList) {
         BrowserListSheet(
-            locked = globalLock?.isCurrentlyLocked == true,
+            locked = isGloballyLocked,
             browsers = browsers,
             onDismiss = { vm.showBrowserList = false },
             onAdd = {
@@ -416,9 +418,9 @@ fun UrlBlockPage() {
     // 全局锁定 Sheet
     if (showGlobalLockSheet) {
         BlockerLockSheet(
-            title = if (globalLock?.isCurrentlyLocked == true) pageResources.getString(R.string.i18n_pages_extend_global_lock) else pageResources.getString(R.string.i18n_pages_global_lock),
+            title = if (isGloballyLocked) pageResources.getString(R.string.i18n_pages_extend_global_lock) else pageResources.getString(R.string.i18n_pages_global_lock),
             description = pageResources.getString(R.string.i18n_pages_while_locked_you_can_add_rules),
-            currentLockEndTime = globalLock?.lockEndTime,
+            currentLockEndTime = if (isGloballyLocked) globalLock?.lockEndTime else null,
             state = vm.lockState,
             onDismiss = { showGlobalLockSheet = false },
             onLock = {

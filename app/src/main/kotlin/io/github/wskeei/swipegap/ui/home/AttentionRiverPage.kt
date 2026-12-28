@@ -84,8 +84,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import io.github.wskeei.swipegap.R
 import io.github.wskeei.swipegap.data.DigitalLifeVisualizationRepository
-import io.github.wskeei.swipegap.ui.ReviewMetric
-import io.github.wskeei.swipegap.ui.UsageGuardReviewRoute
+import io.github.wskeei.swipegap.ui.attentionRiverReview
 import io.github.wskeei.swipegap.ui.component.LiquidGlassChip
 import io.github.wskeei.swipegap.ui.component.LiquidGlassLargeTitle
 import io.github.wskeei.swipegap.ui.component.LiquidGlassScaffold
@@ -109,7 +108,6 @@ import io.github.wskeei.swipegap.util.AttentionRiverPolicy
 import io.github.wskeei.swipegap.util.AttentionRiverPolicy.RiverKind
 import io.github.wskeei.swipegap.util.AttentionRiverPolicy.RiverSegment
 import io.github.wskeei.swipegap.util.AttentionRiverPolicy.RiverViewport
-import io.github.wskeei.swipegap.util.DigitalSelfDisciplineReviewPolicy
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.catch
@@ -509,17 +507,15 @@ fun AttentionRiverPage(route: AttentionRiverRoute = AttentionRiverRoute()) {
 
                             // Event Drill-Down Detail Card
                             selectedSegment?.let { seg ->
+                                val reviewRoute = remember(activeDate, today, seg) {
+                                    attentionRiverReview(activeDate, today, seg)
+                                }
                                 RiverSegmentDetailCard(
                                     segment = seg,
                                     zoneId = river.zoneId,
                                     isDark = isDark,
-                                    onOpenReview = {
-                                        mainVm.navigatePage(
-                                            UsageGuardReviewRoute(
-                                                DigitalSelfDisciplineReviewPolicy.Range.SevenDays,
-                                                ReviewMetric.USAGE_GAP,
-                                            ),
-                                        )
+                                    onOpenReview = reviewRoute?.let { route ->
+                                        { mainVm.navigatePage(route) }
                                     },
                                 )
                             }
@@ -531,6 +527,7 @@ fun AttentionRiverPage(route: AttentionRiverRoute = AttentionRiverRoute()) {
                             ) {
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     river.segments.forEach { seg ->
+                                        val isSegSelected = selectedSegment?.id == seg.id
                                         val startClock = AttentionRiverPolicy.formatClockLabel(seg.startAt, river.zoneId)
                                         val endClock = AttentionRiverPolicy.formatClockLabel(seg.endAt, river.zoneId)
                                         val accent = riverKindColor(seg.kind, isDark)
@@ -538,9 +535,22 @@ fun AttentionRiverPage(route: AttentionRiverRoute = AttentionRiverRoute()) {
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .clip(RoundedCornerShape(12.dp))
-                                                .clickable { selectedSegment = seg },
+                                                .border(
+                                                    width = if (isSegSelected) 1.dp else 0.dp,
+                                                    color = if (isSegSelected) accent.copy(alpha = 0.65f) else Color.Transparent,
+                                                    shape = RoundedCornerShape(12.dp),
+                                                )
+                                                .semantics { selected = isSegSelected }
+                                                .clickable(role = Role.Button) {
+                                                    LiquidGlassHaptics.segmentTick(view)
+                                                    selectedSegment = if (isSegSelected) null else seg
+                                                },
                                             shape = RoundedCornerShape(12.dp),
-                                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                            color = if (isSegSelected) {
+                                                MaterialTheme.colorScheme.surfaceContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.surfaceContainerLow
+                                            },
                                         ) {
                                             Row(
                                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -584,6 +594,19 @@ fun AttentionRiverPage(route: AttentionRiverRoute = AttentionRiverRoute()) {
                                                     )
                                                 }
                                             }
+                                        }
+                                        if (isSegSelected) {
+                                            val reviewRoute = remember(activeDate, today, seg) {
+                                                attentionRiverReview(activeDate, today, seg)
+                                            }
+                                            RiverSegmentDetailCard(
+                                                segment = seg,
+                                                zoneId = river.zoneId,
+                                                isDark = isDark,
+                                                onOpenReview = reviewRoute?.let { route ->
+                                                    { mainVm.navigatePage(route) }
+                                                },
+                                            )
                                         }
                                     }
                                 }
@@ -930,7 +953,7 @@ private fun RiverSegmentDetailCard(
     segment: RiverSegment,
     zoneId: java.time.ZoneId,
     isDark: Boolean,
-    onOpenReview: () -> Unit,
+    onOpenReview: (() -> Unit)?,
 ) {
     val resources = LocalResources.current
     val accent = riverKindColor(segment.kind, isDark)
@@ -989,8 +1012,16 @@ private fun RiverSegmentDetailCard(
                     fontWeight = FontWeight.SemiBold,
                 )
             }
-            LiquidGlassTonalButton(onClick = onOpenReview) {
-                Text(resources.getString(R.string.viz2_river_drill_open_review))
+            if (onOpenReview != null) {
+                LiquidGlassTonalButton(onClick = onOpenReview) {
+                    Text(resources.getString(R.string.viz2_river_drill_open_review))
+                }
+            } else {
+                Text(
+                    text = resources.getString(R.string.viz2_river_drill_review_range_limit),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }

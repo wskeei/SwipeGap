@@ -33,6 +33,7 @@
     <string name="viz2_river_drill_span">%1$s – %2$s · %3$s</string>
     <string name="viz2_river_drill_saved">主动提前结束 · 省下 %1$s</string>
     <string name="viz2_river_drill_open_review">查看相关复盘</string>
+    <string name="viz2_river_drill_review_range_limit">相关复盘仅支持最近 30 天内的记录。</string>
     <string name="viz2_river_semantics">%1$s 注意力河流：共 %2$d 个片段，专注 %3$s，申请 %4$d 次，空白 %5$s。</string>
 
     <!-- 7.2 Behavior Flow Sankey -->
@@ -112,6 +113,8 @@
     <string name="viz2_yearbook_export_section">本地导出（由你决定）</string>
     <string name="viz2_yearbook_export_include_apps">导出内容包含应用名称</string>
     <string name="viz2_yearbook_export_poster">保存年度年鉴高清图</string>
+    <string name="viz2_yearbook_poster_longest_focus">最长连续专注</string>
+    <string name="viz2_yearbook_poster_forest">数字森林</string>
     <string name="viz2_yearbook_export_markdown">导出 Markdown 年鉴文本</string>
     <string name="viz2_yearbook_export_privacy_note">导出内容绝不包含申请理由、原始网址或屏幕文本。</string>
 </resources>
