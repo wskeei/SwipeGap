@@ -162,8 +162,6 @@ import io.github.wskeei.swipegap.ui.home.AnnualReportPage
 import io.github.wskeei.swipegap.ui.home.AnnualReportRoute
 import io.github.wskeei.swipegap.ui.home.AttentionRiverPage
 import io.github.wskeei.swipegap.ui.home.AttentionRiverRoute
-import io.github.wskeei.swipegap.ui.home.BehaviorFlowPage
-import io.github.wskeei.swipegap.ui.home.BehaviorFlowRoute
 import io.github.wskeei.swipegap.ui.home.DigitalGardenPage
 import io.github.wskeei.swipegap.ui.home.DigitalGardenPlaybackRoute
 import io.github.wskeei.swipegap.ui.home.DigitalGardenRoute
@@ -362,7 +360,6 @@ class MainActivity : ComponentActivity() {
                             entry<DigitalGardenRoute> { DigitalGardenPage() }
                             entry<DigitalGardenPlaybackRoute> { DigitalGardenPage(initialModeIndex = 2, initialYear = it.year) }
                             entry<AttentionRiverRoute> { AttentionRiverPage(it) }
-                            entry<BehaviorFlowRoute> { BehaviorFlowPage() }
                             entry<AnnualLifeMapRoute> { AnnualLifeMapPage(it) }
                             entry<AnnualReportRoute> { AnnualReportPage(it) }
                             entry<AppInstallMonitorRoute> { AppInstallMonitorPage() }

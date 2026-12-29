@@ -4,14 +4,10 @@ import androidx.lifecycle.viewModelScope
 import io.github.wskeei.swipegap.app
 import io.github.wskeei.swipegap.a11y.FocusModeEngine
 import io.github.wskeei.swipegap.a11y.scheduleClock
-import io.github.wskeei.swipegap.data.analyticsTargetNames
 import io.github.wskeei.swipegap.data.AnalyticsInsightsBundle
 import io.github.wskeei.swipegap.data.AnalyticsInsightsRepository
-import io.github.wskeei.swipegap.data.AppBlockerAnalyticsRepository
 import io.github.wskeei.swipegap.data.DigitalLifeVisualizationRepository
 import io.github.wskeei.swipegap.data.PositiveReinforcementEvent
-import io.github.wskeei.swipegap.data.PositiveReinforcementRepository
-import io.github.wskeei.swipegap.data.SelfControlIntervalRepository
 import io.github.wskeei.swipegap.data.SleepEstimateRange
 import io.github.wskeei.swipegap.data.SleepEstimateRepository
 import io.github.wskeei.swipegap.data.SleepEstimateSummary
@@ -28,9 +24,7 @@ import io.github.wskeei.swipegap.util.AppBlockerAnalyticsPolicy.AppBlockerAnalyt
 import io.github.wskeei.swipegap.util.BehaviorFlowPolicy
 import io.github.wskeei.swipegap.util.DigitalSelfDisciplineReviewPolicy
 import io.github.wskeei.swipegap.util.AttentionTimelinePolicy
-import io.github.wskeei.swipegap.util.PositiveReinforcementPolicy
 import io.github.wskeei.swipegap.util.EMPTY_RULE_TIP
-import io.github.wskeei.swipegap.util.appInfoMapFlow
 import io.github.wskeei.swipegap.util.enabledSubscriptionRules
 import io.github.wskeei.swipegap.util.getSubsStatus
 import io.github.wskeei.swipegap.util.ruleSummaryFlow
@@ -116,8 +110,6 @@ internal fun dashboardStates(range: Range, source: () -> Flow<Snapshot>) = flow<
     emitAll(source().map { DashboardState.Ready(it) })
 }.catch { emit(DashboardState.Error(range)) }
 
-private fun <T> Flow<T>.optional(): Flow<T?> = map<T, T?> { it }.catch { emit(null) }
-
 internal fun homeConfigurations(
     usageGuard: Flow<Boolean?>,
     activeFocus: Flow<Boolean?>,
@@ -146,7 +138,6 @@ class HomeVm : BaseViewModel() {
     }
 
     private val todayFlow = localDayState(viewModelScope)
-    private val reviewRepository by lazy { SelfControlIntervalRepository.fromDb() }
 
     val analyticsScaleFlow = MutableStateFlow(AnalyticsScale.Day)
     val selectedAnalyticsDayFlow = MutableStateFlow<LocalDate?>(null)
@@ -155,12 +146,6 @@ class HomeVm : BaseViewModel() {
 
     val dashboardRangeFlow = MutableStateFlow(DigitalSelfDisciplineReviewPolicy.Range.Today)
     val selectedTimelineDateFlow = MutableStateFlow<LocalDate?>(null)
-    val dashboardTrendMetricFlow = MutableStateFlow(DigitalSelfDisciplineReviewPolicy.ReviewMetric.USAGE_RATIO)
-    val dashboardBreakdownTabFlow = MutableStateFlow(HomeDashboardPolicy.BreakdownTab.TopApps)
-
-    val userSelectedTrendMetricFlow =
-        MutableStateFlow<DigitalSelfDisciplineReviewPolicy.ReviewMetric?>(null)
-    val userSelectedBreakdownTabFlow = MutableStateFlow<HomeDashboardPolicy.BreakdownTab?>(null)
 
     fun updateAnalyticsScale(scale: AnalyticsScale) {
         analyticsScaleFlow.value = scale
@@ -200,22 +185,10 @@ class HomeVm : BaseViewModel() {
         if (analyticsScaleFlow.value != AnalyticsScale.Year) {
             analyticsScaleFlow.value = range.toAnalyticsScale()
         }
-        userSelectedTrendMetricFlow.value = null
-        userSelectedBreakdownTabFlow.value = null
     }
 
     fun selectTimelineDate(date: LocalDate) {
         selectAnalyticsDay(date)
-    }
-
-    fun updateDashboardTrendMetric(metric: DigitalSelfDisciplineReviewPolicy.ReviewMetric) {
-        dashboardTrendMetricFlow.value = metric
-        userSelectedTrendMetricFlow.value = metric
-    }
-
-    fun updateDashboardBreakdownTab(tab: HomeDashboardPolicy.BreakdownTab) {
-        dashboardBreakdownTabFlow.value = tab
-        userSelectedBreakdownTabFlow.value = tab
     }
 
     private val briefRetry = MutableStateFlow(0)
@@ -280,23 +253,6 @@ class HomeVm : BaseViewModel() {
         requests = { start, end -> DbSet.usageGuardRecordDao.countRequests(start, end) },
         eventKinds = { start, end -> DbSet.selfControlAttemptDao.eventKinds(start, end) },
     ).flowOn(Dispatchers.Default).stateIn(viewModelScope, whileVisible, HomeBrief.Loading)
-
-    val appBlockerAnalyticsFlow = combine(todayFlow, dashboardRangeFlow, analyticsRetry) { day, range, _ ->
-        day to range
-    }.flatMapLatest { (day, range) ->
-        flow<AppBlockerAnalyticsState> {
-            emit(AppBlockerAnalyticsState.Loading)
-            AppBlockerAnalyticsRepository.observeSnapshot(range, day.date) {
-                appInfoMapFlow.value[it]?.name
-            }.collect { emit(AppBlockerAnalyticsState.Ready(it)) }
-        }.catch { emit(AppBlockerAnalyticsState.Error) }
-    }.stateIn(viewModelScope, whileVisible, AppBlockerAnalyticsState.Loading)
-
-    val positiveReinforcementSummaryFlow = todayFlow.flatMapLatest { day ->
-        PositiveReinforcementRepository.observeSummaryFlow { day.date }
-    }.catch { emit(PositiveReinforcementPolicy.Summary()) }
-        .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, whileVisible, PositiveReinforcementPolicy.Summary())
 
     val analyticsInsightsFlow = combine(
         todayFlow,
@@ -408,52 +364,6 @@ class HomeVm : BaseViewModel() {
     val yearGardenEventsFlow = DbSet.positiveReinforcementDao.queryAllFlow()
         .catch { emit(emptyList()) }
         .stateIn(viewModelScope, whileVisible, emptyList<PositiveReinforcementEvent>())
-
-    val dashboardSnapshotFlow = analyticsStates(todayFlow, dashboardRangeFlow, analyticsRetry) { range, day ->
-        observeDashboardSnapshot(range, day.date, day.zoneId)
-    }.stateIn(viewModelScope, whileVisible, DashboardState.Loading)
-
-    private fun observeDashboardSnapshot(
-        range: DigitalSelfDisciplineReviewPolicy.Range,
-        today: LocalDate,
-        zoneId: ZoneId,
-    ) = dashboardStates(range) {
-        val bounds = DigitalSelfDisciplineReviewPolicy.rangeBounds(range, today, zoneId)
-        val previousBounds = DigitalSelfDisciplineReviewPolicy.rangeBounds(
-            range = range,
-            today = today.minusDays(range.days),
-            zoneId = zoneId,
-        )
-        val activityBundleFlow = combine(
-            DbSet.actionLogDao.queryByCtimeRange(bounds.startAt, bounds.endAt).optional(),
-            DbSet.appInstallLogDao.countByTimestampRange(bounds.startAt, bounds.endAt).optional(),
-            appInfoMapFlow.optional(),
-        ) { actionLogs, installCount, appInfoMap ->
-            Triple(actionLogs, installCount, appInfoMap)
-        }
-        combine(
-            reviewRepository.observeReviewSource(bounds.startAt, bounds.endAt),
-            reviewRepository.observeReviewSource(previousBounds.startAt, previousBounds.endAt),
-            DbSet.usageGuardRecordDao.queryByRequestedAtRange(bounds.startAt, bounds.endAt).optional(),
-            activityBundleFlow,
-            combine(languageTags, analyticsTargetNames()) { _, names -> names },
-        ) { current, previous, records, (actionLogs, installCount, appInfoMap), names ->
-            HomeDashboardPolicy.summarize(
-                range = range,
-                today = today,
-                zoneId = zoneId,
-                currentUsageRows = current.usageRows,
-                currentInterceptEvents = current.interceptEvents.map(names::attempt),
-                previousUsageRows = previous.usageRows,
-                previousInterceptEvents = previous.interceptEvents,
-                currentUsageRecords = records,
-                nowEpochMs = System.currentTimeMillis(),
-                currentActionLogs = actionLogs,
-                installEventCount = installCount,
-                appNameResolver = { id -> appInfoMap?.get(id)?.name },
-            )
-        }.flowOn(Dispatchers.Default)
-    }
 
     val showToastInputDlgFlow = MutableStateFlow(false)
     val showNotifTextInputDlgFlow = MutableStateFlow(false)

@@ -43,8 +43,6 @@ class ChartGesturePolicyTest {
     @Test
     fun visualizationAndAnalyticsChartsDoNotUseVerticalScrollBlockingDetectors() {
         val chartFiles = listOf(
-            "src/main/kotlin/io/github/wskeei/swipegap/ui/home/AnalyticsCharts.kt",
-            "src/main/kotlin/io/github/wskeei/swipegap/ui/home/AnalyticsInsightsComponents.kt",
             "src/main/kotlin/io/github/wskeei/swipegap/ui/home/AppBlockerAnalyticsComponents.kt",
             "src/main/kotlin/io/github/wskeei/swipegap/ui/home/SleepCharts.kt",
             "src/main/kotlin/io/github/wskeei/swipegap/ui/component/DigitalSelfDisciplineTrendChart.kt",
@@ -80,9 +78,6 @@ class ChartGesturePolicyTest {
         val hScrollCount = Regex("""\.horizontalScroll\(hScroll\)""").findAll(lifeMapSrc).count()
         assertEquals("AnnualLifeMapPage must bind hScroll to a single horizontalScroll container", 1, hScrollCount)
         assertTrue("AnnualLifeMapPage must keep fresh onSelectDate callback", lifeMapSrc.contains("rememberUpdatedState(onSelectDate)"))
-
-        val flowSrc = resolveAppFile("src/main/kotlin/io/github/wskeei/swipegap/ui/home/BehaviorFlowPage.kt").readText()
-        assertTrue("BehaviorFlowPage must keep fresh onNodeTap callback", flowSrc.contains("rememberUpdatedState(onNodeTap)"))
     }
 
     @Test
