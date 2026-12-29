@@ -36,3 +36,16 @@ dependencyResolutionManagement {
         maven("https://jitpack.io")
     }
 }
+
+/*
+ * CI stores task outputs separately from setup-gradle's immutable dependency
+ * snapshot. Gradle still validates every task's complete build-cache key.
+ * No configuration-cache data, signing credentials or APK promotion is added.
+ */
+providers.environmentVariable("SWIPEGAP_CI_TASK_CACHE_DIR").orNull?.let { cacheDirectory ->
+    buildCache {
+        local {
+            directory = java.io.File(cacheDirectory)
+        }
+    }
+}

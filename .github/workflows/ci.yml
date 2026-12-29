@@ -59,6 +59,19 @@ jobs:
         with:
           cache-provider: basic
 
+      - name: Set isolated Gradle task-cache directory
+        run: echo "SWIPEGAP_CI_TASK_CACHE_DIR=$RUNNER_TEMP/swipegap-task-cache-quality" >> "$GITHUB_ENV"
+
+      - name: Restore Gradle task outputs
+        id: task-cache
+        uses: actions/cache/restore@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        continue-on-error: true
+        with:
+          path: ${{ env.SWIPEGAP_CI_TASK_CACHE_DIR }}
+          key: swipegap-task-v1-quality-${{ runner.os }}-${{ runner.arch }}-zulu${{ env.JAVA_VERSION }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', 'gradle/*.versions.toml', 'gradle.properties', '**/gradle.lockfile') }}-${{ github.sha }}
+          restore-keys: |
+            swipegap-task-v1-quality-${{ runner.os }}-${{ runner.arch }}-zulu${{ env.JAVA_VERSION }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', 'gradle/*.versions.toml', 'gradle.properties', '**/gradle.lockfile') }}-
+
       - name: Run Python policy and contract tests
         run: python3 -m unittest discover -s scripts/tests -p 'test_*.py' -v
 
@@ -78,9 +91,16 @@ jobs:
         run: |
           tasks=(:selector:jvmTest :core:policy:jvmTest :core:analytics:jvmTest :core:designsystem:jvmTest :app:testDebugUnitTest :app:lintDebug)
           if [[ "$DEBUG_APK" == true ]]; then tasks+=(:app:assembleDebug); fi
-          ./gradlew --configuration-cache --build-cache "${tasks[@]}"
+          set -o pipefail
+          ./gradlew --configuration-cache --build-cache "${tasks[@]}" --console=plain 2>&1 | tee "$RUNNER_TEMP/gradle-quality.log"
         env:
           DEBUG_APK: ${{ inputs.debug_apk || inputs.nightly }}
+
+      - name: Report Gradle task outcomes
+        if: ${{ always() }}
+        continue-on-error: true
+        run: |
+          test ! -f "$RUNNER_TEMP/gradle-quality.log" || python3 scripts/ci_gradle_cache.py report "$RUNNER_TEMP/gradle-quality.log"
 
       - name: Upload requested debug APK
         if: inputs.debug_apk || inputs.nightly
@@ -96,6 +116,21 @@ jobs:
         run: |
           python3 scripts/verify-security-dependency-report.py \
             --report build/reports/security-dependencies.txt
+
+      # A fresh, bounded snapshot only after this trusted main job passes.
+      - name: Check Gradle task-cache size
+        if: ${{ success() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.task-cache.outputs.cache-hit != 'true' }}
+        id: task-cache-budget
+        run: python3 scripts/ci_gradle_cache.py budget "$SWIPEGAP_CI_TASK_CACHE_DIR"
+        continue-on-error: true
+
+      - name: Save Gradle task outputs
+        if: ${{ success() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.task-cache.outputs.cache-hit != 'true' && steps.task-cache-budget.outputs.allowed == 'true' }}
+        uses: actions/cache/save@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        continue-on-error: true
+        with:
+          path: ${{ env.SWIPEGAP_CI_TASK_CACHE_DIR }}
+          key: ${{ steps.task-cache.outputs.cache-primary-key }}
 
       - name: Upload quality reports
         if: ${{ always() }}
@@ -147,11 +182,33 @@ jobs:
         with:
           cache-provider: basic
 
+      - name: Set isolated Gradle task-cache directory
+        if: steps.reuse.outputs.hit != 'true'
+        run: echo "SWIPEGAP_CI_TASK_CACHE_DIR=$RUNNER_TEMP/swipegap-task-cache-candidate" >> "$GITHUB_ENV"
+
+      - name: Restore Gradle task outputs
+        if: steps.reuse.outputs.hit != 'true'
+        id: task-cache
+        uses: actions/cache/restore@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        continue-on-error: true
+        with:
+          path: ${{ env.SWIPEGAP_CI_TASK_CACHE_DIR }}
+          key: swipegap-task-v1-candidate-${{ runner.os }}-${{ runner.arch }}-zulu${{ env.JAVA_VERSION }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', 'gradle/*.versions.toml', 'gradle.properties', '**/gradle.lockfile') }}-${{ github.sha }}
+          restore-keys: |
+            swipegap-task-v1-candidate-${{ runner.os }}-${{ runner.arch }}-zulu${{ env.JAVA_VERSION }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', 'gradle/*.versions.toml', 'gradle.properties', '**/gradle.lockfile') }}-
+
       - name: Build unsigned R8 candidate
         if: steps.reuse.outputs.hit != 'true'
         run: |
-          ./gradlew --configuration-cache --build-cache -PswipegapCandidate=true :app:assembleRelease
+          set -o pipefail
+          ./gradlew --configuration-cache --build-cache -PswipegapCandidate=true :app:assembleRelease --console=plain 2>&1 | tee "$RUNNER_TEMP/gradle-candidate.log"
           cp app/build/outputs/apk/release/app-release-unsigned.apk candidate.apk
+
+      - name: Report Gradle task outcomes
+        if: ${{ always() }}
+        continue-on-error: true
+        run: |
+          test ! -f "$RUNNER_TEMP/gradle-candidate.log" || python3 scripts/ci_gradle_cache.py report "$RUNNER_TEMP/gradle-candidate.log"
 
       - name: Verify candidate source metadata
         env:
@@ -173,6 +230,21 @@ jobs:
           retention-days: 7
           overwrite: true
           if-no-files-found: error
+
+      # A fresh, bounded snapshot only after this trusted main job passes.
+      - name: Check Gradle task-cache size
+        if: ${{ success() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.task-cache.outputs.cache-hit != 'true' && steps.reuse.outputs.hit != 'true' }}
+        id: task-cache-budget
+        run: python3 scripts/ci_gradle_cache.py budget "$SWIPEGAP_CI_TASK_CACHE_DIR"
+        continue-on-error: true
+
+      - name: Save Gradle task outputs
+        if: ${{ success() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.task-cache.outputs.cache-hit != 'true' && steps.reuse.outputs.hit != 'true' && steps.task-cache-budget.outputs.allowed == 'true' }}
+        uses: actions/cache/save@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        continue-on-error: true
+        with:
+          path: ${{ env.SWIPEGAP_CI_TASK_CACHE_DIR }}
+          key: ${{ steps.task-cache.outputs.cache-primary-key }}
 
   image:
     needs: changes

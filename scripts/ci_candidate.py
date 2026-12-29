@@ -67,6 +67,11 @@ def wait_for_push(sha):
     # Bound the latency of optional reuse; always build if the branch is not ready.
     if os.environ.get("GITHUB_EVENT_NAME") != "pull_request":
         return
+    # Version branches are opened immediately after their push: a new full
+    # candidate cannot finish within this polling budget. Still try a ready
+    # artifact below, and retain the ordinary feature PR reuse window.
+    if os.environ.get("GITHUB_HEAD_REF", "").startswith("chore/release-"):
+        return
     for _ in range(12):
         runs = metadata(f"actions/workflows/ci.yml/runs?event=push&head_sha={sha}&per_page=1")
         if not runs["workflow_runs"] or runs["workflow_runs"][0]["status"] == "completed":
