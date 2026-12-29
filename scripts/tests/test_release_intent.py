@@ -113,6 +113,53 @@ class IntegratedReleaseTest(unittest.TestCase):
             self.assertFalse(intent.verify_pr(self.repo, event))
             gh.assert_not_called()
 
+    def test_version_code_only_change_is_not_an_ordinary_pr(self):
+        self.props.write_text(OLD.replace("versionCode=106", "versionCode=107"), encoding="utf-8")
+        head = self.commit("invalid code-only increment")
+        event = self.merge_event(head)
+        with self.assertRaisesRegex(ValueError, "versionCode cannot change"):
+            self.verify(event)
+
+    def test_preparation_rejects_symlink_metadata_and_parent_path(self):
+        with tempfile.TemporaryDirectory() as outer:
+            sentinel = Path(outer) / "outside"
+            sentinel.write_text(OLD, encoding="utf-8")
+            self.props.unlink()
+            try:
+                self.props.symlink_to(sentinel)
+            except OSError:
+                self.skipTest("symlink creation not available")
+            self.head = self.commit("invalid symlink")
+            with self.assertRaisesRegex(ValueError, "cannot be a symlink"):
+                self.prep(True)
+            self.assertEqual(sentinel.read_text(), OLD)
+            self.props.unlink()
+            (self.repo / "gradle").rmdir()
+            (self.repo / "gradle").symlink_to(Path(outer), target_is_directory=True)
+            with self.assertRaisesRegex(ValueError, "cannot be a symlink"):
+                intent.tracked_regular_file(self.repo, intent.PROPS)
+
+    def test_marker_retained_on_main_does_not_trigger_an_ordinary_pr(self):
+        self.prep(True)
+        self.merge_event(self.commit("explicit release intent"))
+        self.base = self.git("rev-parse", "HEAD")
+        self.git("checkout", "-qb", "feat/later")
+        (self.repo / "feature.txt").write_text("another feature")
+        event = self.merge_event(self.commit("ordinary feature"))
+        with patch.object(intent, "gh") as gh:
+            self.assertFalse(intent.verify_pr(self.repo, event))
+            gh.assert_not_called()
+
+    def test_existing_untagged_release_can_retry_with_retained_marker(self):
+        self.prep(True)
+        self.merge_event(self.commit("explicit release intent"))
+        self.base = self.git("rev-parse", "HEAD")
+        self.git("checkout", "-qb", "chore/retry")
+        with self.props.open("a", encoding="utf-8") as output:
+            output.write(f"releaseRetry={self.version}:1\n")
+        event = self.merge_event(self.commit("retry"))
+        self.assertTrue(self.verify(event))
+
     def test_bad_notes_and_stale_head_cannot_prepare(self):
         before = self.props.read_bytes()
         with self.assertRaisesRegex(ValueError, "HEAD"):
@@ -138,6 +185,24 @@ class IntegratedReleaseTest(unittest.TestCase):
             with patch.object(intent, "gh", return_value=json.dumps(bad)):
                 with self.assertRaises(ValueError):
                     intent.require_published_predecessor(name)
+
+    def test_next_standalone_release_must_remove_stale_marker(self):
+        self.prep(True)
+        self.merge_event(self.commit("explicit release intent"))
+        self.base = self.git("rev-parse", "HEAD")
+        self.git("tag", "-a", "v" + self.version, "-m", "Integrated release")
+        self.git("checkout", "-qb", "chore/next")
+        next_name = f"{self.day:%y.%m%d}.2"
+        self.props.write_text(self.props.read_text().replace("versionName=" + self.version, "versionName=" + next_name)
+                              .replace("versionCode=107", "versionCode=108"), encoding="utf-8")
+        self.log.write_text(self.log.read_text().replace("## [Unreleased]\n\n",
+                            f"## [Unreleased]\n\n## [{next_name}] - {self.day.isoformat()}\n\n" + NOTES + "\n"),
+                            encoding="utf-8")
+        event = self.merge_event(self.commit("next release with stale marker"))
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            self.verify(event)
+        self.props.write_text(self.props.read_text().replace("releaseIntent=" + self.version + "\n", ""), encoding="utf-8")
+        self.assertTrue(self.verify(event))
 
     def test_existing_metadata_only_release_pr_still_works(self):
         self.prep(True)
