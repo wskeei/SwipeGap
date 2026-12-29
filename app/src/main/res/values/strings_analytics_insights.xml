@@ -222,6 +222,26 @@
     <string name="analytics_day_picker_title">Choose a day (last 14 days)</string>
     <string name="analytics_day_sheet_open_review">Open details &amp; rules</string>
     <string name="analytics_day_sheet_edit_sleep">Adjust sleep record</string>
+    <string name="analytics_day_scrub_hint">Tap or scrub hours</string>
+    <string name="analytics_day_sleep_band_label">Sleep %1$s</string>
+    <string name="analytics_day_sleep_band_empty">No sleep logged · tap to add</string>
+    <string name="analytics_day_whole_minutes">%1$d min</string>
+    <string name="analytics_day_sleep_band_previous_night">Last night %1$s · Wake %2$s</string>
+    <string name="analytics_day_sleep_band_span">Bed %1$s · Wake %2$s</string>
+    <string name="analytics_day_hour_range">%1$02d:00–%2$02d:00</string>
+    <string name="analytics_day_hour_focus">Focus %1$s</string>
+    <string name="analytics_day_hour_managed">Managed %1$s</string>
+    <string name="analytics_day_hour_intercept">%1$d blocked</string>
+    <string name="analytics_day_hour_restraint">%1$d wins</string>
+    <string name="analytics_day_hour_quiet">Quiet hour · no records</string>
+    <string name="analytics_day_spotlight_peak">Peak %1$s</string>
+    <string name="analytics_day_spotlight_tap_inspect">Tap to inspect</string>
+    <string name="analytics_day_rhythm_empty_hint">No activity recorded yet. Tap the sleep horizon above to log last night.</string>
+    <string name="analytics_day_hour_prev_action">Previous active hour</string>
+    <string name="analytics_day_hour_next_action">Next active hour</string>
+    <string name="analytics_day_clear_selection">Clear selected hour</string>
+    <string name="analytics_day_event_burst">%1$d× · %2$s total</string>
+    <string name="analytics_day_event_count_only">%1$d×</string>
 
     <string name="analytics_period_full_report">Full report</string>
     <string name="analytics_period_rhythm_title_week">7-day rhythm</string>

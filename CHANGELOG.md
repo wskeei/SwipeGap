@@ -5,6 +5,20 @@ All notable SwipeGap changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [26.1230.1] - 2026-12-30
+
+### 中文
+
+- 知止并排展示专注模板和睡眠排程，睡眠守护集中展示夜间窗口、排程锁和作息目标。
+- 日分析可点选或滑动查看各小时的专注、受管使用、拦截和克制明细。睡眠光带按当日绘制，标签按起床日显示整晚估算。
+- 修正日分析跨夏令时的小时定位，并避免重叠明细重复计算时长。
+
+### English
+
+- Pause shows focus templates and sleep schedules side by side. Sleep Guard brings the overnight window, schedule lock and sleep goals together.
+- Tap or drag across Day analytics to inspect hourly focus, managed use, interceptions and voluntary stops. The sleep band stays within the day while its label shows the full night for that wake date.
+- Correct hourly alignment across daylight-saving changes and avoid double-counting overlapping detail durations.
+
 ## [26.1229.1] - 2026-12-29
 
 ### 中文

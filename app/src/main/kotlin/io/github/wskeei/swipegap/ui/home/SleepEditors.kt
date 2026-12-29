@@ -70,53 +70,40 @@ internal fun SleepTrackingAndGoalCard(
     onOpenGoal: () -> Unit,
 ) {
     val homeResources = LocalResources.current
+    val cs = MaterialTheme.colorScheme
+    val isDark = io.github.wskeei.swipegap.ui.share.LocalDarkTheme.current
+    val view = LocalView.current
+
     LiquidGlassGroupedCard {
-        val canToggle = !state.saving && !state.loading && (data.supportsAutomatic || data.trackingEnabled)
-        val subtitle = when {
-            !data.supportsAutomatic -> homeResources.getString(
-                R.string.i18n_home_automatic_estimates_require_a_secure_screen_lock,
-            )
-            data.trackingEnabled -> homeResources.getString(R.string.sleep_tracking_active_subtitle)
-            else -> homeResources.getString(R.string.sleep_tracking_off_subtitle)
-        }
-        TextSwitch(
-            title = homeResources.getString(R.string.i18n_home_automatic_estimate),
-            subtitle = subtitle,
-            checked = data.trackingEnabled,
-            onCheckedChange = onToggleTracking,
-            enabled = canToggle,
-            onClick = if (canToggle) ({ onToggleTracking(!data.trackingEnabled) }) else null,
-        )
-        if (state.trackingError) {
-            Text(
-                text = homeResources.getString(R.string.i18n_home_could_not_update_automatic_recording_try_again),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
-            )
-        }
-
-        LiquidGlassInsetDivider()
-
+        // Row 1: Sleep Goal (elevated first, compact tabular value pill)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(enabled = !state.saving, role = Role.Button, onClick = onOpenGoal)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .clickable(enabled = !state.saving, role = Role.Button) {
+                    LiquidGlassHaptics.softTap(view)
+                    onOpenGoal()
+                }
+                .padding(horizontal = 15.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Box(
                 modifier = Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .background(if (data.goal.enabled) palette.goalContainer else MaterialTheme.colorScheme.surfaceContainerLow),
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(
+                        if (data.goal.enabled) {
+                            palette.goal.copy(alpha = if (isDark) 0.22f else 0.13f)
+                        } else {
+                            cs.surfaceContainerHighest.copy(alpha = 0.8f)
+                        },
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 PerfIcon(
                     imageVector = PerfIcon.Schedule,
                     modifier = Modifier.size(18.dp),
-                    tint = if (data.goal.enabled) palette.goal else MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = if (data.goal.enabled) palette.goal else cs.onSurfaceVariant,
                     contentDescription = null,
                 )
             }
@@ -127,7 +114,10 @@ internal fun SleepTrackingAndGoalCard(
                 Text(
                     text = homeResources.getString(R.string.sleep_goal_row_title),
                     style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = if (data.goal.enabled) {
@@ -136,14 +126,93 @@ internal fun SleepTrackingAndGoalCard(
                         homeResources.getString(R.string.sleep_goal_row_off)
                     },
                     style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (data.goal.enabled) palette.goal else cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             PerfIcon(
                 imageVector = PerfIcon.KeyboardArrowRight,
-                modifier = Modifier.size(20.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+                tint = cs.onSurfaceVariant.copy(alpha = 0.7f),
                 contentDescription = null,
+            )
+        }
+
+        LiquidGlassInsetDivider(startIndent = 63.dp)
+
+        // Row 2: Automatic Sleep Estimate switch
+        val canToggle = !state.saving && !state.loading && (data.supportsAutomatic || data.trackingEnabled)
+        val subtitle = when {
+            !data.supportsAutomatic -> homeResources.getString(
+                R.string.i18n_home_automatic_estimates_require_a_secure_screen_lock,
+            )
+            data.trackingEnabled -> homeResources.getString(R.string.sleep_tracking_active_subtitle)
+            else -> homeResources.getString(R.string.sleep_tracking_off_subtitle)
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(enabled = canToggle, role = Role.Switch) {
+                    onToggleTracking(!data.trackingEnabled)
+                }
+                .padding(horizontal = 15.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(
+                        if (data.trackingEnabled) {
+                            palette.bedtime.copy(alpha = if (isDark) 0.22f else 0.13f)
+                        } else {
+                            cs.surfaceContainerHighest.copy(alpha = 0.8f)
+                        },
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                PerfIcon(
+                    imageVector = PerfIcon.AutoMode,
+                    modifier = Modifier.size(18.dp),
+                    tint = if (data.trackingEnabled) palette.bedtime else cs.onSurfaceVariant,
+                    contentDescription = null,
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = homeResources.getString(R.string.i18n_home_automatic_estimate),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            androidx.compose.material3.Switch(
+                checked = data.trackingEnabled,
+                onCheckedChange = onToggleTracking,
+                enabled = canToggle,
+            )
+        }
+
+        if (state.trackingError) {
+            Text(
+                text = homeResources.getString(R.string.i18n_home_could_not_update_automatic_recording_try_again),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.error,
+                modifier = Modifier.padding(start = 63.dp, end = 16.dp, bottom = 12.dp),
             )
         }
     }

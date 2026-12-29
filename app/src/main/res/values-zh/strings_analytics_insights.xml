@@ -222,6 +222,26 @@
     <string name="analytics_day_picker_title">选择日期（近 14 天）</string>
     <string name="analytics_day_sheet_open_review">查看复盘与规则</string>
     <string name="analytics_day_sheet_edit_sleep">修正睡眠记录</string>
+    <string name="analytics_day_scrub_hint">点按或滑动查看时段</string>
+    <string name="analytics_day_sleep_band_label">睡眠 %1$s</string>
+    <string name="analytics_day_sleep_band_empty">未记录睡眠 · 轻触补记</string>
+    <string name="analytics_day_whole_minutes">%1$d分</string>
+    <string name="analytics_day_sleep_band_previous_night">昨夜 %1$s · 起床 %2$s</string>
+    <string name="analytics_day_sleep_band_span">入睡 %1$s · 起床 %2$s</string>
+    <string name="analytics_day_hour_range">%1$02d:00–%2$02d:00</string>
+    <string name="analytics_day_hour_focus">专注 %1$s</string>
+    <string name="analytics_day_hour_managed">受管 %1$s</string>
+    <string name="analytics_day_hour_intercept">拦截 %1$d 次</string>
+    <string name="analytics_day_hour_restraint">克制 %1$d 次</string>
+    <string name="analytics_day_hour_quiet">此时段安静无记录</string>
+    <string name="analytics_day_spotlight_peak">重点时段 %1$s</string>
+    <string name="analytics_day_spotlight_tap_inspect">轻触展开明细</string>
+    <string name="analytics_day_rhythm_empty_hint">当日暂无行为记录，轻触上方睡眠带可手动补记昨晚睡眠。</string>
+    <string name="analytics_day_hour_prev_action">上一个活跃时段</string>
+    <string name="analytics_day_hour_next_action">下一个活跃时段</string>
+    <string name="analytics_day_clear_selection">清除时段选中</string>
+    <string name="analytics_day_event_burst">%1$d 次 · 共 %2$s</string>
+    <string name="analytics_day_event_count_only">%1$d 次</string>
 
     <string name="analytics_period_full_report">完整报告</string>
     <string name="analytics_period_rhythm_title_week">7 天节律</string>
