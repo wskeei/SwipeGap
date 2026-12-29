@@ -43,7 +43,7 @@ Configuration cache entry stored.
 """
         tasks, summary = cache.metrics(log)
         self.assertEqual(tasks, {":compile": "UP-TO-DATE", ":compileJvm": "FROM-CACHE",
-                                 ":test": "FAILED", ":resources": "NO-SOURCE", ":lint": "EXECUTED"})
+                                 ":test": "FAILED", ":resources": "NO-SOURCE", ":lint": "UNMARKED"})
         self.assertEqual(summary, ["5 actionable tasks: 2 executed, 1 from cache, 1 up-to-date",
                                    "BUILD FAILED in 5s", "Configuration cache entry stored."])
 
