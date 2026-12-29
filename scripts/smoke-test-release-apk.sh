@@ -34,7 +34,7 @@ start_seconds=$SECONDS
 adb shell am force-stop "$package_name"
 adb logcat -c >/dev/null 2>&1 || true
 diagnose_launch_failure() {
-  timeout 16s python3 "$(dirname "$0")/smoke-diagnostics.py" "$adb_bin" "$serial" "$package_name" >&2 || true
+  python3 "$(dirname "$0")/smoke-diagnostics.py" "$adb_bin" "$serial" "$package_name" >&2 || true
 }
 
 start_status=0

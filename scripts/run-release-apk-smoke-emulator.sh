@@ -19,6 +19,21 @@ else
   (( ${#apks[@]} > 0 )) || { echo "at least one APK is required" >&2; exit 2; }
 fi
 
+# Linux Actions runners provide GNU timeout; allow the same manual smoke on macOS.
+bounded() {
+  local seconds="$1"
+  shift
+  if command -v timeout >/dev/null 2>&1; then
+    timeout -k 1 "$seconds" "$@"
+  else
+    python3 -c 'import subprocess, sys
+try:
+    sys.exit(subprocess.run(sys.argv[2:], timeout=float(sys.argv[1])).returncode)
+except subprocess.TimeoutExpired:
+    sys.exit(124)' "$seconds" "$@"
+  fi
+}
+
 sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 [[ -n "$sdk_root" ]] || { echo "ANDROID_HOME or ANDROID_SDK_ROOT is required" >&2; exit 2; }
 avdmanager_bin="$sdk_root/cmdline-tools/latest/bin/avdmanager"
@@ -41,7 +56,7 @@ cleanup() {
   local exit_status=$?
   set +e
   if [[ -n "${serial:-}" && -x "${adb_bin:-}" ]]; then
-    timeout --kill-after=5s 10s "$adb_bin" -s "$serial" emu kill >/dev/null 2>&1 || true
+    bounded 10 "$adb_bin" -s "$serial" emu kill >/dev/null 2>&1 || true
   fi
   if [[ -n "${emulator_pid:-}" ]]; then
     kill "$emulator_pid" >/dev/null 2>&1 || true
@@ -87,20 +102,20 @@ if [[ -n "$unsigned_apk" ]]; then
 fi
 ready_failure() {
   echo "smoke-stage $1 failed elapsed_since_launch_s=$((SECONDS - boot_start))" >&2
-  timeout 16s python3 "$(dirname "$0")/smoke-diagnostics.py" "$adb_bin" "$serial" io.github.wskeei.swipegap >&2 || true
+  bounded 16 python3 "$(dirname "$0")/smoke-diagnostics.py" "$adb_bin" "$serial" io.github.wskeei.swipegap >&2 || true
   # Output only emulator error categories; no unbounded guest logs or raw intents.
   grep -Eio 'PANIC|out of memory|failed to initialize KVM|could not access KVM|segmentation fault' \
     "$smoke_root/emulator.log" | sort | uniq -c | head -8 >&2 || true
   exit 1
 }
 device_deadline=$((boot_start + 90))
-while ! timeout -k 1 3 "$adb_bin" -s "$serial" get-state >/dev/null 2>&1; do
+while ! bounded 3 "$adb_bin" -s "$serial" get-state >/dev/null 2>&1; do
   kill -0 "$emulator_pid" 2>/dev/null && (( SECONDS < device_deadline )) || ready_failure adb-ready
   sleep 1
 done
 echo "smoke-stage adb-ready elapsed_since_launch_s=$((SECONDS - boot_start))"
 boot_deadline=$((SECONDS + 180))
-until [[ "$(timeout -k 1 3 "$adb_bin" -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == "1" ]]; do
+until [[ "$(bounded 3 "$adb_bin" -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == "1" ]]; do
   kill -0 "$emulator_pid" 2>/dev/null && (( SECONDS < boot_deadline )) || ready_failure boot-completed
   sleep 2
 done
