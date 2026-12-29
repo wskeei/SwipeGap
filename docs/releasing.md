@@ -52,11 +52,20 @@ Draft Release：上传 APK/swipegap-update.json/SHA256SUMS
 
 ## 候选 APK 与重试
 
-CI 用 `-PswipegapCandidate=true :app:assembleRelease` 一次生成未签名的 R8 APK，提前使用版本文件中的稳定版本名和目标标签。正式 main 候选只复用相同提交 SHA、相同 Git 树且来自本仓库成功 main push 的产物；复用时和正式签名前核对 APK 中实际嵌入的 commitId、commitTime 与目标标签。PR 仅在同仓 head 的 Git 树与 PR 合并树一致时才复用该 head 的产物；最多等待两分钟，未就绪即完整构建。正式签名前仍须通过标签、版本及祖先校验。
+CI 用 `-PswipegapCandidate=true :app:assembleRelease` 一次生成未签名的 R8 APK，提前使用版本文件中的稳定版本名和目标标签。正式 main 候选只复用相同提交 SHA、相同 Git 树且来自本仓库成功 main push 的产物；复用时和正式签名前核对 APK 中实际嵌入的 commitId、commitTime 与目标标签。PR 仅在同仓 head 的 Git 树与 PR 合并树一致时才复用该 head 的产物；普通 PR 最多等待两分钟，`chore/release-*` 发布 PR 仅尝试立即可用的产物，未就绪即完整构建。正式签名前仍须通过标签、版本及祖先校验。
 
 - `scripts/ci_candidate.py` 只接受本仓库成功的 `ci.yml` push 运行。工作流、Gradle、版本文件和源码都在完整 Git 树中，另核对 JDK、构建类型、GitHub 归档 SHA-256 和唯一文件名。PR 和 fork 产物不能用于跨运行复用。历史标签的手动签名验证仍可从新版 workflow 入口执行：保留原提交的 GKD 构建任务和测试、Lint，用内部测试签名编译，再用同一正式密钥重签并校验唯一签名者、原证书指纹及实际源码提交信息；已有正式 Release 仍不可替换。
 - PR、main 和手动运行分别执行双语冒烟。镜像准备与编译并行，冒烟只在临时副本上使用测试签名。模拟器失败时重跑失败的 job，保留同一运行中的候选 APK。候选保留 7 天。
 - 带标签的 Release 只接受目标提交本身成功的 main push CI 上传的候选。无标签试签单独构建，保留原有开发版本后缀规则。缺失、过期或查询不可用时，重新执行单测、Lint 和一次候选编译。摘要或归档结构异常时停止。正式签名、包名、版本、证书、校验和、证明和发布检查始终执行各自适用的步骤。
+
+## CI acceleration / 构建提速
+
+- 可以在功能合并准确 SHA 的 main CI 运行期间准备并开启 `chore/release-*` 发布 PR。两个检查可并行，但合并发布 PR 前须确认功能 main 与发布 PR 的 CI、CodeQL 均通过，且 PR 基于当前 main；发布 PR 合并后仍须等待其准确 main SHA 的完整检查。不得提前合并或打标签。
+- The release PR can be prepared while the functional merge's main checks run. Require both sets of checks and the current base before merging; rerun all exact-main release checks before tagging.
+- CI quality 和 R8 candidate 使用独立的本地 Gradle task-output cache（位于 runner 临时目录，而非 `~/.gradle/caches` 的 basic 依赖快照）。工具链与构建配置隔离；仅成功的 main push job 可以保存独立提交的缓存，其他 job 只读；单个快照最多 256 MiB，超过即不上传。Gradle 根据任务输入验证缓存命中，缺失即执行；签名、发布候选身份及所有检查不变。
+- Quality and R8 candidate task caches are separate, bounded at 256 MiB per snapshot, and writable only by successful main push jobs. Gradle's task input keys remain authoritative; no signing or publishing credentials are cached. Cache misses retain full builds.
+- 在至少 10 次正常 PR/main 运行中记录冷/热构建、两类缓存的恢复/保存时间、Gradle task outcomes、整条关键路径、首次成功率和 P50/P95。只比较相同工具链、相似改动与完整验证，不将重跑时间或签名复用混为编译时间。定期以 `--no-build-cache` 对同 SHA 重建并检查包身份与全部质量门槛，防止错误的缓存配置；未测得收益则调整或移除缓存。
+- Compare after at least ten representative runs; periodically verify a no-cache rebuild of the same SHA with the same gates. Do not claim a speedup before measurement.
 
 ## Signing safety
 
