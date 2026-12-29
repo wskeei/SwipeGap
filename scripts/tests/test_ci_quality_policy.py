@@ -72,7 +72,9 @@ class CiQualityPolicyTest(unittest.TestCase):
         self.assertIn("app/build/outputs/apk/gkd/release/app-gkd-release.apk candidate.apk", legacy)
         self.assertNotIn("GKD_STORE", legacy)
         self.assertLess(release.index('swipegap-ci-candidate.py" verify'), release.index('secrets.GKD_'))
-        self.assertIn('[[ "$signer_count" == 1 ]]', release)
+        self.assertIn("RELEASE_LEGACY: ${{ steps.build_mode.outputs.legacy }}", release)
+        self.assertIn("RELEASE_PUBLISH: ${{ steps.context.outputs.publish }}", release)
+        # Signer count and explicit v2/v3 behavior are exercised on real and negative SDK fixtures.
         self.assertIn("RELEASE_CERT_SHA256", release)
         self.assertIn("gh attestation verify", release)
 

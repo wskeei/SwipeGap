@@ -6,21 +6,36 @@ import subprocess
 import sys
 import xml.etree.ElementTree as ET
 
+from release_version import parse as parse_release_version
+
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 PACKAGE = "io.github.wskeei.swipegap"
 DIGEST = re.compile(r"(?:Signer #1|V[0-9]+(?:\.[0-9]+)? Signer:) certificate SHA-256 digest: ([0-9a-fA-F]{64})")
 
 
-def check_signature(report, expected):
+def manual_historical_validation(version_name, env):
+    # Trusted workflow outputs, exact historic tag, verification only. No CalVer,
+    # automatic/tag-push publication or ordinary main build can opt out of v3.
+    if not (env.get("GITHUB_EVENT_NAME") == "workflow_dispatch" and
+            env.get("GITHUB_REF") == "refs/heads/main" and
+            env.get("RELEASE_PUBLISH") == "false" and env.get("RELEASE_LEGACY") == "true" and
+            env.get("RELEASE_TAG") == "v" + version_name):
+        return False
+    return parse_release_version(version_name)[1] is None
+
+
+def check_signature(report, expected, historical=False):
     fingerprint = re.sub(r"[\s:]", "", expected)
     if not re.fullmatch(r"[0-9a-fA-F]{64}", fingerprint):
         raise ValueError("Missing or invalid release certificate fingerprint")
     lines = report.splitlines()
     for scheme in ("v2", "v3"):
         prefix = f"Verified using {scheme} scheme "
-        if [line for line in lines if line.startswith(prefix)] != [
-            f"{prefix}(APK Signature Scheme {scheme}): true"
-        ]:
+        values = [line for line in lines if line.startswith(prefix)]
+        allowed = [[f"{prefix}(APK Signature Scheme {scheme}): true"]]
+        if historical and scheme == "v3":
+            allowed.append([f"{prefix}(APK Signature Scheme {scheme}): false"])
+        if values not in allowed:
             raise ValueError(f"Expected verified APK Signature Scheme {scheme}")
     if [line for line in lines if line.startswith("Number of signers:")] != ["Number of signers: 1"]:
         raise ValueError("Expected exactly one APK signer")
@@ -46,7 +61,7 @@ def verify(apk, signer, analyzer, fingerprint, version_name, version_code):
     env = dict(os.environ, LC_ALL="C")
     report = subprocess.check_output([signer, "verify", "--verbose", "--print-certs", apk],
                                      text=True, env=env)
-    check_signature(report, fingerprint)
+    check_signature(report, fingerprint, manual_historical_validation(version_name, env))
     manifest = subprocess.check_output([analyzer, "manifest", "print", apk], env=env)
     check_manifest(manifest, version_name, version_code)
 

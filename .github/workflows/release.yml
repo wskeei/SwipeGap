@@ -238,6 +238,8 @@ jobs:
         env:
           RELEASE_TAG: ${{ steps.context.outputs.release_tag }}
           RELEASE_CERT_SHA256: ${{ vars.RELEASE_CERT_SHA256 }}
+          RELEASE_LEGACY: ${{ steps.build_mode.outputs.legacy }}
+          RELEASE_PUBLISH: ${{ steps.context.outputs.publish }}
         run: |
           set -euo pipefail
           version_name="$(awk -F= '$1 == "versionName" {gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); print $2; exit}' gradle/version.properties)"

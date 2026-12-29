@@ -23,7 +23,7 @@ SCHEMES = ("Verified using v2 scheme (APK Signature Scheme v2): true\n"
 DIGEST = "V3.0 Signer: certificate SHA-256 digest: " + FP
 XML = ('<manifest xmlns:android="http://schemas.android.com/apk/res/android" '
        'package="io.github.wskeei.swipegap" android:versionName="26.1229.1" android:versionCode="124">'
-       '<uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>'
+       '<uses-sdk android:minSdkVersion="26" android:targetSdkVersion="37"/>'
        '<application android:hasCode="false"/></manifest>')
 
 
@@ -47,6 +47,24 @@ class ValidationTest(unittest.TestCase):
         for fingerprint in ("", "ab", "G" * 64):
             with self.assertRaises(ValueError):
                 verifier.check_signature(SCHEMES + DIGEST, fingerprint)
+
+    def test_historical_v2_only_is_restricted_to_verified_manual_legacy_tag(self):
+        old = dict(GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_REF="refs/heads/main",
+                   RELEASE_PUBLISH="false", RELEASE_LEGACY="true", RELEASE_TAG="v4.2.3")
+        self.assertTrue(verifier.manual_historical_validation("4.2.3", old))
+        for field, val in [("GITHUB_EVENT_NAME", "push"), ("GITHUB_REF", "refs/tags/v4.2.3"),
+                           ("RELEASE_PUBLISH", "true"), ("RELEASE_LEGACY", "false"),
+                           ("RELEASE_TAG", "v4.2.2")]:
+            self.assertFalse(verifier.manual_historical_validation("4.2.3", dict(old, **{field: val})))
+        self.assertFalse(verifier.manual_historical_validation("26.1229.1", dict(old, RELEASE_TAG="v26.1229.1")))
+        v2 = SCHEMES.replace("v3): true", "v3): false") + DIGEST.replace("V3.0 Signer:", "V2 Signer:")
+        verifier.check_signature(v2, FP, historical=True)
+        with self.assertRaises(ValueError):
+            verifier.check_signature(v2, FP)
+        for bad in [v2.replace("v2): true", "v2): false"), v2.replace("v3): false", "v3): unknown"),
+                    v2 + "\n" + DIGEST, v2.replace(FP, "0" * 64)]:
+            with self.assertRaises(ValueError):
+                verifier.check_signature(bad, FP, historical=True)
 
     def test_manifest_is_namespace_and_value_sensitive(self):
         for xml in (XML.replace("wskeei", "other"), XML.replace("26.1229.1", "26.1229.2"),
@@ -94,8 +112,9 @@ class AndroidSdkContractTest(unittest.TestCase):
         sdk = Path(os.environ["ANDROID_HOME"])
         tool = max((p for p in (sdk / "build-tools").iterdir() if p.name.replace(".", "").isdigit()),
                    key=lambda p: tuple(map(int, p.name.split("."))))
-        platform = max(p for p in (sdk / "platforms").glob("android-*/android.jar")
-                       if p.parent.name.removeprefix("android-").isdigit())
+        platform = max((p for p in (sdk / "platforms").glob("android-*/android.jar")
+                        if p.parent.name.removeprefix("android-").isdigit()),
+                       key=lambda p: int(p.parent.name.removeprefix("android-")))
         analyzer = shutil.which("apkanalyzer") or str(sdk / "cmdline-tools/latest/bin/apkanalyzer")
         with tempfile.TemporaryDirectory() as tmp:
             dest = Path(tmp)
@@ -112,6 +131,12 @@ class AndroidSdkContractTest(unittest.TestCase):
             started = time.monotonic()
             verifier.verify(signed, str(tool / "apksigner"), analyzer, hashlib.sha256(cert).hexdigest(), "26.1229.1", "124")
             print(f"Verified disposable SDK fixture in {time.monotonic() - started:.2f}s (2 SDK commands)")
+            run(tool / "apksigner", "sign", "--v3-signing-enabled", "false", "--ks", "ephemeral.jks",
+                "--ks-pass", "pass:android", "--out", "v2-only.apk", "unsigned.apk")
+            v2_report = run(tool / "apksigner", "verify", "--verbose", "--print-certs", "v2-only.apk").decode()
+            verifier.check_signature(v2_report, hashlib.sha256(cert).hexdigest(), historical=True)
+            with self.assertRaises(ValueError):
+                verifier.check_signature(v2_report, hashlib.sha256(cert).hexdigest())
             with self.assertRaises(subprocess.CalledProcessError):
                 verifier.verify(str(dest / "unsigned.apk"), str(tool / "apksigner"), analyzer,
                                 hashlib.sha256(cert).hexdigest(), "26.1229.1", "124")
