@@ -30,10 +30,28 @@ Nightly 通过 [`nightly.yml`](../.github/workflows/nightly.yml) 按日或手动
 3. 仅正式发布 PR 中修改 `gradle/version.properties` 和 CHANGELOG；将 Unreleased 的更新移入准确日期的双语版本段，普通提交不改版本。发布 PR 和主分支 CI、CodeQL 均通过后，自动打 annotated tag。
 4. 当天已有未公开的 tag 时，必须先恢复同一 tag 并发布，禁止直接发下一序号。内部构建、尚未打 tag 的候选失败不消耗序号，可重新切版。已打 tag 但因故跨午夜则保留原 tag，禁止把过期日期伪装为正式发布日期；次日重新 .1 并递增安装序号。若同日 tag 已不能恢复（必须修改代码），等待次日而非移动标签或跳过尚未发布的日序号。
 
+## 一体化发布 PR / Integrated release PR
+
+仅在用户明确要求本次功能更新同时发布时采用。无需先合并普通功能 PR 再新建版本 PR：在同一个待审功能分支上收齐实际变更，并在 CHANGELOG 的 Unreleased 写入完整 `### 中文` 和 `### English` 说明。然后基于最新 main 和准确的功能 head 生成发布意图补丁：
+
+```bash
+git fetch origin main --tags
+python3 scripts/release-intent.py prepare --base "$(git rev-parse origin/main)" --head "$(git rev-parse HEAD)" --apply
+git diff --check
+```
+
+先确保工作树干净、功能分支包含当前 main，且已提交审核过的双语 Unreleased 说明。省略 `--apply` 只预览候选版本。上述命令生成两个文件的修改，不提交、不推送、不创建 tag。也可从 GitHub Actions 手动运行 [Prepare explicit release intent](../.github/workflows/prepare-release-intent.yml)，在受保护 main 选择当前准确 base SHA 和功能 head SHA；下载补丁 artifact，在仍对应同一 head 的功能分支应用，审查后由授权维护者提交推送。该 workflow 只有读取权限，不执行功能分支的脚本，不创建 PR 或自动合并。
+
+The combined path is opt-in for an explicitly requested release: reviewed feature changes and bilingual Unreleased notes, then version metadata and notes prepared against the exact current base/head. The optional read-only workflow generates a patch; an authorized maintainer applies it and pushes the same branch. No signing, tags, merges or automatic routine releases are performed by preparation.
+
+准备工具计算北京时间今日 CalVer 和单调 versionCode，迁移双语 Unreleased，并写入 `releaseIntent=<versionName>`；拒绝已有发布意图、旧 base、已打 tag 的版本重复使用和未公开的当日上一序号。组合 PR 缺少对应版本的意图标记、缺任一语言说明、日期失效或基于旧 main，均在 CI 预检失败。普通功能 PR 不修改版本或意图，不自动发版；保留原独立发布 PR 和 `releaseRetry` 应急流程。下次发布更新意图标记（独立发布 PR 可以移除旧标记），取消未合并发布意图时撤回版本与日志改动。
+
+合并前依然完成整套 PR quality、R8、双语模拟器、dependency review、CodeQL；合并后仍必须等待准确 main SHA 上全部 CI/CodeQL，再由原签名发布流程打不可变标签。跨日未打 tag 时按新日期重新计算，不抢跑发布。
+
 ## Release flow
 
 ```text
-发布 PR：版本号 / CHANGELOG
+发布 PR：功能变更（可选）+ 版本号 / CHANGELOG
         ↓
 PR CI + dependency review + CodeQL
         ↓
@@ -52,7 +70,7 @@ Draft Release：上传 APK/swipegap-update.json/SHA256SUMS
 
 ## 候选 APK 与重试
 
-CI 用 `-PswipegapCandidate=true :app:assembleRelease` 一次生成未签名的 R8 APK，提前使用版本文件中的稳定版本名和目标标签。正式 main 候选只复用相同提交 SHA、相同 Git 树且来自本仓库成功 main push 的产物；复用时和正式签名前核对 APK 中实际嵌入的 commitId、commitTime 与目标标签。PR 仅在同仓 head 的 Git 树与 PR 合并树一致时才复用该 head 的产物；普通 PR 最多等待两分钟，`chore/release-*` 发布 PR 仅尝试立即可用的产物，未就绪即完整构建。正式签名前仍须通过标签、版本及祖先校验。
+CI 用 `-PswipegapCandidate=true :app:assembleRelease` 一次生成未签名的 R8 APK，提前使用版本文件中的稳定版本名和目标标签。正式 main 候选只复用相同提交 SHA、相同 Git 树且来自本仓库成功 main push 的产物；复用时和正式签名前核对 APK 中实际嵌入的 commitId、commitTime 与目标标签。PR 仅在同仓 head 的 Git 树与 PR 合并树一致时才复用该 head 的产物；普通 PR 最多等待两分钟，`chore/release-*` 发布 PR 或带本次新 releaseIntent 的一体化 PR 仅尝试立即可用的产物，未就绪即完整构建。正式签名前仍须通过标签、版本及祖先校验。
 
 - `scripts/ci_candidate.py` 只接受本仓库成功的 `ci.yml` push 运行。工作流、Gradle、版本文件和源码都在完整 Git 树中，另核对 JDK、构建类型、GitHub 归档 SHA-256 和唯一文件名。PR 和 fork 产物不能用于跨运行复用。历史标签的手动签名验证仍可从新版 workflow 入口执行：保留原提交的 GKD 构建任务和测试、Lint，用内部测试签名编译，再用同一正式密钥重签并校验唯一签名者、原证书指纹及实际源码提交信息；已有正式 Release 仍不可替换。
 - PR、main 和手动运行分别执行双语冒烟。镜像准备与编译并行，冒烟只在临时副本上使用测试签名。模拟器失败时重跑失败的 job，保留同一运行中的候选 APK。候选保留 7 天。
@@ -77,7 +95,7 @@ Release signing secrets 只放在 GitHub `release` Environment：`GKD_STORE_FILE
 
 ## 自动发布规则
 
-借鉴 [Release Please 的发布 PR 模式](https://github.com/googleapis/release-please/blob/main/docs/design.md)和 [Homebrew 的发布前门槛](https://github.com/Homebrew/brew/blob/main/docs/Releases.md)：发布意图由版本变更明确表达，CI 负责执行，不因每次合并或提交标题自动发布。普通 PR 只进 main；需要正式发版时，按上文填写版本号、递增 Android 安装序号、整理本次更新日志，单独提交发布 PR。Nightly 和普通测试构建不是正式版。
+借鉴 [Release Please 的发布 PR 模式](https://github.com/googleapis/release-please/blob/main/docs/design.md)和 [Homebrew 的发布前门槛](https://github.com/Homebrew/brew/blob/main/docs/Releases.md)：发布意图由版本变更明确表达，CI 负责执行，不因每次合并或提交标题自动发布。普通 PR 只进 main；需要正式发版时，按上文填写版本号、递增 Android 安装序号、整理本次更新日志；可选择独立发布 PR，或以明确 releaseIntent 与功能变更放在同一个 PR。Nightly 和普通测试构建不是正式版。
 
 自动流程只监听本仓库 main 的 CI 和 CodeQL 成功事件，且两套检查必须对同一提交全绿。只有这个提交相对第一父提交变更了稳定的 `versionName`，或使用下述显式重切流程，且仍为 main 顶端，才创建首次出现的 annotated tag。不要在发版 PR 合并以后、自动标签产生以前合并下一批 PR。GitHub Actions 用 `GITHUB_TOKEN` 建标签，因此显式触发签名工作流，不依赖 tag push 触发。签名、证书指纹和包信息校验不变；上传草稿后回下载、比对三项资产、验证校验和及 APK 证明，才发布并标记为 Latest。签名期间可以合并普通变更，但新版本切版会阻止旧候选自动公开。
 
