@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Check the first-run consent & navigation UI in both languages on a disposable CI AVD."""
 import argparse
+from contextlib import contextmanager
+from functools import lru_cache
 import re
 import subprocess
 import time
+import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -21,6 +24,7 @@ PAUSE_SHORTCUTS = ("swipegap://page?tab=1", "gkd://page/4")
 RES = Path(__file__).resolve().parents[1] / "app/src/main/res"
 
 
+@lru_cache(maxsize=4)
 def strings(folder):
     out = {}
     for file in sorted(folder.glob("*.xml")):
@@ -92,6 +96,42 @@ def ui_matches(root, expected, *, selected=None, tab_ids=None):
     return hits, observed
 
 
+@contextmanager
+def phase(name):
+    start = time.monotonic()
+    try:
+        yield
+    finally:
+        print(f"smoke-stage {name} elapsed_s={time.monotonic() - start:.3f}", flush=True)
+
+
+def check_launch(adb, tag):
+    # am -W may exit zero *and* print Status: timeout. Do not retry it.
+    result = adb("shell", "am", "start", "-W", "-n", PKG + "/.MainActivity")
+    if not re.search(r"(?m)^Status: ok\s*$", result):
+        raise RuntimeError(f"{tag} cold launch failed: {result}")
+    for field in ("TotalTime", "WaitTime"):
+        value = re.search(rf"(?m)^{field}: (\d+)\s*$", result)
+        if value:
+            print(f"smoke-launch {tag} {field}_ms={value[1]}", flush=True)
+
+
+def verify_hub(adb, locate, labels):
+    nav = locate(labels(*TAB_IDS), tab_ids=TAB_IDS)
+    adb("shell", "input", "tap", *nav[PAUSE])
+    # Each post-navigation assertion already locates every tab in the same fresh tree.
+    # Only reuse the Settings coordinates until the *next* input, never across a transition.
+    hub = locate(labels(HUB, *TAB_IDS), selected=PAUSE, tab_ids=TAB_IDS)
+    for uri in PAUSE_SHORTCUTS:
+        adb("shell", "input", "tap", *hub[SETTINGS])
+        locate(labels(APP_LIST, SETTINGS), selected=SETTINGS, tab_ids=TAB_IDS)
+        result = adb("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW",
+                     "-d", uri, "-p", PKG)
+        if "Status: ok" not in result:
+            raise RuntimeError(f"Shortcut {uri} failed: {result}")
+        hub = locate(labels(HUB, *TAB_IDS), selected=PAUSE, tab_ids=TAB_IDS)
+
+
 def device(args):
     def adb(*parts, timeout=25):
         return subprocess.check_output(
@@ -110,9 +150,7 @@ def device(args):
         adb("shell", "am", "force-stop", PKG)
         if tag not in adb("shell", "cmd", "locale", "get-app-locales", PKG, "--user", "0"):
             raise RuntimeError(f"OS did not persist {tag}")
-        output = adb("shell", "am", "start", "-W", "-n", PKG + "/.MainActivity")
-        if "Status: ok" not in output:
-            raise RuntimeError(f"Locale cold launch failed: {output}")
+        check_launch(adb, tag)
 
     dump = "/data/local/tmp/swipegap-bilingual-smoke.xml"
 
@@ -153,23 +191,6 @@ def device(args):
     def zh(*labels):
         return {label: {label} for label in labels}
 
-    def verify_hub(labels):
-        nav = locate(labels(*TAB_IDS), tab_ids=TAB_IDS)
-        adb("shell", "input", "tap", *nav[PAUSE])
-        # Check both the selected tab and body rather than trusting a persistent bottom label.
-        locate(labels(HUB, *TAB_IDS), selected=PAUSE, tab_ids=TAB_IDS)
-
-        for uri in PAUSE_SHORTCUTS:
-            # Reset to Settings before each link, so a link that no-ops cannot pass.
-            nav = locate(labels(SETTINGS), tab_ids=TAB_IDS)
-            adb("shell", "input", "tap", *nav[SETTINGS])
-            locate(labels(APP_LIST, SETTINGS), selected=SETTINGS, tab_ids=TAB_IDS)
-            result = adb("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW",
-                         "-d", uri, "-p", PKG)
-            if "Status: ok" not in result:
-                raise RuntimeError(f"Shortcut {uri} failed: {result}")
-            locate(labels(HUB, *TAB_IDS), selected=PAUSE, tab_ids=TAB_IDS)
-
     def verify_brief(folder):
         tr = strings(RES / folder)
 
@@ -195,23 +216,44 @@ def device(args):
 
     # Navigation only on the disposable AVD; never grant permissions, enable
     # accessibility, add subscriptions, or modify enforcement settings.
+    failed = False
     try:
-        switch("zh-CN")
-        locate(zh(TITLE, ACCEPT))
-        switch("en-US")
-        for title in (TITLE, A11Y):
-            hit = locate(terms((title, ACCEPT)), english=True)
-            adb("shell", "input", "tap", *hit[ACCEPT])
-        verify_brief("values")
-        verify_hub(lambda *labels: terms(labels))
-        switch("zh-CN")
-        verify_brief("values-zh")
-        verify_hub(zh)
+        with phase("zh-CN.first-consent"):
+            switch("zh-CN")
+            locate(zh(TITLE, ACCEPT))
+        with phase("en-US.consent"):
+            switch("en-US")
+            for title in (TITLE, A11Y):
+                hit = locate(terms((title, ACCEPT)), english=True)
+                adb("shell", "input", "tap", *hit[ACCEPT])
+        with phase("en-US.brief"):
+            verify_brief("values")
+        with phase("en-US.hub"):
+            verify_hub(adb, locate, lambda *labels: terms(labels))
+        with phase("zh-CN.navigation-launch"):
+            switch("zh-CN")
+        with phase("zh-CN.brief"):
+            verify_brief("values-zh")
+        with phase("zh-CN.hub"):
+            verify_hub(adb, locate, zh)
         print("Verified zh/en consent, Home summary to Today, Pause hub, Settings app list and legacy links on " + args.serial)
+    except Exception:
+        failed = True
+        # Snapshot BEFORE resetting the locale, which may restart the process.
+        try:
+            subprocess.run([sys.executable, str(Path(__file__).with_name("smoke-diagnostics.py")),
+                            args.adb, args.serial, PKG], timeout=16, check=False)
+        except (OSError, subprocess.TimeoutExpired) as error:
+            print(f"smoke-diagnostics unavailable: {type(error).__name__}", file=sys.stderr)
+        raise
     finally:
-        # No locales argument = empty, returning to the system language.
-        adb("shell", "cmd", "locale", "set-app-locales", PKG, "--user", "0")
-        adb("shell", "rm", "-f", dump)
+        try:
+            adb("shell", "cmd", "locale", "set-app-locales", PKG, "--user", "0", timeout=5)
+            adb("shell", "rm", "-f", dump, timeout=5)
+        except (OSError, subprocess.SubprocessError) as error:
+            if not failed:
+                raise
+            print(f"smoke-cleanup: {type(error).__name__}", file=sys.stderr)
 
 
 if __name__ == "__main__":

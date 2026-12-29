@@ -3,15 +3,36 @@ set -euo pipefail
 
 api="35"
 declare -a apks=()
+unsigned_apk=""
 while (($# > 0)); do
   case "$1" in
     --api) api="${2:?missing API level}"; shift 2 ;;
     --apk) apks+=("${2:?missing APK path}"); shift 2 ;;
-    -h|--help) echo "Usage: $0 --api API --apk APK [--apk APK ...]"; exit 0 ;;
+    --unsigned-apk) unsigned_apk="${2:?missing unsigned APK path}"; shift 2 ;;
+    -h|--help) echo "Usage: $0 --api API (--apk APK [--apk APK ...] | --unsigned-apk APK)"; exit 0 ;;
     *) echo "Unknown argument: $1" >&2; exit 2 ;;
   esac
 done
-(( ${#apks[@]} > 0 )) || { echo "at least one --apk is required" >&2; exit 2; }
+if [[ -n "$unsigned_apk" ]]; then
+  (( ${#apks[@]} == 0 )) && [[ -s "$unsigned_apk" ]] || { echo "supply one unsigned candidate only" >&2; exit 2; }
+else
+  (( ${#apks[@]} > 0 )) || { echo "at least one APK is required" >&2; exit 2; }
+fi
+
+# Linux Actions runners provide GNU timeout; allow the same manual smoke on macOS.
+bounded() {
+  local seconds="$1"
+  shift
+  if command -v timeout >/dev/null 2>&1; then
+    timeout -k 1 "$seconds" "$@"
+  else
+    python3 -c 'import subprocess, sys
+try:
+    sys.exit(subprocess.run(sys.argv[2:], timeout=float(sys.argv[1])).returncode)
+except subprocess.TimeoutExpired:
+    sys.exit(124)' "$seconds" "$@"
+  fi
+}
 
 sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 [[ -n "$sdk_root" ]] || { echo "ANDROID_HOME or ANDROID_SDK_ROOT is required" >&2; exit 2; }
@@ -35,7 +56,7 @@ cleanup() {
   local exit_status=$?
   set +e
   if [[ -n "${serial:-}" && -x "${adb_bin:-}" ]]; then
-    timeout --kill-after=5s 10s "$adb_bin" -s "$serial" emu kill >/dev/null 2>&1 || true
+    bounded 10 "$adb_bin" -s "$serial" emu kill >/dev/null 2>&1 || true
   fi
   if [[ -n "${emulator_pid:-}" ]]; then
     kill "$emulator_pid" >/dev/null 2>&1 || true
@@ -58,24 +79,47 @@ cleanup() {
   return "$exit_status"
 }
 trap cleanup EXIT
+avd_start=$SECONDS
 mkdir -p "$avd_path"
 printf 'no\n' | ANDROID_AVD_HOME="$smoke_root" "$avdmanager_bin" create avd --force --name "$avd_name" --package "$image" --device "pixel_6" --path "$avd_path" >/dev/null
 ANDROID_AVD_HOME="$smoke_root" "$emulator_bin" -avd "$avd_name" -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -gpu swiftshader_indirect -port "$port" >"$smoke_root/emulator.log" 2>&1 &
 emulator_pid=$!
 serial="emulator-$port"
-wait_for_device_seconds=90
-for _ in $(seq 1 "$wait_for_device_seconds"); do
-  if "$adb_bin" -s "$serial" get-state >/dev/null 2>&1; then break; fi
-  sleep 1
-done
-"$adb_bin" -s "$serial" get-state >/dev/null 2>&1 || {
-  echo "emulator did not become available within ${wait_for_device_seconds}s" >&2
-  cat "$smoke_root/emulator.log" >&2
+echo "smoke-stage avd-create elapsed_s=$((SECONDS - avd_start))"
+boot_start=$SECONDS
+if [[ -n "$unsigned_apk" ]]; then
+  # The emulator boots asynchronously on this runner while preparing its disposable APK.
+  # The workflow has already checked the immutable artifact ID of the successful candidate.
+  key="$smoke_root/smoke.jks"
+  keytool -genkeypair -keystore "$key" -alias smoke -keyalg RSA -validity 2 \
+    -dname CN=Smoke -storepass android -keypass android
+  signer="$(find "$sdk_root/build-tools" -name apksigner | sort -V | tail -1)"
+  "$signer" sign --ks "$key" --ks-pass pass:android --out "$smoke_root/smoke.apk" "$unsigned_apk"
+  "$signer" verify "$smoke_root/smoke.apk"
+  rm -f -- "$key"
+  apks+=("$smoke_root/smoke.apk")
+  echo "smoke-stage sign-test-copy elapsed_s=$((SECONDS - boot_start))"
+fi
+ready_failure() {
+  echo "smoke-stage $1 failed elapsed_since_launch_s=$((SECONDS - boot_start))" >&2
+  bounded 16 python3 "$(dirname "$0")/smoke-diagnostics.py" "$adb_bin" "$serial" io.github.wskeei.swipegap >&2 || true
+  # Output only emulator error categories; no unbounded guest logs or raw intents.
+  grep -Eio 'PANIC|out of memory|failed to initialize KVM|could not access KVM|segmentation fault' \
+    "$smoke_root/emulator.log" | sort | uniq -c | head -8 >&2 || true
   exit 1
 }
-booted=""
-for _ in {1..90}; do booted="$("$adb_bin" -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"; [[ "$booted" == "1" ]] && break; sleep 2; done
-[[ "$booted" == "1" ]] || { cat "$smoke_root/emulator.log"; exit 1; }
+device_deadline=$((boot_start + 90))
+while ! bounded 3 "$adb_bin" -s "$serial" get-state >/dev/null 2>&1; do
+  kill -0 "$emulator_pid" 2>/dev/null && (( SECONDS < device_deadline )) || ready_failure adb-ready
+  sleep 1
+done
+echo "smoke-stage adb-ready elapsed_since_launch_s=$((SECONDS - boot_start))"
+boot_deadline=$((SECONDS + 180))
+until [[ "$(bounded 3 "$adb_bin" -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == "1" ]]; do
+  kill -0 "$emulator_pid" 2>/dev/null && (( SECONDS < boot_deadline )) || ready_failure boot-completed
+  sleep 2
+done
+echo "smoke-stage boot-completed elapsed_since_launch_s=$((SECONDS - boot_start))"
 for apk in "${apks[@]}"; do
   bash "$(dirname "$0")/smoke-test-release-apk.sh" --apk "$apk" --serial "$serial"
   if [[ "${SWIPEGAP_BILINGUAL_SMOKE:-0}" == "1" ]]; then
