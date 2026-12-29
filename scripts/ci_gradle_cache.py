@@ -32,7 +32,7 @@ def metrics(log):
     for line in log.splitlines():
         match = TASK.fullmatch(line)
         if match:
-            tasks[match[1]] = match[2] or "EXECUTED"
+            tasks[match[1]] = match[2] or "UNMARKED"
         elif SUMMARY.fullmatch(line):
             summaries.append(line)
     return tasks, summaries
@@ -54,7 +54,15 @@ def main():
         for line in summary:
             print(line)
         counts = Counter(tasks.values())
-        print("Task outcomes (Gradle plain console):", dict(sorted(counts.items())))
+        # Unmarked console tasks include lifecycle tasks, not only executed actions.
+        print("Task outcomes (Gradle plain console; UNMARKED is not an execution count):", dict(sorted(counts.items())))
+        directory = os.environ.get("SWIPEGAP_CI_TASK_CACHE_DIR")
+        size_line = None
+        if directory:
+            size = cache_size(Path(directory))
+            allowed = size is not None and 0 < size <= MAX_CACHE_BYTES
+            size_line = f"Task-cache bytes: {size}; within upload budget: {allowed}"
+            print(size_line)
         # Only task names and outcomes: never upload raw logs or environment data.
         if os.environ.get("GITHUB_STEP_SUMMARY"):
             with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as output:
@@ -63,6 +71,9 @@ def main():
                     print(f"- {key}: {count}", file=output)
                 for line in summary:
                     print(f"- {line}", file=output)
+                if size_line is not None:
+                    print(f"- {size_line}", file=output)
+                print("- UNMARKED console entries include lifecycle tasks; use Gradle\x27s actionable task summary for execution counts.", file=output)
                 print("\n<details><summary>Task outcomes</summary>\n\n```", file=output)
                 for task, outcome in sorted(tasks.items()):
                     print(f"{task}: {outcome}", file=output)
