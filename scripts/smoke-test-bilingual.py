@@ -177,8 +177,8 @@ def device(args):
             adb("shell", "input", "tap", *hits[key])
 
         analytics, home, today, month, review = (
-            tr[key] for key in ("i18n_home_analytics", "i18n_home_home", "i18n_core_today",
-                                "i18n_core_last_30_days", "i18n_home_full_review")
+            tr[key] for key in ("i18n_home_analytics", "i18n_home_home", "analytics_scale_day",
+                                "analytics_scale_month", "analytics_records_action")
         )
         # Start with a different, verified choice. A broken link which merely switches
         # tabs while retaining the previous period must not pass this check.

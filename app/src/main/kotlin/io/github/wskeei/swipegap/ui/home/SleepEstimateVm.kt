@@ -88,6 +88,39 @@ internal class SleepEstimateVm(private val repository: SleepEstimateRepository) 
         }
     }
 
+    fun editDate(date: LocalDate) {
+        if (state.value.saving) return
+        val existing = state.value.data?.bundle?.allDaysNewestFirst?.firstOrNull { it.wakeDate == date }
+        if (existing != null) {
+            mutableState.update {
+                it.copy(
+                    draft = SleepCorrectionDraft.from(existing),
+                    editError = null,
+                )
+            }
+            return
+        }
+        viewModelScope.launch {
+            val loaded = runCatching {
+                withContext(Dispatchers.IO) {
+                    repository.loadRecent(days = MAX_LOADED_DAYS).firstOrNull { it.wakeDate == date }
+                }
+            }.getOrNull() ?: SleepEstimateDay(
+                wakeDate = date,
+                bedtime = null,
+                wakeTime = null,
+                source = io.github.wskeei.swipegap.data.SleepEstimateSource.MISSING,
+                zoneId = java.time.ZoneId.systemDefault(),
+            )
+            mutableState.update {
+                it.copy(
+                    draft = SleepCorrectionDraft.from(loaded),
+                    editError = null,
+                )
+            }
+        }
+    }
+
     fun editMostRecentMissingOrToday() {
         val rows = state.value.data?.visibleRows ?: return
         val target = rows.firstOrNull() ?: return

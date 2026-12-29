@@ -225,7 +225,12 @@ object DigitalSelfDisciplineReviewPresentation {
                 HomePhrase.ENDED.text() to rankedBars(details.endReasonBreakdown),
             )
         } ?: listOf(coreText(R.string.i18n_pages_most_blocked_targets, "高频拦截目标") to rankedBars(summary.rankedTargets))
-        val recentRows = summary.recentIntervals.map { item ->
+        val orderedItems = if (summary.trendIntervals.isNotEmpty()) {
+            summary.trendIntervals.asReversed()
+        } else {
+            summary.recentIntervals
+        }
+        val recentRows = orderedItems.map { item ->
             val time = formatTime(item.occurredAt, zoneId)
             val metricText = if (summary.reviewType == DigitalSelfDisciplineReviewPolicy.ReviewType.UsageRequest) {
                 val tags = item.tagNames.map { it.trim() }.filter { it.isNotEmpty() }

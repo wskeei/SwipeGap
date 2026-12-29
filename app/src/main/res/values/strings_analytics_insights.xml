@@ -196,4 +196,71 @@
     <string name="analytics_reopen_period_night">night</string>
     <string name="weekly_report_raw_filter_window">Allowed use</string>
     <string name="analytics_focus_entry_only">Focus started</string>
+
+    <!-- M3 Unified 4-Scale Analytics -->
+    <string name="analytics_scale_day">Day</string>
+    <string name="analytics_scale_week">Week</string>
+    <string name="analytics_scale_month">Month</string>
+    <string name="analytics_scale_year">Year</string>
+    <string name="analytics_records_action">Activity records</string>
+    <string name="analytics_day_rhythm_title">24-hour rhythm</string>
+    <string name="analytics_day_rhythm_empty">No recorded sleep, focus, or managed activity on this day yet.</string>
+    <string name="analytics_day_rhythm_semantics">24-hour circadian rhythm for %1$s with %2$d recorded segments</string>
+    <string name="analytics_day_legend_sleep">Sleep</string>
+    <string name="analytics_day_legend_focus_win">Focus &amp; wins</string>
+    <string name="analytics_day_legend_managed">Managed use</string>
+    <string name="analytics_day_legend_intercept">Blocked</string>
+    <string name="analytics_day_overview_title">Day overview</string>
+    <string name="analytics_day_metric_focus">Focus time</string>
+    <string name="analytics_day_metric_restraint">Mindful wins</string>
+    <string name="analytics_day_metric_managed">Managed events</string>
+    <string name="analytics_day_saved_sub">Saved %1$s</string>
+    <string name="analytics_day_distractions_title">Top distraction sources</string>
+    <string name="analytics_day_distractions_empty">No distractions recorded on this day.</string>
+    <string name="analytics_day_count_times">%1$d times</string>
+    <string name="analytics_day_count_and_dur">%1$d times · %2$s</string>
+    <string name="analytics_day_picker_title">Choose a day (last 14 days)</string>
+    <string name="analytics_day_sheet_open_review">Open details &amp; rules</string>
+    <string name="analytics_day_sheet_edit_sleep">Adjust sleep record</string>
+
+    <string name="analytics_period_full_report">Full report</string>
+    <string name="analytics_period_rhythm_title_week">7-day rhythm</string>
+    <string name="analytics_period_rhythm_title_month">30-day trend</string>
+    <string name="analytics_period_inspect_day">Inspect day</string>
+    <string name="analytics_period_day_preview">%1$s · Focus %2$s · Wins %3$d · Events %4$d</string>
+    <string name="analytics_period_rhythm_semantics">%1$s daily rhythm across %2$d days</string>
+    <string name="analytics_period_habits_title">Reopen &amp; chain habits</string>
+    <string name="analytics_period_habits_empty">No repeated reopen or app-switching chains observed in this period.</string>
+    <string name="analytics_period_reopen_row">%1$s · %2$d reopens within 3m · peaks in %3$s</string>
+    <string name="analytics_period_reopen_row_simple">%1$s · %2$d reopens within 3m</string>
+    <string name="analytics_period_chain_row">%1$s → %2$s · %3$d times</string>
+    <string name="analytics_period_rules_title">Rule checkup</string>
+    <string name="analytics_period_rules_helpful">Most helpful</string>
+    <string name="analytics_period_rules_strict">Possibly too strict</string>
+    <string name="analytics_period_rules_empty">Rules are quiet or collecting enough samples in this period.</string>
+    <string name="analytics_period_rule_helpful_abandon">%1$s · %2$d%% abandoned</string>
+    <string name="analytics_period_rule_helpful_gap">%1$s · gap +%2$s</string>
+    <string name="analytics_period_rule_helpful_saved">%1$s · saved %2$s</string>
+    <string name="analytics_period_rule_strict_meta">%1$s · disabled %2$d times recently</string>
+    <string name="analytics_period_sleep_title">Sleep &amp; routine boundary</string>
+    <string name="analytics_period_sleep_empty">No sleep estimates recorded yet. Open Sleep review to view or add nights.</string>
+    <string name="analytics_period_sleep_avg_nights">Avg %1$s · %2$d nights</string>
+    <string name="analytics_period_sleep_spread">Bedtime %1$s (±%2$dm) · Wake %3$s (±%4$dm)</string>
+    <string name="analytics_period_sleep_avg_times">Avg bedtime %1$s · Avg wake %2$s</string>
+    <string name="analytics_period_sleep_weekend_more">Weekends +%1$s vs weekdays</string>
+    <string name="analytics_period_sleep_weekend_less">Weekends -%1$s vs weekdays</string>
+    <string name="analytics_period_sleep_weekend_even">Weekdays and weekends aligned</string>
+
+    <string name="analytics_year_mode_garden">Garden</string>
+    <string name="analytics_year_mode_matrix">Matrix</string>
+    <string name="analytics_year_garden_enter">Tap to enter full-screen Digital Garden</string>
+    <string name="analytics_year_garden_disabled_hint">Digital Garden is off in Settings. Switch to Matrix view or enable it in Settings.</string>
+    <string name="analytics_year_matrix_focus">Focus</string>
+    <string name="analytics_year_matrix_restraint">Mindful wins</string>
+    <string name="analytics_year_matrix_sleep">Sleep regularity</string>
+    <string name="analytics_year_open_day">Open day</string>
+    <string name="analytics_year_yearbook_cta">Open %1$d Digital Life Yearbook</string>
+
+    <string name="analytics_review_show_all">Show all (%1$d)</string>
+    <string name="analytics_review_show_less">Show less</string>
 </resources>
