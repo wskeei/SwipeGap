@@ -37,7 +37,7 @@ compose-animation = { module = "androidx.compose.animation:animation", version.r
 compose-animation-graphics = { module = "androidx.compose.animation:animation-graphics", version.ref = "compose" }
 compose-preview = { module = "androidx.compose.ui:ui-tooling-preview", version.ref = "compose" }
 compose-tooling = { module = "androidx.compose.ui:ui-tooling", version.ref = "compose" }
-compose-icons = "androidx.compose.material:material-icons-extended:1.7.8"
+compose-icons-core = "androidx.compose.material:material-icons-core:1.7.8"
 compose-material3 = "androidx.compose.material3:material3:1.4.0"
 compose-activity = "androidx.activity:activity-compose:1.13.0"
 androidx-core-ktx = "androidx.core:core-ktx:1.18.0"

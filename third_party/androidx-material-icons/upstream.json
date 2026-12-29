@@ -1,0 +1,269 @@
+{
+  "version": "1.7.8",
+  "sha256": {
+    "core": "14db888d2f698178799a4c18a58bb134b3e98063c6748c443b339044e0145432",
+    "extended": "77b7e782a519a3e074fc91e09d59334ac1b815edd87d2e89c0c9ca7c95678e93"
+  },
+  "icons": {
+    "androidx.compose.material.icons.automirrored.filled.ArrowBack": {
+      "artifact": "core",
+      "sha256": "cded2a159bbd0183f58a8648c02280f53a0079488c86a792427fabaa8a65829c"
+    },
+    "androidx.compose.material.icons.automirrored.filled.ArrowForward": {
+      "artifact": "core",
+      "sha256": "7e3dcf810067dd7c9f49e88a427760fcd37ab5c052f3fda456891db74c885e92"
+    },
+    "androidx.compose.material.icons.automirrored.filled.FormatListBulleted": {
+      "artifact": "extended",
+      "sha256": "9e4adfd5a9930232a576f5475ba94bce6c1e2327da753984e24270dc8ce21636"
+    },
+    "androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft": {
+      "artifact": "core",
+      "sha256": "5d4cba848254a59c73087e61ce6bb88f184cca17f57609f0bfad2f2d815cb981"
+    },
+    "androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight": {
+      "artifact": "core",
+      "sha256": "24f366dc6093cff1caf827368b9f54075a2d31165503bf0fdf21c37808798d8f"
+    },
+    "androidx.compose.material.icons.automirrored.filled.LibraryBooks": {
+      "artifact": "extended",
+      "sha256": "bb5956baba7e9e94bd7f05375edf16b158a5a0a4fc9dcfce1741224c96a7be5e"
+    },
+    "androidx.compose.material.icons.automirrored.filled.Sort": {
+      "artifact": "extended",
+      "sha256": "5f463c600135ce8f9cffb0d8da017b5c03a60272240cfe1c74d1798b83a3322c"
+    },
+    "androidx.compose.material.icons.automirrored.outlined.HelpOutline": {
+      "artifact": "extended",
+      "sha256": "6da6347e719e040d8632eefa0edc5392ac2c2d23c8ec01fdf1f313f3552336a5"
+    },
+    "androidx.compose.material.icons.automirrored.outlined.LibraryBooks": {
+      "artifact": "extended",
+      "sha256": "51df45d682a977ecf7b8681f9f6bdba66a77df28288479ad86c69276f5663a3c"
+    },
+    "androidx.compose.material.icons.automirrored.outlined.OpenInNew": {
+      "artifact": "extended",
+      "sha256": "08390029396b5b4781430e103434534fa2252e3a01197d0c3e921cdeb1f16586"
+    },
+    "androidx.compose.material.icons.filled.Add": {
+      "artifact": "core",
+      "sha256": "a478e15440a14db9fd1b68d115d3e657953419b88ba6ff03a60d3a1b0dd276d0"
+    },
+    "androidx.compose.material.icons.filled.Analytics": {
+      "artifact": "extended",
+      "sha256": "45d0c8a0bce6aee40462593cf37f54bba85fbc52928d7aa4a80376fbf4dd452e"
+    },
+    "androidx.compose.material.icons.filled.Android": {
+      "artifact": "extended",
+      "sha256": "9450e9d10fea5424f5eb079714d373b04b9635a23d5973e9247bab2da06d02d4"
+    },
+    "androidx.compose.material.icons.filled.Apps": {
+      "artifact": "extended",
+      "sha256": "22fe5b03d71918d934c3beb99085899f1e42c40daaa9d8571d331727ccfdb72e"
+    },
+    "androidx.compose.material.icons.filled.Autorenew": {
+      "artifact": "extended",
+      "sha256": "939d59f8424a3d3037cea48e3cbd7d147f9bbb852b3263898fb9bf20f22c59c8"
+    },
+    "androidx.compose.material.icons.filled.Block": {
+      "artifact": "extended",
+      "sha256": "1ddc179de2d2c9564b9ae1c2fff18798f3e3d758b52a9b110e88f6748bfb2278"
+    },
+    "androidx.compose.material.icons.filled.CenterFocusWeak": {
+      "artifact": "extended",
+      "sha256": "89f479dd4e7d960f0d99fabff450f7cb255dae00f50a345c9aba688b6923dad5"
+    },
+    "androidx.compose.material.icons.filled.Close": {
+      "artifact": "core",
+      "sha256": "34bcc396ced4dcc32a0cc1d2f50d55feec9e298f7fbd051e0cba340c37547e6f"
+    },
+    "androidx.compose.material.icons.filled.Delete": {
+      "artifact": "core",
+      "sha256": "ac0bf42d7b9e26a47687e6ede84359fd683472b2d452ace45bec3115ff05633d"
+    },
+    "androidx.compose.material.icons.filled.GridView": {
+      "artifact": "extended",
+      "sha256": "b2bfade7ea7cb1fb4080f7c4c2472f555fe628c0599ec2223bf532e98d7f2c4f"
+    },
+    "androidx.compose.material.icons.filled.History": {
+      "artifact": "extended",
+      "sha256": "bd13bdbc2b22e5b4c187e76c4a06f214c9ec3a80a7d36738656abff274c36d6a"
+    },
+    "androidx.compose.material.icons.filled.Home": {
+      "artifact": "core",
+      "sha256": "fad89d66bbd29d9f12088a43b8d12a3af76f52dc626e95ae1d7a37094b7bab98"
+    },
+    "androidx.compose.material.icons.filled.KeyboardArrowDown": {
+      "artifact": "core",
+      "sha256": "4db89386dd78665202b70158dff38154d449cd681c33e24e75ac4fa763af374a"
+    },
+    "androidx.compose.material.icons.filled.KeyboardArrowUp": {
+      "artifact": "core",
+      "sha256": "8a247da26c2d5a154e0bb6410be51688bce5b66564a9cc0fc517fb8741364480"
+    },
+    "androidx.compose.material.icons.filled.Memory": {
+      "artifact": "extended",
+      "sha256": "50f783b3ad5c1ba5709270aca044c3ee9277fb5741d93277e669e5ec2f39ce5d"
+    },
+    "androidx.compose.material.icons.filled.MoreVert": {
+      "artifact": "core",
+      "sha256": "efdc6f22fc7e79879fefb9658796ce4bc7bf1a4ef7775a21a242b039bb91fc67"
+    },
+    "androidx.compose.material.icons.filled.Search": {
+      "artifact": "core",
+      "sha256": "109eeb9bd5067a0119b6c96517bdf34186ad29ad0a4ba18f0e24c4dd772d19bc"
+    },
+    "androidx.compose.material.icons.filled.Settings": {
+      "artifact": "core",
+      "sha256": "71a3b15849de71d74e79843405498064f0facba369ed00f578f97c97fd1bbbb6"
+    },
+    "androidx.compose.material.icons.filled.Share": {
+      "artifact": "core",
+      "sha256": "5460e105b7f68bda4378fcee20e77576731d16ad3b18901c779a7da958661126"
+    },
+    "androidx.compose.material.icons.filled.UnfoldMore": {
+      "artifact": "extended",
+      "sha256": "d2e4e6655338af61d297d423c44a63565fe19e885d04eea86ea329370aa007c1"
+    },
+    "androidx.compose.material.icons.filled.WarningAmber": {
+      "artifact": "extended",
+      "sha256": "c21efb42ff89dd588d255a6d686d5c2d852bab67742c56c80164255081fe45da"
+    },
+    "androidx.compose.material.icons.outlined.Add": {
+      "artifact": "core",
+      "sha256": "e92277c5902f53f4f0978454de7ea9b1eb0132a63a3ddd3052d8dfdc238e0768"
+    },
+    "androidx.compose.material.icons.outlined.Analytics": {
+      "artifact": "extended",
+      "sha256": "e11ad565868bb7dc1f4f54fc04b8e30e3ec685517c7b331d3653847185301d88"
+    },
+    "androidx.compose.material.icons.outlined.Api": {
+      "artifact": "extended",
+      "sha256": "25762333179fb2d1bd8869b370f3ce23ddb228cde179a45718799d3561ec66da"
+    },
+    "androidx.compose.material.icons.outlined.ArrowDownward": {
+      "artifact": "extended",
+      "sha256": "f926fcdb31338848aa7932ae21d42a637cfc5de3bf0b6d6e290579b940db2e82"
+    },
+    "androidx.compose.material.icons.outlined.AutoMode": {
+      "artifact": "extended",
+      "sha256": "ab14173a67a5b61e13102ddd0bb222efd1d9a2d808b50e7b95073533646f076f"
+    },
+    "androidx.compose.material.icons.outlined.Check": {
+      "artifact": "core",
+      "sha256": "94c86d561c7f42cdcefaa034ccec10c80b892b80f9f1cbde7a8fd06dd8b2d662"
+    },
+    "androidx.compose.material.icons.outlined.CheckBox": {
+      "artifact": "extended",
+      "sha256": "b978b301dde8db2b3497da20a3e10d1bb680c93c00221a75ec703107eaf37a66"
+    },
+    "androidx.compose.material.icons.outlined.CheckBoxOutlineBlank": {
+      "artifact": "extended",
+      "sha256": "9bf890f2a79a59ebb067f09cbecbcbd46d8cb2a561e33c46968f77f30a2474c8"
+    },
+    "androidx.compose.material.icons.outlined.ContentCopy": {
+      "artifact": "extended",
+      "sha256": "f7ab4cb944da672eead5eb93edf2aad51a7ca20ac1b8e1deb7d2de2e99328b73"
+    },
+    "androidx.compose.material.icons.outlined.DarkMode": {
+      "artifact": "extended",
+      "sha256": "d945201ccaa1a9aae4adcbcd90b370826d84871db171eac4a81e933ef36711c6"
+    },
+    "androidx.compose.material.icons.outlined.Delete": {
+      "artifact": "core",
+      "sha256": "12637a3e51296ad30a34bcf9f31b2c8cf0e02caeefc84c7d1e42969ef4b9350d"
+    },
+    "androidx.compose.material.icons.outlined.Download": {
+      "artifact": "extended",
+      "sha256": "97cdef0e4a7c10fede79966b715056b231782ecfc1f65ee4935933a176a8951e"
+    },
+    "androidx.compose.material.icons.outlined.Eco": {
+      "artifact": "extended",
+      "sha256": "6a5f662b4f93592b0c368f7e45655d154f1ce2c589f1956f2594bb9d3724f084"
+    },
+    "androidx.compose.material.icons.outlined.Edit": {
+      "artifact": "core",
+      "sha256": "c57b9cc752164b30d0426681078afb04f1b848e090032dd7abcfd8e2a60d2c98"
+    },
+    "androidx.compose.material.icons.outlined.Equalizer": {
+      "artifact": "extended",
+      "sha256": "2e4d7a43a89d1dc0175d0f6deb2186002c90861edad4f6d0bd128ec3ba6a3d2c"
+    },
+    "androidx.compose.material.icons.outlined.GridView": {
+      "artifact": "extended",
+      "sha256": "b0726cb69c701c8c9c142d1876d483de57c12ccfafa9fe2f34310c4f698d41f7"
+    },
+    "androidx.compose.material.icons.outlined.Home": {
+      "artifact": "core",
+      "sha256": "9deca3715845db57aa80040adf1e4c1657b5a0759844198ce4785c727ddfad48"
+    },
+    "androidx.compose.material.icons.outlined.Image": {
+      "artifact": "extended",
+      "sha256": "acc769c5ab3546eabd5dd53e11eb2e4288867ac0449e254443b8b568a0d20255"
+    },
+    "androidx.compose.material.icons.outlined.Info": {
+      "artifact": "core",
+      "sha256": "8344215c801393b76af0c7fadf4c8d3f157f3fa3d164a3c2d87392b39d44a87e"
+    },
+    "androidx.compose.material.icons.outlined.Layers": {
+      "artifact": "extended",
+      "sha256": "0cf7e5c6f5f8260ecd5f7a04210dd2b10d1131bdac44473bb125bd59af7ec54e"
+    },
+    "androidx.compose.material.icons.outlined.LightMode": {
+      "artifact": "extended",
+      "sha256": "ed185febacf67cc3eb6ce82ad5f646d3e4e511cc88566448cc2789caeece3fcf"
+    },
+    "androidx.compose.material.icons.outlined.Lock": {
+      "artifact": "core",
+      "sha256": "1e51647a813ccd7084afe6a626acd5dabfce8f362aafd27a69d814a5817246ed"
+    },
+    "androidx.compose.material.icons.outlined.Notifications": {
+      "artifact": "core",
+      "sha256": "2ae0dffee8e8b6977004a09b3118faa62f472caeb1010271cf5086fd1ce8db35"
+    },
+    "androidx.compose.material.icons.outlined.RocketLaunch": {
+      "artifact": "extended",
+      "sha256": "b2754cf2a7f5de096de2188e560afa5e5f76a3390d302c96c4e59d4991ff27de"
+    },
+    "androidx.compose.material.icons.outlined.Save": {
+      "artifact": "extended",
+      "sha256": "d201070bb4e7edc09915d2a7ca1aff1fb559ec82c8cd0fc04954f889152f230f"
+    },
+    "androidx.compose.material.icons.outlined.Schedule": {
+      "artifact": "extended",
+      "sha256": "b9e82e967d0b52eafe6df27cbe76a9214c99460fe679f883391c0df78d3ec8e5"
+    },
+    "androidx.compose.material.icons.outlined.Search": {
+      "artifact": "core",
+      "sha256": "300fa6f5b71888f8259247e8b59f07e4031f0c42f079beb0b4a42fe0d19b20d2"
+    },
+    "androidx.compose.material.icons.outlined.SelfImprovement": {
+      "artifact": "extended",
+      "sha256": "1351142dac80c30483320479bdc2b8fe7cb2c915c8b134c327caa8d924601767"
+    },
+    "androidx.compose.material.icons.outlined.Settings": {
+      "artifact": "core",
+      "sha256": "74da51b443551c01eef90fad942232b571729b35be097514b602efaa1aa4545d"
+    },
+    "androidx.compose.material.icons.outlined.TextFields": {
+      "artifact": "extended",
+      "sha256": "f35c2308dee151f5c3ab2bc9e9c0d5c0b5c9141c5793181eb76a6560d17eedc5"
+    },
+    "androidx.compose.material.icons.outlined.Title": {
+      "artifact": "extended",
+      "sha256": "dfe4dcf5d9b172778f357a4516f4bceae52185bf66390d925b426c07f662aa51"
+    },
+    "androidx.compose.material.icons.outlined.ToggleOff": {
+      "artifact": "extended",
+      "sha256": "439b31925ddce936a9371814cef1a1f1b99ac5d5396ec7786f5de1518cb54ae2"
+    },
+    "androidx.compose.material.icons.outlined.ToggleOn": {
+      "artifact": "extended",
+      "sha256": "48eff209829c4b4ca9ec931d110cb0093ebec52560d36bdbd96b9e1b39bba5e2"
+    },
+    "androidx.compose.material.icons.outlined.VerifiedUser": {
+      "artifact": "extended",
+      "sha256": "e3016a205fa389efbd40ffa06d5b37fd93f0ff60f32eeab0025ffe8569664801"
+    }
+  }
+}
