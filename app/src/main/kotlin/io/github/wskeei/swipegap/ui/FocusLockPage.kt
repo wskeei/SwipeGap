@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -40,10 +38,7 @@ import androidx.navigation3.runtime.NavKey
 import kotlinx.serialization.Serializable
 import kotlinx.coroutines.launch
 import io.github.wskeei.swipegap.MainActivity
-import io.github.wskeei.swipegap.a11y.AppBlockerEngine
-import io.github.wskeei.swipegap.a11y.FocusModeEngine
 import io.github.wskeei.swipegap.a11y.sdpRuntimeFeatureCoordinator
-import io.github.wskeei.swipegap.a11y.UrlBlockerEngine
 import io.github.wskeei.swipegap.service.AccessibilityGuardController
 import io.github.wskeei.swipegap.permission.canDrawOverlaysState
 import io.github.wskeei.swipegap.ui.component.LiquidGlassAlertDialog
@@ -65,14 +60,16 @@ internal val accessibilityGuardLockDateTimeFormatter: DateTimeFormatter =
 @Serializable
 data object FocusLockRoute : NavKey
 
-/** Content for the single Pause list. Created only while the tab is visible. */
-internal class PauseControls(
-    val primary: LazyListScope.() -> Unit,
-    val other: LazyListScope.() -> Unit,
+/** Dialog/sheet controller for Anti-Bypass & Lock items on the Pause console. */
+internal class PauseProtectionController(
+    val guardLockNowMs: Long,
+    val requestAccessibilityGuardToggle: (Boolean) -> Unit,
+    val onLockClick: () -> Unit,
+    val openAutoReenableDialog: () -> Unit,
 )
 
 @Composable
-internal fun rememberPauseControls(): PauseControls {
+internal fun rememberPauseProtectionController(): PauseProtectionController {
     val pageResources = androidx.compose.ui.platform.LocalResources.current
     val mainVm = LocalMainViewModel.current
     val vm = viewModel<FocusLockVm>()
@@ -356,111 +353,36 @@ internal fun rememberPauseControls(): PauseControls {
         )
     }
 
-    return PauseControls(
-        primary = {
-            // 应用拦截卡片
-            item(key = "app_blocker") {
-                val appBlockerRules by AppBlockerEngine.enabledRulesFlow.collectAsState()
-                val appBlockerGroups by AppBlockerEngine.enabledGroupsFlow.collectAsState()
-                AppBlockerCard(
-                    enabledRuleCount = appBlockerRules.size,
-                    enabledGroupCount = appBlockerGroups.size,
-                    onClick = { mainVm.navigatePage(AppBlockerRoute) }
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-            }
-
-            item(key = "usage_guard") {
-                UsageGuardCard(
-                    enabled = settings.usageGuardEnabled,
-                    scopeMode = settings.usageGuardScopeMode,
-                    onClick = { mainVm.navigatePage(UsageGuardRoute) }
-                )
-                Spacer(modifier = Modifier.height(12.dp))
+    return PauseProtectionController(
+        guardLockNowMs = guardLockNowMs,
+        requestAccessibilityGuardToggle = { requestedEnabled ->
+            if (requestedEnabled) {
+                showAccessibilityGuardDialog = true
+            } else {
+                val now = System.currentTimeMillis()
+                guardLockNowMs = now
+                if (AccessibilityGuardControlPolicy.isSelfLocked(
+                        settings.accessibilityGuardLockEndTime,
+                        now,
+                    )
+                ) {
+                    toast(
+                        pageResources.getString(
+                            R.string.i18n_pages_accessibility_guard_self_locked_cannot_turn_off,
+                            formatAccessibilityGuardLockDeadline(settings.accessibilityGuardLockEndTime),
+                        ),
+                    )
+                } else {
+                    showAccessibilityGuardDisableDialog = true
+                }
             }
         },
-        other = {
-            item(key = "self_control_runtime_status") {
-                SelfControlRuntimeStatusCard()
-                Spacer(modifier = Modifier.height(12.dp))
-            }
-            // 专注模式卡片
-            item(key = "focus_mode") {
-                val focusModeActive by FocusModeEngine.isActiveFlow.collectAsState()
-                FocusModeCard(
-                    isActive = focusModeActive,
-                    onClick = { mainVm.navigatePage(FocusModeRoute) }
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-            }
-
-            // URL 拦截卡片 - 作为内置订阅
-            item(key = "url_blocker") {
-                val urlBlockerEnabled by UrlBlockerEngine.enabledFlow.collectAsState()
-                UrlBlockerCard(
-                    enabled = urlBlockerEnabled,
-                    onClick = { mainVm.navigatePage(UrlBlockRoute) }
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-            }
-
-            item(key = "accessibility_guard") {
-                AccessibilityGuardCard(
-                    enabled = settings.accessibilityGuardEnabled,
-                    armed = settings.accessibilityGuardAutoReenableArmed,
-                    lockEndTime = settings.accessibilityGuardLockEndTime,
-                    nowMs = guardLockNowMs,
-                    onCheckedChange = { requestedEnabled ->
-                        if (requestedEnabled) {
-                            showAccessibilityGuardDialog = true
-                        } else {
-                            val now = System.currentTimeMillis()
-                            guardLockNowMs = now
-                            if (AccessibilityGuardControlPolicy.isSelfLocked(
-                                    settings.accessibilityGuardLockEndTime,
-                                    now,
-                                )
-                            ) {
-                                toast(
-                                    pageResources.getString(
-                                        R.string.i18n_pages_accessibility_guard_self_locked_cannot_turn_off,
-                                        formatAccessibilityGuardLockDeadline(settings.accessibilityGuardLockEndTime),
-                                    ),
-                                )
-                            } else {
-                                showAccessibilityGuardDisableDialog = true
-                            }
-                        }
-                    },
-                    onLockClick = {
-                        guardLockNowMs = System.currentTimeMillis()
-                        showAccessibilityGuardLockSheet = true
-                    },
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-            }
-
-            // 软件安装监测卡片
-            item(key = "app_install_monitor") {
-                AppInstallMonitorCard(
-                    onClick = { mainVm.navigatePage(AppInstallMonitorRoute) }
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-            }
-
-            // 防卸载保护卡片
-            item(key = "auto_reenable_guard") {
-                AutoReenableGuardCard(
-                    intervalMinutes = settings.autoReenableIntervalMinutes,
-                    changedAt = settings.autoReenableIntervalChangedAt,
-                    nextEnforceAt = settings.autoReenableNextEnforceAt,
-                    dailyDisableLimit = settings.autoReenableDailyDisableLimit,
-                    dailyDisableUsed = settings.autoReenableDailyDisableUsed,
-                    dailyDisableDayStartAt = settings.autoReenableDailyDisableDayStartAt,
-                    onClick = { showAutoReenableDialog = true }
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-            }
+        onLockClick = {
+            guardLockNowMs = System.currentTimeMillis()
+            showAccessibilityGuardLockSheet = true
+        },
+        openAutoReenableDialog = {
+            showAutoReenableDialog = true
         },
     )
 }

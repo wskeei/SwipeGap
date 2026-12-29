@@ -1,19 +1,12 @@
 package io.github.wskeei.swipegap.ui.home
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,246 +14,105 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.wskeei.swipegap.R
-import io.github.wskeei.swipegap.data.AppRulePreset
+import io.github.wskeei.swipegap.a11y.AppBlockerEngine
+import io.github.wskeei.swipegap.a11y.FocusModeEngine
+import io.github.wskeei.swipegap.a11y.SleepModeEngine
+import io.github.wskeei.swipegap.a11y.UrlBlockerEngine
+import io.github.wskeei.swipegap.data.SleepModeConfig
+import io.github.wskeei.swipegap.data.SleepModePolicy
 import io.github.wskeei.swipegap.db.DbSet
 import io.github.wskeei.swipegap.store.storeFlow
 import io.github.wskeei.swipegap.store.switchStoreEnableMatch
+import io.github.wskeei.swipegap.ui.AppBlockerRoute
+import io.github.wskeei.swipegap.ui.AppInstallMonitorRoute
+import io.github.wskeei.swipegap.ui.FocusLockVm
+import io.github.wskeei.swipegap.ui.FocusModeRoute
 import io.github.wskeei.swipegap.ui.SlowGroupRoute
-import io.github.wskeei.swipegap.ui.UpsertRuleGroupRoute
-import io.github.wskeei.swipegap.ui.component.BuiltInPresetsSheet
-import io.github.wskeei.swipegap.ui.component.LiquidGlassActionCluster
-import io.github.wskeei.swipegap.ui.component.LiquidGlassDropdownMenu
+import io.github.wskeei.swipegap.ui.SubscriptionInlineStatusBanner
+import io.github.wskeei.swipegap.ui.SubscriptionsRoute
+import io.github.wskeei.swipegap.ui.UrlBlockRoute
+import io.github.wskeei.swipegap.ui.UsageGuardRoute
 import io.github.wskeei.swipegap.ui.component.LiquidGlassGroupedCard
 import io.github.wskeei.swipegap.ui.component.LiquidGlassInsetDivider
 import io.github.wskeei.swipegap.ui.component.LiquidGlassLargeTitle
-import io.github.wskeei.swipegap.ui.component.LiquidGlassModalBottomSheet
-import io.github.wskeei.swipegap.ui.component.LiquidGlassPullToRefreshBox
 import io.github.wskeei.swipegap.ui.component.LiquidGlassSectionHeader
-import io.github.wskeei.swipegap.ui.component.LiquidGlassTonalButton
 import io.github.wskeei.swipegap.ui.component.PerfIcon
-import io.github.wskeei.swipegap.ui.component.PerfIconButton
 import io.github.wskeei.swipegap.ui.component.PerfTopAppBar
-import io.github.wskeei.swipegap.ui.component.RotatingLoadingIcon
-import io.github.wskeei.swipegap.ui.component.ScaffoldDialog
-import io.github.wskeei.swipegap.ui.component.SubsItemCard
-import io.github.wskeei.swipegap.ui.component.TextMenu
-import io.github.wskeei.swipegap.ui.component.TextSwitch
 import io.github.wskeei.swipegap.ui.component.liquidGlassContentWidth
+import io.github.wskeei.swipegap.ui.component.overlaySemanticWarningColor
 import io.github.wskeei.swipegap.ui.component.rememberProtectedSubscriptions
 import io.github.wskeei.swipegap.ui.component.usePinnedScrollBehaviorState
-import io.github.wskeei.swipegap.ui.component.waitResult
-import io.github.wskeei.swipegap.ui.rememberPauseControls
+import io.github.wskeei.swipegap.ui.rememberPauseProtectionController
+import io.github.wskeei.swipegap.ui.rememberPeriodicEpochMillis
 import io.github.wskeei.swipegap.ui.share.ListPlaceholder
 import io.github.wskeei.swipegap.ui.share.LocalMainViewModel
 import io.github.wskeei.swipegap.ui.style.EmptyHeight
 import io.github.wskeei.swipegap.ui.style.LiquidGlassHaptics
-import io.github.wskeei.swipegap.ui.style.LiquidGlassMotion
 import io.github.wskeei.swipegap.ui.style.LiquidGlassShapes
-import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassAccessibility
 import io.github.wskeei.swipegap.ui.style.itemHorizontalPadding
-import io.github.wskeei.swipegap.util.AutoReenableDisableGuard
-import io.github.wskeei.swipegap.util.FocusLockUtils
-import io.github.wskeei.swipegap.util.LOCAL_SUBS_ID
-import io.github.wskeei.swipegap.util.ProjectLinks
-import io.github.wskeei.swipegap.util.UpdateTimeOption
-import io.github.wskeei.swipegap.util.checkSubsUpdate
-import io.github.wskeei.swipegap.util.deleteSubscription
-import io.github.wskeei.swipegap.util.findOption
-import io.github.wskeei.swipegap.util.getUpDownTransform
-import io.github.wskeei.swipegap.util.launchAsFn
-import io.github.wskeei.swipegap.util.launchTry
-import io.github.wskeei.swipegap.util.mapState
+import io.github.wskeei.swipegap.ui.style.liquidGlassContentBorder
+import io.github.wskeei.swipegap.ui.style.surfaceCardColors
+import io.github.wskeei.swipegap.util.AccessibilityGuardControlPolicy
+import io.github.wskeei.swipegap.util.AutoReenablePolicy
+import io.github.wskeei.swipegap.util.format
 import io.github.wskeei.swipegap.util.ruleSummaryFlow
 import io.github.wskeei.swipegap.util.subsItemsFlow
-import io.github.wskeei.swipegap.util.subsMapFlow
+import io.github.wskeei.swipegap.util.subsLoadErrorsFlow
+import io.github.wskeei.swipegap.util.subsRefreshErrorsFlow
 import io.github.wskeei.swipegap.util.throttle
 import io.github.wskeei.swipegap.util.toast
-import io.github.wskeei.swipegap.util.updateSubsMutex
-import io.github.wskeei.swipegap.util.usedSubsEntriesFlow
-import kotlinx.coroutines.flow.update
-import sh.calvin.reorderable.ReorderableItem
-import sh.calvin.reorderable.rememberReorderableLazyListState
+import io.github.wskeei.swipegap.widget.FocusActionResult
+import io.github.wskeei.swipegap.widget.WidgetActionCoordinator
+import java.time.Instant
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun useSubsManagePage(): ScaffoldExt {
     val homeResources = LocalResources.current
     val mainVm = LocalMainViewModel.current
-
     val vm = viewModel<HomeVm>()
-    val subItems by subsItemsFlow.collectAsState()
-    val subsIdToRaw by subsMapFlow.collectAsState()
-    val allConstraints by FocusLockUtils.allConstraintsFlow.collectAsState()
-    val allRuleUsageRequests by remember {
-        DbSet.ruleUsageRequestConfigDao.queryAll()
-    }.collectAsState(initial = emptyList())
-
-    var orderSubItems by remember {
-        mutableStateOf(subItems)
-    }
-    LaunchedEffect(subItems) {
-        orderSubItems = subItems
-    }
-
-    val refreshing by updateSubsMutex.state.collectAsState()
-    val pullToRefreshState = rememberPullToRefreshState()
-    var isManageMode by remember { mutableStateOf(false) }
-    var selectedIds by remember { mutableStateOf(emptySet<Long>()) }
-
-    LaunchedEffect(key1 = isManageMode) {
-        if (!isManageMode && selectedIds.isNotEmpty()) {
-            selectedIds = emptySet()
-        }
-    }
-    BackHandler(isManageMode) {
-        isManageMode = false
-    }
-    LaunchedEffect(key1 = subItems.size) {
-        if (subItems.size <= 1) {
-            isManageMode = false
-        }
-    }
-
-    var showSettingsDlg by remember { mutableStateOf(false) }
-    var showAddSheet by remember { mutableStateOf(false) }
-    var showBuiltInPresetsSheet by remember { mutableStateOf(false) }
-
-    val installedPresetCount = remember(subsIdToRaw[LOCAL_SUBS_ID]) {
-        val localRaw = subsIdToRaw[LOCAL_SUBS_ID] ?: return@remember 0
-        AppRulePreset.entries.count { preset ->
-            localRaw.apps.any { app ->
-                app.id == preset.appId && app.groups.any(preset::isPreset)
-            }
-        }
-    }
-
-    if (showSettingsDlg) {
-        ScaffoldDialog(
-            onClose = { showSettingsDlg = false },
-            title = homeResources.getString(R.string.i18n_home_subscription_settings),
-            content = {
-                val store by storeFlow.collectAsState()
-                TextSwitch(
-                    title = homeResources.getString(R.string.i18n_home_rule_matching),
-                    subtitle = homeResources.getString(R.string.pause_subs_rule_matching_subtitle),
-                    checked = store.enableMatch,
-                    onCheckedChange = throttle<Boolean> { switchStoreEnableMatch() },
-                )
-                TextMenu(
-                    title = homeResources.getString(R.string.i18n_home_update_subscriptions),
-                    option = UpdateTimeOption.objects.findOption(store.updateSubsInterval),
-                ) {
-                    storeFlow.update { s -> s.copy(updateSubsInterval = it.value) }
-                }
-                TextSwitch(
-                    title = homeResources.getString(R.string.i18n_home_battery_warning),
-                    subtitle = homeResources.getString(R.string.i18n_home_ask_before_enabling_multiple_subscriptions),
-                    checked = store.subsPowerWarn,
-                    onCheckedChange = throttle<Boolean> {
-                        storeFlow.update { s -> s.copy(subsPowerWarn = it) }
-                    },
-                )
-            },
-        )
-    }
-
-    if (showAddSheet) {
-        AddRuleOrSubscriptionSheet(
-            installedPresetCount = installedPresetCount,
-            totalPresetCount = AppRulePreset.entries.size,
-            onDismissRequest = { showAddSheet = false },
-            onSelectBuiltInPresets = {
-                showAddSheet = false
-                showBuiltInPresetsSheet = true
-            },
-            onSelectRemoteLink = {
-                showAddSheet = false
-                if (updateSubsMutex.mutex.isLocked) {
-                    toast(homeResources.getString(R.string.i18n_home_refreshing_subscriptions_try_again_shortly_alt))
-                } else {
-                    mainVm.viewModelScope.launchTry {
-                        val url = mainVm.inputSubsLinkOption.getResult() ?: return@launchTry
-                        mainVm.addOrModifySubs(url)
-                    }
-                }
-            },
-            onSelectNewAppRule = {
-                showAddSheet = false
-                mainVm.navigatePage(
-                    UpsertRuleGroupRoute(
-                        subsId = LOCAL_SUBS_ID,
-                        groupKey = null,
-                        appId = "",
-                        forward = true,
-                    ),
-                )
-            },
-            onSelectNewGlobalRule = {
-                showAddSheet = false
-                mainVm.navigatePage(
-                    UpsertRuleGroupRoute(
-                        subsId = LOCAL_SUBS_ID,
-                        groupKey = null,
-                        appId = null,
-                        forward = true,
-                    ),
-                )
-            },
-        )
-    }
-
-    if (showBuiltInPresetsSheet) {
-        BuiltInPresetsSheet(
-            onDismissRequest = { showBuiltInPresetsSheet = false },
-        )
-    }
 
     val scrollKey = rememberSaveable { mutableIntStateOf(0) }
     val (scrollBehavior, lazyListState) = usePinnedScrollBehaviorState(scrollKey)
-    val reduceMotion = LocalLiquidGlassAccessibility.current.reduceMotion
     val largeTitleCollapse by rememberHomeTitleCollapse { rangePx ->
         if (lazyListState.firstVisibleItemIndex > 0) rangePx else lazyListState.firstVisibleItemScrollOffset.toFloat()
     }
@@ -272,459 +124,570 @@ fun useSubsManagePage(): ScaffoldExt {
         }
     }
 
-    val lockedIds by rememberProtectedSubscriptions()
-
     return ScaffoldExt(
         navItem = BottomNavItem.SubsManage,
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            val view = LocalView.current
-            LaunchedEffect(isManageMode) {
-                if (isManageMode) {
-                    LiquidGlassHaptics.confirm(view)
-                }
-            }
             PerfTopAppBar(
                 scrollBehavior = scrollBehavior,
-                inlineTitleAlpha = { if (isManageMode) 1f else largeTitleCollapse },
-                navigationIcon = {
-                    AnimatedContent(
-                        targetState = isManageMode,
-                        transitionSpec = {
-                            if (reduceMotion) {
-                                fadeIn(LiquidGlassMotion.colorTween(true)) togetherWith
-                                    fadeOut(LiquidGlassMotion.colorTween(true))
-                            } else {
-                                (fadeIn(LiquidGlassMotion.colorTween(false, 160)) +
-                                    scaleIn(
-                                        initialScale = 0.85f,
-                                        animationSpec = LiquidGlassMotion.snappySpring(false),
-                                    )) togetherWith fadeOut(LiquidGlassMotion.colorTween(false, 120))
-                            }
-                        },
-                        label = "subs_nav_morph",
-                    ) { managing ->
-                        if (managing) {
-                            PerfIconButton(
-                                imageVector = PerfIcon.Close,
-                                contentDescription = homeResources.getString(R.string.i18n_home_clear_selection),
-                                onClick = { isManageMode = false },
-                            )
-                        }
-                    }
-                },
+                inlineTitleAlpha = { largeTitleCollapse },
                 title = {
-                    AnimatedContent(
-                        targetState = isManageMode to selectedIds.size,
-                        transitionSpec = {
-                            fadeIn(LiquidGlassMotion.colorTween(reduceMotion, 160)) togetherWith
-                                fadeOut(LiquidGlassMotion.colorTween(reduceMotion, 120))
-                        },
-                        label = "subs_title_morph",
-                    ) { (managing, count) ->
-                        if (managing) {
-                            Text(
-                                text = if (count > 0) {
-                                    homeResources.getString(R.string.i18n_home_selected_alt_alt, count.toString())
-                                } else {
-                                    homeResources.getString(R.string.pause_subs_manage_title)
-                                },
-                            )
-                        } else {
-                            Text(text = BottomNavItem.SubsManage.label)
-                        }
-                    }
-                },
-                actions = {
-                    var manageMenuExpanded by remember { mutableStateOf(false) }
-                    AnimatedContent(
-                        targetState = isManageMode,
-                        transitionSpec = { getUpDownTransform() },
-                        contentAlignment = Alignment.TopEnd,
-                        label = "subs_actions_morph",
-                    ) { managing ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (managing) {
-                                val canDeleteIds = PauseSubscriptionPolicy.deletableSelection(selectedIds, lockedIds)
-                                if (canDeleteIds.isNotEmpty()) {
-                                    val text = homeResources.getString(
-                                        R.string.i18n_home_delete_the_selected_subscriptions,
-                                        canDeleteIds.size.toString(),
-                                    ).let { s ->
-                                        if (canDeleteIds.size < selectedIds.size) {
-                                            s + "\n\n" + homeResources.getString(R.string.pause_protected_subscriptions_kept)
-                                        } else {
-                                            s
-                                        }
-                                    }
-                                    PerfIconButton(
-                                        imageVector = PerfIcon.Delete,
-                                        contentDescription = homeResources.getString(R.string.i18n_home_delete_selected_subscriptions),
-                                        onClick = vm.viewModelScope.launchAsFn {
-                                            mainVm.dialogFlow.waitResult(
-                                                title = homeResources.getString(R.string.i18n_home_delete_subscriptions),
-                                                text = text,
-                                                error = true,
-                                            )
-                                            deleteSubscription(*canDeleteIds.toLongArray())
-                                            selectedIds = selectedIds - canDeleteIds
-                                        },
-                                    )
-                                }
-                                PerfIconButton(
-                                    imageVector = PerfIcon.MoreVert,
-                                    contentDescription = homeResources.getString(R.string.i18n_home_more_actions),
-                                    onClick = { manageMenuExpanded = true },
-                                )
-                                Box(modifier = Modifier.wrapContentSize(Alignment.TopStart)) {
-                                    LiquidGlassDropdownMenu(
-                                        expanded = manageMenuExpanded,
-                                        onDismissRequest = { manageMenuExpanded = false },
-                                    ) {
-                                        DropdownMenuItem(
-                                            text = { Text(homeResources.getString(R.string.i18n_home_select_all)) },
-                                            onClick = {
-                                                manageMenuExpanded = false
-                                                selectedIds = subItems
-                                                    .filter { PauseSubscriptionPolicy.canSelectForDeletion(it.id, lockedIds) }
-                                                    .map { it.id }
-                                                    .toSet()
-                                            },
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text(homeResources.getString(R.string.i18n_home_invert_selection)) },
-                                            onClick = {
-                                                manageMenuExpanded = false
-                                                val deletableAll = subItems
-                                                    .filter { PauseSubscriptionPolicy.canSelectForDeletion(it.id, lockedIds) }
-                                                    .map { it.id }
-                                                    .toSet()
-                                                selectedIds = deletableAll - selectedIds
-                                            },
-                                        )
-                                    }
-                                }
-                            } else {
-                                LiquidGlassActionCluster {
-                                    if (refreshing) {
-                                        Box(
-                                            modifier = Modifier.size(40.dp),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            RotatingLoadingIcon(loading = true)
-                                        }
-                                    } else {
-                                        PerfIconButton(
-                                            imageVector = PerfIcon.Autorenew,
-                                            contentDescription = homeResources.getString(R.string.pause_subs_check_update_now),
-                                            onClick = throttle { checkSubsUpdate(true) },
-                                        )
-                                    }
-                                    PerfIconButton(
-                                        imageVector = PerfIcon.Add,
-                                        contentDescription = homeResources.getString(R.string.pause_add_rule_or_subs_title),
-                                        onClickLabel = homeResources.getString(R.string.pause_add_rule_or_subs_title),
-                                        onClick = { showAddSheet = true },
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    Text(text = BottomNavItem.SubsManage.label)
                 },
             )
         },
     ) { contentPadding ->
-        val pauseControls = rememberPauseControls()
+        val settings by storeFlow.collectAsState()
+        val protectionController = rememberPauseProtectionController()
         val scope = rememberCoroutineScope()
-        val enableMatch by remember {
-            storeFlow.mapState(scope) { s -> s.enableMatch }
-        }.collectAsState()
+        val view = LocalView.current
+
+        val activeFocus by vm.activeFocusSummaryFlow.collectAsState()
+        val focusRules by FocusModeEngine.allRulesFlow.collectAsState()
+        val quickStartCount = remember(focusRules) { focusRules.count { it.isQuickStart && it.enabled } }
+        val sleepConfig by SleepModeEngine.configFlow.collectAsState()
+        val sleepPalette = rememberSleepPalette()
+
+        val appBlockerRules by AppBlockerEngine.enabledRulesFlow.collectAsState()
+        val appBlockerGroups by AppBlockerEngine.enabledGroupsFlow.collectAsState()
+        val urlBlockerEnabled by UrlBlockerEngine.enabledFlow.collectAsState()
+        val urlRuleGroups by remember { DbSet.urlRuleGroupDao.queryAll() }.collectAsState(initial = emptyList())
+        val usageGuardProfiles by remember { DbSet.usageGuardAppProfileDao.queryAll() }.collectAsState(initial = emptyList())
+        val usageGuardLock by remember { DbSet.usageGuardLockDao.getLock() }.collectAsState(initial = null)
+        val subItems by subsItemsFlow.collectAsState()
         val ruleSummary by ruleSummaryFlow.collectAsState()
+        val subsLoadErrors by subsLoadErrorsFlow.collectAsState()
+        val subsRefreshErrors by subsRefreshErrorsFlow.collectAsState()
+        val lockedSubsIds by rememberProtectedSubscriptions()
 
-        val reorderableLazyColumnState =
-            rememberReorderableLazyListState(lazyListState) { from, to ->
-                // Only subscription rows carry Long keys. Ignore section headers and feature cards.
-                val fromId = from.key as? Long ?: return@rememberReorderableLazyListState
-                val toId = to.key as? Long ?: return@rememberReorderableLazyListState
-                val fromIdx = orderSubItems.indexOfFirst { it.id == fromId }
-                val toIdx = orderSubItems.indexOfFirst { it.id == toId }
-                if (fromIdx !in orderSubItems.indices || toIdx !in orderSubItems.indices) {
-                    return@rememberReorderableLazyListState
-                }
-                orderSubItems = orderSubItems.toMutableList().apply {
-                    add(toIdx, removeAt(fromIdx))
-                    forEachIndexed { index, subsItem ->
-                        if (subsItem.order != index) {
-                            this[index] = subsItem.copy(order = index)
-                        }
-                    }
-                }
-            }
+        val nowMs = rememberPeriodicEpochMillis(intervalMs = if (activeFocus != null) 1_000L else 30_000L)
+        val stackedRituals = LocalDensity.current.fontScale >= 1.3f
 
-        LiquidGlassPullToRefreshBox(
-            modifier = Modifier.padding(top = contentPadding.calculateTopPadding()),
-            state = pullToRefreshState,
-            isRefreshing = refreshing,
-            onRefresh = { checkSubsUpdate(true) },
+        val guardedUsageAppCount = remember(usageGuardProfiles) {
+            usageGuardProfiles.count { it.selectedTarget }
+        }
+        val usageGuardLocked = remember(usageGuardLock, usageGuardProfiles, nowMs) {
+            usageGuardLock?.isCurrentlyLocked(nowMs) == true ||
+                usageGuardProfiles.any { it.isCurrentlyLocked(nowMs) }
+        }
+        val appBlockerLocked = remember(appBlockerGroups, appBlockerRules, nowMs) {
+            appBlockerGroups.any { it.isLocked && it.lockEndTime > nowMs } ||
+                appBlockerRules.any { it.isLocked && it.lockEndTime > nowMs }
+        }
+        val urlBlockerLocked = remember(urlRuleGroups, nowMs) {
+            urlRuleGroups.any { it.isLocked && it.lockEndTime > nowMs }
+        }
+        val enabledSubsCount = remember(subItems) { subItems.count { it.enable } }
+        val enabledRulesCount = ruleSummary.globalGroups.size + ruleSummary.appGroupSize
+        val hasSubsIssue = !settings.enableMatch ||
+            ruleSummary.slowGroupCount > 0 ||
+            subsLoadErrors.isNotEmpty() ||
+            subsRefreshErrors.isNotEmpty()
+
+        val autoReenableUiState = remember(
+            settings.autoReenableIntervalMinutes,
+            settings.autoReenableIntervalChangedAt,
+            settings.autoReenableNextEnforceAt,
+            settings.autoReenableDailyDisableLimit,
+            settings.autoReenableDailyDisableUsed,
+            settings.autoReenableDailyDisableDayStartAt,
+            nowMs,
         ) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.TopCenter,
-            ) {
-                LazyColumn(
-                    state = lazyListState,
-                    modifier = Modifier
-                        .liquidGlassContentWidth()
-                        .fillMaxHeight(),
-                    contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 16.dp),
-                ) {
-                    item(key = "large_title", contentType = "large_title") {
-                        LiquidGlassLargeTitle(
-                            title = BottomNavItem.SubsManage.label,
-                            collapseFraction = { if (isManageMode) 1f else largeTitleCollapse },
-                            modifier = Modifier.padding(horizontal = itemHorizontalPadding),
-                        )
-                    }
-                    item(key = "pause_intro") {
-                        Text(
-                            text = homeResources.getString(R.string.pause_hub_description),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = itemHorizontalPadding, vertical = 8.dp),
-                        )
-                    }
-                    pauseControls.primary(this)
+            FocusLockVm.evaluateAutoReenableUiState(
+                intervalMinutes = settings.autoReenableIntervalMinutes,
+                lastChangedAt = settings.autoReenableIntervalChangedAt,
+                scheduledNextEnforceAt = settings.autoReenableNextEnforceAt,
+                dailyDisableLimit = settings.autoReenableDailyDisableLimit,
+                dailyDisableUsed = settings.autoReenableDailyDisableUsed,
+                dailyDisableDayStartAt = settings.autoReenableDailyDisableDayStartAt,
+                now = nowMs,
+            )
+        }
+        val a11ySelfLocked = AccessibilityGuardControlPolicy.isSelfLocked(
+            settings.accessibilityGuardLockEndTime,
+            protectionController.guardLockNowMs,
+        )
 
-                    // Redesigned Subscriptions Section Header with explicit Manage & Settings actions
-                    item(key = "subscriptions_heading") {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = contentPadding.calculateTopPadding()),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            LazyColumn(
+                state = lazyListState,
+                modifier = Modifier
+                    .liquidGlassContentWidth()
+                    .fillMaxHeight(),
+                contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 16.dp),
+            ) {
+                item(key = "large_title", contentType = "large_title") {
+                    LiquidGlassLargeTitle(
+                        title = BottomNavItem.SubsManage.label,
+                        collapseFraction = { largeTitleCollapse },
+                        modifier = Modifier.padding(horizontal = itemHorizontalPadding),
+                    )
+                }
+
+                // Layer 1: Active Rituals (Focus x Sleep Bento dual cards)
+                item(key = "rituals_header") {
+                    LiquidGlassSectionHeader(
+                        title = homeResources.getString(R.string.pause_section_rituals),
+                    )
+                }
+                item(key = "rituals_bento") {
+                    val focusCard: @Composable (Modifier) -> Unit = { cardModifier ->
+                        FocusRitualBentoCard(
+                            activeFocus = activeFocus,
+                            quickStartCount = quickStartCount,
+                            nowMs = nowMs,
+                            modifier = cardModifier,
+                            onCardClick = { mainVm.navigatePage(FocusModeRoute) },
+                            onQuickStartClick = {
+                                if (quickStartCount <= 0) {
+                                    mainVm.navigatePage(FocusModeRoute)
+                                } else {
+                                    LiquidGlassHaptics.softTap(view)
+                                    scope.launch {
+                                        when (val result = WidgetActionCoordinator.startQuickFocusFromTile()) {
+                                            is FocusActionResult.Started -> toast(
+                                                homeResources.getString(
+                                                    R.string.pause_focus_quick_started_toast,
+                                                    result.ruleName.ifBlank {
+                                                        homeResources.getString(R.string.i18n_pages_focus_mode)
+                                                    },
+                                                    result.durationMinutes,
+                                                ),
+                                            )
+
+                                            FocusActionResult.BlockedByLock ->
+                                                toast(homeResources.getString(R.string.widget_focus_toast_locked))
+
+                                            FocusActionResult.AlreadyActive ->
+                                                toast(homeResources.getString(R.string.pause_focus_already_active_toast))
+
+                                            else -> mainVm.navigatePage(FocusModeRoute)
+                                        }
+                                    }
+                                }
+                            },
+                        )
+                    }
+                    val sleepCard: @Composable (Modifier) -> Unit = { cardModifier ->
+                        SleepRitualBentoCard(
+                            config = sleepConfig,
+                            nowMs = nowMs,
+                            palette = sleepPalette,
+                            modifier = cardModifier,
+                            onCardClick = { mainVm.navigatePage(SleepGuardRoute) },
+                        )
+                    }
+
+                    if (stackedRituals) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = itemHorizontalPadding),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            focusCard(Modifier.fillMaxWidth())
+                            sleepCard(Modifier.fillMaxWidth())
+                        }
+                    } else {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(
-                                    start = itemHorizontalPadding + 4.dp,
-                                    end = itemHorizontalPadding,
-                                    top = 14.dp,
-                                    bottom = 6.dp,
-                                ),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                                .padding(horizontal = itemHorizontalPadding)
+                                .height(IntrinsicSize.Min),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Text(
-                                text = homeResources.getString(R.string.pause_subs_section_title),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.weight(1f),
+                            focusCard(
+                                Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(),
                             )
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                if (orderSubItems.size > 1) {
-                                    TextButton(
-                                        onClick = { isManageMode = !isManageMode },
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                    ) {
-                                        Text(
-                                            text = if (isManageMode) {
-                                                homeResources.getString(R.string.pause_subs_manage_done)
-                                            } else {
-                                                homeResources.getString(R.string.pause_subs_manage_action)
-                                            },
-                                            style = MaterialTheme.typography.labelLarge,
-                                        )
-                                    }
-                                }
-                                if (!isManageMode) {
-                                    TextButton(
-                                        onClick = { showSettingsDlg = true },
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                    ) {
-                                        Text(
-                                            text = homeResources.getString(R.string.i18n_pages_settings),
-                                            style = MaterialTheme.typography.labelLarge,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Conditional inline health banners (hidden when everything is healthy)
-                    if (!enableMatch) {
-                        item(key = "match_paused_banner") {
-                            SubscriptionInlineStatusBanner(
-                                icon = PerfIcon.WarningAmber,
-                                title = homeResources.getString(R.string.pause_subs_matching_paused_title),
-                                subtitle = homeResources.getString(R.string.pause_subs_matching_paused_subtitle),
-                                actionLabel = homeResources.getString(R.string.pause_subs_matching_resume),
-                                containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
-                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                                iconColor = MaterialTheme.colorScheme.error,
-                                onActionClick = throttle { switchStoreEnableMatch() },
+                            sleepCard(
+                                Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(),
                             )
                         }
                     }
+                }
 
-                    if (ruleSummary.slowGroupCount > 0) {
-                        item(key = "slow_rules_banner") {
-                            SubscriptionInlineStatusBanner(
-                                icon = PerfIcon.Eco,
-                                title = homeResources.getString(
-                                    R.string.pause_subs_slow_rules_banner_title,
-                                    ruleSummary.slowGroupCount,
-                                ),
-                                subtitle = homeResources.getString(R.string.pause_subs_slow_rules_banner_subtitle),
-                                actionLabel = homeResources.getString(R.string.i18n_home_view_list),
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                iconColor = MaterialTheme.colorScheme.secondary,
-                                onActionClick = throttle { mainVm.navigatePage(SlowGroupRoute) },
+                // Layer 2: Daily Defenses (4 rows in a single grouped card)
+                item(key = "defenses_header") {
+                    LiquidGlassSectionHeader(
+                        title = homeResources.getString(R.string.pause_section_defenses),
+                    )
+                }
+
+                if (!settings.enableMatch) {
+                    item(key = "match_paused_banner") {
+                        SubscriptionInlineStatusBanner(
+                            icon = PerfIcon.WarningAmber,
+                            title = homeResources.getString(R.string.pause_subs_matching_paused_title),
+                            subtitle = homeResources.getString(R.string.pause_subs_matching_paused_subtitle),
+                            actionLabel = homeResources.getString(R.string.pause_subs_matching_resume),
+                            containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
+                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                            iconColor = MaterialTheme.colorScheme.error,
+                            onActionClick = throttle { switchStoreEnableMatch() },
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                    }
+                }
+
+                if (ruleSummary.slowGroupCount > 0) {
+                    item(key = "slow_rules_banner") {
+                        SubscriptionInlineStatusBanner(
+                            icon = PerfIcon.Eco,
+                            title = homeResources.getString(
+                                R.string.pause_subs_slow_rules_banner_title,
+                                ruleSummary.slowGroupCount,
+                            ),
+                            subtitle = homeResources.getString(R.string.pause_subs_slow_rules_banner_subtitle),
+                            actionLabel = homeResources.getString(R.string.i18n_home_view_list),
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            iconColor = MaterialTheme.colorScheme.secondary,
+                            onActionClick = throttle { mainVm.navigatePage(SlowGroupRoute) },
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                    }
+                }
+
+                item(key = "defenses_card") {
+                    LiquidGlassGroupedCard(
+                        modifier = Modifier.padding(horizontal = itemHorizontalPadding),
+                    ) {
+                        val usageSummary = when {
+                            !settings.usageGuardEnabled -> homeResources.getString(R.string.pause_usage_guard_off)
+                            settings.usageGuardScopeMode == 0 -> homeResources.getString(
+                                R.string.pause_usage_guard_on_selected,
+                                guardedUsageAppCount,
                             )
-                        }
-                    }
 
-                    if (isManageMode) {
-                        item(key = "manage_hint") {
-                            Text(
-                                text = homeResources.getString(R.string.pause_subs_manage_hint),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(
-                                    horizontal = itemHorizontalPadding + 4.dp,
-                                    vertical = 4.dp,
-                                ),
+                            else -> homeResources.getString(R.string.pause_usage_guard_on_all)
+                        }
+                        PauseDefenseRow(
+                            icon = PerfIcon.Mindful,
+                            iconContainerColor = if (settings.usageGuardEnabled) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHighest
+                            },
+                            iconTint = if (settings.usageGuardEnabled) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            title = homeResources.getString(R.string.i18n_pages_usage_requests),
+                            summary = usageSummary,
+                            summaryColor = if (settings.usageGuardEnabled) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            badge = if (usageGuardLocked) DefenseRowBadge.Locked else DefenseRowBadge.None,
+                            onClick = { mainVm.navigatePage(UsageGuardRoute) },
+                        )
+                        LiquidGlassInsetDivider(startIndent = 56.dp)
+
+                        val appBlockerActive = appBlockerRules.isNotEmpty()
+                        PauseDefenseRow(
+                            icon = PerfIcon.Block,
+                            iconContainerColor = if (appBlockerActive) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHighest
+                            },
+                            iconTint = if (appBlockerActive) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            title = homeResources.getString(R.string.i18n_pages_app_blocking),
+                            summary = if (appBlockerActive) {
+                                homeResources.getString(
+                                    R.string.pause_app_blocker_summary,
+                                    appBlockerGroups.size,
+                                    appBlockerRules.size,
+                                )
+                            } else {
+                                homeResources.getString(R.string.pause_app_blocker_empty)
+                            },
+                            badge = if (appBlockerLocked) DefenseRowBadge.Locked else DefenseRowBadge.None,
+                            onClick = { mainVm.navigatePage(AppBlockerRoute) },
+                        )
+                        LiquidGlassInsetDivider(startIndent = 56.dp)
+
+                        PauseDefenseRow(
+                            icon = PerfIcon.Layers,
+                            iconContainerColor = if (urlBlockerEnabled) {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHighest
+                            },
+                            iconTint = if (urlBlockerEnabled) {
+                                MaterialTheme.colorScheme.secondary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            title = homeResources.getString(R.string.i18n_pages_url_blocking),
+                            summary = if (urlBlockerEnabled) {
+                                homeResources.getString(R.string.pause_a11y_guard_on)
+                            } else {
+                                homeResources.getString(R.string.pause_usage_guard_off)
+                            },
+                            summaryColor = if (urlBlockerEnabled) {
+                                MaterialTheme.colorScheme.secondary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            badge = if (urlBlockerLocked) DefenseRowBadge.Locked else DefenseRowBadge.None,
+                            onClick = { mainVm.navigatePage(UrlBlockRoute) },
+                        )
+                        LiquidGlassInsetDivider(startIndent = 56.dp)
+
+                        PauseDefenseRow(
+                            icon = PerfIcon.Subscriptions,
+                            iconContainerColor = if (enabledSubsCount > 0) {
+                                MaterialTheme.colorScheme.tertiaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHighest
+                            },
+                            iconTint = if (enabledSubsCount > 0) {
+                                MaterialTheme.colorScheme.tertiary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            title = homeResources.getString(R.string.pause_subs_section_title),
+                            summary = homeResources.getString(
+                                R.string.pause_subs_summary,
+                                enabledSubsCount,
+                                enabledRulesCount,
+                            ),
+                            badge = when {
+                                hasSubsIssue -> DefenseRowBadge.Issue
+                                lockedSubsIds.isNotEmpty() -> DefenseRowBadge.Locked
+                                else -> DefenseRowBadge.None
+                            },
+                            onClick = { mainVm.navigatePage(SubscriptionsRoute) },
+                        )
+                    }
+                }
+
+                // Layer 3: Anti-Bypass & Locks (3 concise items in a single grouped card)
+                item(key = "protection_header") {
+                    LiquidGlassSectionHeader(
+                        title = homeResources.getString(R.string.pause_section_protection),
+                    )
+                }
+
+                item(key = "protection_card") {
+                    LiquidGlassGroupedCard(
+                        modifier = Modifier.padding(horizontal = itemHorizontalPadding),
+                    ) {
+                        val a11yStatusText = when {
+                            settings.accessibilityGuardEnabled && a11ySelfLocked -> homeResources.getString(
+                                R.string.pause_a11y_guard_on_locked,
+                                settings.accessibilityGuardLockEndTime.format("MM-dd HH:mm"),
                             )
-                        }
-                    }
 
-                    itemsIndexed(orderSubItems, { _, subItem -> subItem.id }) { index, subItem ->
-                        val canDrag = isManageMode && !refreshing && orderSubItems.size > 1
-                        val isLocked = subItem.id in lockedIds
-                        val canDelete = PauseSubscriptionPolicy.canSelectForDeletion(subItem.id, lockedIds)
-                        val protectionSummary = remember(subItem.id, allConstraints, allRuleUsageRequests, lockedIds) {
-                            PauseSubscriptionPolicy.evaluateProtectionSummary(
-                                subsId = subItem.id,
-                                constraints = allConstraints,
-                                usageRequests = allRuleUsageRequests,
-                                now = System.currentTimeMillis(),
-                            )
+                            settings.accessibilityGuardEnabled -> homeResources.getString(R.string.pause_a11y_guard_on)
+                            settings.accessibilityGuardAutoReenableArmed -> homeResources.getString(R.string.pause_a11y_guard_armed)
+                            else -> homeResources.getString(R.string.pause_a11y_guard_off)
                         }
-                        ReorderableItem(
-                            state = reorderableLazyColumnState,
-                            key = subItem.id,
-                            enabled = canDrag,
-                        ) {
-                            val interactionSource = remember { MutableInteractionSource() }
-                            SubsItemCard(
-                                interactionSource = interactionSource,
-                                subsItem = subItem,
-                                subscription = subsIdToRaw[subItem.id],
-                                index = index + 1,
-                                isSelectedMode = isManageMode,
-                                isSelected = selectedIds.contains(subItem.id),
-                                isLocked = isLocked,
-                                canDelete = canDelete,
-                                protectionSummary = protectionSummary,
-                                dragHandleModifier = Modifier.draggableHandle(
-                                    enabled = canDrag,
-                                    interactionSource = interactionSource,
-                                    onDragStopped = {
-                                        val changeItems = orderSubItems.filter { newItem ->
-                                            subItems.find { oldItem -> oldItem.id == newItem.id }?.order != newItem.order
-                                        }
-                                        if (changeItems.isNotEmpty()) {
-                                            vm.viewModelScope.launchTry {
-                                                DbSet.subsItemDao.batchUpdateOrder(changeItems)
-                                            }
-                                        }
-                                    },
-                                ),
-                                onCheckedChange = mainVm.viewModelScope.launchAsFn { checked ->
-                                    if (checked && storeFlow.value.subsPowerWarn && !subItem.isLocal && usedSubsEntriesFlow.value.any { !it.subsItem.isLocal }) {
-                                        mainVm.dialogFlow.waitResult(
-                                            title = homeResources.getString(R.string.i18n_home_battery_warning),
-                                            textContent = {
-                                                Column {
-                                                    Text(text = homeResources.getString(R.string.i18n_home_multiple_remote_subscriptions_may_run_duplicate_rules))
-                                                    Text(
-                                                        text = homeResources.getString(R.string.i18n_home_read_about_battery_use),
-                                                        modifier = Modifier.clickable(onClick = throttle {
-                                                            mainVm.dialogFlow.value = null
-                                                            mainVm.openUrl(ProjectLinks.PERFORMANCE)
-                                                        }),
-                                                        textDecoration = TextDecoration.Underline,
-                                                        color = MaterialTheme.colorScheme.primary,
-                                                    )
-                                                }
-                                            },
-                                            confirmText = homeResources.getString(R.string.i18n_home_enable_anyway),
-                                            error = true,
-                                        )
-                                    }
-                                    if (checked) {
-                                        DbSet.subsItemDao.updateEnable(subItem.id, true)
-                                    } else {
-                                        // Recheck after the gesture. A newly locked child must stay active,
-                                        // and a stale or denied request must not consume the daily allowance.
-                                        val warning = DbSet.withTransaction {
-                                            if (!DbSet.subsItemDao.canTurnOff(subItem.id, System.currentTimeMillis())) {
-                                                return@withTransaction homeResources.getString(R.string.pause_cannot_turn_off)
-                                            }
-                                            val attempt = AutoReenableDisableGuard.tryConsumeForDisable()
-                                            if (!attempt.allowed) {
-                                                return@withTransaction homeResources.getString(
-                                                    R.string.i18n_home_daily_disable_limit_reached_it_resets_at,
-                                                    attempt.limit.toString(),
-                                                )
-                                            }
-                                            DbSet.subsItemDao.updateEnable(subItem.id, false)
-                                            null
-                                        }
-                                        if (warning != null) toast(warning)
-                                    }
-                                },
-                                onSelectedChange = {
-                                    if (canDelete) {
-                                        selectedIds = if (selectedIds.contains(subItem.id)) {
-                                            selectedIds - subItem.id
-                                        } else {
-                                            selectedIds + subItem.id
-                                        }
-                                    }
-                                },
-                            )
+                        val a11yStatusColor = when {
+                            settings.accessibilityGuardEnabled && a11ySelfLocked -> overlaySemanticWarningColor()
+                            settings.accessibilityGuardEnabled -> MaterialTheme.colorScheme.primary
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
                         }
-                    }
+                        PauseDefenseRow(
+                            icon = PerfIcon.VerifiedUser,
+                            iconContainerColor = if (settings.accessibilityGuardEnabled) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHighest
+                            },
+                            iconTint = if (settings.accessibilityGuardEnabled) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            title = homeResources.getString(R.string.i18n_pages_accessibility_guard),
+                            summary = a11yStatusText,
+                            summaryColor = a11yStatusColor,
+                            tabularSummary = a11ySelfLocked,
+                            trailing = {
+                                Switch(
+                                    checked = settings.accessibilityGuardEnabled,
+                                    onCheckedChange = protectionController.requestAccessibilityGuardToggle,
+                                )
+                            },
+                            onClick = protectionController.onLockClick,
+                        )
+                        LiquidGlassInsetDivider(startIndent = 56.dp)
 
-                    if (!isManageMode) {
-                        item(key = "add_rule_or_subs_cta") {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = itemHorizontalPadding, vertical = 6.dp),
-                            ) {
-                                LiquidGlassTonalButton(
-                                    onClick = { showAddSheet = true },
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    PerfIcon(
-                                        imageVector = PerfIcon.Add,
-                                        modifier = Modifier.size(18.dp),
-                                        contentDescription = null,
-                                    )
-                                    Text(text = homeResources.getString(R.string.pause_add_rule_or_subs_title))
-                                }
-                            }
-                        }
-                    }
+                        PauseDefenseRow(
+                            icon = PerfIcon.Autorenew,
+                            iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            iconTint = MaterialTheme.colorScheme.secondary,
+                            title = homeResources.getString(R.string.pause_auto_reenable_title),
+                            summary = homeResources.getString(
+                                R.string.pause_auto_reenable_summary,
+                                AutoReenablePolicy.intervalLabel(settings.autoReenableIntervalMinutes),
+                                autoReenableUiState.dailyDisableRemaining,
+                                autoReenableUiState.dailyDisableLimit,
+                            ),
+                            tabularSummary = true,
+                            onClick = protectionController.openAutoReenableDialog,
+                        )
+                        LiquidGlassInsetDivider(startIndent = 56.dp)
 
-                    item(key = "protection_heading") {
-                        LiquidGlassSectionHeader(title = homeResources.getString(R.string.i18n_home_locks_and_protection))
+                        PauseDefenseRow(
+                            icon = PerfIcon.Download,
+                            iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            iconTint = MaterialTheme.colorScheme.tertiary,
+                            title = homeResources.getString(R.string.i18n_pages_app_install_monitoring),
+                            summary = homeResources.getString(R.string.pause_app_install_summary),
+                            onClick = { mainVm.navigatePage(AppInstallMonitorRoute) },
+                        )
                     }
-                    pauseControls.other(this)
-                    item(ListPlaceholder.KEY, ListPlaceholder.TYPE) {
-                        Spacer(modifier = Modifier.height(EmptyHeight))
+                }
+
+                item(ListPlaceholder.KEY, ListPlaceholder.TYPE) {
+                    Spacer(modifier = Modifier.height(EmptyHeight))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FocusRitualBentoCard(
+    activeFocus: HomeFocusSummary?,
+    quickStartCount: Int,
+    nowMs: Long,
+    modifier: Modifier = Modifier,
+    onCardClick: () -> Unit,
+    onQuickStartClick: () -> Unit,
+) {
+    val resources = LocalResources.current
+    val cs = MaterialTheme.colorScheme
+    val isActive = activeFocus != null
+    val containerColor = if (isActive) cs.primaryContainer.copy(alpha = 0.65f) else surfaceCardColors.containerColor
+    val border = if (isActive) {
+        BorderStroke(1.dp, cs.primary.copy(alpha = 0.35f))
+    } else {
+        liquidGlassContentBorder()
+    }
+
+    Card(
+        modifier = modifier
+            .clip(LiquidGlassShapes.Card)
+            .clickable(role = Role.Button, onClick = onCardClick),
+        shape = LiquidGlassShapes.Card,
+        colors = CardDefaults.cardColors(containerColor = containerColor),
+        border = border,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(
+                            if (isActive) cs.primary.copy(alpha = 0.16f) else cs.primaryContainer,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    PerfIcon(
+                        imageVector = PerfIcon.Mindful,
+                        tint = cs.primary,
+                        modifier = Modifier.size(20.dp),
+                        contentDescription = null,
+                    )
+                }
+                if (activeFocus?.isLocked == true) {
+                    PerfIcon(
+                        imageVector = PerfIcon.Lock,
+                        tint = overlaySemanticWarningColor(),
+                        modifier = Modifier.size(16.dp),
+                        contentDescription = resources.getString(R.string.pause_badge_locked),
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = resources.getString(R.string.i18n_pages_focus_mode),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (isActive) cs.onPrimaryContainer else cs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+
+                if (activeFocus != null) {
+                    val remainingMs = HomeFocusSummaryPolicy.remainingMillis(activeFocus.endEpochMs, nowMs)
+                    Text(
+                        text = HomeFocusSummaryPolicy.formatCountdown(remainingMs),
+                        style = MaterialTheme.typography.headlineSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        color = cs.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = activeFocus.ruleName?.takeIf { it.isNotBlank() }
+                            ?: resources.getString(R.string.pause_focus_active_badge),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onPrimaryContainer.copy(alpha = 0.8f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                } else {
+                    Text(
+                        text = if (quickStartCount > 0) {
+                            resources.getString(R.string.pause_focus_templates_count, quickStartCount)
+                        } else {
+                            resources.getString(R.string.pause_focus_start_deep)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Surface(
+                        onClick = onQuickStartClick,
+                        shape = CircleShape,
+                        color = cs.primaryContainer.copy(alpha = 0.85f),
+                        contentColor = cs.onPrimaryContainer,
+                    ) {
+                        Text(
+                            text = resources.getString(R.string.pause_focus_quick_start),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        )
                     }
                 }
             }
@@ -733,162 +696,171 @@ fun useSubsManagePage(): ScaffoldExt {
 }
 
 @Composable
-private fun SubscriptionInlineStatusBanner(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    actionLabel: String,
-    containerColor: Color,
-    contentColor: Color,
-    iconColor: Color,
-    onActionClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = itemHorizontalPadding, vertical = 4.dp)
-            .clip(LiquidGlassShapes.Tile)
-            .background(containerColor)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        PerfIcon(
-            imageVector = icon,
-            tint = iconColor,
-            modifier = Modifier.size(20.dp),
-            contentDescription = null,
-        )
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = contentColor,
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = contentColor.copy(alpha = 0.85f),
-            )
-        }
-        TextButton(onClick = onActionClick) {
-            Text(text = actionLabel, color = iconColor, fontWeight = FontWeight.SemiBold)
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun AddRuleOrSubscriptionSheet(
-    installedPresetCount: Int,
-    totalPresetCount: Int,
-    onDismissRequest: () -> Unit,
-    onSelectBuiltInPresets: () -> Unit,
-    onSelectRemoteLink: () -> Unit,
-    onSelectNewAppRule: () -> Unit,
-    onSelectNewGlobalRule: () -> Unit,
+private fun SleepRitualBentoCard(
+    config: SleepModeConfig,
+    nowMs: Long,
+    palette: SleepVisualPalette,
+    modifier: Modifier = Modifier,
+    onCardClick: () -> Unit,
 ) {
     val resources = LocalResources.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val cs = MaterialTheme.colorScheme
+    val isActive = SleepModePolicy.isSessionActiveAt(config, nowMs)
+    val isLocked = SleepModePolicy.isLockedAt(config, nowMs)
 
-    LiquidGlassModalBottomSheet(
-        onDismissRequest = onDismissRequest,
-        sheetState = sheetState,
+    val reminderTime = LocalTime.of(config.reminderMinuteOfDay / 60, config.reminderMinuteOfDay % 60)
+    val autoExitTime = LocalTime.of(config.autoExitMinuteOfDay / 60, config.autoExitMinuteOfDay % 60)
+    val activeExitLabel = if (isActive) {
+        Instant.ofEpochMilli(config.activeEndEpochMs)
+            .atZone(ZoneId.systemDefault())
+            .format(DateTimeFormatter.ofPattern("HH:mm"))
+    } else {
+        sleepTimeLabel(autoExitTime)
+    }
+
+    val containerColor = if (isActive) {
+        palette.bedtimeContainer.copy(alpha = 0.72f)
+    } else {
+        surfaceCardColors.containerColor
+    }
+    val border = if (isActive) {
+        BorderStroke(1.dp, palette.bedtime.copy(alpha = 0.4f))
+    } else {
+        liquidGlassContentBorder()
+    }
+
+    Card(
+        modifier = modifier
+            .clip(LiquidGlassShapes.Card)
+            .clickable(role = Role.Button, onClick = onCardClick),
+        shape = LiquidGlassShapes.Card,
+        colors = CardDefaults.cardColors(containerColor = containerColor),
+        border = border,
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .fillMaxSize()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
         ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(palette.bedtimeContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    PerfIcon(
+                        imageVector = PerfIcon.DarkMode,
+                        tint = palette.bedtime,
+                        modifier = Modifier.size(20.dp),
+                        contentDescription = null,
+                    )
+                }
+                if (isLocked) {
+                    PerfIcon(
+                        imageVector = PerfIcon.Lock,
+                        tint = overlaySemanticWarningColor(),
+                        modifier = Modifier.size(16.dp),
+                        contentDescription = resources.getString(R.string.pause_sleep_schedule_locked),
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = resources.getString(R.string.pause_add_rule_or_subs_title),
-                    style = MaterialTheme.typography.titleLarge,
+                    text = resources.getString(R.string.sleep_guard_title),
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    text = resources.getString(R.string.pause_add_rule_or_subs_subtitle),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
 
-            LiquidGlassGroupedCard {
-                AddActionOptionRow(
-                    icon = PerfIcon.Apps,
-                    iconBg = MaterialTheme.colorScheme.primaryContainer,
-                    iconTint = MaterialTheme.colorScheme.primary,
-                    title = resources.getString(R.string.pause_add_builtin_presets_title),
-                    subtitle = resources.getString(
-                        R.string.pause_add_builtin_presets_subtitle,
-                        installedPresetCount,
-                        totalPresetCount,
-                    ),
-                    onClick = onSelectBuiltInPresets,
-                )
-                LiquidGlassInsetDivider(startIndent = 64.dp)
-                AddActionOptionRow(
-                    icon = PerfIcon.Subscriptions,
-                    iconBg = MaterialTheme.colorScheme.secondaryContainer,
-                    iconTint = MaterialTheme.colorScheme.secondary,
-                    title = resources.getString(R.string.pause_add_remote_subs_title),
-                    subtitle = resources.getString(R.string.pause_add_remote_subs_subtitle),
-                    onClick = onSelectRemoteLink,
-                )
-                LiquidGlassInsetDivider(startIndent = 64.dp)
-                AddActionOptionRow(
-                    icon = PerfIcon.Add,
-                    iconBg = MaterialTheme.colorScheme.tertiaryContainer,
-                    iconTint = MaterialTheme.colorScheme.tertiary,
-                    title = resources.getString(R.string.i18n_home_add_app_rule),
-                    subtitle = resources.getString(R.string.pause_add_app_rule_subtitle),
-                    onClick = onSelectNewAppRule,
-                )
-                LiquidGlassInsetDivider(startIndent = 64.dp)
-                AddActionOptionRow(
-                    icon = PerfIcon.Layers,
-                    iconBg = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    title = resources.getString(R.string.i18n_home_add_global_rule),
-                    subtitle = resources.getString(R.string.pause_add_global_rule_subtitle),
-                    onClick = onSelectNewGlobalRule,
-                )
+                if (isActive) {
+                    Text(
+                        text = resources.getString(R.string.pause_sleep_active_until, activeExitLabel),
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        color = palette.bedtime,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                } else {
+                    Text(
+                        text = if (config.reminderEnabled) {
+                            resources.getString(
+                                R.string.pause_sleep_schedule_summary,
+                                sleepTimeLabel(reminderTime),
+                                sleepTimeLabel(autoExitTime),
+                            )
+                        } else {
+                            resources.getString(R.string.pause_sleep_reminder_off)
+                        },
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        color = cs.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (isLocked) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = resources.getString(R.string.pause_sleep_schedule_locked),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
+                            color = overlaySemanticWarningColor(),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
-
-            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 }
 
+private enum class DefenseRowBadge {
+    None,
+    Locked,
+    Issue,
+}
+
 @Composable
-private fun AddActionOptionRow(
+private fun PauseDefenseRow(
     icon: ImageVector,
-    iconBg: Color,
+    iconContainerColor: Color,
     iconTint: Color,
     title: String,
-    subtitle: String,
+    summary: String,
+    summaryColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    tabularSummary: Boolean = false,
+    badge: DefenseRowBadge = DefenseRowBadge.None,
+    trailing: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
 ) {
+    val resources = LocalResources.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 13.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(
             modifier = Modifier
-                .size(38.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(iconBg),
+                .size(36.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(iconContainerColor),
             contentAlignment = Alignment.Center,
         ) {
             PerfIcon(
@@ -910,18 +882,47 @@ private fun AddActionOptionRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
+                text = summary,
+                style = if (tabularSummary) {
+                    MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum")
+                } else {
+                    MaterialTheme.typography.bodySmall
+                },
+                color = summaryColor,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        PerfIcon(
-            imageVector = PerfIcon.KeyboardArrowRight,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-            modifier = Modifier.size(18.dp),
-            contentDescription = null,
-        )
+        when (badge) {
+            DefenseRowBadge.Locked -> {
+                PerfIcon(
+                    imageVector = PerfIcon.Lock,
+                    tint = overlaySemanticWarningColor(),
+                    modifier = Modifier.size(16.dp),
+                    contentDescription = resources.getString(R.string.pause_badge_locked),
+                )
+            }
+
+            DefenseRowBadge.Issue -> {
+                PerfIcon(
+                    imageVector = PerfIcon.WarningAmber,
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(18.dp),
+                    contentDescription = resources.getString(R.string.pause_badge_attention),
+                )
+            }
+
+            DefenseRowBadge.None -> Unit
+        }
+        if (trailing != null) {
+            trailing()
+        } else {
+            PerfIcon(
+                imageVector = PerfIcon.KeyboardArrowRight,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                modifier = Modifier.size(18.dp),
+                contentDescription = null,
+            )
+        }
     }
 }
