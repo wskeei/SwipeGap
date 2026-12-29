@@ -162,6 +162,13 @@ internal data class DayHourEventGroup(
 
 internal data class DayHourlyBucket(
     val hour: Int,
+    val startAt: Long,
+    val endAt: Long,
+    val startClock: String,
+    val endClock: String,
+    val rangeLabel: String?,
+    val startFraction: Float,
+    val endFraction: Float,
     val focusMs: Long,
     val managedMs: Long,
     val sleepMs: Long,
@@ -201,9 +208,12 @@ internal data class DayHourlyRhythmModel(
 }
 
 internal object DayHourlyRhythmPolicy {
-    fun hourAtX(x: Float, width: Float): Int {
+    fun hourAtX(x: Float, width: Float, buckets: List<DayHourlyBucket>? = null): Int {
         val safeW = width.coerceAtLeast(1f)
         val frac = (x / safeW).coerceIn(0f, 0.9999f)
+        if (buckets != null && buckets.isNotEmpty()) {
+            return buckets.firstOrNull { frac < it.endFraction }?.hour ?: buckets.last().hour
+        }
         return (frac * 24f).toInt().coerceIn(0, 23)
     }
 
@@ -271,38 +281,34 @@ internal object DayHourlyRhythmPolicy {
                 .map { it.startAt to it.endAt },
         )
 
-        val hourBounds = (0 until 24).map { h ->
-            val start = date.atTime(h, 0).atZone(zone).toInstant().toEpochMilli().coerceIn(dayStart, dayEnd)
-            val end = if (h < 23) {
-                date.atTime(h + 1, 0).atZone(zone).toInstant().toEpochMilli().coerceIn(start, dayEnd)
-            } else {
-                dayEnd
-            }
-            start to end
-        }
+        // Follow elapsed time, not 24 imagined wall-clock hours. The sleep band
+        // already uses elapsed day fractions. A repeated local hour gets two slots,
+        // a skipped hour gets none, and fractional transitions keep the same axis.
+        val dayLength = (dayEnd - dayStart).coerceAtLeast(1L)
+        val ordinaryDay = dayLength == 24 * ONE_HOUR_MS
+        val hourBounds = generateSequence(dayStart) { it + ONE_HOUR_MS }
+            .takeWhile { it < dayEnd }
+            .map { it to min(it + ONE_HOUR_MS, dayEnd) }
+            .toList()
 
         val nonSleepSegments = snapshot.segments.filter {
             it.kind != RiverKind.SLEEP && it.kind != RiverKind.PRE_SLEEP && it.kind != RiverKind.WAKE_ESTIMATE
         }
 
-        val buckets = (0 until 24).map { h ->
-            val (hStart, hEnd) = hourBounds[h]
+        val buckets = hourBounds.mapIndexed { h, (hStart, hEnd) ->
             val spanLimit = (hEnd - hStart).coerceAtLeast(1L)
             val rawFocusMs = overlapMs(focusIntervals, hStart, hEnd).coerceAtMost(spanLimit)
             val rawManagedMs = overlapMs(managedIntervals, hStart, hEnd).coerceAtMost(spanLimit)
             val sleepMs = overlapMs(sleepIntervals, hStart, hEnd).coerceAtMost(spanLimit)
 
-            // Keep stacked focus + managed cleanly bounded within 1 hour
-            val (focusMs, managedMs) = if (rawFocusMs + rawManagedMs > spanLimit) {
-                val scale = spanLimit.toDouble() / (rawFocusMs + rawManagedMs).toDouble()
-                (rawFocusMs * scale).toLong() to (rawManagedMs * scale).toLong()
-            } else {
-                rawFocusMs to rawManagedMs
-            }
+            // These are independently observed durations. Draw scaling belongs in
+            // the chart, not the model: overlapping focus and managed time are real.
+            val focusMs = rawFocusMs
+            val managedMs = rawManagedMs
 
             val touchingSegments = nonSleepSegments.filter { seg ->
                 if (seg.durationMs <= 0L) {
-                    seg.startAt in hStart until hEnd || (h == 23 && seg.startAt == hEnd)
+                    seg.startAt in hStart until hEnd
                 } else {
                     seg.endAt > hStart && seg.startAt < hEnd
                 }
@@ -312,7 +318,7 @@ internal object DayHourlyRhythmPolicy {
             var restraints = 0
             var requests = 0
             touchingSegments.forEach { seg ->
-                val startsHere = seg.startAt in hStart until hEnd || (h == 23 && seg.startAt == hEnd)
+                val startsHere = seg.startAt in hStart until hEnd
                 if (startsHere) {
                     when (seg.kind) {
                         RiverKind.INTERCEPTION -> interceptions += seg.count.coerceAtLeast(1)
@@ -325,8 +331,20 @@ internal object DayHourlyRhythmPolicy {
 
             val groupedEvents = groupHourSegments(touchingSegments, hStart, hEnd)
 
+            val start = Instant.ofEpochMilli(hStart).atZone(zone)
+            val end = Instant.ofEpochMilli(hEnd).atZone(zone)
+            val startClock = AttentionRiverPolicy.formatClockLabel(hStart, zone)
+            val endClock = if (hEnd == dayEnd) "24:00" else AttentionRiverPolicy.formatClockLabel(hEnd, zone)
+            val rangeLabel = if (ordinaryDay) null else "$startClock (${start.offset}) – $endClock (${end.offset})"
             DayHourlyBucket(
                 hour = h,
+                startAt = hStart,
+                endAt = hEnd,
+                startClock = startClock,
+                endClock = endClock,
+                rangeLabel = rangeLabel,
+                startFraction = (hStart - dayStart).toFloat() / dayLength,
+                endFraction = (hEnd - dayStart).toFloat() / dayLength,
                 focusMs = focusMs,
                 managedMs = managedMs,
                 sleepMs = sleepMs,
@@ -388,7 +406,7 @@ internal object DayHourlyRhythmPolicy {
             val label: String,
             var primaryKind: RiverKind,
             var count: Int,
-            var durationMs: Long,
+            val intervals: MutableList<Pair<Long, Long>>,
             var firstStartAt: Long,
             var lastStartAt: Long,
             var representative: RiverSegment,
@@ -403,11 +421,8 @@ internal object DayHourlyRhythmPolicy {
             val semantic = semanticBucketKey(seg.kind)
             val targetId = seg.targetKey?.takeIf { it.isNotBlank() } ?: cleanLabel.ifBlank { seg.id }
             val groupKey = "$semantic|$targetId"
-            val clippedDur = if (seg.durationMs > 0L) {
-                (min(seg.endAt, hourEnd) - max(seg.startAt, hourStart)).coerceAtLeast(0L)
-            } else {
-                0L
-            }
+            val interval = (max(seg.startAt, hourStart) to min(seg.endAt, hourEnd))
+                .takeIf { seg.durationMs > 0L && it.second > it.first }
             val grantId = when {
                 seg.id.startsWith("req_mark_") -> seg.id.removePrefix("req_mark_")
                 seg.id.startsWith("usage_") && semantic == "managed" ->
@@ -426,14 +441,14 @@ internal object DayHourlyRhythmPolicy {
                     label = cleanLabel,
                     primaryKind = seg.kind,
                     count = count,
-                    durationMs = clippedDur,
+                    intervals = listOfNotNull(interval).toMutableList(),
                     firstStartAt = seg.startAt,
                     lastStartAt = seg.startAt,
                     representative = seg,
                 )
             } else {
                 existing.count += count
-                existing.durationMs += clippedDur
+                if (interval != null) existing.intervals.add(interval)
                 existing.firstStartAt = min(existing.firstStartAt, seg.startAt)
                 existing.lastStartAt = max(existing.lastStartAt, seg.startAt)
                 if (seg.durationMs > existing.representative.durationMs) {
@@ -450,7 +465,7 @@ internal object DayHourlyRhythmPolicy {
                     label = acc.label,
                     primaryKind = acc.primaryKind,
                     count = acc.count,
-                    durationMs = acc.durationMs,
+                    durationMs = mergeIntervals(acc.intervals).sumOf { it.second - it.first },
                     firstStartAt = acc.firstStartAt,
                     lastStartAt = acc.lastStartAt,
                     representative = acc.representative,
@@ -1053,8 +1068,8 @@ private fun CircadianDayStageCard(
                         color = cs.onSurface,
                         modifier = Modifier.semantics { heading() },
                     )
-                    if (selectedHour != null) {
-                        val rangeText = resources.getString(
+                    if (selectedHour != null && selectedHour in model.hours.indices) {
+                        val rangeText = model.hours[selectedHour].rangeLabel ?: resources.getString(
                             R.string.analytics_day_hour_range,
                             selectedHour,
                             selectedHour + 1,
@@ -1136,8 +1151,8 @@ private fun CircadianDayStageCard(
                 },
                 label = "day_hour_readout",
             ) { activeHour ->
-                if (activeHour != null) {
-                    val bucket = model.hours[activeHour.coerceIn(0, 23)]
+                if (activeHour != null && activeHour in model.hours.indices) {
+                    val bucket = model.hours[activeHour]
                     SelectedHourReadoutPanel(
                         bucket = bucket,
                         zoneId = model.zoneId,
@@ -1409,17 +1424,17 @@ private fun HourlyRhythmCapsulesCanvas(
             }
             .pointerInput(model) {
                 detectTapGestures { offset ->
-                    val tappedHour = DayHourlyRhythmPolicy.hourAtX(offset.x, size.width.toFloat())
+                    val tappedHour = DayHourlyRhythmPolicy.hourAtX(offset.x, size.width.toFloat(), model.hours)
                     latestOnSelect(DayHourlyRhythmPolicy.toggleHour(latestSelected, tappedHour))
                 }
             }
             .pointerInput(model) {
                 detectHorizontalDragGestures(
                     onDragStart = { offset ->
-                        latestOnSelect(DayHourlyRhythmPolicy.hourAtX(offset.x, size.width.toFloat()))
+                        latestOnSelect(DayHourlyRhythmPolicy.hourAtX(offset.x, size.width.toFloat(), model.hours))
                     },
                     onHorizontalDrag = { change, _ ->
-                        val h = DayHourlyRhythmPolicy.hourAtX(change.position.x, size.width.toFloat())
+                        val h = DayHourlyRhythmPolicy.hourAtX(change.position.x, size.width.toFloat(), model.hours)
                         if (h != latestSelected) {
                             latestOnSelect(h)
                         }
@@ -1429,7 +1444,7 @@ private fun HourlyRhythmCapsulesCanvas(
     ) {
         val w = size.width
         val h = size.height
-        val slotW = w / 24f
+        val slotW = w / model.hours.size.coerceAtLeast(1)
         val barW = (slotW * 0.62f).coerceIn(5.5.dp.toPx(), 11.5.dp.toPx())
         val cornerR = CornerRadius(barW / 2f, barW / 2f)
 
@@ -1489,18 +1504,20 @@ private fun HourlyRhythmCapsulesCanvas(
         )
 
         // Selected hour vertical glass highlight beam
-        if (selectedHour != null && selectedHour in 0..23) {
-            val beamX = selectedHour * slotW
+        if (selectedHour != null && selectedHour in model.hours.indices) {
+            val selectedSlot = model.hours[selectedHour]
+            val beamX = selectedSlot.startFraction * w
+            val beamWidth = (selectedSlot.endFraction - selectedSlot.startFraction) * w
             drawRoundRect(
                 color = cs.primary.copy(alpha = if (isDark) 0.16f else 0.09f),
                 topLeft = Offset(beamX, eventRailTop),
-                size = Size(slotW, plotBottom - eventRailTop + 2.dp.toPx()),
+                size = Size(beamWidth, plotBottom - eventRailTop + 2.dp.toPx()),
                 cornerRadius = CornerRadius(7.dp.toPx()),
             )
             drawLine(
                 color = cs.primary.copy(alpha = 0.55f),
-                start = Offset(beamX + slotW / 2f, eventRailTop),
-                end = Offset(beamX + slotW / 2f, plotBottom),
+                start = Offset(beamX + beamWidth / 2f, eventRailTop),
+                end = Offset(beamX + beamWidth / 2f, plotBottom),
                 strokeWidth = 1.dp.toPx(),
                 pathEffect = dashEffect,
             )
@@ -1512,7 +1529,7 @@ private fun HourlyRhythmCapsulesCanvas(
         // 24 geometric equal-width columns: Event Tick Rail + Stacked Capsule Bars
         model.hours.forEach { bucket ->
             val hIdx = bucket.hour
-            val cx = hIdx * slotW + slotW / 2f
+            val cx = (bucket.startFraction + bucket.endFraction) * w / 2f
             val barLeft = cx - barW / 2f
             val isSelected = selectedHour == hIdx
             val colAlpha = if (selectedHour == null || isSelected) 1f else 0.45f
@@ -1623,10 +1640,15 @@ private fun HourlyRhythmCapsulesCanvas(
             }
         }
 
-        // E. 24-Hour Bottom Axis Labels (00 · 06 · 12 · 18 · 24) + subtle 3h ticks
-        for (tickHour in 0..24 step 3) {
-            val tx = (tickHour / 24f) * w
-            val major = tickHour % 6 == 0
+        // Label real local-clock boundaries on the same elapsed-time axis.
+        val ticks = model.hours.mapNotNull { bucket ->
+            val local = Instant.ofEpochMilli(bucket.startAt).atZone(model.zoneId)
+            if (local.minute == 0 && local.hour % 3 == 0) {
+                Triple(bucket.startFraction, bucket.startClock.substringBefore(':'), local.hour % 6 == 0)
+            } else null
+        } + Triple(1f, "24", true)
+        for ((fraction, label, major) in ticks) {
+            val tx = fraction * w
             drawLine(
                 color = guideColor.copy(alpha = if (major) 0.75f else 0.38f),
                 start = Offset(tx, plotBottom),
@@ -1634,13 +1656,8 @@ private fun HourlyRhythmCapsulesCanvas(
                 strokeWidth = if (major) 1.dp.toPx() else 0.75.dp.toPx(),
             )
             if (major) {
-                val text = "%02d".format(tickHour)
-                val measured = textMeasurer.measure(text, style = axisLabelStyle)
-                val leftX = when (tickHour) {
-                    0 -> 0f
-                    24 -> (w - measured.size.width).coerceAtLeast(0f)
-                    else -> (tx - measured.size.width / 2f).coerceIn(0f, w - measured.size.width)
-                }
+                val measured = textMeasurer.measure(label, style = axisLabelStyle)
+                val leftX = (tx - measured.size.width / 2f).coerceIn(0f, (w - measured.size.width).coerceAtLeast(0f))
                 drawText(
                     textLayoutResult = measured,
                     topLeft = Offset(leftX, axisTop + 2.dp.toPx()),
@@ -1661,7 +1678,7 @@ private fun SelectedHourReadoutPanel(
 ) {
     val resources = LocalResources.current
     val cs = MaterialTheme.colorScheme
-    val rangeLabel = resources.getString(R.string.analytics_day_hour_range, bucket.hour, bucket.hour + 1)
+    val rangeLabel = bucket.rangeLabel ?: resources.getString(R.string.analytics_day_hour_range, bucket.hour, bucket.hour + 1)
 
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -1816,7 +1833,7 @@ private fun DefaultDaySpotlightStrip(
 ) {
     val resources = LocalResources.current
     val cs = MaterialTheme.colorScheme
-    val rangeLabel = resources.getString(R.string.analytics_day_hour_range, peakBucket.hour, peakBucket.hour + 1)
+    val rangeLabel = peakBucket.rangeLabel ?: resources.getString(R.string.analytics_day_hour_range, peakBucket.hour, peakBucket.hour + 1)
 
     Surface(
         onClick = onSelectPeak,

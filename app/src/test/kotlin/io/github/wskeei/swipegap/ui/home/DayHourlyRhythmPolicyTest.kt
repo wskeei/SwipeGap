@@ -8,6 +8,7 @@ import io.github.wskeei.swipegap.util.AttentionRiverPolicy.RiverInputEvent
 import io.github.wskeei.swipegap.util.AttentionRiverPolicy.RiverKind
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -164,6 +165,46 @@ class DayHourlyRhythmPolicyTest {
         assertTrue(hour.hasEventMarkers)
         assertFalse(hour.hasBar)
         assertEquals(11, day.peakHour)
+    }
+
+    @Test
+    fun daylightSavingsUsesElapsedSlotsAndDistinctRepeatedHours() {
+        val zone = ZoneId.of("America/New_York")
+        val shortDate = LocalDate.of(2026, 3, 8)
+        val start = shortDate.atStartOfDay(zone).toInstant().toEpochMilli()
+        val focus = RiverInputEvent("focus", RiverKind.FOCUS, start + 120 * minute,
+            start + 180 * minute, label = "Focus")
+        val short = DayHourlyRhythmPolicy.build(AttentionRiverPolicy.buildDayRiver(shortDate, zone, listOf(focus)))
+        assertEquals(23, short.hours.size)
+        assertEquals("03:00", short.hours[2].startClock)
+        assertEquals(60 * minute, short.hours[2].focusMs)
+        assertEquals(2, DayHourlyRhythmPolicy.hourAtX(25f, 230f, short.hours))
+
+        val longDate = LocalDate.of(2026, 11, 1)
+        val fallStart = longDate.atStartOfDay(zone).toInstant().toEpochMilli()
+        val repeated = RiverInputEvent("focus", RiverKind.FOCUS, fallStart + 60 * minute,
+            fallStart + 180 * minute, label = "Focus")
+        val long = DayHourlyRhythmPolicy.build(AttentionRiverPolicy.buildDayRiver(longDate, zone, listOf(repeated)))
+        assertEquals(25, long.hours.size)
+        assertEquals("01:00", long.hours[1].startClock)
+        assertEquals("01:00", long.hours[2].startClock)
+        assertTrue(long.hours[1].rangeLabel != long.hours[2].rangeLabel)
+        assertEquals(60 * minute, long.hours[1].focusMs)
+        assertEquals(60 * minute, long.hours[2].focusMs)
+        assertEquals(24, DayHourlyRhythmPolicy.hourAtX(250f, 250f, long.hours))
+    }
+
+    @Test
+    fun overlappingDetailsUseUnionAndDoNotScaleObservedDurations() {
+        val day = model(
+            event("focus", RiverKind.FOCUS, 600, 660),
+            event("usage_1_a", RiverKind.MANAGED_USAGE, 610, 650),
+            event("usage_2_b", RiverKind.MANAGED_USAGE, 630, 660),
+        )
+        val hour = day.hours[10]
+        assertEquals(60 * minute, hour.focusMs)
+        assertEquals(50 * minute, hour.managedMs)
+        assertEquals(50 * minute, hour.groupedEvents.first { it.key.startsWith("managed|") }.durationMs)
     }
 
     @Test
