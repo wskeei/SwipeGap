@@ -269,10 +269,11 @@ fun UsageGuardReviewPage(route: UsageGuardReviewRoute = UsageGuardReviewRoute())
                                     st.summary.rankedTargets.firstOrNull()?.label
                                 }
                             }
+                            val appInfoMap by appInfoMapFlow.collectAsState()
                             val fallbackTargetLabel = selected.target?.let { targetKey ->
                                 if (selected.tags) null
-                                else appInfoMapFlow.value[targetKey]?.name?.takeIf { it.isNotBlank() }
-                                    ?: targetKey.substringAfter(':', "").takeIf { it.isNotBlank() }?.let { appInfoMapFlow.value[it]?.name }
+                                else appInfoMap[targetKey]?.name?.takeIf { it.isNotBlank() }
+                                    ?: targetKey.substringAfter(':', "").takeIf { it.isNotBlank() }?.let { appInfoMap[it]?.name }
                             }
                             val activeFilterName = when {
                                 selected.cancellations -> HomePhrase.CANCEL.text()
