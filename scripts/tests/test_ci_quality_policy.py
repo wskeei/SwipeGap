@@ -76,17 +76,14 @@ class CiQualityPolicyTest(unittest.TestCase):
         self.assertIn("RELEASE_CERT_SHA256", release)
         self.assertIn("gh attestation verify", release)
 
-    def test_release_apksigner_regex_accepts_legacy_and_v3_signer_lines(self):
+    def test_release_checks_signed_apk_before_copying_assets(self):
         release = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
-        match = re.search(r"grep -E '([^']+)'", release)
-        self.assertIsNotNone(match)
-        pattern = re.compile(match.group(1))
-        digest = "322d4b742c82af6f5288db4dabfb8ad7f52b3e8555f5db9bdce83ff54393b6be"
-        self.assertIsNotNone(pattern.match(f"Signer #1 certificate SHA-256 digest: {digest}"))
-        self.assertIsNotNone(pattern.match(f"V3.0 Signer: certificate SHA-256 digest: {digest}"))
-        self.assertIsNotNone(pattern.match(f"V3.1 Signer: certificate SHA-256 digest: {digest}"))
-        self.assertIsNone(pattern.match(f"V3.0 Signer: public key SHA-256 digest: {digest}"))
-        self.assertIsNone(pattern.match(f"SourceStamp certificate SHA-256 digest: {digest}"))
+        step = release.split("- name: Verify APK signature and prepare assets", 1)[1].split("- name:", 1)[0]
+        verifier = 'python3 "$RUNNER_TEMP/swipegap-release-tools/verify_signed_apk.py"'
+        self.assertLess(step.index(verifier), step.index('cp "$source_apk"'))
+        self.assertIn('source_apk="signed.apk"', step)
+        self.assertIn('"$source_apk" "$apksigner_path" "$apkanalyzer_path" "$apk_version_name" "$version_code"', step)
+        self.assertIn("verify_signed_apk.py; do", release.split("- name: Check out requested tag")[0])
 
     def test_direct_install_is_the_only_product(self):
         gradle = (ROOT / "app/build.gradle.kts").read_text()
