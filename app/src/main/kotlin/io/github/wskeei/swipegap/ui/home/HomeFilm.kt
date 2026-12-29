@@ -879,7 +879,9 @@ private fun eventName(description: FilmEventDescription, record: FilmRecord): St
     } else {
         stringResource(R.string.viz2_river_kind_sleep)
     }
-    FilmEventDescription.Focus -> stringResource(R.string.analytics_timeline_summary_focus, formatCompactDuration(record.durationMs))
+    FilmEventDescription.Focus -> if (record.entryOnly) {
+        stringResource(R.string.analytics_focus_entry_only)
+    } else stringResource(R.string.analytics_timeline_summary_focus, formatCompactDuration(record.durationMs))
     FilmEventDescription.ManagedUse -> stringResource(R.string.analytics_timeline_summary_usage, formatCompactDuration(record.durationMs))
     FilmEventDescription.EarlyExit -> stringResource(R.string.analytics_timeline_early_exit_tag)
     is FilmEventDescription.RuleCancelled -> "${description.ruleName} · ${stringResource(R.string.film_cancel)}"

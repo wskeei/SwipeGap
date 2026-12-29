@@ -29,5 +29,6 @@ internal fun TimelineEntry.toFilmRecord(): FilmRecord {
         durationMs = durationMs,
         savedDurationMs = savedDurationMs,
         active = isActiveNow,
+        entryOnly = focusEvidence == io.github.wskeei.swipegap.util.AttentionTimelinePolicy.FocusEvidence.ENTRY_ONLY,
     )
 }

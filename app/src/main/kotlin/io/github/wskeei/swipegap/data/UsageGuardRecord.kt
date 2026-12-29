@@ -24,6 +24,7 @@ data class FilmRecord(
     val durationMs: Long = 0L,
     val savedDurationMs: Long = 0L,
     val active: Boolean = false,
+    val entryOnly: Boolean = false,
 ) {
     companion object {
         const val GRANTED = 0

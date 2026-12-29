@@ -7,10 +7,12 @@ All notable SwipeGap changes are documented here. The format follows
 
 ### 中文
 
+- 统一首页、报告、河流、行为流与年度地图的使用时段归属和去重，报告可单独查看允许时段使用。保留多分组标签、同日两次入睡与零点提前结束，只有进入记录的专注不再计入实测时长。
 - 首页胶片与分析页共用每日注意力时间线，补齐起床、入睡、专注、分组允许时段使用和提前结束记录。连续拦截与取消合并显示次数，规则申请取消显示为取消。
 
 ### English
 
+- Aligned usage attribution across Home, reports, the river, behavior flow and annual map. Reports separate allowed use from requests. Overlapping groups, multiple bedtimes and midnight exits retain their details. Focus starts alone no longer add measured time.
 - The Home filmstrip now shares the daily Analytics timeline, including wake and bedtime markers, focus, allowed use by group and early exits. Repeated blocks and cancellations show counts, and cancelled rule requests are labeled as cancellations.
 
 ## [26.1228.2] - 2026-12-28

@@ -13,6 +13,7 @@ import io.github.wskeei.swipegap.data.UrlBlockRule
 import io.github.wskeei.swipegap.data.UsageGuardAppProfile
 import io.github.wskeei.swipegap.data.UsageGuardRecord
 import io.github.wskeei.swipegap.data.earlyExitIn
+import io.github.wskeei.swipegap.data.isGroupExit
 
 /**
  * Pure per-rule review & effectiveness aggregation policy answering "Which rules help me?"
@@ -123,6 +124,7 @@ object RuleEffectivenessPolicy {
         focusRules: List<FocusRule> = emptyList(),
         focusSessionLogs: List<FocusSessionLog> = emptyList(),
         appNameResolver: (String) -> String? = { null },
+        groupFallback: String = "—",
     ): RuleReviewCatalog {
         val groupsById = appGroups.associateBy { it.id }
         val inRangeUsage = usageRecordsAll.filter { it.requestedAt in rangeStartAt until rangeEndAt }
@@ -272,8 +274,8 @@ object RuleEffectivenessPolicy {
             } else setOf(rule.targetId)
 
         // Legacy events have only a package. Keep ambiguous attempts in a target-only row.
-        val candidates = blockTimeRules.flatMap { rule -> members(rule).map { it to rule } }
-            .groupBy({ it.first }, { it.second })
+        val candidates = blockTimeRules.filter { it.targetType == BlockTimeRule.TARGET_TYPE_APP }
+            .groupBy { it.targetId }
         val attributed = attemptEventsAll.filter { it.eventKind == SelfControlAttempt.KIND_APP_BLOCKER }
             .groupBy { event ->
                 candidates[event.subjectId]?.singleOrNull { it.createdAt <= event.occurredAt }?.id
@@ -281,16 +283,18 @@ object RuleEffectivenessPolicy {
         val blockerExits = inRangePositive.filter { it.eventType == PositiveReinforcementEvent.TYPE_APP_BLOCKER_EARLY_END }
             .groupBy { event ->
                 blockTimeRules.singleOrNull {
-                    it.targetId == event.targetKey.removePrefix("group:") && it.createdAt <= event.occurredAt
+                    val type = if (event.isGroupExit) BlockTimeRule.TARGET_TYPE_GROUP else BlockTimeRule.TARGET_TYPE_APP
+                    it.targetType == type && it.targetId == event.targetKey.removePrefix("group:") &&
+                        it.createdAt <= event.occurredAt
                 }?.id
             }
         blockTimeRules.forEach { rule ->
             val ruleKey = RuleLifecycleEvent.appBlockerRuleKey(rule.id)
             val memberApps = members(rule)
             val label = if (rule.targetType == BlockTimeRule.TARGET_TYPE_GROUP) {
-                rule.targetId.toLongOrNull()?.let { groupsById[it]?.name } ?: rule.targetId
+                rule.targetId.toLongOrNull()?.let { groupsById[it]?.name?.displayName() } ?: groupFallback
             } else {
-                appNameResolver(rule.targetId)?.takeIf { it.isNotBlank() } ?: rule.targetId
+                appNameResolver(rule.targetId)?.displayName() ?: rule.targetId.displayName() ?: groupFallback
             }
             val interceptsAll = attributed[rule.id].orEmpty()
             val interceptsInRange = interceptsAll.filter { it.occurredAt in rangeStartAt until rangeEndAt }
@@ -341,33 +345,39 @@ object RuleEffectivenessPolicy {
         }
 
         // Unmatched App Blocker targets (e.g. deleted rules with historical blocks)
-        attributed[null].orEmpty()
+        val unmatchedBlocks = attributed[null].orEmpty()
             .filter { it.occurredAt in rangeStartAt until rangeEndAt }
-            .groupBy { it.subjectId }
-            .forEach { (appId, intercepts) ->
-                val ruleKey = "app_blocker_app:$appId"
-                val label = appNameResolver(appId)?.takeIf { it.isNotBlank() }
-                    ?: intercepts.last().subjectLabel.ifBlank { appId }
-                summaries[ruleKey] = RuleReviewSummary(
-                    ruleKey = ruleKey,
-                    ruleKind = RuleKind.APP_BLOCKER,
-                    title = label,
-                    targetId = appId,
-                    currentlyEnabled = null,
-                    triggerCount = intercepts.size,
-                    interceptCount = intercepts.size,
-                    requestCount = 0,
-                    abandonedRequestCount = 0,
-                    abandonRate = null,
-                    earlyExitCount = 0,
-                    savedDurationMs = 0L,
-                    temporaryDisableCount = 0,
-                    autoReenableCount = 0,
-                    lastDisabledAt = null,
-                    beforeAfterComparison = BeforeAfterIntervalComparison(null, null, null, 0, 0, null, ComparisonStatus.NO_ANCHOR),
-                    recentEvents = buildRecentEvents(emptyList(), intercepts, emptyList(), emptyList(), emptyList()),
-                )
-            }
+            .groupBy { false to it.subjectId }
+        val unmatchedExits = blockerExits[null].orEmpty()
+            .groupBy { it.isGroupExit to it.targetKey.removePrefix("group:") }
+        (unmatchedBlocks.keys + unmatchedExits.keys).forEach { target ->
+            val (group, appId) = target
+            val intercepts = unmatchedBlocks[target].orEmpty()
+            val exits = unmatchedExits[target].orEmpty()
+            val ruleKey = if (group) "app_blocker_group:$appId" else "app_blocker_app:$appId"
+            val label = exits.lastOrNull()?.targetLabel?.displayName()
+                ?: if (group) groupsById[appId.toLongOrNull()]?.name?.displayName() ?: groupFallback
+                else appNameResolver(appId) ?: intercepts.lastOrNull()?.subjectLabel?.displayName() ?: appId
+            summaries[ruleKey] = RuleReviewSummary(
+                ruleKey = ruleKey,
+                ruleKind = RuleKind.APP_BLOCKER,
+                title = label,
+                targetId = appId,
+                currentlyEnabled = null,
+                triggerCount = intercepts.size,
+                interceptCount = intercepts.size,
+                requestCount = 0,
+                abandonedRequestCount = 0,
+                abandonRate = null,
+                earlyExitCount = exits.size,
+                savedDurationMs = exits.sumOf { it.savedDurationMs },
+                temporaryDisableCount = 0,
+                autoReenableCount = 0,
+                lastDisabledAt = null,
+                beforeAfterComparison = BeforeAfterIntervalComparison(null, null, null, 0, 0, null, ComparisonStatus.NO_ANCHOR),
+                recentEvents = buildRecentEvents(emptyList(), intercepts, emptyList(), exits, emptyList()),
+            )
+        }
 
         // 4. URL Block Rules
         val urlRuleIdsCovered = mutableSetOf<String>()
@@ -388,7 +398,10 @@ object RuleEffectivenessPolicy {
                 anchorEpochMs = anchor,
                 samples = interceptsAll.mapNotNull { ev -> ev.intervalMs?.takeIf { it >= 0L }?.let { ev.occurredAt to it } },
             ).copy(measuresIntercepts = true)
-            val safeLabel = RuleLifecycleEvent.sanitizeLabel(rule.name.ifBlank { rule.pattern }, "URL #${rule.id}")
+            val safeLabel = RuleLifecycleEvent.sanitizeLabel(
+                rule.name.displayName() ?: interceptsAll.lastOrNull()?.subjectLabel?.displayName() ?: "Web",
+                "Web",
+            )
             summaries[ruleKey] = RuleReviewSummary(
                 ruleKey = ruleKey,
                 ruleKind = RuleKind.URL_BLOCKER,

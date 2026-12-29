@@ -47,6 +47,8 @@ object BehaviorFlowPolicy {
         val isEntertainment: Boolean = category == NodeCategory.ENTERTAINMENT,
         val isUsageRequest: Boolean = false,
         val endedEarly: Boolean = false,
+        val appKey: String = nodeKey,
+        val appLabel: String = label,
     )
 
     data class SankeyNode(
@@ -230,15 +232,15 @@ object BehaviorFlowPolicy {
 
             // 3. Frequent app-to-app switching (distinct managed apps within window)
             if (isDirect && isUsageCategory(prev.category) && isUsageCategory(next.category) &&
-                prev.nodeKey != next.nodeKey
+                prev.appKey != next.appKey
             ) {
                 appSwitchEdges.add(
                     RawTransition(
-                        sourceKey = prev.nodeKey,
-                        sourceLabel = prev.label,
+                        sourceKey = prev.appKey,
+                        sourceLabel = prev.appLabel,
                         sourceCategory = prev.category,
-                        targetKey = next.nodeKey,
-                        targetLabel = next.label,
+                        targetKey = next.appKey,
+                        targetLabel = next.appLabel,
                         targetCategory = next.category,
                         gapMs = gapMs,
                     ),

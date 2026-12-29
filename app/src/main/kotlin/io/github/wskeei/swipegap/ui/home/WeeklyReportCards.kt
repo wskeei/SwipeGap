@@ -674,6 +674,7 @@ internal fun WeeklyRawDataExplorerCard(
             listOf(
                 WeeklyReportPolicy.RawEventCategory.ALL to resources.getString(R.string.weekly_report_raw_filter_all),
                 WeeklyReportPolicy.RawEventCategory.FOCUS to resources.getString(R.string.weekly_report_raw_filter_focus),
+                WeeklyReportPolicy.RawEventCategory.ALLOWED_USAGE to resources.getString(R.string.weekly_report_raw_filter_window),
                 WeeklyReportPolicy.RawEventCategory.USAGE_REQUEST to resources.getString(R.string.weekly_report_raw_filter_request),
                 WeeklyReportPolicy.RawEventCategory.INTERCEPTION to resources.getString(R.string.weekly_report_raw_filter_block),
                 WeeklyReportPolicy.RawEventCategory.VOLUNTARY_WIN to resources.getString(R.string.weekly_report_raw_filter_win),
@@ -714,6 +715,8 @@ internal fun WeeklyRawDataExplorerCard(
                         val (catTag, color) = when (ev.category) {
                             WeeklyReportPolicy.RawEventCategory.FOCUS ->
                                 resources.getString(R.string.weekly_report_raw_filter_focus) to indigo
+                            WeeklyReportPolicy.RawEventCategory.ALLOWED_USAGE ->
+                                resources.getString(R.string.weekly_report_raw_filter_window) to palette.request
                             WeeklyReportPolicy.RawEventCategory.USAGE_REQUEST ->
                                 resources.getString(R.string.weekly_report_raw_filter_request) to palette.request
                             WeeklyReportPolicy.RawEventCategory.INTERCEPTION ->

@@ -42,6 +42,8 @@ object AttentionRiverPolicy {
         val endAt: Long,
         val label: String,
         val targetKey: String? = null,
+        val memberAppId: String? = null,
+        val windowTargets: List<String> = emptyList(),
         val count: Int = 1,
         val savedDurationMs: Long = 0L,
         val endedEarly: Boolean = false,
@@ -58,6 +60,8 @@ object AttentionRiverPolicy {
         val endFraction: Float,
         val label: String,
         val targetKey: String? = null,
+        val memberAppId: String? = null,
+        val windowTargets: List<String> = emptyList(),
         val durationMs: Long,
         val count: Int = 1,
         val savedDurationMs: Long = 0L,
@@ -138,7 +142,16 @@ object AttentionRiverPolicy {
      * Classifies a managed app/group label or package identifier into Entertainment, Social,
      * or general Managed Usage for river ribbon coloring without ever inspecting user reasons.
      */
-    fun classifyUsageKind(label: String, packageOrKey: String = "", tags: List<String> = emptyList()): RiverKind {
+    fun classifyUsageKind(
+        label: String,
+        packageOrKey: String = "",
+        tags: List<String> = emptyList(),
+        groupNames: List<String> = emptyList(),
+    ): RiverKind {
+        for (name in groupNames) {
+            val groupKind = classifyUsageKind(name)
+            if (groupKind != RiverKind.MANAGED_USAGE) return groupKind
+        }
         val haystack = buildString {
             append(label.lowercase())
             append(' ')
@@ -160,7 +173,7 @@ object AttentionRiverPolicy {
                 "抖音", "tiktok", "douyin", "aweme", "快手", "kuaishou", "smile.gifmaker",
                 "bilibili", "b站", "哔哩", "youtube", "netflix", "爱奇艺", "iqiyi", "优酷", "腾讯视频",
                 "游戏", "game", "mihoyo", "genshin", "honkai", "tmgp", "娱乐", "视频", "直播", "短剧",
-                "娱乐", "video", "stream", "music", "spotify", "steam", "twitch", "reddit",
+                "entertainment", "video", "stream", "music", "spotify", "steam", "twitch", "reddit",
             )
         ) {
             return RiverKind.ENTERTAINMENT
@@ -281,11 +294,13 @@ object AttentionRiverPolicy {
                             endFraction = frac,
                             label = ev.label,
                             targetKey = ev.targetKey,
+                            memberAppId = ev.memberAppId,
+                            windowTargets = ev.windowTargets,
                             durationMs = 0L,
                             count = ev.count,
                             savedDurationMs = ev.savedDurationMs,
                             endedEarly = ev.endedEarly,
-                            isActiveNow = ev.isActiveNow,
+                            isActiveNow = ev.isActiveNow && ev.endAt < dayEnd,
                             lane = 1,
                         ),
                     )
@@ -330,11 +345,13 @@ object AttentionRiverPolicy {
                             endFraction = ((e - dayStart) / daySpanMs).coerceIn(0f, 1f),
                             label = ev.label,
                             targetKey = ev.targetKey,
+                            memberAppId = ev.memberAppId,
+                            windowTargets = ev.windowTargets,
                             durationMs = dur,
                             count = ev.count,
                             savedDurationMs = ev.savedDurationMs,
                             endedEarly = ev.endedEarly,
-                            isActiveNow = ev.isActiveNow,
+                            isActiveNow = ev.isActiveNow && ev.endAt < dayEnd,
                             lane = if (effectiveKind == RiverKind.INTERCEPTION || effectiveKind == RiverKind.VOLUNTARY_WIN) 1 else 0,
                         ),
                     )

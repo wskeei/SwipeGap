@@ -8,6 +8,7 @@ import io.github.wskeei.swipegap.data.SelfControlAttempt
 import io.github.wskeei.swipegap.data.SelfControlAttemptEvent
 import io.github.wskeei.swipegap.data.SleepEstimateDay
 import io.github.wskeei.swipegap.data.SleepEstimateSource
+import io.github.wskeei.swipegap.data.AppBlockerUsageLog
 import io.github.wskeei.swipegap.data.UsageGuardRecord
 import io.github.wskeei.swipegap.data.UsageReviewRow
 import java.time.Instant
@@ -33,6 +34,7 @@ object WeeklyReportPolicy {
         ALL,
         FOCUS,
         USAGE_REQUEST,
+        ALLOWED_USAGE,
         INTERCEPTION,
         VOLUNTARY_WIN,
         RULE_TOGGLE,
@@ -137,6 +139,7 @@ object WeeklyReportPolicy {
         ruleCatalog: RuleEffectivenessPolicy.RuleReviewCatalog? = null,
         appNameResolver: (String) -> String? = { null },
         defaultFocusLabel: String = "专注",
+        blockerUsageLogs: List<AppBlockerUsageLog> = emptyList(),
     ): WeeklyReportSnapshot {
         val normalizedOffset = periodOffset.coerceAtLeast(0)
         val bounds = periodBounds(range, today, normalizedOffset, zoneId)
@@ -295,7 +298,7 @@ object WeeklyReportPolicy {
                 add(rec.requestedAt to rec.appName.ifBlank { appNameResolver(rec.appId) ?: rec.appId })
             }
             curIntercepts.forEach { ev ->
-                add(ev.occurredAt to ev.subjectLabel.ifBlank { appNameResolver(ev.subjectId) ?: ev.subjectId })
+                add(ev.occurredAt to ev.analyticsLabel(appNameResolver))
             }
         }
         val peakWindow = computePeakWindow(interruptionPoints, zoneId)
@@ -375,6 +378,9 @@ object WeeklyReportPolicy {
         // Unified raw events explorer (privacy-safe: no reason text, no raw URLs)
         val rawEvents = buildRawEvents(
             focusSpans = curFocusSpans,
+            windows = ManagedUsagePolicy.segments(
+                usageRecords, blockerUsageLogs, startAt, endAt, nowEpochMs, appNameResolver,
+            ).filter { it.targets.isNotEmpty() },
             usageRecords = curUsage,
             earlyUsageRecords = curEarlyUsage,
             intercepts = curIntercepts,
@@ -394,7 +400,7 @@ object WeeklyReportPolicy {
             isInProgress = normalizedOffset == 0,
             totalFocusMs = totalFocusMs,
             previousFocusMs = previousFocusMs,
-            focusSessionCount = curFocusSpans.size,
+            focusSessionCount = curFocusSpans.count { it.focusEvidence != AttentionTimelinePolicy.FocusEvidence.ENTRY_ONLY },
             totalRequests = curUsage.size,
             previousRequests = prevUsage.size,
             totalIntercepts = curIntercepts.size,
@@ -461,6 +467,7 @@ object WeeklyReportPolicy {
 
     private fun buildRawEvents(
         focusSpans: List<AttentionTimelinePolicy.TimelineEntry>,
+        windows: List<ManagedUsagePolicy.Segment>,
         usageRecords: List<UsageGuardRecord>,
         earlyUsageRecords: List<UsageGuardRecord>,
         intercepts: List<SelfControlAttemptEvent>,
@@ -470,6 +477,18 @@ object WeeklyReportPolicy {
         appNameResolver: (String) -> String?,
     ): List<RawReportEvent> {
         val list = mutableListOf<RawReportEvent>()
+        windows.forEach { span ->
+            list.add(
+                RawReportEvent(
+                    id = "window_${span.id}",
+                    category = RawEventCategory.ALLOWED_USAGE,
+                    occurredAt = span.start,
+                    title = span.targets.map { it.label }.distinct().joinToString(" · "),
+                    targetKey = span.targets.joinToString("|") { it.key },
+                    durationMs = span.end - span.start,
+                ),
+            )
+        }
         focusSpans.forEach { span ->
             list.add(
                 RawReportEvent(
@@ -478,7 +497,7 @@ object WeeklyReportPolicy {
                     occurredAt = span.startAt,
                     title = span.title,
                     targetKey = span.targetKey,
-                    durationMs = span.durationMs,
+                    durationMs = span.durationMs.takeUnless { span.focusEvidence == AttentionTimelinePolicy.FocusEvidence.ENTRY_ONLY },
                 ),
             )
         }
@@ -518,7 +537,7 @@ object WeeklyReportPolicy {
                     id = "raw_int_${ev.id}",
                     category = RawEventCategory.INTERCEPTION,
                     occurredAt = ev.occurredAt,
-                    title = ev.subjectLabel.ifBlank { appNameResolver(ev.subjectId) ?: ev.subjectId },
+                    title = ev.analyticsLabel(appNameResolver),
                     targetKey = DigitalSelfDisciplineReviewPolicy.targetKey(ev),
                     gapMs = ev.intervalMs,
                     actionCode = ev.eventKind,
@@ -531,7 +550,7 @@ object WeeklyReportPolicy {
                     id = "raw_can_${ev.id}",
                     category = RawEventCategory.VOLUNTARY_WIN,
                     occurredAt = ev.occurredAt,
-                    title = ev.subjectLabel.ifBlank { appNameResolver(ev.subjectId) ?: ev.subjectId },
+                    title = ev.analyticsLabel(appNameResolver),
                     targetKey = ev.subjectId,
                     actionCode = SelfControlAttempt.KIND_USAGE_GUARD_CANCELLED,
                 ),
@@ -545,7 +564,7 @@ object WeeklyReportPolicy {
                         id = "raw_pos_${ev.id}",
                         category = RawEventCategory.VOLUNTARY_WIN,
                         occurredAt = ev.occurredAt,
-                        title = ev.targetLabel.ifBlank { ev.targetKey },
+                        title = ev.targetLabel.displayName() ?: appNameResolver(ev.targetKey)?.displayName() ?: ev.targetKey.displayName() ?: "—",
                         targetKey = ev.targetKey,
                         durationMs = ev.savedDurationMs,
                         actionCode = ev.eventType,

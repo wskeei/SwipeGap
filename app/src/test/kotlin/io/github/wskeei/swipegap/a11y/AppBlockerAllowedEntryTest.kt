@@ -180,6 +180,7 @@ class AppBlockerAllowedEntryTest {
         ) = events.filter { it.eventKey == eventKey && it.intervalMs != null }
         override suspend fun queryRecentCompletedIntervals(eventKey: String, limit: Int) = error("unused")
         override fun queryByOccurredAtRange(startAt: Long, endAt: Long) = error("unused")
+        override fun filmAttempts(startAt: Long, endAt: Long) = error("unused")
         override fun eventKinds(startAt: Long, endAt: Long) = error("unused")
     }
 }

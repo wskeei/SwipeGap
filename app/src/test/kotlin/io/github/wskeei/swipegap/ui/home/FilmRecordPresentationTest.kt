@@ -228,13 +228,13 @@ class FilmRecordPresentationTest {
         )
         val day = timeline(SleepEstimateSource.MANUAL)
         val rows = day.entries.map { it.toFilmRecord() }
-        assertEquals(listOf(day.wakeTimeAt, hour(10), day.bedtimeAt), rows.map { it.atMillis })
-        assertEquals(listOf("Wake up", "娱乐", "Bedtime"), rows.map { resolve(it).title })
-        assertEquals(day.entries[1].title, resolve(rows[1]).title)
-        assertEquals("com.example.video", resolve(rows[1]).iconAppId)
-        assertEquals(day.sleepDurationMs, rows.first().durationMs)
-        assertEquals(FilmDaySummary(3, 0, 0, 0), FilmDaySummary.from(rows))
-        assertEquals(rows[1], timeline(SleepEstimateSource.MISSING).entries.single().toFilmRecord())
+        assertEquals(listOf(hour(0), day.wakeTimeAt, hour(10), day.bedtimeAt), rows.map { it.atMillis })
+        assertEquals(listOf("Bedtime", "Wake up", "娱乐", "Bedtime"), rows.map { resolve(it).title })
+        assertEquals(day.entries[2].title, resolve(rows[2]).title)
+        assertEquals("com.example.video", resolve(rows[2]).iconAppId)
+        assertEquals(day.sleepDurationMs, rows[1].durationMs)
+        assertEquals(FilmDaySummary(4, 0, 0, 0), FilmDaySummary.from(rows))
+        assertEquals(rows[2], timeline(SleepEstimateSource.MISSING).entries.single().toFilmRecord())
     }
 
     @Test

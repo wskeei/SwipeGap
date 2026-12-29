@@ -39,6 +39,8 @@ object AttentionTimelinePolicy {
         EARLY_EXIT,
     }
 
+    enum class FocusEvidence { LOG, LIVE, COMPLETION, ENTRY_ONLY }
+
     data class TimelineEntry(
         val id: String,
         val kind: TimelineKind,
@@ -56,6 +58,9 @@ object AttentionTimelinePolicy {
         val appId: String = "",
         val selectorKey: String = "",
         val requestedMinutes: Int = 0,
+        val sleepStartedAt: Long? = null,
+        val focusEvidence: FocusEvidence? = null,
+        val windowTargets: List<String> = emptyList(),
     )
 
     data class HourBucket(
@@ -132,7 +137,6 @@ object AttentionTimelinePolicy {
 
         // 1. Sleep & Wake markers
         var wakeTimeAt: Long? = null
-        var bedtimeAt: Long? = null
         var sleepDurationMs: Long? = null
         if (sleepDay != null && sleepDay.source != SleepEstimateSource.MISSING) {
             val wakeMs = sleepDay.wakeTime?.toEpochMilli()
@@ -147,17 +151,18 @@ object AttentionTimelinePolicy {
                         endAt = wakeMs,
                         title = "",
                         durationMs = sleepDurationMs ?: 0L,
+                        sleepStartedAt = sleepDay.bedtime?.toEpochMilli()?.takeIf { it < wakeMs },
                     ),
                 )
             }
         }
         // Bedtime occurring on this evening (either stored on nextSleepDay or on sleepDay if bedtime >= dayStart)
-        val eveningBedMs = listOfNotNull(
+        val bedtimes = listOfNotNull(
             nextSleepDay?.takeIf { it.source != SleepEstimateSource.MISSING }?.bedtime?.toEpochMilli(),
             sleepDay?.takeIf { it.source != SleepEstimateSource.MISSING }?.bedtime?.toEpochMilli(),
-        ).firstOrNull { it in dayStart until dayEnd }
-        if (eveningBedMs != null) {
-            bedtimeAt = eveningBedMs
+        ).filter { it in dayStart until dayEnd }.distinct()
+        val bedtimeAt = bedtimes.maxOrNull()
+        bedtimes.forEach { eveningBedMs ->
             entries.add(
                 TimelineEntry(
                     id = "bed_${date}_$eveningBedMs",
@@ -185,23 +190,35 @@ object AttentionTimelinePolicy {
         }
 
         // 3. Usage Guard granted sessions
+        val segments = ManagedUsagePolicy.segments(
+            usageRecords, appBlockerUsageLogs, dayStart, dayEnd, effectiveNow, appNameResolver,
+        )
+        val byGrant = segments.filter { it.grant != null }.groupBy { it.grant!!.id }
         usageRecords.forEach { record ->
             val rawStart = record.grantedAt.takeIf { it > 0L } ?: record.requestedAt
-            val rawEnd = when {
-                record.endedAt > 0L -> record.endedAt
-                record.endReason == UsageGuardRecord.END_REASON_ACTIVE -> min(record.expiresAt, effectiveNow)
-                else -> max(rawStart, min(record.expiresAt, rawStart + record.requestedDurationMinutes * 60_000L))
-            }.coerceAtLeast(rawStart)
+            val rawEnd = ManagedUsagePolicy.grantEnd(record, effectiveNow)
             val label = record.appName.ifBlank { appNameResolver(record.appId) ?: record.appId }
             if (record.requestedAt in dayStart until dayEnd) interruptionPoints.add(record.requestedAt to label)
             val endedEarly = record.endReason == UsageGuardRecord.END_REASON_USER_TERMINATED &&
                 record.endedAt in rawStart until record.expiresAt
             val endedEarlyToday = endedEarly && record.endedAt in dayStart until dayEnd
-            if (endedEarlyToday) resistPoints.add(record.endedAt)
+            if (endedEarlyToday) {
+                resistPoints.add(record.endedAt)
+                if (rawEnd == dayStart && rawStart < dayStart) {
+                    entries.add(
+                        TimelineEntry(
+                            "usage_exit_${record.id}", TimelineKind.EARLY_EXIT, rawEnd, rawEnd, label,
+                            targetKey = record.effectiveTargetKey, appId = record.appId,
+                            savedDurationMs = record.expiresAt - rawEnd, endedEarly = true,
+                        ),
+                    )
+                }
+            }
             if (rawEnd <= dayStart || rawStart >= dayEnd) return@forEach
             val clippedStart = max(rawStart, dayStart)
             val clippedEnd = min(rawEnd, dayEnd)
             val savedMs = if (endedEarlyToday) (record.expiresAt - record.endedAt).coerceAtLeast(0L) else 0L
+            val targets = byGrant[record.id].orEmpty().flatMap { it.targets }.distinctBy { it.key }
             usageIntervals.add(clippedStart to clippedEnd)
             entries.add(
                 TimelineEntry(
@@ -209,7 +226,8 @@ object AttentionTimelinePolicy {
                     kind = TimelineKind.USAGE_SESSION,
                     startAt = clippedStart,
                     endAt = clippedEnd,
-                    title = label,
+                    title = (listOf(label) + targets.map { it.label }).distinct().joinToString(" · "),
+                    windowTargets = targets.map { it.key },
                     targetKey = record.effectiveTargetKey,
                     appId = record.appId,
                     requestedMinutes = record.requestedDurationMinutes,
@@ -222,47 +240,22 @@ object AttentionTimelinePolicy {
             )
         }
 
-        // 4. App Blocker allowed-window usage logs (only spans not already overlapping a usage guard grant for the same app)
-        val representedUsage = mutableMapOf<String, MutableList<Pair<Long, Long>>>()
-        usageRecords.forEach { record ->
-            val start = record.grantedAt.takeIf { it > 0L } ?: record.requestedAt
-            val end = if (record.endedAt > 0L) record.endedAt else min(record.expiresAt, effectiveNow)
-            if (end > start) representedUsage.getOrPut(record.appId) { mutableListOf() }.add(start to end)
-        }
-        appBlockerUsageLogs.sortedWith(compareBy<AppBlockerUsageLog> { it.startedAt }.thenBy { it.id }).forEach { log ->
-            if (log.endedAt <= dayStart || log.startedAt >= dayEnd || log.durationMs <= 0L) return@forEach
-            val clippedStart = max(log.startedAt, dayStart)
-            val clippedEnd = min(log.endedAt, dayEnd)
-            if (clippedEnd - clippedStart < 15_000L) return@forEach
-            val label = log.targetLabel.ifBlank { appNameResolver(log.packageName) ?: log.packageName }
-            val existing = representedUsage.getOrPut(log.packageName) { mutableListOf() }
-            var cursor = clippedStart
-            val uncovered = mutableListOf<Pair<Long, Long>>()
-            mergeIntervals(existing).forEach { (start, end) ->
-                if (end > cursor && start < clippedEnd) {
-                    if (start > cursor) uncovered.add(cursor to min(start, clippedEnd))
-                    cursor = max(cursor, end)
-                }
-            }
-            if (cursor < clippedEnd) uncovered.add(cursor to clippedEnd)
-            uncovered.forEachIndexed { index, (start, end) ->
-                if (end - start < 15_000L) return@forEachIndexed
-                usageIntervals.add(start to end)
-                existing.add(start to end)
-                entries.add(
-                    TimelineEntry(
-                        id = "blocker_usage_${log.id}_$index",
-                        kind = TimelineKind.USAGE_SESSION,
-                        startAt = start,
-                        endAt = end,
-                        title = label,
-                        targetKey = log.packageName,
-                        appId = log.packageName,
-                        blockerUsage = true,
-                        durationMs = end - start,
-                    ),
-                )
-            }
+        // Count each uncovered interval once while retaining all simultaneous targets.
+        segments.filter { it.grant == null }.forEach { span ->
+            usageIntervals.add(span.start to span.end)
+            entries.add(
+                TimelineEntry(
+                    id = "blocker_usage_${span.id}",
+                    kind = TimelineKind.USAGE_SESSION,
+                    startAt = span.start,
+                    endAt = span.end,
+                    title = span.label,
+                    targetKey = span.targetKey,
+                    windowTargets = span.targets.map { it.key },
+                    appId = span.appId,
+                    blockerUsage = true,
+                ),
+            )
         }
 
         // 5. Interceptions (clustered within 2 minutes per target so rapid retries stay legible)
@@ -273,7 +266,7 @@ object AttentionTimelinePolicy {
         val interceptEvents = dayAttempts.filter { SelfControlAttempt.isInterceptKind(it.eventKind) }
         val clusteredIntercepts = clusterIntercepts(interceptEvents, appNameResolver)
         interceptEvents.forEach { ev ->
-            interruptionPoints.add(ev.occurredAt to ev.subjectLabel.ifBlank { appNameResolver(ev.subjectId) ?: ev.subjectId })
+            interruptionPoints.add(ev.occurredAt to ev.analyticsLabel(appNameResolver))
         }
         entries.addAll(clusteredIntercepts)
 
@@ -297,7 +290,8 @@ object AttentionTimelinePolicy {
                         kind = TimelineKind.EARLY_EXIT,
                         startAt = event.occurredAt,
                         endAt = event.occurredAt,
-                        title = event.targetLabel.ifBlank { event.targetKey },
+                        title = event.targetLabel.displayName() ?: appNameResolver(event.targetKey)?.displayName()
+                            ?: event.targetKey.displayName() ?: "—",
                         targetKey = event.targetKey,
                         savedDurationMs = event.savedDurationMs,
                         endedEarly = true,
@@ -421,6 +415,7 @@ object AttentionTimelinePolicy {
             result.add(
                 TimelineEntry(
                     id = "focus_log_${log.id}",
+                    focusEvidence = FocusEvidence.LOG,
                     kind = TimelineKind.FOCUS,
                     startAt = clippedStart,
                     endAt = clippedEnd,
@@ -445,6 +440,7 @@ object AttentionTimelinePolicy {
                     result.add(
                         TimelineEntry(
                             id = "focus_active_${activeFocusSession.startTime}",
+                            focusEvidence = FocusEvidence.LIVE,
                             kind = TimelineKind.FOCUS,
                             startAt = clippedStart,
                             endAt = clippedEnd,
@@ -478,6 +474,7 @@ object AttentionTimelinePolicy {
             result.add(
                 TimelineEntry(
                     id = "focus_pos_comp_${ev.id}",
+                    focusEvidence = FocusEvidence.COMPLETION,
                     kind = TimelineKind.FOCUS,
                     startAt = clippedStart,
                     endAt = clippedEnd,
@@ -489,23 +486,16 @@ object AttentionTimelinePolicy {
         }
 
         focusPositive.filter { it.eventType == PositiveReinforcementEvent.TYPE_FOCUS_MODE_ENTERED }.forEach { ev ->
-            val planned = ev.plannedDurationMs.takeIf { it > 0L } ?: 25L * 60_000L
-            val rawStart = ev.occurredAt
-            val rawEnd = min(rawStart + planned, effectiveNow)
-            val alreadyCovered = coveredStartAnchors.any { kotlin.math.abs(it - rawStart) < 120_000L }
-            if (alreadyCovered || rawEnd <= dayStart || rawStart >= dayEnd) return@forEach
-            val clippedStart = max(rawStart, dayStart)
-            val clippedEnd = min(rawEnd, dayEnd)
-            coveredStartAnchors.add(rawStart)
+            val at = ev.occurredAt
+            if (at !in dayStart until dayEnd || at > effectiveNow ||
+                coveredStartAnchors.any { kotlin.math.abs(it - at) < 120_000L }
+            ) return@forEach
+            coveredStartAnchors.add(at)
             result.add(
                 TimelineEntry(
-                    id = "focus_pos_ent_${ev.id}",
-                    kind = TimelineKind.FOCUS,
-                    startAt = clippedStart,
-                    endAt = clippedEnd,
-                    title = ev.targetLabel.ifBlank { defaultFocusLabel },
-                    targetKey = ev.targetKey,
-                    durationMs = (clippedEnd - clippedStart).coerceAtLeast(0L),
+                    "focus_pos_ent_${ev.id}", TimelineKind.FOCUS, at, at,
+                    ev.targetLabel.ifBlank { defaultFocusLabel },
+                    targetKey = ev.targetKey, focusEvidence = FocusEvidence.ENTRY_ONLY,
                 ),
             )
         }
@@ -520,7 +510,7 @@ object AttentionTimelinePolicy {
         if (events.isEmpty()) return emptyList()
         val clusters = mutableListOf<TimelineEntry>()
         for (ev in events) {
-            val label = ev.subjectLabel.ifBlank { appNameResolver(ev.subjectId) ?: ev.subjectId }
+            val label = ev.analyticsLabel(appNameResolver)
             val key = DigitalSelfDisciplineReviewPolicy.targetKey(ev)
             val last = clusters.lastOrNull()
             if (last != null &&
@@ -559,7 +549,7 @@ object AttentionTimelinePolicy {
         if (events.isEmpty()) return emptyList()
         val clusters = mutableListOf<TimelineEntry>()
         for (ev in events) {
-            val label = ev.subjectLabel.ifBlank { appNameResolver(ev.subjectId) ?: ev.subjectId }
+            val label = ev.analyticsLabel(appNameResolver)
             val last = clusters.lastOrNull()
             if (last != null &&
                 last.targetKey == ev.subjectId &&

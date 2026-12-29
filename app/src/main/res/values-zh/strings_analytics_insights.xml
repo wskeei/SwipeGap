@@ -193,4 +193,7 @@
     <string name="analytics_single_day">单日 · %1$s</string>
     <string name="rule_review_intercept_title">启用前后拦截间隔变化</string>
     <string name="analytics_monthly_regularity">月均睡眠规律度</string>
+    <string name="analytics_reopen_period_night">夜间</string>
+    <string name="weekly_report_raw_filter_window">允许时段使用</string>
+    <string name="analytics_focus_entry_only">进入专注</string>
 </resources>

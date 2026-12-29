@@ -72,7 +72,8 @@ object AnalyticsInsightsRepository {
             // A user termination exactly at midnight belongs to the new period.
             if (filmOnly) DbSet.usageGuardRecordDao.filmRecords(usageHistoryStart(startAt), endAt)
             else DbSet.usageGuardRecordDao.queryOverlappingRange(usageHistoryStart(startAt), endAt),
-            DbSet.selfControlAttemptDao.queryByOccurredAtRange(startAt, endAt),
+            if (filmOnly) DbSet.selfControlAttemptDao.filmAttempts(startAt, endAt)
+            else DbSet.selfControlAttemptDao.queryByOccurredAtRange(startAt, endAt),
             DbSet.focusSessionLogDao.queryOverlappingRange(startAt, endAt),
             DbSet.focusSessionDao.getSession(),
         ) { usage, attempts, focusLogs, activeFocus ->
@@ -85,14 +86,14 @@ object AnalyticsInsightsRepository {
         ) { positive, blockerLogs, lifecycle ->
             Triple(positive, blockerLogs, lifecycle)
         }
-        return combine(primary, secondary) { p, s ->
+        return combine(primary, secondary, analyticsTargetNames(includeWeb = !filmOnly)) { p, s, names ->
             BehaviorStreams(
                 usageRecords = p.first,
-                attemptEvents = p.second,
+                attemptEvents = p.second.map(names::attempt),
                 focusLogs = p.third,
                 activeFocus = p.fourth,
-                positiveEvents = s.first,
-                blockerUsageLogs = s.second,
+                positiveEvents = s.first.map(names::positive),
+                blockerUsageLogs = s.second.map(names::window),
                 lifecycleEvents = RuleLifecycleEvent.observedTransitions(s.third),
             )
         }
@@ -230,6 +231,7 @@ object AnalyticsInsightsRepository {
                 ruleUsageConfigs = rules.ruleUsageConfigs,
                 blockTimeRules = rules.blockTimeRules,
                 appGroups = rules.appGroups,
+                groupFallback = app.getString(R.string.i18n_overlay_app_group),
                 urlBlockRules = rules.urlRules,
                 focusRules = rules.focusRules,
                 focusSessionLogs = behavior.focusLogs,
@@ -248,6 +250,7 @@ object AnalyticsInsightsRepository {
                 positiveEvents = behavior.positiveEvents,
                 lifecycleEvents = behavior.lifecycleEvents,
                 sleepDays = sleepDays,
+                blockerUsageLogs = behavior.blockerUsageLogs,
                 ruleCatalog = ruleCatalog,
                 appNameResolver = resolver,
                 defaultFocusLabel = app.getString(R.string.analytics_timeline_focus_label),
@@ -291,6 +294,7 @@ object AnalyticsInsightsRepository {
                 ruleUsageConfigs = rules.ruleUsageConfigs,
                 blockTimeRules = rules.blockTimeRules,
                 appGroups = rules.appGroups,
+                groupFallback = app.getString(R.string.i18n_overlay_app_group),
                 urlBlockRules = rules.urlRules,
                 focusRules = rules.focusRules,
                 focusSessionLogs = behavior.focusLogs,
@@ -332,6 +336,7 @@ object AnalyticsInsightsRepository {
                 ruleUsageConfigs = rules.ruleUsageConfigs,
                 blockTimeRules = rules.blockTimeRules,
                 appGroups = rules.appGroups,
+                groupFallback = app.getString(R.string.i18n_overlay_app_group),
                 urlBlockRules = rules.urlRules,
                 focusRules = rules.focusRules,
                 focusSessionLogs = behavior.focusLogs,
@@ -350,6 +355,7 @@ object AnalyticsInsightsRepository {
                 positiveEvents = behavior.positiveEvents,
                 lifecycleEvents = behavior.lifecycleEvents,
                 sleepDays = sleepDays,
+                blockerUsageLogs = behavior.blockerUsageLogs,
                 ruleCatalog = ruleCatalog,
                 appNameResolver = resolver,
                 defaultFocusLabel = app.getString(R.string.analytics_timeline_focus_label),

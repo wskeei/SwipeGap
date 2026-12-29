@@ -193,4 +193,7 @@
     <string name="analytics_single_day">Single day · %1$s</string>
     <string name="rule_review_intercept_title">Interception intervals before and after enabling</string>
     <string name="analytics_monthly_regularity">Monthly average sleep regularity</string>
+    <string name="analytics_reopen_period_night">night</string>
+    <string name="weekly_report_raw_filter_window">Allowed use</string>
+    <string name="analytics_focus_entry_only">Focus started</string>
 </resources>

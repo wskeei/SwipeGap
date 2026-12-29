@@ -105,6 +105,7 @@ internal fun formatPeriodName(resources: Resources, period: ReopenHabitPolicy.Da
         ReopenHabitPolicy.DayPeriod.NOON -> resources.getString(R.string.analytics_reopen_period_noon)
         ReopenHabitPolicy.DayPeriod.AFTERNOON -> resources.getString(R.string.analytics_reopen_period_afternoon)
         ReopenHabitPolicy.DayPeriod.EVENING -> resources.getString(R.string.analytics_reopen_period_evening)
+        ReopenHabitPolicy.DayPeriod.NIGHT -> resources.getString(R.string.analytics_reopen_period_night)
         ReopenHabitPolicy.DayPeriod.LATE_NIGHT -> resources.getString(R.string.analytics_reopen_period_late_night)
     }
 
@@ -989,7 +990,9 @@ private fun TimelineRowItem(
                                 )
                             }
                             Text(
-                                text = if (entry.isActiveNow) {
+                                text = if (entry.focusEvidence == AttentionTimelinePolicy.FocusEvidence.ENTRY_ONLY) {
+                                    resources.getString(R.string.analytics_focus_entry_only)
+                                } else if (entry.isActiveNow) {
                                     resources.getString(R.string.analytics_timeline_active_now)
                                 } else {
                                     formatCompactDuration(entry.durationMs)

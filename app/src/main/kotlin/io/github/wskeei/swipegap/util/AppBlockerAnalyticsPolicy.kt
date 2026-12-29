@@ -162,7 +162,7 @@ object AppBlockerAnalyticsPolicy {
                     }.sortedWith(compareByDescending<MemberAppUsage> { it.totalMs }.thenBy { it.packageName })
             } else emptyList()
             TargetUsageSummary(
-                type, id, name ?: entries.maxBy { it.startedAt }.targetLabel, used, baseline,
+                type, id, name?.displayName() ?: entries.maxBy { it.startedAt }.targetLabel.displayName() ?: "—", used, baseline,
                 used / days, baseline / days, (used / days) - (baseline / days), percent(used, baseline),
                 trend(used, baseline), caps[key]?.minOf { it.allowedDurationMinutes },
                 group?.getAppList()?.distinct()?.size ?: members.size, series, members, early[key] ?: 0,

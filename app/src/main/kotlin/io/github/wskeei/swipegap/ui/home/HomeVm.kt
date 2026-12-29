@@ -3,6 +3,7 @@ package io.github.wskeei.swipegap.ui.home
 import androidx.lifecycle.viewModelScope
 import io.github.wskeei.swipegap.a11y.FocusModeEngine
 import io.github.wskeei.swipegap.a11y.scheduleClock
+import io.github.wskeei.swipegap.data.analyticsTargetNames
 import io.github.wskeei.swipegap.data.AnalyticsInsightsBundle
 import io.github.wskeei.swipegap.data.AnalyticsInsightsRepository
 import io.github.wskeei.swipegap.data.AppBlockerAnalyticsRepository
@@ -275,14 +276,14 @@ class HomeVm : BaseViewModel() {
             reviewRepository.observeReviewSource(previousBounds.startAt, previousBounds.endAt),
             DbSet.usageGuardRecordDao.queryByRequestedAtRange(bounds.startAt, bounds.endAt).optional(),
             activityBundleFlow,
-            languageTags,
-        ) { current, previous, records, (actionLogs, installCount, appInfoMap), _ ->
+            combine(languageTags, analyticsTargetNames()) { _, names -> names },
+        ) { current, previous, records, (actionLogs, installCount, appInfoMap), names ->
             HomeDashboardPolicy.summarize(
                 range = range,
                 today = today,
                 zoneId = zoneId,
                 currentUsageRows = current.usageRows,
-                currentInterceptEvents = current.interceptEvents,
+                currentInterceptEvents = current.interceptEvents.map(names::attempt),
                 previousUsageRows = previous.usageRows,
                 previousInterceptEvents = previous.interceptEvents,
                 currentUsageRecords = records,
