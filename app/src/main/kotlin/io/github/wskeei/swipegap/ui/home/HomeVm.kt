@@ -195,8 +195,8 @@ class HomeVm : BaseViewModel() {
     internal fun retryFilm() { filmRetry.value++ }
 
     internal val filmFlow by lazy {
-        filmDays(todayFlow, filmOffset, filmRetry) { start, end ->
-            DbSet.usageGuardRecordDao.filmRecords(start, end)
+        filmDays(todayFlow, filmOffset, filmRetry) { week ->
+            AnalyticsInsightsRepository.observeFilm(week.date, week.today.date, week.today.zoneId)
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, whileVisible, null)
     }
 

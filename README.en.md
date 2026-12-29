@@ -50,7 +50,7 @@ The bottom tabs are **Home**, **Pause**, **Analytics**, and **Settings**, from l
 
 | Tab | Role |
 | :--- | :--- |
-| **Home** | Shows runtime conditions and the next action; open runtime details to check the service, change modes, or investigate recent triggers. When protection is ready and no focus session is active, browse the last seven local dates on the **Home filmstrip** (drag to scrub through requests, cancellations, and blocks; tap the center icon for details or the date to switch days; longer gaps are compressed). The Today link and daily summary open Analytics for today. |
+| **Home** | Shows runtime conditions and the next action; open runtime details to check the service, change modes, or investigate recent triggers. When protection is ready and no focus session is active, browse the last seven local dates on the **Home filmstrip** (drag to browse wake and bedtime markers, focus, requests, allowed use by app or group, cancellations, blocks and early exits; tap the center icon for details or the date to switch days; longer gaps are compressed). The Today link and daily summary open Analytics for today. |
 | **Pause** | Manage usage requests, focus sessions, app/URL rules, subscriptions, and installation monitoring. Start focus sessions here. |
 | **Analytics** | Inspect on-device requests, blocks, gap-to-use ratios, sleep estimates, and Sleep Mode. The Analytics tab keeps your last selected range. |
 | **Settings** | Manage the persistent notification, work mode, and built-in per-app feed exit presets under App list. |

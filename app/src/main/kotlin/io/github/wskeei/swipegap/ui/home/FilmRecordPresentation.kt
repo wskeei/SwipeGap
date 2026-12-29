@@ -10,17 +10,25 @@ internal enum class FilmIconMode {
     App,
     Web,
     Rule,
+    Wake,
+    Bed,
+    Focus,
+    Exit,
 }
 
 internal sealed interface FilmEventDescription {
     data class Granted(val minutes: Int) : FilmEventDescription
     data class RuleGranted(val ruleName: String, val minutes: Int) : FilmEventDescription
+    data object Sleep : FilmEventDescription
+    data object Focus : FilmEventDescription
+    data object ManagedUse : FilmEventDescription
+    data object EarlyExit : FilmEventDescription
+    data class RuleCancelled(val ruleName: String) : FilmEventDescription
     data object Cancelled : FilmEventDescription
     data object AppBlocked : FilmEventDescription
     data object FocusBlocked : FilmEventDescription
     data object UrlBlocked : FilmEventDescription
     data class RuleBlocked(val ruleName: String) : FilmEventDescription
-    data object RuleBlockedGeneric : FilmEventDescription
     data object SelectorBlocked : FilmEventDescription
 }
 
@@ -50,7 +58,15 @@ internal object FilmRecordPresentation {
         webTitle: String,
         unknownTitle: String,
         ruleFallbackTitle: String,
+        wakeTitle: String,
+        bedTitle: String,
     ): ResolvedFilmRecord {
+        when (record.kind) {
+            FilmRecord.WAKE -> return ResolvedFilmRecord(FilmIconMode.Wake, "", wakeTitle, FilmEventDescription.Sleep)
+            FilmRecord.BED -> return ResolvedFilmRecord(FilmIconMode.Bed, "", bedTitle, FilmEventDescription.Sleep)
+            FilmRecord.FOCUS -> return ResolvedFilmRecord(FilmIconMode.Focus, "", record.label, FilmEventDescription.Focus)
+            FilmRecord.EARLY_EXIT -> return ResolvedFilmRecord(FilmIconMode.Exit, "", record.label, FilmEventDescription.EarlyExit)
+        }
         if (record.kind == SelfControlAttempt.KIND_URL_INTERCEPT) {
             return ResolvedFilmRecord(
                 iconMode = FilmIconMode.Web,
@@ -102,14 +118,17 @@ internal object FilmRecordPresentation {
             else -> FilmIconMode.App
         }
         val title = when {
+            record.kind == FilmRecord.MANAGED_USE -> cleanDisplayLabel(record.label, setOf(id))
+                ?: appNames[id] ?: unknownTitle
             id.isEmpty() -> webTitle
             else -> badgeNames[id]
-                ?: appNames[id]
                 ?: cleanDisplayLabel(record.label, excluded = setOf(id))
+                ?: appNames[id]
                 ?: unknownTitle
         }
         val description = when (record.kind) {
             FilmRecord.GRANTED -> FilmEventDescription.Granted(record.minutes)
+            FilmRecord.MANAGED_USE -> FilmEventDescription.ManagedUse
             SelfControlAttempt.KIND_USAGE_GUARD_CANCELLED -> FilmEventDescription.Cancelled
             SelfControlAttempt.KIND_APP_BLOCKER -> FilmEventDescription.AppBlocked
             SelfControlAttempt.KIND_FOCUS_INTERCEPT -> FilmEventDescription.FocusBlocked
@@ -157,9 +176,9 @@ internal object FilmRecordPresentation {
             ?: resolvedRuleName
             ?: ruleFallbackTitle
         val description = if (resolvedRuleName != null) {
-            FilmEventDescription.RuleBlocked(resolvedRuleName)
+            FilmEventDescription.RuleCancelled(resolvedRuleName)
         } else {
-            FilmEventDescription.RuleBlockedGeneric
+            FilmEventDescription.Cancelled
         }
         return ResolvedFilmRecord(
             iconMode = iconMode,

@@ -53,6 +53,9 @@ object AttentionTimelinePolicy {
         val isActiveNow: Boolean = false,
         val blockerUsage: Boolean = false,
         val eventKind: Int? = null,
+        val appId: String = "",
+        val selectorKey: String = "",
+        val requestedMinutes: Int = 0,
     )
 
     data class HourBucket(
@@ -208,10 +211,13 @@ object AttentionTimelinePolicy {
                     endAt = clippedEnd,
                     title = label,
                     targetKey = record.effectiveTargetKey,
+                    appId = record.appId,
+                    requestedMinutes = record.requestedDurationMinutes,
                     durationMs = (clippedEnd - clippedStart).coerceAtLeast(0L),
                     savedDurationMs = savedMs,
                     endedEarly = endedEarlyToday,
-                    isActiveNow = record.endReason == UsageGuardRecord.END_REASON_ACTIVE && record.expiresAt > nowEpochMs,
+                    isActiveNow = nowEpochMs < dayEnd && record.endReason == UsageGuardRecord.END_REASON_ACTIVE &&
+                        record.expiresAt > nowEpochMs,
                 ),
             )
         }
@@ -251,6 +257,7 @@ object AttentionTimelinePolicy {
                         endAt = end,
                         title = label,
                         targetKey = log.packageName,
+                        appId = log.packageName,
                         blockerUsage = true,
                         durationMs = end - start,
                     ),
@@ -420,7 +427,8 @@ object AttentionTimelinePolicy {
                     title = log.sessionLabel.ifBlank { defaultFocusLabel },
                     targetKey = log.ruleId?.let { "focus_rule:$it" } ?: "focus_mode",
                     durationMs = (clippedEnd - clippedStart).coerceAtLeast(0L),
-                    isActiveNow = log.endReason == FocusSessionLog.END_ACTIVE && log.plannedEndAt > effectiveNow,
+                    isActiveNow = effectiveNow < dayEnd && log.endReason == FocusSessionLog.END_ACTIVE &&
+                        log.plannedEndAt > effectiveNow,
                 ),
             )
         }
@@ -443,7 +451,7 @@ object AttentionTimelinePolicy {
                             title = defaultFocusLabel,
                             targetKey = activeFocusSession.ruleId?.let { "focus_rule:$it" } ?: "focus_mode",
                             durationMs = (clippedEnd - clippedStart).coerceAtLeast(0L),
-                            isActiveNow = activeFocusSession.endTime > effectiveNow,
+                            isActiveNow = effectiveNow < dayEnd && activeFocusSession.endTime > effectiveNow,
                         ),
                     )
                 }
@@ -533,8 +541,10 @@ object AttentionTimelinePolicy {
                         endAt = ev.occurredAt,
                         title = label,
                         targetKey = key,
+                        selectorKey = if (ev.eventKind == SelfControlAttempt.KIND_SELECTOR_INTERCEPT) ev.eventKey else "",
                         count = 1,
                         eventKind = ev.eventKind,
+                        appId = ev.subjectId,
                     ),
                 )
             }
@@ -570,6 +580,7 @@ object AttentionTimelinePolicy {
                         targetKey = ev.subjectId,
                         count = 1,
                         eventKind = ev.eventKind,
+                        appId = ev.subjectId,
                     ),
                 )
             }

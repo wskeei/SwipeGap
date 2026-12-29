@@ -13,16 +13,25 @@ import io.github.wskeei.swipegap.util.UsageGuardPolicy
 
 // A read-only projection. No request reason, rule pattern, or raw URL enters the film.
 data class FilmRecord(
-    val id: Long,
+    val id: String,
     val atMillis: Long,
     val appId: String,
     val kind: Int,
     val minutes: Int,
     val targetKey: String = "",
     val label: String = "",
+    val count: Int = 1,
+    val durationMs: Long = 0L,
+    val savedDurationMs: Long = 0L,
+    val active: Boolean = false,
 ) {
     companion object {
         const val GRANTED = 0
+        const val WAKE = -1
+        const val BED = -2
+        const val FOCUS = -3
+        const val MANAGED_USE = -4
+        const val EARLY_EXIT = -5
     }
 }
 
@@ -101,6 +110,19 @@ data class UsageGuardRecord(
         suspend fun requestGapsForPackages(packages: List<String>, startAt: Long, now: Long): List<Long>
 
         companion object {
+            private const val OVERLAPPING_RANGE_SQL = """
+                FROM usage_guard_record
+                WHERE requested_at < :endAt AND (
+                    (ended_at = 0 AND expires_at > :startAt) OR ended_at > :startAt OR requested_at >= :startAt
+                )
+                ORDER BY requested_at, id
+            """
+            const val FILM_USAGE_SQL = """
+                SELECT id, app_id, app_name, '[]' AS tag_names, '' AS reason_text, grant_mode,
+                       requested_duration_minutes, requested_at, granted_at, expires_at, ended_at,
+                       end_reason, last_usage_ended_at, request_gap_ms, target_key
+            """ + OVERLAPPING_RANGE_SQL
+
             const val REVIEW_ROWS_QUERY_SQL = """
                 SELECT id, app_id, app_name, tag_names, requested_duration_minutes,
                        requested_at, end_reason, request_gap_ms, target_key
@@ -220,46 +242,11 @@ data class UsageGuardRecord(
         )
         fun queryByRequestedAtRange(startAt: Long, endAt: Long): Flow<List<UsageGuardRecord>>
 
-        @Query(
-            """
-            SELECT * FROM usage_guard_record
-            WHERE requested_at < :endAt
-              AND (
-                  (ended_at = 0 AND expires_at > :startAt)
-                  OR (ended_at > :startAt)
-                  OR (requested_at >= :startAt)
-              )
-            ORDER BY requested_at ASC, id ASC
-            """
-        )
+        @Query("SELECT * " + OVERLAPPING_RANGE_SQL)
         fun queryOverlappingRange(startAt: Long, endAt: Long): Flow<List<UsageGuardRecord>>
 
-        @Query(
-            """
-            SELECT id, requested_at AS atMillis, app_id AS appId, 0 AS kind,
-                   requested_duration_minutes AS minutes,
-                   target_key AS targetKey,
-                   app_name AS label
-            FROM usage_guard_record
-            WHERE requested_at >= :startAt AND requested_at < :endAt
-            UNION ALL
-            SELECT id, occurred_at AS atMillis,
-                   CASE WHEN event_kind = ${SelfControlAttempt.KIND_URL_INTERCEPT}
-                        THEN '' ELSE subject_id END AS appId,
-                   event_kind AS kind, 0 AS minutes,
-                   CASE WHEN event_kind IN (${SelfControlAttempt.KIND_SELECTOR_INTERCEPT}, ${SelfControlAttempt.KIND_USAGE_GUARD_CANCELLED})
-                        THEN event_key ELSE '' END AS targetKey,
-                   CASE WHEN event_kind = ${SelfControlAttempt.KIND_URL_INTERCEPT}
-                        THEN '' ELSE subject_label END AS label
-            FROM self_control_attempt_event
-            WHERE occurred_at >= :startAt AND occurred_at < :endAt
-              AND event_kind IN (${SelfControlAttempt.KIND_APP_BLOCKER},
-                  ${SelfControlAttempt.KIND_SELECTOR_INTERCEPT}, ${SelfControlAttempt.KIND_URL_INTERCEPT},
-                  ${SelfControlAttempt.KIND_FOCUS_INTERCEPT}, ${SelfControlAttempt.KIND_USAGE_GUARD_CANCELLED})
-            ORDER BY atMillis, kind, id
-            """
-        )
-        fun filmRecords(startAt: Long, endAt: Long): Flow<List<FilmRecord>>
+        @Query(FILM_USAGE_SQL)
+        fun filmRecords(startAt: Long, endAt: Long): Flow<List<UsageGuardRecord>>
 
         @Query("SELECT COUNT(*) FROM usage_guard_record WHERE requested_at >= :startAt AND requested_at < :endAt")
         fun countRequests(startAt: Long, endAt: Long): Flow<Int>

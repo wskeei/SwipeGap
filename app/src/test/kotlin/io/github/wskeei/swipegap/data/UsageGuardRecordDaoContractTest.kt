@@ -88,6 +88,10 @@ class UsageGuardRecordDaoContractTest {
     @Test
     fun filmProjectionIncludesRuleAttributionWithoutSensitiveFields() {
         assertNotNull(UsageGuardRecord.UsageGuardRecordDao::filmRecords)
+        val sql = UsageGuardRecord.UsageGuardRecordDao.FILM_USAGE_SQL
+        assertTrue(sql.contains("'[]' AS tag_names, '' AS reason_text"))
+        assertTrue(sql.contains("expires_at > :startAt"))
+        assertTrue(sql.contains("requested_at < :endAt"))
         val fields = FilmRecord::class.java.declaredFields
             .filterNot { java.lang.reflect.Modifier.isStatic(it.modifiers) }
             .map { it.name }

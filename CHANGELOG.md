@@ -5,6 +5,14 @@ All notable SwipeGap changes are documented here. The format follows
 
 ## [Unreleased]
 
+### 中文
+
+- 首页胶片与分析页共用每日注意力时间线，补齐起床、入睡、专注、分组允许时段使用和提前结束记录。连续拦截与取消合并显示次数，规则申请取消显示为取消。
+
+### English
+
+- The Home filmstrip now shares the daily Analytics timeline, including wake and bedtime markers, focus, allowed use by group and early exits. Repeated blocks and cancellations show counts, and cancelled rule requests are labeled as cancellations.
+
 ## [26.1228.2] - 2026-12-28
 
 ### 中文

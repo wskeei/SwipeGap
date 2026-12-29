@@ -69,6 +69,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.wskeei.swipegap.R
+import io.github.wskeei.swipegap.data.FilmRecord
 import io.github.wskeei.swipegap.ui.component.LiquidGlassModalBottomSheet
 import io.github.wskeei.swipegap.ui.component.PerfIcon
 import io.github.wskeei.swipegap.ui.localizedName
@@ -393,6 +394,8 @@ private fun FilmPlayer(
     val apps = if (LocalInspectionMode.current) emptyMap() else appInfoMapFlow.collectAsState().value
     val ruleSummary = if (LocalInspectionMode.current) null else ruleSummaryFlow.collectAsState().value
     val unknown = stringResource(R.string.film_unknown)
+    val wake = stringResource(R.string.analytics_timeline_wake_up)
+    val bed = stringResource(R.string.analytics_timeline_bedtime)
     val web = stringResource(R.string.film_web)
     val ruleTarget = stringResource(R.string.film_rule_target)
     val badges = LocalFilmBadges.current
@@ -414,13 +417,15 @@ private fun FilmPlayer(
             }
         }
     }
-    val resolvedRows = remember(rows, appNames, badgeNames, ruleGroupNames, web, unknown, ruleTarget) {
+    val resolvedRows = remember(rows, appNames, badgeNames, ruleGroupNames, web, unknown, ruleTarget, wake, bed) {
         rows.map { record ->
             FilmRecordPresentation.resolve(
                 record = record,
                 appNames = appNames,
                 badgeNames = badgeNames,
                 ruleGroupNames = ruleGroupNames,
+                wakeTitle = wake,
+                bedTitle = bed,
                 webTitle = web,
                 unknownTitle = unknown,
                 ruleFallbackTitle = ruleTarget,
@@ -430,7 +435,7 @@ private fun FilmPlayer(
 
     val currentRecord = rows[current]
     val currentResolved = resolvedRows[current]
-    val label = eventLabel(currentResolved.description)
+    val label = eventLabel(currentResolved.description, currentRecord)
     val currentToneColor = filmToneColor(FilmPhysics.eventTone(currentRecord.kind), isDark)
     val frameIndexText = stringResource(R.string.film_frame_index, current + 1, rows.size)
     val description = "${currentResolved.title} · $label"
@@ -496,7 +501,7 @@ private fun FilmPlayer(
                             .background(toneDot),
                     )
                     Text(
-                        eventLabel(resolved.description),
+                        eventLabel(resolved.description, rows[i]),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                         maxLines = 1,
@@ -694,7 +699,9 @@ private fun FilmPlayer(
                             modifier = Modifier.semantics { heading() },
                         )
                         Text(
-                            text = stringResource(
+                            text = if (daySummary.granted + daySummary.cancelled + daySummary.blocked == 0) {
+                                stringResource(R.string.film_all, daySummary.total)
+                            } else stringResource(
                                 R.string.film_summary_counts,
                                 daySummary.granted,
                                 daySummary.cancelled,
@@ -752,8 +759,6 @@ private fun FilmPlayer(
                                 text = currentResolved.title,
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 text = "${dateFormat.format(page.week.date)} · $frameIndexText",
@@ -852,7 +857,32 @@ private fun FilmPlayer(
 }
 
 @Composable
-private fun eventLabel(description: FilmEventDescription): String = when (description) {
+private fun eventLabel(description: FilmEventDescription, record: FilmRecord): String {
+    val base = eventName(description, record)
+    return buildList {
+        add(if (record.count > 1) "$base ×${record.count}" else base)
+        if (record.kind == FilmRecord.GRANTED && record.durationMs > 0L) {
+            add(stringResource(R.string.analytics_timeline_summary_usage, formatCompactDuration(record.durationMs)))
+        }
+        if (record.active) add(stringResource(R.string.analytics_timeline_active_now))
+        if (record.savedDurationMs > 0L) {
+            if (record.kind == FilmRecord.GRANTED) add(stringResource(R.string.analytics_timeline_early_exit_tag))
+            add(stringResource(R.string.analytics_timeline_saved_short, formatCompactDuration(record.savedDurationMs)))
+        }
+    }.joinToString(" · ")
+}
+
+@Composable
+private fun eventName(description: FilmEventDescription, record: FilmRecord): String = when (description) {
+    FilmEventDescription.Sleep -> if (record.durationMs > 0L) {
+        stringResource(R.string.analytics_timeline_sleep_duration, formatCompactDuration(record.durationMs))
+    } else {
+        stringResource(R.string.viz2_river_kind_sleep)
+    }
+    FilmEventDescription.Focus -> stringResource(R.string.analytics_timeline_summary_focus, formatCompactDuration(record.durationMs))
+    FilmEventDescription.ManagedUse -> stringResource(R.string.analytics_timeline_summary_usage, formatCompactDuration(record.durationMs))
+    FilmEventDescription.EarlyExit -> stringResource(R.string.analytics_timeline_early_exit_tag)
+    is FilmEventDescription.RuleCancelled -> "${description.ruleName} · ${stringResource(R.string.film_cancel)}"
     is FilmEventDescription.Granted -> stringResource(R.string.film_grant, description.minutes)
     is FilmEventDescription.RuleGranted -> stringResource(R.string.film_rule_grant, description.ruleName, description.minutes)
     FilmEventDescription.Cancelled -> stringResource(R.string.film_cancel)
@@ -860,6 +890,5 @@ private fun eventLabel(description: FilmEventDescription): String = when (descri
     FilmEventDescription.FocusBlocked -> stringResource(R.string.film_focus)
     FilmEventDescription.UrlBlocked -> stringResource(R.string.film_url)
     is FilmEventDescription.RuleBlocked -> stringResource(R.string.film_rule_blocked, description.ruleName)
-    FilmEventDescription.RuleBlockedGeneric -> stringResource(R.string.film_rule_blocked_generic)
     FilmEventDescription.SelectorBlocked -> stringResource(R.string.film_selector)
 }

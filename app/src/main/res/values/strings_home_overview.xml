@@ -74,7 +74,7 @@
     <string name="film_next">"Next day"</string>
     <string name="film_today">"Today · %1$s"</string>
     <string name="film_error">"Records unavailable for this day"</string>
-    <string name="film_empty">"No requests, cancellations or blocks for this day"</string>
+    <string name="film_empty">"No timeline events for this day"</string>
     <string name="film_unknown">"Unknown app"</string>
     <string name="film_web">"Web"</string>
     <string name="film_rule_target">"Subscription rule"</string>
@@ -101,5 +101,4 @@
     <string name="film_url">"URL blocked"</string>
     <string name="film_selector">"Page blocked"</string>
     <string name="film_rule_blocked">"Blocked by %1$s rule"</string>
-    <string name="film_rule_blocked_generic">"Blocked by subscription rule"</string>
 </resources>

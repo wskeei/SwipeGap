@@ -1,5 +1,7 @@
 package io.github.wskeei.swipegap.util
 
+import io.github.wskeei.swipegap.data.FilmRecord
+import io.github.wskeei.swipegap.data.toFilmRecord
 import io.github.wskeei.swipegap.data.FocusSessionLog
 import io.github.wskeei.swipegap.data.PositiveReinforcementEvent
 import io.github.wskeei.swipegap.data.SelfControlAttempt
@@ -97,6 +99,14 @@ class AttentionTimelinePolicyTest {
             sleepDay = sleepDay,
         )
 
+        val film = snapshot.entries.map { it.toFilmRecord() }
+        assertEquals(snapshot.entries.map { it.startAt }, film.map { it.atMillis })
+        assertEquals(listOf(FilmRecord.WAKE, FilmRecord.GRANTED, FilmRecord.FOCUS,
+            SelfControlAttempt.KIND_APP_BLOCKER, SelfControlAttempt.KIND_USAGE_GUARD_CANCELLED), film.map { it.kind })
+        assertEquals(usageWechat.requestedDurationMinutes, film[1].minutes)
+        assertEquals(6L * 60_000L, film[1].savedDurationMs)
+        assertEquals(focusLog.sessionLabel, film[2].label)
+        assertEquals(2, film[3].count)
         assertEquals(5, snapshot.entries.size)
         assertEquals(AttentionTimelinePolicy.TimelineKind.WAKE_UP, snapshot.entries[0].kind)
         assertEquals(AttentionTimelinePolicy.TimelineKind.USAGE_SESSION, snapshot.entries[1].kind)
@@ -164,6 +174,23 @@ class AttentionTimelinePolicyTest {
         val focusEntries = snapshot.entries.filter { it.kind == AttentionTimelinePolicy.TimelineKind.FOCUS }
         assertEquals(2, focusEntries.size)
         assertEquals(75L * 60_000L, snapshot.totalFocusMs)
+    }
+
+    @Test
+    fun overnightFocusOnlyShowsActiveOnCurrentDay() {
+        val start = epochAt(23)
+        val log = FocusSessionLog(
+            id = 1, ruleId = null, sessionLabel = "Focus", isManual = true,
+            startedAt = start, plannedEndAt = start + 3 * 3_600_000L,
+        )
+        fun film(date: LocalDate) = AttentionTimelinePolicy.buildDailyTimeline(
+            date, zone, start + 5_400_000L, emptyList(), emptyList(), listOf(log),
+        ).entries.single().toFilmRecord()
+
+        assertEquals(false, film(day).active)
+        assertEquals(3_600_000L, film(day).durationMs)
+        assertEquals(true, film(day.plusDays(1)).active)
+        assertEquals(1_800_000L, film(day.plusDays(1)).durationMs)
     }
 
     @Test

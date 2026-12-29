@@ -300,9 +300,9 @@ private fun HomeOverviewPreviewFrame(
                         HomeTodayBriefingUiState.Error -> FilmPage.Error(week)
                         is HomeTodayBriefingUiState.Ready -> {
                             val records = if (brief.showEmptyHint) emptyList() else listOf(
-                                FilmRecord(1, week.start + 39_600_000, "sample.chat", 0, 10),
-                                FilmRecord(2, week.start + 41_400_000, "sample.news", 1, 0),
-                                FilmRecord(3, week.start + 42_600_000, "sample.video", 5, 0),
+                                FilmRecord("1", week.start + 39_600_000, "sample.chat", 0, 10),
+                                FilmRecord("2", week.start + 41_400_000, "sample.news", 1, 0),
+                                FilmRecord("3", week.start + 42_600_000, "sample.video", 5, 0),
                             )
                             FilmPage.Ready(week, FilmStrip(records))
                         }
