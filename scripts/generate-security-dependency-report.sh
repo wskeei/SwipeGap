@@ -48,7 +48,7 @@ fi
   ' > "$report_path"
 
 # Check release resolution using this report rather than starting another Gradle daemon.
-python3 scripts/audit-material-icons.py --runtime-report "$report_path"
+python3 "$(dirname "${BASH_SOURCE[0]}")/audit-material-icons.py" --runtime-report "$report_path"
 
 printf 'SECURITY_DEPENDENCY_REPORT_COMPLETE=1\n' >> "$report_path"
 printf 'Wrote %s\n' "$report_path"

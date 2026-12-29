@@ -116,6 +116,10 @@ class SecurityDependencyReportTests(unittest.TestCase):
             "    repeats = 2 if os.environ.get('DUPLICATE_AT') == str(index) else 1\n"
             "    for _ in range(repeats):\n"
             "        print('> Task', task)\n"
+            "        if task == ':app:dependencies':\n"
+            "            print('releaseRuntimeClasspath - runtime')\n"
+            "            print('+--- androidx.compose.material:material-icons-core:1.7.8')\n"
+            "            print()\n"
             "        print('com.android.tools.build:gradle:9.3.0')\n"
             "        print('io.netty:netty-codec:4.1.136.Final')\n",
             encoding="utf-8",
