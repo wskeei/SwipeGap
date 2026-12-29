@@ -102,7 +102,7 @@ jobs:
         run: |
           install -m 600 scripts/ci_candidate.py "$RUNNER_TEMP/swipegap-ci-candidate.py"
           mkdir -p "$RUNNER_TEMP/swipegap-release-tools"
-          for script in verify-release-metadata.sh generate-update-manifest.sh release-notes.py release_version.py; do
+          for script in verify-release-metadata.sh generate-update-manifest.sh release-notes.py release_version.py verify_signed_apk.py; do
             install -m 700 "scripts/$script" "$RUNNER_TEMP/swipegap-release-tools/$script"
           done
 
@@ -238,6 +238,8 @@ jobs:
         env:
           RELEASE_TAG: ${{ steps.context.outputs.release_tag }}
           RELEASE_CERT_SHA256: ${{ vars.RELEASE_CERT_SHA256 }}
+          RELEASE_LEGACY: ${{ steps.build_mode.outputs.legacy }}
+          RELEASE_PUBLISH: ${{ steps.context.outputs.publish }}
         run: |
           set -euo pipefail
           version_name="$(awk -F= '$1 == "versionName" {gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); print $2; exit}' gradle/version.properties)"
@@ -257,43 +259,11 @@ jobs:
           fi
           apksigner_path="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner -print | sort -V | tail -n 1)"
           test -x "$apksigner_path"
-          "$apksigner_path" verify --verbose --print-certs "$source_apk"
-          certs_output="$("$apksigner_path" verify --print-certs "$source_apk")"
-          signer_lines="$(printf '%s\n' "$certs_output" | grep -E '^(Signer #[0-9]+|V[0-9]+(\.[0-9]+)? Signer:) certificate SHA-256 digest:' || true)"
-          signer_count="$(printf '%s\n' "$signer_lines" | grep -c . || true)"
-          [[ "$signer_count" == 1 ]] || {
-            echo "Expected exactly one APK signer, got $signer_count" >&2
-            exit 1
-          }
-          expected_fingerprint="$(printf '%s' "${RELEASE_CERT_SHA256:-}" | tr -d '[:space:]:')"
-          [[ "$expected_fingerprint" =~ ^[0-9a-fA-F]{64}$ ]] || {
-            echo "Missing or invalid release variable: RELEASE_CERT_SHA256" >&2
-            exit 1
-          }
-          actual_fingerprint="$(printf '%s\n' "$signer_lines" | awk -F': ' '{print $NF; exit}' | tr -d '[:space:]:')"
-          [[ "$actual_fingerprint" =~ ^[0-9a-fA-F]{64}$ ]] || {
-            echo "Could not read APK certificate SHA-256 fingerprint." >&2
-            exit 1
-          }
-          if [[ "${actual_fingerprint,,}" != "${expected_fingerprint,,}" ]]; then
-            echo "APK certificate fingerprint does not match RELEASE_CERT_SHA256." >&2
-            exit 1
-          fi
-          apkanalyzer_path="$(command -v apkanalyzer || find "$ANDROID_HOME" -type f -name apkanalyzer -print | head -n 1)"
+          apkanalyzer_path="$(command -v apkanalyzer || find "$ANDROID_HOME" -type f -name apkanalyzer -print -quit)"
           test -x "$apkanalyzer_path"
           version_code="$(awk -F= '$1 == "versionCode" {gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); print $2; exit}' gradle/version.properties)"
-          [[ "$($apkanalyzer_path manifest application-id "$source_apk")" == "io.github.wskeei.swipegap" ]] || {
-            echo "APK applicationId does not match SwipeGap." >&2
-            exit 1
-          }
-          [[ "$($apkanalyzer_path manifest version-name "$source_apk")" == "$apk_version_name" ]] || {
-            echo "APK versionName does not match gradle/version.properties." >&2
-            exit 1
-          }
-          [[ "$($apkanalyzer_path manifest version-code "$source_apk")" == "$version_code" ]] || {
-            echo "APK versionCode does not match gradle/version.properties." >&2
-            exit 1
-          }
+          python3 "$RUNNER_TEMP/swipegap-release-tools/verify_signed_apk.py" \
+            "$source_apk" "$apksigner_path" "$apkanalyzer_path" "$apk_version_name" "$version_code"
           mkdir -p release
           cp "$source_apk" "release/$apk_name"
           {
