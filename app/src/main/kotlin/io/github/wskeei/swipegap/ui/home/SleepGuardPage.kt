@@ -51,8 +51,19 @@ fun SleepGuardPage() {
     var showSleepModeLock by rememberSaveable { mutableStateOf(false) }
     var showSleepModeStartConfirm by rememberSaveable { mutableStateOf(false) }
     var showOverlayPermissionDialog by rememberSaveable { mutableStateOf(false) }
+    var hasOverlayPermission by remember { mutableStateOf(Settings.canDrawOverlays(appContext)) }
     val lockState = remember { BlockerLockState() }
     var nowEpochMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+    fun openOverlayPermissionSettings() {
+        runCatching {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:${appContext.packageName}"),
+            ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+            context.startActivity(intent)
+        }
+    }
 
     val pendingSleepConfirm by mainVm.pendingSleepModeConfirmFlow.collectAsState()
     LaunchedEffect(pendingSleepConfirm) {
@@ -71,9 +82,11 @@ fun SleepGuardPage() {
     LaunchedEffect(lifecycleOwner, completedAt) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             SleepModeEngine.checkAndFinishIfExpired()
+            hasOverlayPermission = Settings.canDrawOverlays(appContext)
             nowEpochMs = System.currentTimeMillis()
             while (true) {
                 delay(30_000L)
+                hasOverlayPermission = Settings.canDrawOverlays(appContext)
                 nowEpochMs = System.currentTimeMillis()
             }
         }
@@ -159,13 +172,7 @@ fun SleepGuardPage() {
             onDismiss = { showOverlayPermissionDialog = false },
             onGrant = {
                 showOverlayPermissionDialog = false
-                runCatching {
-                    val intent = Intent(
-                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                        Uri.parse("package:${appContext.packageName}"),
-                    ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
-                    context.startActivity(intent)
-                }
+                openOverlayPermissionSettings()
             },
         )
     }
@@ -201,6 +208,8 @@ fun SleepGuardPage() {
                     config = sleepModeConfig,
                     nowEpochMs = nowEpochMs,
                     palette = palette,
+                    hasOverlayPermission = hasOverlayPermission,
+                    onGrantOverlayPermission = ::openOverlayPermissionSettings,
                     onStartClick = {
                         if (Settings.canDrawOverlays(appContext)) {
                             showSleepModeStartConfirm = true
