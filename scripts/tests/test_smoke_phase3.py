@@ -68,13 +68,19 @@ class SmokePhaseThreeTest(unittest.TestCase):
         self.assertEqual(result["am_crash"], "unavailable")
         self.assertEqual(result["resumed"], "unavailable")
 
-    def test_overlap_is_on_same_runner_after_candidate_verification_only(self):
+    def test_overlap_preserves_exact_candidate_gate_and_clean_emulator(self):
         ci = (ROOT / ".github/workflows/ci.yml").read_text().split("  smoke:\n", 1)[1].split("  build:\n", 1)[0]
-        self.assertIn("needs: [candidate, image]", ci)
-        self.assertIn("needs.candidate.outputs.artifact", ci)
-        self.assertLess(ci.index("scripts/ci_candidate.py smoke"), ci.index("--unsigned-apk candidate.apk"))
+        self.assertIn("needs: image", ci)
+        self.assertIn("steps.test.outputs.artifact", ci)
+        self.assertIn("--await-run-candidate", ci)
+        gate = (ROOT / ".github/workflows/ci.yml").read_text().split("  build:\n", 1)[1]
+        self.assertIn("needs.candidate.outputs.artifact", gate)
+        self.assertIn("needs.smoke.outputs.artifact", gate)
+        self.assertIn('"$TESTED_ID" == "$PRODUCED_ID"', gate)
         runner = (SCRIPTS / "run-release-apk-smoke-emulator.sh").read_text()
         self.assertIn("-no-snapshot -wipe-data", runner)
+        self.assertLess(runner.index("receive-smoke"), runner.index("unsigned_apk=candidate.apk"))
+        self.assertLess(runner.index("unsigned_apk=candidate.apk"), runner.index("smoke-test-release-apk.sh"))
         self.assertLess(runner.index("emulator_pid=$!"), runner.index("keytool -genkeypair"))
         self.assertLess(runner.index('"$signer" verify'), runner.index("smoke-test-release-apk.sh"))
         self.assertLess(runner.index("smoke-test-release-apk.sh"), runner.index("smoke-test-bilingual.py"))

@@ -97,14 +97,51 @@ class CandidateTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             candidate.validate_manifest(duplicate, "abc", "123000", "v4.2.3")
 
-    @patch.dict("os.environ", GITHUB_EVENT_NAME="pull_request", GITHUB_HEAD_REF="feat/example")
-    @patch.object(candidate, "metadata", return_value={"workflow_runs": [{"status": "in_progress"}]})
-    @patch.object(candidate.time, "sleep")
-    def test_optional_pr_wait_is_bounded(self, sleep, metadata):
-        with patch.object(candidate, "integrated_release_pr", return_value=False):
-            candidate.wait_for_push("feature")
-        self.assertEqual(sleep.call_count, 12)
-        self.assertEqual(metadata.call_count, 12)
+    @patch.dict("os.environ", GITHUB_REPOSITORY="org/repo", GITHUB_EVENT_NAME="pull_request", GITHUB_HEAD_REF="feat/example")
+    @patch.object(candidate, "integrated_release_pr", return_value=False)
+    def test_only_follow_matching_active_push_with_a_bounded_clock(self, intent):
+        from itertools import count
+        run = dict(self.run_info, id=123, status="in_progress", conclusion=None, head_branch="feat/example")
+        def response(path):
+            if "jobs?" in path:
+                return {"jobs": [{"name": "candidate", "status": "in_progress"}]}
+            return {"workflow_runs": [run]}
+        with patch.object(candidate, "metadata", side_effect=response) as calls, patch.object(
+                candidate.time, "monotonic", side_effect=count(0, 10)), patch.object(candidate.time, "sleep") as sleep:
+            candidate.wait_for_push("abc")
+            self.assertGreater(sleep.call_count, 0)
+            self.assertLessEqual(sleep.call_count, 54)
+            self.assertTrue(any("runs/123/jobs" in c.args[0] for c in calls.call_args_list))
+        for changed in ({"head_sha":"wrong"}, {"head_branch":"other"}, {"event":"pull_request"},
+                        {"head_repository":{"full_name":"fork/repo"}}):
+            with patch.object(candidate, "metadata", return_value={"workflow_runs":[dict(run, **changed)]}) as calls, patch.object(
+                    candidate.time, "monotonic", side_effect=count(0, 5)), patch.object(candidate.time, "sleep"):
+                candidate.wait_for_push("abc")
+                self.assertFalse(any("/jobs?" in c.args[0] for c in calls.call_args_list))
+
+    @patch.dict("os.environ", RUNNER_OS="Linux", RUNNER_ARCH="X64", JAVA_VERSION="21")
+    def test_only_unique_expected_artifact_from_successful_local_job(self):
+        job = {"name":"candidate","status":"completed","conclusion":"success"}
+        item = {"id":42,"name":"unsigned-release-Linux-X64-zulu21-tree","expired":False,"workflow_run":{"id":10}}
+        for jobs, items, good in (([job],[item],True), ([dict(job, name="nightly / candidate")],[item],True), ([job],[item,item],False),
+                ([job],[dict(item, workflow_run={"id":11})],False),
+                ([job],[dict(item, name="different-tree")],False),
+                ([job],[dict(item, expired=True)],False),
+                ([dict(job, conclusion="failure")],[item],False), ([job,job],[item],False)):
+            with patch.object(candidate, "metadata", side_effect=[{"jobs":jobs},{"artifacts":items}]):
+                if good:
+                    self.assertEqual(candidate.current_attempt_artifact(10, "tree"),item)
+                else:
+                    with self.assertRaises(ValueError):
+                        candidate.current_attempt_artifact(10, "tree")
+
+    @patch.object(candidate.time, "monotonic", side_effect=[0, 99999])
+    @patch.object(candidate, "metadata")
+    def test_rendezvous_cannot_wait_forever(self, metadata, clock):
+        with patch.dict("os.environ", RUNNER_OS="Linux", RUNNER_ARCH="X64", JAVA_VERSION="21"):
+            with self.assertRaises(TimeoutError):
+                candidate.current_attempt_artifact(1, "tree")
+        metadata.assert_not_called()
 
     @patch.dict("os.environ", GITHUB_EVENT_NAME="pull_request", GITHUB_HEAD_REF="chore/release-v26.1229.1")
     @patch.object(candidate, "metadata")

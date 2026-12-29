@@ -4,16 +4,22 @@ set -euo pipefail
 api="35"
 declare -a apks=()
 unsigned_apk=""
+await_run=false
+# Only the isolated run-local artifact reader needs a token. Do not pass it to Android tools.
+export -n GH_TOKEN 2>/dev/null || true
 while (($# > 0)); do
   case "$1" in
     --api) api="${2:?missing API level}"; shift 2 ;;
     --apk) apks+=("${2:?missing APK path}"); shift 2 ;;
+    --await-run-candidate) await_run=true; shift ;;
     --unsigned-apk) unsigned_apk="${2:?missing unsigned APK path}"; shift 2 ;;
     -h|--help) echo "Usage: $0 --api API (--apk APK [--apk APK ...] | --unsigned-apk APK)"; exit 0 ;;
     *) echo "Unknown argument: $1" >&2; exit 2 ;;
   esac
 done
-if [[ -n "$unsigned_apk" ]]; then
+if [[ "$await_run" == true ]]; then
+  [[ -z "$unsigned_apk" && ${#apks[@]} == 0 && "${GITHUB_ACTIONS:-}" == true && -n "${GH_TOKEN:-}" ]] || exit 2
+elif [[ -n "$unsigned_apk" ]]; then
   (( ${#apks[@]} == 0 )) && [[ -s "$unsigned_apk" ]] || { echo "supply one unsigned candidate only" >&2; exit 2; }
 else
   (( ${#apks[@]} > 0 )) || { echo "at least one APK is required" >&2; exit 2; }
@@ -87,9 +93,10 @@ emulator_pid=$!
 serial="emulator-$port"
 echo "smoke-stage avd-create elapsed_s=$((SECONDS - avd_start))"
 boot_start=$SECONDS
-if [[ -n "$unsigned_apk" ]]; then
+sign_test_copy() {
+  local sign_start=$SECONDS
   # The emulator boots asynchronously on this runner while preparing its disposable APK.
-  # The workflow has already checked the immutable artifact ID of the successful candidate.
+  # Never sign or install a production APK; this is a disposable test copy.
   key="$smoke_root/smoke.jks"
   keytool -genkeypair -keystore "$key" -alias smoke -keyalg RSA -validity 2 \
     -dname CN=Smoke -storepass android -keypass android
@@ -98,8 +105,9 @@ if [[ -n "$unsigned_apk" ]]; then
   "$signer" verify "$smoke_root/smoke.apk"
   rm -f -- "$key"
   apks+=("$smoke_root/smoke.apk")
-  echo "smoke-stage sign-test-copy elapsed_s=$((SECONDS - boot_start))"
-fi
+  echo "smoke-stage sign-test-copy elapsed_s=$((SECONDS - sign_start))"
+}
+if [[ -n "$unsigned_apk" ]]; then sign_test_copy; fi
 ready_failure() {
   echo "smoke-stage $1 failed elapsed_since_launch_s=$((SECONDS - boot_start))" >&2
   bounded 16 python3 "$(dirname "$0")/smoke-diagnostics.py" "$adb_bin" "$serial" io.github.wskeei.swipegap >&2 || true
@@ -120,6 +128,18 @@ until [[ "$(bounded 3 "$adb_bin" -s "$serial" shell getprop sys.boot_completed 2
   sleep 2
 done
 echo "smoke-stage boot-completed elapsed_since_launch_s=$((SECONDS - boot_start))"
+if [[ "$await_run" == true ]]; then
+  # Cold boot and SDK preparation ran on this dedicated runner during R8.
+  # Keep the original (clean) emulator and validate only an immutable artifact
+  # from this run's successful candidate job. The final gate also checks its ID.
+  bounded 5 "$adb_bin" -s "$serial" shell svc power stayon true
+  rendezvous_start=$SECONDS
+  GH_TOKEN="$GH_TOKEN" python3 "$(dirname "$0")/ci_candidate.py" receive-smoke
+  unset GH_TOKEN
+  echo "smoke-stage producer-rendezvous elapsed_s=$((SECONDS - rendezvous_start))"
+  unsigned_apk=candidate.apk
+  sign_test_copy
+fi
 for apk in "${apks[@]}"; do
   bash "$(dirname "$0")/smoke-test-release-apk.sh" --apk "$apk" --serial "$serial"
   if [[ "${SWIPEGAP_BILINGUAL_SMOKE:-0}" == "1" ]]; then
