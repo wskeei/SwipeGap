@@ -84,7 +84,9 @@ case "$*" in
     "shell am start "*) printf '%s\\n' "$FIXTURE_START"; exit "$FIXTURE_STATUS";;
     "shell getprop sys.boot_completed") echo 1;;
     "shell pidof "*) echo 123;;
-    "shell dumpsys activity activities") echo "topResumedActivity io.github.wskeei.swipegap/.MainActivity";;
+    "shell dumpsys activity activities"*) echo "topResumedActivity io.github.wskeei.swipegap/.MainActivity";;
+    "get-state") echo device;;
+    "logcat -d -b events "*) echo "I/am_anr: [0,123,io.github.wskeei.swipegap,0,private fixture reason]";;
     "logcat -d -t 400") echo "io.github.wskeei.swipegap fixture log";;
 esac
 ''')
@@ -100,9 +102,10 @@ esac
         result = self.run_smoke("Status: timeout\nWaitTime: 10948")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("WaitTime: 10948", result.stdout)
-        self.assertIn("Cold-start failure diagnostics:", result.stderr)
-        self.assertIn("topResumedActivity", result.stderr)
-        self.assertIn("fixture log", result.stderr)
+        self.assertIn("smoke-diagnostics adb=device boot_completed=1 pid=123", result.stderr)
+        self.assertIn("resumed=.MainActivity", result.stderr)
+        self.assertIn("am_anr=1", result.stderr)
+        self.assertNotIn("private fixture reason", result.stderr)
 
     def test_nonzero_adb_exit_is_not_hidden_by_ok(self):
         self.assertNotEqual(self.run_smoke("Status: ok", 1).returncode, 0)
