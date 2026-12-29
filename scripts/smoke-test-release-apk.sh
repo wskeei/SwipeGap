@@ -25,17 +25,16 @@ adb_bin="${ADB:-$sdk_root/platform-tools/adb}"
 [[ -x "$adb_bin" ]] || { echo "adb not found: $adb_bin" >&2; exit 2; }
 adb() { "$adb_bin" -s "$serial" "$@"; }
 
+start_seconds=$SECONDS
 adb get-state >/dev/null
 if [[ "$keep_data" != "true" ]]; then adb uninstall "$package_name" >/dev/null 2>&1 || true; fi
 adb install --no-incremental "$apk_path" >/dev/null
+echo "smoke-stage install elapsed_s=$((SECONDS - start_seconds))"
+start_seconds=$SECONDS
 adb shell am force-stop "$package_name"
 adb logcat -c >/dev/null 2>&1 || true
 diagnose_launch_failure() {
-  echo "Cold-start failure diagnostics:" >&2
-  adb shell getprop sys.boot_completed | tr -d '\r' >&2 || true
-  adb shell pidof "$package_name" | tr -d '\r' >&2 || true
-  adb shell dumpsys activity activities | tr -d '\r' | grep -E 'mResumedActivity|topResumedActivity' >&2 || true
-  adb logcat -d -t 400 | tr -d '\r' | grep -En "${package_name}|FATAL EXCEPTION|ANR" >&2 || true
+  python3 "$(dirname "$0")/smoke-diagnostics.py" "$adb_bin" "$serial" "$package_name" >&2 || true
 }
 
 start_status=0
@@ -55,7 +54,7 @@ for _ in {1..20}; do
 done
 if [[ -z "$pid" ]]; then
   echo "release APK process exited during cold start" >&2
-  adb logcat -d -t 400 | tr -d '\r' | grep -En "${package_name}|FATAL EXCEPTION|ANR" || true
+  diagnose_launch_failure
   exit 1
 fi
 activity_line=""
@@ -68,9 +67,10 @@ echo "pid=$pid"
 echo "resumed=$activity_line"
 if ! grep -qF "$package_name" <<<"$activity_line"; then
   echo "launcher activity was not resumed" >&2
-  adb logcat -d -t 400 | tr -d '\r' | grep -En "${package_name}|FATAL EXCEPTION|ANR" || true
+  diagnose_launch_failure
   exit 1
 fi
 crash_log="$(adb logcat -d -t 400 | tr -d '\r' | grep -En "FATAL EXCEPTION|ANR in $package_name|Process: $package_name" || true)"
-if [[ -n "$crash_log" ]]; then echo "$crash_log" >&2; exit 1; fi
+if [[ -n "$crash_log" ]]; then echo "crash/ANR markers found during cold start" >&2; diagnose_launch_failure; exit 1; fi
+echo "smoke-stage installed-cold-start elapsed_s=$((SECONDS - start_seconds))"
 echo "release APK cold-start smoke passed: $package_name"
