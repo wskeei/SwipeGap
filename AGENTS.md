@@ -232,7 +232,7 @@ gh pr view <number> --json state,mergeStateStatus,statusCheckRollup,url
 
 只有用户明确要求发布时才执行以下流程。Nightly Artifact 不是 Release。
 
-1. 功能 PR 先通过检查并合并到 `main`。
+1. 默认功能 PR 先通过检查并合并到 `main`。若用户明确要求本次功能同时正式发布，优先采用 [一体化发布 PR](docs/releasing.md)：把已审阅的功能提交、双语 Unreleased 及当前准确 base/head 对应的 `releaseIntent=<versionName>` 放进同一个 PR，使用 release-intent 准备工具；未经明确发布授权不得写入版本或意图。
 2. 查询现有 tag/Release；版本唯一来源为 `gradle/version.properties`。新正式版采用
    CalVer `YY.MMDD.R`：北京时间发布日期、四位月日（保留前导零）、同日第 R 次正式发布（从 1 开始）。
    用 `python3 scripts/release_version.py next . <upstreamVersionCode>` 计算候选，并核实同日上一版已正式公开。

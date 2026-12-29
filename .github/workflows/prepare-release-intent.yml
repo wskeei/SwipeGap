@@ -1,0 +1,60 @@
+name: Prepare explicit release intent
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_sha:
+        description: Exact current main SHA
+        required: true
+        type: string
+      head_sha:
+        description: Exact reviewed feature head SHA (with bilingual Unreleased notes)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    if: github.repository == 'wskeei/SwipeGap' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Validate requested source identities
+        env:
+          BASE: ${{ inputs.base_sha }}
+          HEAD: ${{ inputs.head_sha }}
+          TRUSTED: ${{ github.sha }}
+        run: |
+          [[ "$BASE" =~ ^[0-9a-f]{40}$ && "$HEAD" =~ ^[0-9a-f]{40}$ && "$BASE" == "$TRUSTED" ]]
+      - name: Check out trusted release tools
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          path: trusted
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Check out specified feature commit (data only)
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          path: candidate
+          ref: ${{ inputs.head_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare version and changelog using trusted tools
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ inputs.base_sha }}
+          HEAD: ${{ inputs.head_sha }}
+        run: |
+          python3 trusted/scripts/release-intent.py prepare --root candidate --base "$BASE" --head "$HEAD" --apply
+          git -C candidate diff --check
+          git -C candidate diff --binary -- gradle/version.properties CHANGELOG.md > "$RUNNER_TEMP/release-intent.patch"
+          test -s "$RUNNER_TEMP/release-intent.patch"
+      - name: Upload proposed patch (no commit, tag or publication)
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: release-intent-${{ inputs.head_sha }}
+          path: ${{ runner.temp }}/release-intent.patch
+          retention-days: 1
+          if-no-files-found: error

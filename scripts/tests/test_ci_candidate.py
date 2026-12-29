@@ -101,7 +101,8 @@ class CandidateTest(unittest.TestCase):
     @patch.object(candidate, "metadata", return_value={"workflow_runs": [{"status": "in_progress"}]})
     @patch.object(candidate.time, "sleep")
     def test_optional_pr_wait_is_bounded(self, sleep, metadata):
-        candidate.wait_for_push("feature")
+        with patch.object(candidate, "integrated_release_pr", return_value=False):
+            candidate.wait_for_push("feature")
         self.assertEqual(sleep.call_count, 12)
         self.assertEqual(metadata.call_count, 12)
 
@@ -128,6 +129,27 @@ class CandidateTest(unittest.TestCase):
         sleep.assert_not_called()
         download.assert_called_once_with(item)
         verify.assert_called_once_with("abc", "v26.1229.1")
+
+    def test_integrated_release_only_skips_polling_for_new_marker(self):
+        for current, base, expected in (
+            ("versionName=26.1229.2\nreleaseIntent=26.1229.2", "versionName=26.1229.1", True),
+            ("versionName=26.1229.2\nreleaseIntent=26.1229.2", "versionName=26.1229.2", False),
+            ("versionName=26.1229.2\nreleaseIntent=26.1229.1", "versionName=26.1229.1", False),
+            ("versionName=26.1229.2", "versionName=26.1229.1", False),
+        ):
+            with patch.object(Path, "read_text", return_value=current), patch.object(
+                candidate.subprocess, "check_output", return_value=base
+            ):
+                self.assertEqual(candidate.integrated_release_pr(), expected)
+
+    @patch.dict("os.environ", GITHUB_EVENT_NAME="pull_request", GITHUB_HEAD_REF="feat/integrated-release")
+    @patch.object(candidate, "integrated_release_pr", return_value=True)
+    @patch.object(candidate, "metadata")
+    @patch.object(candidate.time, "sleep")
+    def test_integrated_release_pr_uses_ready_only_lookup(self, sleep, metadata, intent):
+        candidate.wait_for_push("feature")
+        sleep.assert_not_called()
+        metadata.assert_not_called()
 
     def test_archive_integrity_and_exact_contents(self):
         for name in ("candidate.apk", "../candidate.apk"):

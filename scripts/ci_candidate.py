@@ -63,6 +63,26 @@ def reuse_source(release, repo, tree):
     return sha, False
 
 
+def integrated_release_pr():
+    # Only a current version-bound marker distinct from the PR base shortens
+    # optional polling. The actual release authorization/metadata gate is
+    # separate; this changes no artifact trust or provenance validation.
+    try:
+        def value(source, key):
+            return next((line.split("=", 1)[1] for line in source.splitlines()
+                         if line.startswith(key + "=")), None)
+        current = Path("gradle/version.properties").read_text(encoding="utf-8")
+        name = value(current, "versionName")
+        if not name or value(current, "releaseIntent") != name:
+            return False
+        base = subprocess.check_output(
+            ["git", "show", "HEAD^1:gradle/version.properties"], text=True
+        )
+        return value(base, "versionName") != name
+    except (OSError, subprocess.CalledProcessError):
+        return False
+
+
 def wait_for_push(sha):
     # Bound the latency of optional reuse; always build if the branch is not ready.
     if os.environ.get("GITHUB_EVENT_NAME") != "pull_request":
@@ -70,7 +90,7 @@ def wait_for_push(sha):
     # Version branches are opened immediately after their push: a new full
     # candidate cannot finish within this polling budget. Still try a ready
     # artifact below, and retain the ordinary feature PR reuse window.
-    if os.environ.get("GITHUB_HEAD_REF", "").startswith("chore/release-"):
+    if os.environ.get("GITHUB_HEAD_REF", "").startswith("chore/release-") or integrated_release_pr():
         return
     for _ in range(12):
         runs = metadata(f"actions/workflows/ci.yml/runs?event=push&head_sha={sha}&per_page=1")
