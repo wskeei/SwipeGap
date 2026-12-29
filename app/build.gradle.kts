@@ -251,7 +251,7 @@ dependencies {
     implementation(libs.compose.ui.graphics)
     implementation(libs.compose.animation)
     implementation(libs.compose.animation.graphics)
-    implementation(libs.compose.icons)
+    implementation(libs.compose.icons.core)
     implementation(libs.compose.preview)
     debugImplementation(libs.compose.tooling)
 
