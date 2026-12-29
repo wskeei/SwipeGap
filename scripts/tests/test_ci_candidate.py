@@ -101,7 +101,8 @@ class CandidateTest(unittest.TestCase):
     @patch.object(candidate, "metadata", return_value={"workflow_runs": [{"status": "in_progress"}]})
     @patch.object(candidate.time, "sleep")
     def test_optional_pr_wait_is_bounded(self, sleep, metadata):
-        candidate.wait_for_push("feature")
+        with patch.object(candidate, "integrated_release_pr", return_value=False):
+            candidate.wait_for_push("feature")
         self.assertEqual(sleep.call_count, 12)
         self.assertEqual(metadata.call_count, 12)
 
