@@ -193,4 +193,74 @@
     <string name="analytics_single_day">单日 · %1$s</string>
     <string name="rule_review_intercept_title">启用前后拦截间隔变化</string>
     <string name="analytics_monthly_regularity">月均睡眠规律度</string>
+    <string name="analytics_reopen_period_night">夜间</string>
+    <string name="weekly_report_raw_filter_window">允许时段使用</string>
+    <string name="analytics_focus_entry_only">进入专注</string>
+
+    <!-- M3 Unified 4-Scale Analytics -->
+    <string name="analytics_scale_day">日</string>
+    <string name="analytics_scale_week">周</string>
+    <string name="analytics_scale_month">月</string>
+    <string name="analytics_scale_year">年</string>
+    <string name="analytics_records_action">流水记录</string>
+    <string name="analytics_day_rhythm_title">24 小时昼夜节律</string>
+    <string name="analytics_day_rhythm_empty">当日暂无睡眠、专注或受管使用记录。</string>
+    <string name="analytics_day_rhythm_semantics">%1$s 的 24 小时昼夜节律，共 %2$d 段记录</string>
+    <string name="analytics_day_legend_sleep">睡眠</string>
+    <string name="analytics_day_legend_focus_win">专注与克制</string>
+    <string name="analytics_day_legend_managed">受管使用</string>
+    <string name="analytics_day_legend_intercept">规则拦截</string>
+    <string name="analytics_day_overview_title">当日概览</string>
+    <string name="analytics_day_metric_focus">累计专注</string>
+    <string name="analytics_day_metric_restraint">主动克制</string>
+    <string name="analytics_day_metric_managed">受管交互</string>
+    <string name="analytics_day_saved_sub">省下 %1$s</string>
+    <string name="analytics_day_distractions_title">当日分心源</string>
+    <string name="analytics_day_distractions_empty">当日暂无分心记录。</string>
+    <string name="analytics_day_count_times">%1$d 次</string>
+    <string name="analytics_day_count_and_dur">%1$d 次 · %2$s</string>
+    <string name="analytics_day_picker_title">选择日期（近 14 天）</string>
+    <string name="analytics_day_sheet_open_review">查看复盘与规则</string>
+    <string name="analytics_day_sheet_edit_sleep">修正睡眠记录</string>
+
+    <string name="analytics_period_full_report">完整报告</string>
+    <string name="analytics_period_rhythm_title_week">7 天节律</string>
+    <string name="analytics_period_rhythm_title_month">30 天趋势</string>
+    <string name="analytics_period_inspect_day">查看当日</string>
+    <string name="analytics_period_day_preview">%1$s · 专注 %2$s · 克制 %3$d 次 · 交互 %4$d 次</string>
+    <string name="analytics_period_rhythm_semantics">%1$s，共 %2$d 天节律记录</string>
+    <string name="analytics_period_habits_title">反复打开与连锁习惯</string>
+    <string name="analytics_period_habits_empty">本期未观察到明显的短时反复打开或连锁跳转。</string>
+    <string name="analytics_period_reopen_row">%1$s · 3 分钟内重开 %2$d 次 · 高发于%3$s</string>
+    <string name="analytics_period_reopen_row_simple">%1$s · 3 分钟内重开 %2$d 次</string>
+    <string name="analytics_period_chain_row">%1$s → %2$s · %3$d 次</string>
+    <string name="analytics_period_rules_title">规则体检</string>
+    <string name="analytics_period_rules_helpful">最帮到你</string>
+    <string name="analytics_period_rules_strict">可能过紧</string>
+    <string name="analytics_period_rules_empty">本期规则表现平稳，或尚在积累对比样本。</string>
+    <string name="analytics_period_rule_helpful_abandon">%1$s · 放弃率 %2$d%%</string>
+    <string name="analytics_period_rule_helpful_gap">%1$s · 间隔拉长 %2$s</string>
+    <string name="analytics_period_rule_helpful_saved">%1$s · 省下 %2$s</string>
+    <string name="analytics_period_rule_strict_meta">%1$s · 近期临时关闭 %2$d 次</string>
+    <string name="analytics_period_sleep_title">作息与睡眠边界</string>
+    <string name="analytics_period_sleep_empty">暂无睡眠估算记录，轻触进入睡眠复盘查看或补记。</string>
+    <string name="analytics_period_sleep_avg_nights">均睡 %1$s · 记录 %2$d 晚</string>
+    <string name="analytics_period_sleep_spread">入睡 %1$s（±%2$d分） · 起床 %3$s（±%4$d分）</string>
+    <string name="analytics_period_sleep_avg_times">平均入睡 %1$s · 平均起床 %2$s</string>
+    <string name="analytics_period_sleep_weekend_more">周末比工作日多睡 %1$s</string>
+    <string name="analytics_period_sleep_weekend_less">周末比工作日少睡 %1$s</string>
+    <string name="analytics_period_sleep_weekend_even">工作日与周末作息基本一致</string>
+
+    <string name="analytics_year_mode_garden">花园</string>
+    <string name="analytics_year_mode_matrix">矩阵</string>
+    <string name="analytics_year_garden_enter">轻触进入全屏数字花园</string>
+    <string name="analytics_year_garden_disabled_hint">数字花园已在设置中关闭，可切换矩阵视图或在设置中重新开启。</string>
+    <string name="analytics_year_matrix_focus">专注</string>
+    <string name="analytics_year_matrix_restraint">主动克制</string>
+    <string name="analytics_year_matrix_sleep">作息规律</string>
+    <string name="analytics_year_open_day">查看当日</string>
+    <string name="analytics_year_yearbook_cta">翻阅 %1$d 年度数字生活年鉴</string>
+
+    <string name="analytics_review_show_all">展开全部（共 %1$d 条）</string>
+    <string name="analytics_review_show_less">收起</string>
 </resources>

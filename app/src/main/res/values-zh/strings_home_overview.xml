@@ -74,7 +74,7 @@
     <string name="film_next">"后一天"</string>
     <string name="film_today">"今天 · %1$s"</string>
     <string name="film_error">"当天记录暂不可用"</string>
-    <string name="film_empty">"当天暂无申请、取消或拦截记录"</string>
+    <string name="film_empty">"当天暂无时间线记录"</string>
     <string name="film_unknown">"未知应用"</string>
     <string name="film_web">"网页"</string>
     <string name="film_rule_target">"订阅规则"</string>
@@ -101,5 +101,4 @@
     <string name="film_url">"网址拦截"</string>
     <string name="film_selector">"页面拦截"</string>
     <string name="film_rule_blocked">"由「%1$s」规则拦截"</string>
-    <string name="film_rule_blocked_generic">"订阅规则拦截"</string>
 </resources>

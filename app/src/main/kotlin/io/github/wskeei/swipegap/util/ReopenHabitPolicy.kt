@@ -19,20 +19,15 @@ object ReopenHabitPolicy {
     const val DEFAULT_RAPID_THRESHOLD_MS = DEFAULT_RAPID_THRESHOLD_MINUTES * 60_000L
 
     enum class DayPeriod(val hours: IntRange) {
-        LATE_NIGHT(0..5),
-        MORNING(6..11),
-        NOON(12..13),
+        LATE_NIGHT(0..4),
+        MORNING(5..10),
+        NOON(11..13),
         AFTERNOON(14..17),
-        EVENING(18..23);
+        EVENING(18..20),
+        NIGHT(21..23);
 
         companion object {
-            fun fromHour(hour: Int): DayPeriod = when (hour.coerceIn(0, 23)) {
-                in 0..5 -> LATE_NIGHT
-                in 6..11 -> MORNING
-                in 12..13 -> NOON
-                in 14..17 -> AFTERNOON
-                else -> EVENING
-            }
+            fun fromHour(hour: Int): DayPeriod = entries.first { hour.coerceIn(0, 23) in it.hours }
         }
     }
 
@@ -216,6 +211,7 @@ object ReopenHabitPolicy {
             DayPeriod.NOON,
             DayPeriod.AFTERNOON,
             DayPeriod.EVENING,
+            DayPeriod.NIGHT,
             DayPeriod.LATE_NIGHT,
         ).map { period ->
             val count = grouped[period] ?: 0

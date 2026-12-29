@@ -1,6 +1,9 @@
 package io.github.wskeei.swipegap.ui
 
+import io.github.wskeei.swipegap.data.BlockTimeRule
 import io.github.wskeei.swipegap.data.SelfControlAttemptEvent
+import io.github.wskeei.swipegap.util.AppBlockerAnalyticsPolicy.TargetFilter
+import io.github.wskeei.swipegap.util.RuleEffectivenessPolicy.RuleKind
 import io.github.wskeei.swipegap.data.SelfControlIntervalRepository.ReviewSource
 import io.github.wskeei.swipegap.data.UsageReviewRow
 import io.github.wskeei.swipegap.ui.home.AppBlockerAnalyticsRoute
@@ -215,6 +218,21 @@ class UsageGuardReviewStateContractTest {
 
         // 4 days ago -> Range.SevenDays with matching period bucket
         val fourDaysAgo = today.minusDays(4)
+        val window = seg(RiverKind.ENTERTAINMENT, "blocker_7").copy(
+            windowTargets = listOf("group:3", "app:example.game"),
+        )
+        assertEquals(
+            AppBlockerAnalyticsRoute(ReviewRange.SevenDays, TargetFilter.Groups, BlockTimeRule.TARGET_TYPE_GROUP, "3"),
+            attentionRiverReview(fourDaysAgo, today, window),
+        )
+        assertEquals(
+            AppBlockerAnalyticsRoute(ReviewRange.Today, TargetFilter.Apps, BlockTimeRule.TARGET_TYPE_APP, "example.game"),
+            attentionRiverReview(today, today, window.copy(windowTargets = emptyList(), targetKey = "example.game")),
+        )
+        assertEquals(
+            UsageGuardReviewRoute(ReviewRange.Today, ReviewMetric.USAGE_RATIO),
+            attentionRiverReview(today, today, window.copy(id = "usage_7")),
+        )
         val sevenRoute = attentionRiverReview(fourDaysAgo, today, seg(RiverKind.INTERCEPTION)) as UsageGuardReviewRoute
         assertEquals(ReviewRange.SevenDays, sevenRoute.range)
         assertEquals(ReviewMetric.INTERCEPT_INTERVAL, sevenRoute.metric)
@@ -256,6 +274,22 @@ class UsageGuardReviewStateContractTest {
         // Beyond 30 days or future date -> null
         assertNull(attentionRiverReview(today.minusDays(30), today, seg(RiverKind.USAGE_REQUEST)))
         assertNull(attentionRiverReview(today.plusDays(1), today, seg(RiverKind.USAGE_REQUEST)))
+    }
+
+    @Test
+    fun ruleManagementOpensUsageOrTheSpecificSelectorGroup() {
+        assertEquals(UsageGuardRoute, ruleManagementRoute(RuleKind.USAGE_GUARD_RULE, "rule:5:example.app:9"))
+        assertEquals(
+            SubsAppGroupListRoute(5L, "example.app", 9),
+            ruleManagementRoute(RuleKind.SELECTOR_INTERCEPT, "selector_intercept:v2:5:example.app:2:9:key:4"),
+        )
+        assertEquals(
+            SubsGlobalGroupListRoute(5L, 7),
+            ruleManagementRoute(RuleKind.SELECTOR_INTERCEPT, "selector_intercept:v2:5:example.app:3:7:key:4"),
+        )
+        assertNull(ruleManagementRoute(RuleKind.SELECTOR_INTERCEPT, "legacy"))
+        val deleted = "selector_intercept:v2:5:example.app:2:9:key:4"
+        assertNull(ruleManagementRoute(RuleKind.SELECTOR_INTERCEPT, deleted) { false })
     }
 
     @Test

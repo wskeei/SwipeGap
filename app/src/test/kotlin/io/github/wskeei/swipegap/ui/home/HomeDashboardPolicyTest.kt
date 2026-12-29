@@ -767,6 +767,21 @@ class HomeDashboardPolicyTest {
     }
 
     @Test
+    fun interceptResolverReceivesPackageWithoutKindPrefixAndHidesUnknownRuleIds() {
+        val start = today.atStartOfDay(zone).toInstant().toEpochMilli()
+        val app = SelfControlAttemptEvent(1, "app", SelfControlAttempt.KIND_APP_BLOCKER, "example.app", "", start, null)
+        val url = app.copy(id = 2, eventKind = SelfControlAttempt.KIND_URL_INTERCEPT, subjectId = "42", subjectLabel = "42")
+        val snapshot = HomeDashboardPolicy.summarize(
+            DigitalSelfDisciplineReviewPolicy.Range.Today, today, zone, emptyList(), listOf(app, url),
+            emptyList(), emptyList(), emptyList(), start + 10,
+            appNameResolver = { if (it == "example.app") "Example" else null },
+        )
+        val labels = snapshot.interceptTargetSlices.map { it.label }
+        assertTrue("Example" in labels)
+        assertTrue(labels.none { it.contains("42") })
+    }
+
+    @Test
     fun heroUsesAggregateDurationForLongGrants() {
         val start = today.atStartOfDay(zone).toInstant().toEpochMilli()
         val record = UsageGuardRecord(

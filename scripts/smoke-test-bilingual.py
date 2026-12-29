@@ -12,7 +12,7 @@ TITLE = "使用声明"
 ACCEPT = "同意"
 A11Y = "关于无障碍"
 PAUSE = "知止"
-HUB = "管理应用拦截、使用申请和规则订阅。"
+HUB = "日常防线"
 APP_LIST = "应用列表"
 SETTINGS = "设置"
 TAB_IDS = {"首页": "swipegap_tab_0", PAUSE: "swipegap_tab_1",
@@ -177,8 +177,8 @@ def device(args):
             adb("shell", "input", "tap", *hits[key])
 
         analytics, home, today, month, review = (
-            tr[key] for key in ("i18n_home_analytics", "i18n_home_home", "i18n_core_today",
-                                "i18n_core_last_30_days", "i18n_home_full_review")
+            tr[key] for key in ("i18n_home_analytics", "i18n_home_home", "analytics_scale_day",
+                                "analytics_scale_month", "analytics_records_action")
         )
         # Start with a different, verified choice. A broken link which merely switches
         # tabs while retaining the previous period must not pass this check.

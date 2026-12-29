@@ -43,6 +43,9 @@ import io.github.wskeei.swipegap.ui.component.RuleGroupState
 import io.github.wskeei.swipegap.ui.home.AppListRoute
 import io.github.wskeei.swipegap.ui.home.BottomNavItem
 import io.github.wskeei.swipegap.ui.home.HomeRoute
+import io.github.wskeei.swipegap.ui.home.SleepEstimateRoute
+import io.github.wskeei.swipegap.ui.home.SleepGuardRoute
+import io.github.wskeei.swipegap.util.DigitalSelfDisciplineReviewPolicy.Range
 import io.github.wskeei.swipegap.ui.share.BaseViewModel
 import io.github.wskeei.swipegap.util.AccessibilityGuardControlPolicy
 import io.github.wskeei.swipegap.util.AutomatorModeOption
@@ -220,7 +223,18 @@ class MainViewModel : BaseViewModel(), OnSimpleLife by DefaultSimpleLifeImpl() {
     }
 
     val pendingSleepModeConfirmFlow = MutableStateFlow(false)
-    val pendingAnalyticsTodayFlow = MutableStateFlow(false)
+    val pendingAnalyticsRangeFlow = MutableStateFlow<Range?>(null)
+
+    /** Reuse the previous destination when moving back and forth between the two sleep pages. */
+    fun openSleepPage(destination: NavKey) {
+        if (backStack.getOrNull(backStack.lastIndex - 1) == destination &&
+            (topRoute == SleepGuardRoute || topRoute == SleepEstimateRoute)
+        ) {
+            popPage()
+        } else {
+            navigatePage(destination)
+        }
+    }
 
     /** Resolve both historical subscription and self-control links to the same home destination. */
     fun openPauseTab() = runMainPost {
@@ -228,8 +242,10 @@ class MainViewModel : BaseViewModel(), OnSimpleLife by DefaultSimpleLifeImpl() {
         while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
     }
 
-    fun openAnalyticsTodayTab() = runMainPost {
-        pendingAnalyticsTodayFlow.value = true
+    fun openAnalyticsTodayTab() = openAnalyticsTab(Range.Today)
+
+    private fun openAnalyticsTab(range: Range) = runMainPost {
+        pendingAnalyticsRangeFlow.value = range
         tabFlow.value = BottomNavItem.Analytics.key
         while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
     }
@@ -271,14 +287,16 @@ class MainViewModel : BaseViewModel(), OnSimpleLife by DefaultSimpleLifeImpl() {
                 "/sleep" -> {
                     if (uri.getQueryParameter("confirm") == "1") {
                         pendingSleepModeConfirmFlow.value = true
+                        openSleepPage(SleepGuardRoute)
+                    } else {
+                        openSleepPage(SleepEstimateRoute)
                     }
-                    navigatePage(io.github.wskeei.swipegap.ui.home.SleepEstimateRoute)
                 }
                 "/garden" -> if (storeFlow.value.enableDigitalGarden) {
                     navigatePage(io.github.wskeei.swipegap.ui.home.DigitalGardenRoute)
                 }
                 "/river" -> navigatePage(io.github.wskeei.swipegap.ui.home.AttentionRiverRoute())
-                "/flow" -> navigatePage(io.github.wskeei.swipegap.ui.home.BehaviorFlowRoute)
+                "/flow" -> openAnalyticsTab(Range.SevenDays)
                 "/lifemap" -> navigatePage(io.github.wskeei.swipegap.ui.home.AnnualLifeMapRoute())
                 "/yearbook" -> navigatePage(io.github.wskeei.swipegap.ui.home.AnnualReportRoute())
                 else -> notFoundToast()

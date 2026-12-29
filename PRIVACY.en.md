@@ -36,7 +36,7 @@ Digital Garden derives monthly/yearly artwork, growth playback, HD wallpapers, t
 
 Attention River, Behavior Flow, Annual Digital Life Map, and the Annual Digital Life Yearbook are generated 100% locally from existing records without extending retention windows or collecting new data, and never read or export usage request reasons, raw URLs, or accessibility node text. Yearbook exports run only when initiated by the user (app names are excluded from Markdown export by default unless opted in).
 
-The Home filmstrip displays local app names, icons, event times, types and requested durations for the last seven days. These may be visible when sharing your screen. URL blocks use a generic web label. The filmstrip does not query reasons, URLs or rule content, add storage or extend retention.
+The Home filmstrip displays local app and group names, icons, event times and types, requested and used durations, focus sessions, wake times and bedtimes for the last seven days. These may be visible when sharing your screen. URL blocks use a generic web label. The filmstrip does not query reasons, URLs or rule content, add storage or extend retention.
 
 ## Network, local HTTP and sharing
 

@@ -22,10 +22,10 @@ class ReopenHabitPolicyTest {
         baseDay.plusDays(dayOffset).atTime(hour, minute).atZone(zone).toInstant().toEpochMilli()
 
     @Test
-    fun detectsThirtyTwoRapidReRequestsWithTwentyOneInEveningAndPreviousDelta() {
+    fun detectsThirtyTwoRapidReRequestsWithTwentyOneAtNightAndPreviousDelta() {
         val rows = mutableListOf<UsageReviewRow>()
         var id = 1L
-        // 21 rapid re-requests in evening (18:00..23:59) across 7 days
+        // 21 rapid re-requests in night (21:00..23:59) across 7 days
         for (i in 0 until 21) {
             val dayOffset = (i % 7).toLong()
             val minute = (i * 2) % 55
@@ -102,7 +102,7 @@ class ReopenHabitPolicyTest {
         assertEquals(36, snapshot.validGapSampleCount)
         val dominant = snapshot.dominantPeriod
         assertNotNull(dominant)
-        assertEquals(ReopenHabitPolicy.DayPeriod.EVENING, dominant!!.period)
+        assertEquals(ReopenHabitPolicy.DayPeriod.NIGHT, dominant!!.period)
         assertEquals(21, dominant.count)
 
         assertEquals(2, snapshot.appLoops.size)
@@ -145,7 +145,7 @@ class ReopenHabitPolicyTest {
 
         assertEquals(0, snapshot.rapidReRequestCount)
         assertEquals(2, snapshot.rapidReBlockCount)
-        assertEquals(ReopenHabitPolicy.DayPeriod.EVENING, snapshot.reBlockDominantPeriod?.period)
+        assertEquals(ReopenHabitPolicy.DayPeriod.NIGHT, snapshot.reBlockDominantPeriod?.period)
         assertEquals("小游戏", snapshot.reBlockTargets.first().label)
     }
 

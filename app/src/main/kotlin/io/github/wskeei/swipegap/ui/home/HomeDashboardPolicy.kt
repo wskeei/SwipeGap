@@ -4,6 +4,8 @@ import io.github.wskeei.swipegap.data.ActionLog
 import io.github.wskeei.swipegap.data.ActionLogGroup
 import io.github.wskeei.swipegap.data.ExecutedActionScope
 import io.github.wskeei.swipegap.data.SelfControlAttempt
+import io.github.wskeei.swipegap.util.ReopenHabitPolicy.DayPeriod
+import io.github.wskeei.swipegap.util.displayName
 import io.github.wskeei.swipegap.data.SelfControlAttemptEvent
 import io.github.wskeei.swipegap.data.UsageGuardRecord
 import io.github.wskeei.swipegap.data.UsageReviewRow
@@ -194,12 +196,12 @@ object HomeDashboardPolicy {
     )
 
     private val todayPeriods get() = listOf(
-        TodayPeriodBucket("dawn", HomePhrase.EARLY_MORNING.text(), HomePhrase.EARLY_MORNING_00_00_05_00.text(), 0..4),
-        TodayPeriodBucket("morning", HomePhrase.MORNING.text(), HomePhrase.MORNING_05_00_11_00.text(), 5..10),
-        TodayPeriodBucket("noon", HomePhrase.MIDDAY.text(), HomePhrase.MIDDAY_11_00_14_00.text(), 11..13),
-        TodayPeriodBucket("afternoon", HomePhrase.AFTERNOON.text(), HomePhrase.AFTERNOON_14_00_18_00.text(), 14..17),
-        TodayPeriodBucket("evening", HomePhrase.EVENING.text(), HomePhrase.EVENING_18_00_21_00.text(), 18..20),
-        TodayPeriodBucket("night", HomePhrase.NIGHT.text(), HomePhrase.NIGHT_21_00_24_00.text(), 21..23),
+        TodayPeriodBucket("dawn", HomePhrase.EARLY_MORNING.text(), HomePhrase.EARLY_MORNING_00_00_05_00.text(), DayPeriod.LATE_NIGHT.hours),
+        TodayPeriodBucket("morning", HomePhrase.MORNING.text(), HomePhrase.MORNING_05_00_11_00.text(), DayPeriod.MORNING.hours),
+        TodayPeriodBucket("noon", HomePhrase.MIDDAY.text(), HomePhrase.MIDDAY_11_00_14_00.text(), DayPeriod.NOON.hours),
+        TodayPeriodBucket("afternoon", HomePhrase.AFTERNOON.text(), HomePhrase.AFTERNOON_14_00_18_00.text(), DayPeriod.AFTERNOON.hours),
+        TodayPeriodBucket("evening", HomePhrase.EVENING.text(), HomePhrase.EVENING_18_00_21_00.text(), DayPeriod.EVENING.hours),
+        TodayPeriodBucket("night", HomePhrase.NIGHT.text(), HomePhrase.NIGHT_21_00_24_00.text(), DayPeriod.NIGHT.hours),
     )
 
     private val shortDateFormatter = DateTimeFormatter.ofPattern("MM-dd", Locale.ROOT)
@@ -339,7 +341,14 @@ object HomeDashboardPolicy {
 
         val interceptSourceSlices = buildInterceptSourceSlices(inRangeInterceptEvents)
         val topAppSlices = rankedTargets(usageSummary.rankedTargets, "app", appNameResolver)
-        val interceptTargets = rankedTargets(interceptSummary.rankedTargets, "target") { null }
+        val interceptTargets = rankedTargets(interceptSummary.rankedTargets, "target") { key ->
+            val id = key.substringAfter(':')
+            when (key.substringBefore(':').toIntOrNull()) {
+                SelfControlAttempt.KIND_URL_INTERCEPT -> HomePhrase.WEBSITE_BLOCKING.text()
+                SelfControlAttempt.KIND_SELECTOR_INTERCEPT -> HomePhrase.UNKNOWN_TARGET.text()
+                else -> appNameResolver(id) ?: id.displayName() ?: HomePhrase.UNKNOWN_TARGET.text()
+            }
+        }
         val requestTagSlices = rankedTargets(usageSummary.usageDetails?.tagBreakdown.orEmpty(), "tag") { null }
 
         val totalUsagePausePrompts = resistedCount + inRangeUsageRows.size
@@ -576,7 +585,10 @@ object HomeDashboardPolicy {
         val id = if (privateKey) reviewId(entry.key) else entry.key
         RingSlice(
             key = "${prefix}_$id",
-            label = entry.label.takeUnless { it == entry.key || it.isBlank() }
+            label = entry.label.takeUnless {
+                it == entry.key || it.isBlank() || (prefix == "target" &&
+                    (it == entry.key.substringAfter(':') || it.displayName() == null))
+            }
                 ?: resolve(entry.key)?.takeIf { it.isNotBlank() } ?: entry.key,
             count = entry.count,
             share = share,

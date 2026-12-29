@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -58,14 +60,14 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SleepModeControlCard(
     config: SleepModeConfig,
     nowEpochMs: Long,
     palette: SleepVisualPalette,
     onStartClick: () -> Unit,
-    onConfigClick: () -> Unit,
-    onLockClick: () -> Unit,
+    onAllowCalls: (Boolean) -> Unit,
 ) {
     val homeResources = LocalResources.current
     val isActive = SleepModePolicy.isSessionActiveAt(config, nowEpochMs)
@@ -111,10 +113,10 @@ internal fun SleepModeControlCard(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -161,6 +163,63 @@ internal fun SleepModeControlCard(
                 )
             }
 
+            val editable = SleepModePolicy.canModifySchedule(config, nowEpochMs)
+            TextSwitch(
+                title = homeResources.getString(R.string.sleep_mode_config_allow_calls_switch),
+                subtitle = homeResources.getString(R.string.sleep_mode_config_allow_calls_subtitle),
+                checked = config.allowPhoneCalls,
+                enabled = editable,
+                paddingDisabled = true,
+                onCheckedChange = onAllowCalls,
+                onClick = if (editable) ({ onAllowCalls(!config.allowPhoneCalls) }) else null,
+            )
+
+            LiquidGlassButton(
+                onClick = onStartClick,
+                enabled = !isActive,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                PerfIcon(
+                    imageVector = PerfIcon.DarkMode,
+                    modifier = Modifier.size(18.dp),
+                    contentDescription = null,
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = if (isActive) {
+                        homeResources.getString(R.string.sleep_mode_active_btn, activeEndLabel)
+                    } else {
+                        homeResources.getString(R.string.sleep_mode_start_btn)
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SleepScheduleCard(
+    config: SleepModeConfig,
+    nowEpochMs: Long,
+    palette: SleepVisualPalette,
+    onConfigClick: () -> Unit,
+    onLockClick: () -> Unit,
+) {
+    val homeResources = LocalResources.current
+    val isActive = SleepModePolicy.isSessionActiveAt(config, nowEpochMs)
+    val isLocked = SleepModePolicy.isLockedAt(config, nowEpochMs)
+    val reminderTime = LocalTime.of(config.reminderMinuteOfDay / 60, config.reminderMinuteOfDay % 60)
+    val autoExitTime = LocalTime.of(config.autoExitMinuteOfDay / 60, config.autoExitMinuteOfDay % 60)
+    LiquidGlassGroupedCard {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = homeResources.getString(R.string.sleep_schedule_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -200,26 +259,6 @@ internal fun SleepModeControlCard(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight(),
-                )
-            }
-
-            LiquidGlassButton(
-                onClick = onStartClick,
-                enabled = !isActive,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                PerfIcon(
-                    imageVector = PerfIcon.DarkMode,
-                    modifier = Modifier.size(18.dp),
-                    contentDescription = null,
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = if (isActive) {
-                        homeResources.getString(R.string.sleep_mode_active_btn, activeEndLabel)
-                    } else {
-                        homeResources.getString(R.string.sleep_mode_start_btn)
-                    },
                 )
             }
 
@@ -269,7 +308,7 @@ internal fun SleepModeConfigBottomSheet(
     nowEpochMs: Long,
     palette: SleepVisualPalette,
     onDismiss: () -> Unit,
-    onSave: (reminderEnabled: Boolean, reminderMinuteOfDay: Int, autoExitMinuteOfDay: Int, allowPhoneCalls: Boolean) -> Unit,
+    onSave: (reminderEnabled: Boolean, reminderMinuteOfDay: Int, autoExitMinuteOfDay: Int) -> Unit,
 ) {
     val homeResources = LocalResources.current
     val context = LocalContext.current
@@ -283,7 +322,6 @@ internal fun SleepModeConfigBottomSheet(
     var autoExitTime by remember(config) {
         mutableStateOf(LocalTime.of(config.autoExitMinuteOfDay / 60, config.autoExitMinuteOfDay % 60))
     }
-    var allowPhoneCalls by remember(config) { mutableStateOf(config.allowPhoneCalls) }
 
     fun pickTime(initial: LocalTime, onPicked: (LocalTime) -> Unit) {
         TimePickerDialog(
@@ -411,24 +449,12 @@ internal fun SleepModeConfigBottomSheet(
                 )
             }
 
-            LiquidGlassGroupedCard {
-                TextSwitch(
-                    title = homeResources.getString(R.string.sleep_mode_config_allow_calls_switch),
-                    subtitle = homeResources.getString(R.string.sleep_mode_config_allow_calls_subtitle),
-                    checked = allowPhoneCalls,
-                    onCheckedChange = { allowPhoneCalls = it },
-                    enabled = !isLocked,
-                    onClick = if (!isLocked) ({ allowPhoneCalls = !allowPhoneCalls }) else null,
-                )
-            }
-
             LiquidGlassButton(
                 onClick = {
                     onSave(
                         reminderEnabled,
                         reminderTime.hour * 60 + reminderTime.minute,
                         autoExitTime.hour * 60 + autoExitTime.minute,
-                        allowPhoneCalls,
                     )
                 },
                 enabled = !isLocked,

@@ -32,21 +32,21 @@ internal fun filmDays(
     days: Flow<LocalDay>,
     offsets: Flow<Int>,
     retry: Flow<Int>,
-    query: (Long, Long) -> Flow<List<FilmRecord>>,
+    query: (FilmWeek) -> Flow<List<FilmRecord>>,
 ): Flow<FilmPage> = combine(days, offsets, retry) { day, offset, _ ->
     FilmWeek(day, offset)
 }.flatMapLatest { week ->
     flow<FilmPage> {
         emit(FilmPage.Loading(week))
-        query(week.start, week.end).distinctUntilChanged().collect {
+        query(week).distinctUntilChanged().collect {
             emit(FilmPage.Ready(week, FilmStrip(it)))
         }
     }.catch { emit(FilmPage.Error(week)) }
 }
 
-// Room returns chronological rows with kind/id tie-breakers. Coordinates are in dp.
+// Timeline IDs distinguish split intervals and overlapping sources. Coordinates are in dp.
 // Leave room for two close events, but never require a long swipe through an idle night.
-internal data class FilmFrameKey(val kind: Int, val id: Long)
+internal data class FilmFrameKey(val kind: Int, val id: String)
 
 internal val FilmRecord.frameKey: FilmFrameKey get() = FilmFrameKey(kind, id)
 
@@ -92,6 +92,7 @@ internal enum class FilmEventTone {
     Granted,
     Cancelled,
     Blocked,
+    Activity,
 }
 
 internal data class FilmDaySummary(
@@ -108,8 +109,9 @@ internal data class FilmDaySummary(
             for (row in rows) {
                 when (FilmPhysics.eventTone(row.kind)) {
                     FilmEventTone.Granted -> granted++
-                    FilmEventTone.Cancelled -> cancelled++
-                    FilmEventTone.Blocked -> blocked++
+                    FilmEventTone.Cancelled -> cancelled += row.count
+                    FilmEventTone.Blocked -> blocked += row.count
+                    FilmEventTone.Activity -> Unit
                 }
             }
             return FilmDaySummary(rows.size, granted, cancelled, blocked)
@@ -137,5 +139,6 @@ internal data class FilmGap(
 internal fun FilmPhysics.eventTone(kind: Int): FilmEventTone = when (kind) {
     FilmRecord.GRANTED -> FilmEventTone.Granted
     SelfControlAttempt.KIND_USAGE_GUARD_CANCELLED -> FilmEventTone.Cancelled
+    FilmRecord.WAKE, FilmRecord.BED, FilmRecord.FOCUS, FilmRecord.MANAGED_USE, FilmRecord.EARLY_EXIT -> FilmEventTone.Activity
     else -> FilmEventTone.Blocked
 }

@@ -519,7 +519,7 @@ fun AnnualLifeMapPage(route: AnnualLifeMapRoute = AnnualLifeMapRoute()) {
 }
 
 @Composable
-private fun AnnualContributionGrid(
+internal fun AnnualContributionGrid(
     snapshot: AnnualLifeMapPolicy.AnnualLifeMapSnapshot,
     ramp: List<Color>,
     selectedDate: LocalDate?,

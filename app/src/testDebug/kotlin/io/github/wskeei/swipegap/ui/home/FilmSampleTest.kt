@@ -22,7 +22,7 @@ class FilmSampleTest {
             assertEquals(18 - offset, rows.size)
             assertTrue(rows.zipWithNext().all { (a, b) -> a.atMillis < b.atMillis })
             assertTrue(rows.all { it.atMillis in week.start until week.end && it.atMillis <= clock.millis() })
-            assertTrue(rows.all { it.id < 0 && (it.kind == FilmRecord.GRANTED) == (it.minutes > 0) })
+            assertTrue(rows.all { it.id.startsWith("sample_") && (it.kind == FilmRecord.GRANTED) == (it.minutes > 0) })
             assertTrue(rows.all { (it.kind == SelfControlAttempt.KIND_URL_INTERCEPT) == it.appId.isEmpty() })
         }
     }

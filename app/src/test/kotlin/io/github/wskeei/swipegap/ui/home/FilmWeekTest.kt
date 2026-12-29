@@ -21,7 +21,7 @@ class FilmWeekTest {
     private val today = LocalDay(LocalDate.of(2026, 3, 9), ZoneId.of("America/New_York"))
 
     private fun strip(vararg times: Long) = FilmStrip(times.mapIndexed { index, minutes ->
-        FilmRecord(index.toLong(), minutes * 60_000, "test.app", FilmRecord.GRANTED, 10)
+        FilmRecord(index.toString(), minutes * 60_000, "test.app", FilmRecord.GRANTED, 10)
     })
 
     @Test
@@ -58,7 +58,9 @@ class FilmWeekTest {
         val pages = mutableListOf<FilmPage>()
         var fails = true
         val job = launch(Dispatchers.Unconfined) {
-            filmDays(days, offset, retry) { start, end ->
+            filmDays(days, offset, retry) { week ->
+                val start = week.start
+                val end = week.end
                 assertTrue(start < end)
                 if (start == FilmWeek(today, 0).start) live
                 else if (fails) error("synthetic failure")
@@ -143,11 +145,11 @@ class FilmWeekTest {
 
         val summary = FilmDaySummary.from(
             listOf(
-                FilmRecord(1, 1000L, "a", FilmRecord.GRANTED, 10),
-                FilmRecord(2, 2000L, "b", SelfControlAttempt.KIND_USAGE_GUARD_CANCELLED, 0),
-                FilmRecord(3, 3000L, "c", SelfControlAttempt.KIND_APP_BLOCKER, 0),
-                FilmRecord(4, 4000L, "", SelfControlAttempt.KIND_URL_INTERCEPT, 0),
-                FilmRecord(5, 5000L, "d", SelfControlAttempt.KIND_FOCUS_INTERCEPT, 0),
+                FilmRecord("1", 1000L, "a", FilmRecord.GRANTED, 10),
+                FilmRecord("2", 2000L, "b", SelfControlAttempt.KIND_USAGE_GUARD_CANCELLED, 0),
+                FilmRecord("3", 3000L, "c", SelfControlAttempt.KIND_APP_BLOCKER, 0),
+                FilmRecord("4", 4000L, "", SelfControlAttempt.KIND_URL_INTERCEPT, 0),
+                FilmRecord("5", 5000L, "d", SelfControlAttempt.KIND_FOCUS_INTERCEPT, 0),
             ),
         )
         assertEquals(FilmDaySummary(total = 5, granted = 1, cancelled = 1, blocked = 3), summary)
@@ -155,9 +157,9 @@ class FilmWeekTest {
 
     @Test
     fun stableFrameKeysPreserveSelectedDetailWhenLiveRowsChange() {
-        val granted = FilmRecord(10L, 10_000L, "example", FilmRecord.GRANTED, 5)
-        val blocked = FilmRecord(10L, 11_000L, "example", SelfControlAttempt.KIND_APP_BLOCKER, 0)
-        val later = FilmRecord(11L, 12_000L, "example", FilmRecord.GRANTED, 15)
+        val granted = FilmRecord("10", 10_000L, "example", FilmRecord.GRANTED, 5)
+        val blocked = FilmRecord("10", 11_000L, "example", SelfControlAttempt.KIND_APP_BLOCKER, 0)
+        val later = FilmRecord("11", 12_000L, "example", FilmRecord.GRANTED, 15)
         val original = FilmStrip(listOf(granted, blocked))
         val updated = FilmStrip(listOf(granted.copy(minutes = 6), blocked, later))
         assertEquals(1, original.initialIndex(blocked.frameKey))

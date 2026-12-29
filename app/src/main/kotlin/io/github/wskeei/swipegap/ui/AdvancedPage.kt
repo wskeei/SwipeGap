@@ -580,6 +580,9 @@ fun AdvancedPage() {
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.primary,
             )
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                DecisionRecording()
+            }
             SettingItem(
                 title = pageResources.getString(R.string.i18n_pages_screen_log),
                 subtitle = pageResources.getString(R.string.i18n_pages_screen_transition_log),

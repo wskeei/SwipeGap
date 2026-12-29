@@ -36,7 +36,7 @@ class SubscriptionProtectionSwitchTest(unittest.TestCase):
         row = (ROOT / "ui/component/SubsItemCard.kt").read_text()
         self.assertIn("checked = subsItem.enable,", row)
         self.assertIn("enabled = !subsItem.enable || !isLocked,", row)
-        page = (ROOT / "ui/home/SubsManagePage.kt").read_text()
+        page = (ROOT / "ui/SubscriptionsPage.kt").read_text()
         self.assertRegex(page, r"if \(checked\) \{\s*DbSet.subsItemDao.updateEnable\(subItem.id, true\)")
         self.assertRegex(page, r"(?s)DbSet.withTransaction \{\s*if \(!DbSet.subsItemDao.canTurnOff\(.*?"
                                r"return@withTransaction.*?tryConsumeForDisable\(\).*?if \(!attempt.allowed\).*?"

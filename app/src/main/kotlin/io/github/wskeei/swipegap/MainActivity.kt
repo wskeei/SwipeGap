@@ -125,6 +125,8 @@ import io.github.wskeei.swipegap.ui.SubsAppListPage
 import io.github.wskeei.swipegap.ui.SubsAppListRoute
 import io.github.wskeei.swipegap.ui.SubscriptionDetailPage
 import io.github.wskeei.swipegap.ui.SubscriptionDetailRoute
+import io.github.wskeei.swipegap.ui.SubscriptionsPage
+import io.github.wskeei.swipegap.ui.SubscriptionsRoute
 import io.github.wskeei.swipegap.ui.SubsCategoryGroupPage
 import io.github.wskeei.swipegap.ui.SubsCategoryGroupRoute
 import io.github.wskeei.swipegap.ui.SubsCategoryPage
@@ -160,8 +162,6 @@ import io.github.wskeei.swipegap.ui.home.AnnualReportPage
 import io.github.wskeei.swipegap.ui.home.AnnualReportRoute
 import io.github.wskeei.swipegap.ui.home.AttentionRiverPage
 import io.github.wskeei.swipegap.ui.home.AttentionRiverRoute
-import io.github.wskeei.swipegap.ui.home.BehaviorFlowPage
-import io.github.wskeei.swipegap.ui.home.BehaviorFlowRoute
 import io.github.wskeei.swipegap.ui.home.DigitalGardenPage
 import io.github.wskeei.swipegap.ui.home.DigitalGardenPlaybackRoute
 import io.github.wskeei.swipegap.ui.home.DigitalGardenRoute
@@ -169,6 +169,8 @@ import io.github.wskeei.swipegap.ui.home.RuleReviewPage
 import io.github.wskeei.swipegap.ui.home.RuleReviewRoute
 import io.github.wskeei.swipegap.ui.home.SleepEstimatePage
 import io.github.wskeei.swipegap.ui.home.SleepEstimateRoute
+import io.github.wskeei.swipegap.ui.home.SleepGuardPage
+import io.github.wskeei.swipegap.ui.home.SleepGuardRoute
 import io.github.wskeei.swipegap.ui.home.WeeklyReportPage
 import io.github.wskeei.swipegap.ui.home.WeeklyReportRoute
 import io.github.wskeei.swipegap.ui.share.FixedWindowInsets
@@ -332,6 +334,7 @@ class MainActivity : ComponentActivity() {
                             entry<EditBlockAppListRoute> { EditBlockAppListPage() }
                             entry<SlowGroupRoute> { SlowGroupPage() }
                             entry<SubsAppListRoute> { SubsAppListPage(it) }
+                            entry<SubscriptionsRoute> { SubscriptionsPage() }
                             entry<SubscriptionDetailRoute> { SubscriptionDetailPage(it) }
                             entry<SubsCategoryRoute> { SubsCategoryPage(it) }
                             entry<SubsGlobalGroupListRoute> { SubsGlobalGroupListPage(it) }
@@ -352,11 +355,11 @@ class MainActivity : ComponentActivity() {
                             entry<RuleReviewRoute> { RuleReviewPage(it) }
                             entry<UsageGuardRoute> { UsageGuardPage() }
                             entry<UsageGuardReviewRoute> { UsageGuardReviewPage(it) }
+                            entry<SleepGuardRoute> { SleepGuardPage() }
                             entry<SleepEstimateRoute> { SleepEstimatePage() }
                             entry<DigitalGardenRoute> { DigitalGardenPage() }
                             entry<DigitalGardenPlaybackRoute> { DigitalGardenPage(initialModeIndex = 2, initialYear = it.year) }
                             entry<AttentionRiverRoute> { AttentionRiverPage(it) }
-                            entry<BehaviorFlowRoute> { BehaviorFlowPage() }
                             entry<AnnualLifeMapRoute> { AnnualLifeMapPage(it) }
                             entry<AnnualReportRoute> { AnnualReportPage(it) }
                             entry<AppInstallMonitorRoute> { AppInstallMonitorPage() }

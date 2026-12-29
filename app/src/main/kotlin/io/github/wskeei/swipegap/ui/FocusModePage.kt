@@ -49,7 +49,7 @@ import io.github.wskeei.swipegap.ui.component.LiquidGlassScaffold
 import io.github.wskeei.swipegap.ui.component.PerfIcon
 import io.github.wskeei.swipegap.ui.component.PerfIconButton
 import io.github.wskeei.swipegap.ui.component.PerfTopAppBar
-import io.github.wskeei.swipegap.ui.home.SleepEstimateRoute
+import io.github.wskeei.swipegap.ui.home.SleepGuardRoute
 import io.github.wskeei.swipegap.ui.share.LocalMainViewModel
 import io.github.wskeei.swipegap.ui.style.itemPadding
 import io.github.wskeei.swipegap.ui.style.scaffoldPadding
@@ -141,7 +141,7 @@ fun FocusModePage() {
                             )
                         }
                         OutlinedButton(
-                            onClick = { mainVm.navigatePage(SleepEstimateRoute) },
+                            onClick = { mainVm.navigatePage(SleepGuardRoute) },
                             modifier = Modifier.weight(1f),
                         ) {
                             Icon(

@@ -187,14 +187,16 @@ internal class FilmTransport(
 }
 
 internal fun filmToneColor(tone: FilmEventTone, isDark: Boolean): Color = when (tone) {
-    FilmEventTone.Granted -> if (isDark) Color(0xFF4CD98B) else Color(0xFF1F9D55)
-    FilmEventTone.Cancelled -> if (isDark) Color(0xFFF0BC62) else Color(0xFFC27A14)
+    FilmEventTone.Activity -> if (isDark) Color(0xFF8C9EFF) else Color(0xFF4F62B5)
+    FilmEventTone.Cancelled -> if (isDark) Color(0xFF4CD98B) else Color(0xFF1F9D55)
+    FilmEventTone.Granted -> if (isDark) Color(0xFFF0BC62) else Color(0xFFC27A14)
     FilmEventTone.Blocked -> if (isDark) Color(0xFFFF7256) else Color(0xFFD94A2B)
 }
 
 private fun emulsionToneColor(tone: FilmEventTone): Color = when (tone) {
-    FilmEventTone.Granted -> Color(0xFF4EDB8D)
-    FilmEventTone.Cancelled -> Color(0xFFECB962)
+    FilmEventTone.Activity -> Color(0xFF9BAAFF)
+    FilmEventTone.Cancelled -> Color(0xFF4EDB8D)
+    FilmEventTone.Granted -> Color(0xFFECB962)
     FilmEventTone.Blocked -> Color(0xFFFF6D4F)
 }
 
@@ -236,6 +238,18 @@ internal fun FilmIcon(resolved: ResolvedFilmRecord, modifier: Modifier) {
                 )
             }
         }
+
+        FilmIconMode.Wake, FilmIconMode.Bed, FilmIconMode.Focus, FilmIconMode.Exit -> FilmFallbackBadge(
+            modifier = modifier,
+            background = Color(0xFFEEEAF9),
+            icon = when (resolved.iconMode) {
+                FilmIconMode.Wake -> PerfIcon.LightMode
+                FilmIconMode.Bed -> PerfIcon.DarkMode
+                FilmIconMode.Exit -> PerfIcon.Check
+                else -> PerfIcon.Schedule
+            },
+            tint = Color(0xFF56428A),
+        )
 
         FilmIconMode.Web -> FilmFallbackBadge(
             modifier = modifier,

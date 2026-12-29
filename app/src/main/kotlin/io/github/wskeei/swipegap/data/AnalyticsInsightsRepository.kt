@@ -13,7 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
@@ -53,23 +53,23 @@ object AnalyticsInsightsRepository {
 
     private fun <T> Flow<T>.orEmpty(default: T): Flow<T> = catch { emit(default) }
 
-    private fun sleepDaysFlow(days: Int = 90): Flow<List<SleepEstimateDay>> = flow {
-        val loaded = runCatching {
-            SleepEstimateRepository(app).loadRecent(days.coerceIn(1, 90))
-        }.getOrDefault(emptyList())
-        emit(loaded)
-    }.flowOn(Dispatchers.IO)
+    private fun sleepDaysFlow(days: Int = 90): Flow<List<SleepEstimateDay>> = sleepHistoryChanges.map {
+        SleepEstimateRepository(app).loadRecent(days.coerceIn(1, 90))
+    }.orEmpty(emptyList()).flowOn(Dispatchers.IO)
 
     private fun observeBehaviorStreams(
         startAt: Long,
         endAt: Long,
         startDate: LocalDate,
         endDate: LocalDate,
+        filmOnly: Boolean = false,
     ): Flow<BehaviorStreams> {
         val primary = combine(
             // A user termination exactly at midnight belongs to the new period.
-            DbSet.usageGuardRecordDao.queryOverlappingRange(usageHistoryStart(startAt), endAt),
-            DbSet.selfControlAttemptDao.queryByOccurredAtRange(startAt, endAt),
+            if (filmOnly) DbSet.usageGuardRecordDao.filmRecords(usageHistoryStart(startAt), endAt)
+            else DbSet.usageGuardRecordDao.queryOverlappingRange(usageHistoryStart(startAt), endAt),
+            if (filmOnly) DbSet.selfControlAttemptDao.filmAttempts(startAt, endAt)
+            else DbSet.selfControlAttemptDao.queryByOccurredAtRange(startAt, endAt),
             DbSet.focusSessionLogDao.queryOverlappingRange(startAt, endAt),
             DbSet.focusSessionDao.getSession(),
         ) { usage, attempts, focusLogs, activeFocus ->
@@ -78,20 +78,62 @@ object AnalyticsInsightsRepository {
         val secondary = combine(
             DbSet.positiveReinforcementDao.queryByOccurredAtRange(startAt, endAt),
             DbSet.appBlockerUsageLogDao.queryByDateRange(startDate.toString(), endDate.toString()),
-            DbSet.ruleLifecycleEventDao.queryAllFlow(),
+            if (filmOnly) flowOf(emptyList()) else DbSet.ruleLifecycleEventDao.queryAllFlow(),
         ) { positive, blockerLogs, lifecycle ->
             Triple(positive, blockerLogs, lifecycle)
         }
-        return combine(primary, secondary) { p, s ->
+        return combine(primary, secondary, analyticsTargetNames(includeWeb = !filmOnly)) { p, s, names ->
             BehaviorStreams(
                 usageRecords = p.first,
-                attemptEvents = p.second,
+                attemptEvents = p.second.map(names::attempt),
                 focusLogs = p.third,
                 activeFocus = p.fourth,
-                positiveEvents = s.first,
-                blockerUsageLogs = s.second,
+                positiveEvents = s.first.map(names::positive),
+                blockerUsageLogs = s.second.map(names::window),
                 lifecycleEvents = RuleLifecycleEvent.observedTransitions(s.third),
             )
+        }
+    }
+
+    private fun BehaviorStreams.timeline(
+        date: LocalDate,
+        zoneId: ZoneId,
+        now: Long,
+        sleep: List<SleepEstimateDay>,
+        resolver: (String) -> String?,
+    ) = AttentionTimelinePolicy.buildDailyTimeline(
+        date = date,
+        zoneId = zoneId,
+        nowEpochMs = now,
+        usageRecords = usageRecords,
+        attemptEvents = attemptEvents,
+        focusSessionLogs = focusLogs,
+        activeFocusSession = activeFocus,
+        positiveEvents = positiveEvents,
+        appBlockerUsageLogs = blockerUsageLogs,
+        sleepDay = sleep.firstOrNull { it.wakeDate == date },
+        nextSleepDay = sleep.firstOrNull { it.wakeDate == date.plusDays(1) },
+        appNameResolver = resolver,
+        defaultFocusLabel = app.getString(R.string.analytics_timeline_focus_label),
+    )
+
+    internal fun observeFilm(
+        date: LocalDate,
+        today: LocalDate,
+        zoneId: ZoneId,
+        now: () -> Long = System::currentTimeMillis,
+    ): Flow<List<FilmRecord>> {
+        // Include adjacent days for legacy focus completions and overnight usage.
+        val startDate = date.minusDays(1)
+        val endDate = minOf(today, date.plusDays(1))
+        val start = startDate.atStartOfDay(zoneId).toInstant().toEpochMilli()
+        val end = endDate.plusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli()
+        return combine(
+            observeBehaviorStreams(start, end, startDate, endDate, filmOnly = true),
+            sleepDaysFlow(AttentionTimelinePolicy.STRIP_DAYS),
+            appInfoMapFlow.map { it }.orEmpty(emptyMap()),
+        ) { behavior, sleep, apps ->
+            behavior.timeline(date, zoneId, now(), sleep) { apps[it]?.name }.entries.map { it.toFilmRecord() }
         }
     }
 
@@ -142,8 +184,6 @@ object AnalyticsInsightsRepository {
         ) { behavior, rules, sleepDays, appInfoMap ->
             val nowEpochMs = System.currentTimeMillis()
             val resolver: (String) -> String? = { id -> appInfoMap[id]?.name }
-            val defaultFocusLabel = app.getString(R.string.analytics_timeline_focus_label)
-            val sleepByDate = sleepDays.associateBy { it.wakeDate }
 
             val dayStrip = AttentionTimelinePolicy.buildDayStrip(
                 endDate = today,
@@ -157,21 +197,7 @@ object AnalyticsInsightsRepository {
                 positiveEvents = behavior.positiveEvents,
             )
 
-            val dailyTimeline = AttentionTimelinePolicy.buildDailyTimeline(
-                date = safeDate,
-                zoneId = zoneId,
-                nowEpochMs = nowEpochMs,
-                usageRecords = behavior.usageRecords,
-                attemptEvents = behavior.attemptEvents,
-                focusSessionLogs = behavior.focusLogs,
-                activeFocusSession = behavior.activeFocus,
-                positiveEvents = behavior.positiveEvents,
-                appBlockerUsageLogs = behavior.blockerUsageLogs,
-                sleepDay = sleepByDate[safeDate],
-                nextSleepDay = sleepByDate[safeDate.plusDays(1L)],
-                appNameResolver = resolver,
-                defaultFocusLabel = defaultFocusLabel,
-            )
+            val dailyTimeline = behavior.timeline(safeDate, zoneId, nowEpochMs, sleepDays, resolver)
 
             val curUsageRows = behavior.usageRecords
                 .filter { bounds.contains(it.requestedAt) }
@@ -201,6 +227,7 @@ object AnalyticsInsightsRepository {
                 ruleUsageConfigs = rules.ruleUsageConfigs,
                 blockTimeRules = rules.blockTimeRules,
                 appGroups = rules.appGroups,
+                groupFallback = app.getString(R.string.i18n_overlay_app_group),
                 urlBlockRules = rules.urlRules,
                 focusRules = rules.focusRules,
                 focusSessionLogs = behavior.focusLogs,
@@ -219,9 +246,10 @@ object AnalyticsInsightsRepository {
                 positiveEvents = behavior.positiveEvents,
                 lifecycleEvents = behavior.lifecycleEvents,
                 sleepDays = sleepDays,
+                blockerUsageLogs = behavior.blockerUsageLogs,
                 ruleCatalog = ruleCatalog,
                 appNameResolver = resolver,
-                defaultFocusLabel = defaultFocusLabel,
+                defaultFocusLabel = app.getString(R.string.analytics_timeline_focus_label),
             )
 
             AnalyticsInsightsBundle(
@@ -262,6 +290,7 @@ object AnalyticsInsightsRepository {
                 ruleUsageConfigs = rules.ruleUsageConfigs,
                 blockTimeRules = rules.blockTimeRules,
                 appGroups = rules.appGroups,
+                groupFallback = app.getString(R.string.i18n_overlay_app_group),
                 urlBlockRules = rules.urlRules,
                 focusRules = rules.focusRules,
                 focusSessionLogs = behavior.focusLogs,
@@ -284,9 +313,9 @@ object AnalyticsInsightsRepository {
         return combine(
             observeBehaviorStreams(bounds.previousStartAt, endAt, bounds.previousStartDate, endDate),
             observeConfiguredRules(),
-            if (periodOffset == 0) sleepDaysFlow(90) else flow {
+            if (periodOffset == 0) sleepDaysFlow(90) else sleepHistoryChanges.map {
                 val repository = SleepEstimateRepository(app)
-                emit((bounds.previousStartDate.year..endDate.year).flatMap { repository.loadYear(it) })
+                (bounds.previousStartDate.year..endDate.year).flatMap { repository.loadYear(it) }
             }.orEmpty(emptyList()).flowOn(Dispatchers.IO),
             appInfoMapFlow.map { it }.orEmpty(emptyMap()),
         ) { behavior, rules, sleepDays, appInfoMap ->
@@ -303,6 +332,7 @@ object AnalyticsInsightsRepository {
                 ruleUsageConfigs = rules.ruleUsageConfigs,
                 blockTimeRules = rules.blockTimeRules,
                 appGroups = rules.appGroups,
+                groupFallback = app.getString(R.string.i18n_overlay_app_group),
                 urlBlockRules = rules.urlRules,
                 focusRules = rules.focusRules,
                 focusSessionLogs = behavior.focusLogs,
@@ -321,6 +351,7 @@ object AnalyticsInsightsRepository {
                 positiveEvents = behavior.positiveEvents,
                 lifecycleEvents = behavior.lifecycleEvents,
                 sleepDays = sleepDays,
+                blockerUsageLogs = behavior.blockerUsageLogs,
                 ruleCatalog = ruleCatalog,
                 appNameResolver = resolver,
                 defaultFocusLabel = app.getString(R.string.analytics_timeline_focus_label),

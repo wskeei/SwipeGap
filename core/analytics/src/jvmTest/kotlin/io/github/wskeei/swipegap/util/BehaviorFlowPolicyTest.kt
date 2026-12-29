@@ -76,4 +76,14 @@ class BehaviorFlowPolicyTest {
         assertTrue(snap.diagramFor(FlowPerspective.APP_SWITCHING).isEmpty)
         assertEquals(0, snap.consecutiveBurstCount)
     }
+
+    @Test
+    fun differentTargetsOnOneAppDoNotInventAnAppSwitch() {
+        val first = FlowEvent("a", minOffset(0), minOffset(5), "group:7", "Games", NodeCategory.ENTERTAINMENT,
+            appKey = "app:one", appLabel = "One")
+        val next = first.copy(id = "b", startAt = minOffset(6), endAt = minOffset(8), nodeKey = "group:8", label = "Videos")
+        val result = BehaviorFlowPolicy.analyze(listOf(first, next))
+        assertEquals(1, result.allTransitions.totalTransitions)
+        assertEquals(0, result.appSwitching.totalTransitions)
+    }
 }

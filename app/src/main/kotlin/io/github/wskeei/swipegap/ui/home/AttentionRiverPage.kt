@@ -64,6 +64,7 @@ import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
@@ -167,12 +168,14 @@ class AttentionRiverVm(initialDate: LocalDate?) : BaseViewModel() {
     }
 }
 
-private val riverDateHeaderFmt = DateTimeFormatter.ofPattern("yyyy-MM-dd · EEE", Locale.getDefault())
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AttentionRiverPage(route: AttentionRiverRoute = AttentionRiverRoute()) {
     val resources = LocalResources.current
+    val locale = LocalConfiguration.current.locales[0]
+    val riverDateHeaderFmt = remember(locale) {
+        DateTimeFormatter.ofPattern("yyyy-MM-dd · EEE", locale)
+    }
     val mainVm = LocalMainViewModel.current
     val view = LocalView.current
     val initialDate = remember(route.initialDateIso) {
@@ -643,6 +646,7 @@ private fun AttentionRiverCanvas(
     }
 
     val resources = LocalResources.current
+    val kindLabels = RiverKind.entries.associateWith { riverKindLabel(it) }
     val scope = rememberCoroutineScope()
     val nestedScrollDispatcher = remember { NestedScrollDispatcher() }
     val nestedScrollConnection = remember { object : NestedScrollConnection {} }
@@ -922,7 +926,7 @@ private fun AttentionRiverCanvas(
             if (midY - lastLabelY >= 24.dp.toPx() || isSelected) {
                 val clock = AttentionRiverPolicy.formatClockLabel(seg.startAt, snapshot.zoneId)
                 val durSuffix = if (seg.durationMs >= 60_000L) " · ${formatCompactDuration(seg.durationMs)}" else ""
-                val segName = seg.label.ifBlank { seg.kind.name }
+                val segName = seg.label.ifBlank { kindLabels[seg.kind].orEmpty() }
                 val text = "$clock  $segName$durSuffix"
                 val maxW = (size.width - (riverX + riverW + 24.dp.toPx()) - 10.dp.toPx()).toInt().coerceAtLeast(40)
                 val measured = textMeasurer.measure(
@@ -1028,16 +1032,17 @@ private fun RiverSegmentDetailCard(
 }
 
 internal fun riverKindColor(kind: RiverKind, isDark: Boolean): Color = when (kind) {
-    RiverKind.SLEEP, RiverKind.PRE_SLEEP -> if (isDark) Color(0xFF7B8CDE) else Color(0xFF4F62B5)
-    RiverKind.WAKE_ESTIMATE -> if (isDark) Color(0xFFFFD180) else Color(0xFFD97706)
-    RiverKind.DEEP_FOCUS -> if (isDark) Color(0xFF50E4BC) else Color(0xFF0D9488)
-    RiverKind.FOCUS -> if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7)
-    RiverKind.USAGE_REQUEST -> if (isDark) Color(0xFFFBBF24) else Color(0xFFD97706)
-    RiverKind.ENTERTAINMENT -> if (isDark) LiquidGlassColors.DarkRed else LiquidGlassColors.LightRed
-    RiverKind.SOCIAL -> if (isDark) Color(0xFFC084FC) else Color(0xFF9333EA)
-    RiverKind.MANAGED_USAGE -> if (isDark) Color(0xFF60A5FA) else Color(0xFF2563EB)
-    RiverKind.INTERCEPTION -> if (isDark) Color(0xFFFB7185) else Color(0xFFE11D48)
-    RiverKind.VOLUNTARY_WIN -> if (isDark) Color(0xFF34D399) else Color(0xFF059669)
+    RiverKind.SLEEP, RiverKind.PRE_SLEEP -> if (isDark) Color(0xFF8C9EFF) else Color(0xFF4F62B5)
+    RiverKind.WAKE_ESTIMATE -> if (isDark) Color(0xFFAAB9FF) else Color(0xFF6376C7)
+    RiverKind.DEEP_FOCUS -> if (isDark) Color(0xFF38D4B2) else Color(0xFF0D9488)
+    RiverKind.FOCUS -> if (isDark) Color(0xFF4CD98B) else Color(0xFF1F9D55)
+    RiverKind.VOLUNTARY_WIN -> if (isDark) Color(0xFF4CD98B) else Color(0xFF1F9D55)
+    RiverKind.USAGE_REQUEST,
+    RiverKind.ENTERTAINMENT,
+    RiverKind.SOCIAL,
+    RiverKind.MANAGED_USAGE,
+    -> if (isDark) Color(0xFFF0BC62) else Color(0xFFC27A14)
+    RiverKind.INTERCEPTION -> if (isDark) Color(0xFFFF7256) else Color(0xFFD94A2B)
 }
 
 @Composable

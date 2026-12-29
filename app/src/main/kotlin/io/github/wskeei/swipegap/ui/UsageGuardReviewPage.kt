@@ -76,6 +76,7 @@ import io.github.wskeei.swipegap.ui.style.scaffoldPadding
 import io.github.wskeei.swipegap.ui.style.surfaceCardColors
 import io.github.wskeei.swipegap.ui.style.AppTheme
 import io.github.wskeei.swipegap.util.DigitalSelfDisciplineReviewPolicy
+import io.github.wskeei.swipegap.util.appInfoMapFlow
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -113,7 +114,7 @@ class UsageGuardReviewVm(initial: UsageGuardReviewRoute) : BaseViewModel() {
                     it.eventKind == SelfControlAttempt.KIND_USAGE_GUARD_CANCELLED
                 }
                 val formatter = java.time.format.DateTimeFormatter.ofPattern("MM-dd HH:mm").withZone(today.zoneId)
-                DigitalSelfDisciplineReviewUiState.Cancelled(route, events.size, events.takeLast(10).asReversed().map {
+                DigitalSelfDisciplineReviewUiState.Cancelled(route, events.size, events.asReversed().map {
                     DigitalSelfDisciplineReviewPresentation.RecentRow(
                         formatter.format(java.time.Instant.ofEpochMilli(it.occurredAt)),
                         it.subjectLabel.ifBlank { it.subjectId },
@@ -254,9 +255,33 @@ fun UsageGuardReviewPage(route: UsageGuardReviewRoute = UsageGuardReviewRoute())
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         if (selected.filtered) {
+                            val readyState = (reviewState as? DigitalSelfDisciplineReviewUiState.Ready)?.takeIf { it.selection == selected }
+                            val readyPeriodLabel = readyState?.let { st ->
+                                selected.periodIndex?.let { idx ->
+                                    HomeDashboardPolicy.periods(st.summary.bounds).getOrNull(idx)?.fullLabel
+                                }
+                            }
+                            val readyTargetLabel = readyState?.let { st ->
+                                if (selected.target == null) null
+                                else if (selected.tags) {
+                                    st.summary.usageDetails?.tagBreakdown?.find { reviewId(it.key) == selected.target }?.label
+                                } else {
+                                    st.summary.rankedTargets.firstOrNull()?.label
+                                }
+                            }
+                            val appInfoMap by appInfoMapFlow.collectAsState()
+                            val fallbackTargetLabel = selected.target?.let { targetKey ->
+                                if (selected.tags) null
+                                else appInfoMap[targetKey]?.name?.takeIf { it.isNotBlank() }
+                                    ?: targetKey.substringAfter(':', "").takeIf { it.isNotBlank() }?.let { appInfoMap[it]?.name }
+                            }
                             val activeFilterName = when {
                                 selected.cancellations -> HomePhrase.CANCEL.text()
                                 selected.exclude.isNotEmpty() -> HomePhrase.OTHER.text()
+                                !readyPeriodLabel.isNullOrBlank() && !readyTargetLabel.isNullOrBlank() -> "$readyTargetLabel · $readyPeriodLabel"
+                                !readyTargetLabel.isNullOrBlank() -> readyTargetLabel
+                                !readyPeriodLabel.isNullOrBlank() -> readyPeriodLabel
+                                !fallbackTargetLabel.isNullOrBlank() -> fallbackTargetLabel
                                 else -> HomePhrase.FILTER.text()
                             }
                             Surface(
@@ -700,14 +725,16 @@ private fun RecentRowsCard(
     footer: (@Composable () -> Unit)? = null,
 ) {
     val pageResources = LocalResources.current
+    var expanded by remember(rows) { mutableStateOf(false) }
+    val visibleRows = if (expanded || rows.size <= 10) rows else rows.take(10)
     ReviewSectionCard(
         title ?: pageResources.getString(R.string.i18n_pages_recent_details),
-        subtitle ?: pageResources.getString(R.string.i18n_pages_shows_up_to_10_records_reasons),
+        subtitle ?: HomePhrase.RECENT.text(rows.size),
     ) {
         if (rows.isEmpty()) {
             Text(pageResources.getString(R.string.i18n_pages_no_records_in_this_range), color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
-            rows.forEachIndexed { index, row ->
+            visibleRows.forEachIndexed { index, row ->
                 if (index > 0) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                 }
@@ -717,6 +744,17 @@ private fun RecentRowsCard(
                         text = row.secondaryText,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (rows.size > 10) {
+                TextButton(onClick = { expanded = !expanded }) {
+                    Text(
+                        text = if (expanded) {
+                            pageResources.getString(R.string.analytics_review_show_less)
+                        } else {
+                            pageResources.getString(R.string.analytics_review_show_all, rows.size)
+                        },
                     )
                 }
             }

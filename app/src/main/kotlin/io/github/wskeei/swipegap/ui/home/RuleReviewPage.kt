@@ -47,11 +47,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import io.github.wskeei.swipegap.R
 import io.github.wskeei.swipegap.data.AnalyticsInsightsRepository
-import io.github.wskeei.swipegap.ui.AppBlockerRoute
-import io.github.wskeei.swipegap.ui.FocusLockRoute
-import io.github.wskeei.swipegap.ui.FocusModeRoute
-import io.github.wskeei.swipegap.ui.UrlBlockRoute
-import io.github.wskeei.swipegap.ui.UsageGuardRoute
+import io.github.wskeei.swipegap.data.SubsConfig
+import io.github.wskeei.swipegap.util.subsMapFlow
+import io.github.wskeei.swipegap.ui.ruleManagementRoute
 import io.github.wskeei.swipegap.ui.component.LiquidGlassLargeTitle
 import io.github.wskeei.swipegap.ui.component.LiquidGlassScaffold
 import io.github.wskeei.swipegap.ui.component.LiquidGlassTonalButton
@@ -363,15 +361,16 @@ fun RuleReviewPage(route: RuleReviewRoute) {
                             // Direct shortcut to manage this rule type
                             LiquidGlassTonalButton(
                                 onClick = {
-                                    val dest = when (rule.ruleKind) {
-                                        RuleEffectivenessPolicy.RuleKind.USAGE_GUARD_APP -> UsageGuardRoute
-                                        RuleEffectivenessPolicy.RuleKind.USAGE_GUARD_RULE,
-                                        RuleEffectivenessPolicy.RuleKind.SELECTOR_INTERCEPT -> FocusLockRoute
-                                        RuleEffectivenessPolicy.RuleKind.APP_BLOCKER -> AppBlockerRoute
-                                        RuleEffectivenessPolicy.RuleKind.URL_BLOCKER -> UrlBlockRoute
-                                        RuleEffectivenessPolicy.RuleKind.FOCUS_RULE -> FocusModeRoute
+                                    val dest = ruleManagementRoute(rule.ruleKind, rule.ruleKey) { selector ->
+                                        val subs = subsMapFlow.value[selector.subsId]
+                                        val groups = if (selector.groupType == SubsConfig.GlobalGroupType) {
+                                            subs?.globalGroups
+                                        } else {
+                                            subs?.getAppGroups(selector.appId)
+                                        }
+                                        groups?.any { it.key == selector.groupKey } == true
                                     }
-                                    mainVm.navigatePage(dest)
+                                    if (dest == null) mainVm.openPauseTab() else mainVm.navigatePage(dest)
                                 },
                             ) {
                                 Text(resources.getString(R.string.rule_review_manage_rule))

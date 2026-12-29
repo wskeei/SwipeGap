@@ -5,6 +5,18 @@ All notable SwipeGap changes are documented here. The format follows
 
 ## [Unreleased]
 
+### 中文
+
+- 睡眠守护集中管理睡眠模式、排程和目标。睡眠复盘保留趋势与校正。睡前提醒直达确认，决策录制移至高级设置，修正行为流、河流与规则复盘跳转。
+- 统一首页、报告、河流、行为流与年度地图的使用时段归属和去重，报告可单独查看允许时段使用。保留多分组标签、同日两次入睡与零点提前结束，只有进入记录的专注不再计入实测时长。
+- 首页胶片与分析页共用每日注意力时间线，补齐起床、入睡、专注、分组允许时段使用和提前结束记录。连续拦截与取消合并显示次数，规则申请取消显示为取消。
+
+### English
+
+- Split Sleep Guard controls from Sleep Review trends and corrections. Bedtime reminders open confirmation and decision recording moved to Advanced settings. Updated flow, river and rule review links.
+- Aligned usage attribution across Home, reports, the river, behavior flow and annual map. Reports separate allowed use from requests. Overlapping groups, multiple bedtimes and midnight exits retain their details. Focus starts alone no longer add measured time.
+- The Home filmstrip now shares the daily Analytics timeline, including wake and bedtime markers, focus, allowed use by group and early exits. Repeated blocks and cancellations show counts, and cancelled rule requests are labeled as cancellations.
+
 ## [26.1228.2] - 2026-12-28
 
 ### 中文

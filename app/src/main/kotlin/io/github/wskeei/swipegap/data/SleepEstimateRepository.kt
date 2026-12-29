@@ -9,6 +9,8 @@ import android.util.AtomicFile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -19,6 +21,9 @@ import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+
+private val historyRevision = MutableStateFlow(0L)
+internal val sleepHistoryChanges = historyRevision.asStateFlow()
 
 class SleepEstimateRepository(context: Context) {
 
@@ -251,6 +256,7 @@ class SleepEstimateRepository(context: Context) {
         )
         writeAtomic(file, encodeSleepHistory(retained))
         cached = retained
+        historyRevision.value++
     }
 
     private fun writeAtomic(file: AtomicFile, data: String) {

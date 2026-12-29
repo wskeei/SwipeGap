@@ -59,7 +59,7 @@ internal fun sampleFilm(week: FilmWeek, clock: Clock): FilmPage.Ready {
         val kind = kinds[(i + week.offset + 2) % kinds.size]
         val index = (i * 5 + i / 4 + week.offset + 1) % samples.size
         FilmRecord(
-            id = -(i + 1L),
+            id = "sample_$i",
             atMillis = week.start + start + (duration - start) * weight / 100,
             appId = if (kind == SelfControlAttempt.KIND_URL_INTERCEPT) "" else "sample:$index",
             kind = kind,

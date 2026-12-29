@@ -1,6 +1,7 @@
 package io.github.wskeei.swipegap.widget
 
 import io.github.wskeei.swipegap.R
+import io.github.wskeei.swipegap.data.usageHistoryStart
 import io.github.wskeei.swipegap.a11y.SleepModeEngine
 import io.github.wskeei.swipegap.a11y.sdpRuntimeFeatureCoordinator
 import io.github.wskeei.swipegap.app
@@ -146,7 +147,7 @@ object WidgetSnapshotRepository {
     ): DailyRhythmWidgetSnapshot = withContext(Dispatchers.IO) {
         val date = Instant.ofEpochMilli(nowEpochMs).atZone(zoneId).toLocalDate()
         val (start, end) = UsageGuardQuotaPolicy.localDayRange(nowEpochMs, zoneId)
-        val records = DbSet.usageGuardRecordDao.queryOverlappingRange(start, end).first()
+        val records = DbSet.usageGuardRecordDao.queryOverlappingRange(usageHistoryStart(start), end).first()
         val timeline = AttentionTimelinePolicy.buildDailyTimeline(
             date, zoneId, nowEpochMs, records,
             DbSet.selfControlAttemptDao.queryByOccurredAtRange(start, end).first(),

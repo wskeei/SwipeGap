@@ -110,6 +110,22 @@ data class SelfControlAttempt(
         )
         fun queryByOccurredAtRange(startAt: Long, endAt: Long): Flow<List<SelfControlAttemptEvent>>
 
+        // Keep the opaque rule ID only for clustering. URL names and event keys never enter Home.
+        @Query(
+            """
+            SELECT id, occurred_at, event_kind, subject_id, interval_ms,
+                   CASE WHEN event_kind = ${SelfControlAttempt.KIND_URL_INTERCEPT} THEN '' ELSE subject_label END AS subject_label,
+                   CASE WHEN event_kind = ${SelfControlAttempt.KIND_SELECTOR_INTERCEPT} THEN event_key ELSE '' END AS event_key
+            FROM self_control_attempt_event
+            WHERE occurred_at >= :startAt AND occurred_at < :endAt
+              AND event_kind IN (${SelfControlAttempt.KIND_APP_BLOCKER}, ${SelfControlAttempt.KIND_SELECTOR_INTERCEPT},
+                  ${SelfControlAttempt.KIND_URL_INTERCEPT}, ${SelfControlAttempt.KIND_FOCUS_INTERCEPT},
+                  ${SelfControlAttempt.KIND_USAGE_GUARD_CANCELLED})
+            ORDER BY occurred_at, event_kind, id
+            """
+        )
+        fun filmAttempts(startAt: Long, endAt: Long): Flow<List<SelfControlAttemptEvent>>
+
         @Query("SELECT event_kind FROM self_control_attempt_event WHERE occurred_at >= :startAt AND occurred_at < :endAt")
         fun eventKinds(startAt: Long, endAt: Long): Flow<List<Int>>
 
