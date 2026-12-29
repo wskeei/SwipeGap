@@ -18,7 +18,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import java.time.Instant
@@ -87,12 +86,11 @@ object DigitalLifeVisualizationRepository {
         }
     }
 
-    private fun sleepForYearsFlow(years: Set<Int>): Flow<List<SleepEstimateDay>> = flow {
+    private fun sleepForYearsFlow(years: Set<Int>): Flow<List<SleepEstimateDay>> = sleepHistoryChanges.map {
         val repo = SleepEstimateRepository(app)
-        val combined = years.sorted().flatMap { year ->
+        years.sorted().flatMap { year ->
             repo.loadYear(year)
         }.distinctBy { it.wakeDate }
-        emit(combined)
     }.flowOn(Dispatchers.IO)
 
     // 7.1 Attention River (multi-day strip + full 24h continuous stream for selected date)

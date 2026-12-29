@@ -13,7 +13,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -54,12 +53,9 @@ object AnalyticsInsightsRepository {
 
     private fun <T> Flow<T>.orEmpty(default: T): Flow<T> = catch { emit(default) }
 
-    private fun sleepDaysFlow(days: Int = 90): Flow<List<SleepEstimateDay>> = flow {
-        val loaded = runCatching {
-            SleepEstimateRepository(app).loadRecent(days.coerceIn(1, 90))
-        }.getOrDefault(emptyList())
-        emit(loaded)
-    }.flowOn(Dispatchers.IO)
+    private fun sleepDaysFlow(days: Int = 90): Flow<List<SleepEstimateDay>> = sleepHistoryChanges.map {
+        SleepEstimateRepository(app).loadRecent(days.coerceIn(1, 90))
+    }.orEmpty(emptyList()).flowOn(Dispatchers.IO)
 
     private fun observeBehaviorStreams(
         startAt: Long,
@@ -317,9 +313,9 @@ object AnalyticsInsightsRepository {
         return combine(
             observeBehaviorStreams(bounds.previousStartAt, endAt, bounds.previousStartDate, endDate),
             observeConfiguredRules(),
-            if (periodOffset == 0) sleepDaysFlow(90) else flow {
+            if (periodOffset == 0) sleepDaysFlow(90) else sleepHistoryChanges.map {
                 val repository = SleepEstimateRepository(app)
-                emit((bounds.previousStartDate.year..endDate.year).flatMap { repository.loadYear(it) })
+                (bounds.previousStartDate.year..endDate.year).flatMap { repository.loadYear(it) }
             }.orEmpty(emptyList()).flowOn(Dispatchers.IO),
             appInfoMapFlow.map { it }.orEmpty(emptyMap()),
         ) { behavior, rules, sleepDays, appInfoMap ->

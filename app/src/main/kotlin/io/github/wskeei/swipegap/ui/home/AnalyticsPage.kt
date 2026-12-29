@@ -75,12 +75,13 @@ fun useAnalyticsPage(): ScaffoldExt {
     val (scrollBehavior, scrollState) = useScrollBehaviorState(scrollKey)
     var showMethodologyDialog by remember { mutableStateOf(false) }
 
-    val pendingAnalyticsToday by mainVm.pendingAnalyticsTodayFlow.collectAsState()
-    LaunchedEffect(pendingAnalyticsToday) {
-        if (pendingAnalyticsToday) {
-            mainVm.pendingAnalyticsTodayFlow.value = false
-            vm.updateDashboardRange(DigitalSelfDisciplineReviewPolicy.Range.Today)
+    val pendingRange by mainVm.pendingAnalyticsRangeFlow.collectAsState()
+    LaunchedEffect(pendingRange) {
+        val range = pendingRange ?: return@LaunchedEffect
+        if (mainVm.pendingAnalyticsRangeFlow.compareAndSet(range, null)) {
+            vm.updateDashboardRange(range)
             vm.selectTimelineDate(LocalDate.now())
+            scrollKey.intValue++
         }
     }
 
@@ -193,7 +194,7 @@ fun useAnalyticsPage(): ScaffoldExt {
                 // Compact single-row Sleep Estimates entry (always accessible)
                 CompactEntryCard(
                     icon = PerfIcon.DarkMode,
-                    title = homeResources.getString(R.string.i18n_home_sleep_estimates),
+                    title = homeResources.getString(R.string.sleep_review_title),
                     subtitle = homeResources.getString(R.string.i18n_home_review_your_last_phone_use_and_first),
                     onClick = { mainVm.navigatePage(SleepEstimateRoute) },
                 )

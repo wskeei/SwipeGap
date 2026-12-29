@@ -137,7 +137,7 @@ This split matters. Not every restriction is a selector rule, and not every disa
 
 Each synchronous foreground dispatch shares one clock sample and one decision across the handlers. Sleep takes priority except during a permitted call, followed by focus outside its whitelist, app blocking, a matched URL and usage requests without a valid grant. A HOME command stays explicit. Screen-off suppresses new lower-priority interventions. Locks protect edits and do not extend sessions. `InterventionArbiter` enforces one active blocking slot at a time with owner-generation, foreground-package, and visit-token fencing: equal-or-lower priority async launches are suppressed, strictly higher priority preempts the lower overlay cleanly, and mount failures or overlay teardown release the slot by launch token. Permission checks, service acceptance and actual window attachment remain separate.
 
-Start recording on the app blocker status card. Reproduce the issue, save to a location you control, and replay locally with JDK 21.
+Start recording under Settings → Advanced settings → Logs. Reproduce the issue, save to a location you control, and replay locally with JDK 21.
 
 ```sh
 ./gradlew -q :core:policy:replayDecisions < swipegap-decisions.txt

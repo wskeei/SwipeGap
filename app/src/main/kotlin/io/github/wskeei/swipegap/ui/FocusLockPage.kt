@@ -517,7 +517,6 @@ fun SelfControlRuntimeStatusCard() {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            DecisionRecording()
             if (!overlayPermission) {
                 TextButton(
                     onClick = {

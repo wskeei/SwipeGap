@@ -31,6 +31,36 @@ class SwipeGapPublicRoutesTest(unittest.TestCase):
             self.assertTrue(paths, path)
             self.assertLessEqual(set(paths), expected, path)
 
+    def test_sleep_actions_and_review_keep_distinct_routes(self):
+        notify = (CODE / "notif/Notif.kt").read_text()
+        reminder, completion = notify.split("fun sleepCompleteNotif", 1)
+        self.assertIn('uri = "swipegap://page/sleep?confirm=1"', reminder.split("val sleepReminderNotif", 1)[1])
+        self.assertIn('uri = "swipegap://page/sleep"', completion)
+        routes = (CODE / "MainViewModel.kt").read_text()
+        sleep = routes.split('"/sleep" ->', 1)[1].split('"/garden" ->', 1)[0]
+        self.assertIn('uri.getQueryParameter("confirm") == "1"', sleep)
+        self.assertIn("pendingSleepModeConfirmFlow.value = true", sleep)
+        self.assertIn("openSleepPage(SleepGuardRoute)", sleep)
+        self.assertIn("openSleepPage(SleepEstimateRoute)", sleep)
+        self.assertIn('"/flow" -> openAnalyticsTab(Range.SevenDays)', routes)
+        activity = (CODE / "MainActivity.kt").read_text()
+        self.assertIn("entry<SleepGuardRoute> { SleepGuardPage() }", activity)
+        self.assertIn("entry<SleepEstimateRoute> { SleepEstimatePage() }", activity)
+        guard = (CODE / "ui/home/SleepGuardPage.kt").read_text()
+        review = (CODE / "ui/home/SleepEstimatePage.kt").read_text()
+        for symbol in ("SleepModeControlCard(", "SleepScheduleCard(", "BlockerLockSheet(",
+                       "SleepTrackingAndGoalCard(", "SleepGoalBottomSheet(", "pendingSleepModeConfirmFlow"):
+            self.assertIn(symbol, guard)
+            self.assertNotIn(symbol, review)
+        for symbol in ("SleepCorrectionBottomSheet(", "SleepHeroOverviewCard(", "SleepInteractiveChartCard("):
+            self.assertIn(symbol, review)
+            self.assertNotIn(symbol, guard)
+        self.assertIn("openSleepPage(SleepEstimateRoute)", guard)
+        self.assertIn("openSleepPage(SleepGuardRoute)", review)
+        self.assertIn("navigatePage(SleepGuardRoute)", (CODE / "ui/FocusModePage.kt").read_text())
+        self.assertIn("DecisionRecording()", (CODE / "ui/AdvancedPage.kt").read_text())
+        self.assertNotIn("DecisionRecording()", (CODE / "ui/FocusLockPage.kt").read_text())
+
     def test_manifest_and_receiver_keep_existing_shortcuts_compatible(self):
         manifest = ET.parse(SOURCE / "AndroidManifest.xml")
         links = next(a for a in manifest.findall("./application/activity")

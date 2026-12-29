@@ -418,14 +418,14 @@
     <string name="sleep_metric_avg_wake">平均醒来</string>
     <string name="sleep_metric_goal">作息目标</string>
     <string name="sleep_metric_goal_setup">设定目标</string>
-    <string name="sleep_metric_goal_setup_hint">轻触设置作息</string>
+    <string name="sleep_metric_goal_setup_hint">前往睡眠守护</string>
     <string name="sleep_metric_consistent">规律稳定</string>
     <string name="sleep_weekday_vs_weekend">工作日与周末对比</string>
     <string name="sleep_weekday_label">工作日</string>
     <string name="sleep_weekend_label">周末</string>
     <string name="sleep_chart_schedule_title">作息区间</string>
     <string name="sleep_chart_duration_title">时长趋势</string>
-    <string name="sleep_chart_empty_hint">开启自动估计或在下方手动补记，即可查看每日作息区间与趋势变化。</string>
+    <string name="sleep_chart_empty_hint">在「睡眠守护」开启自动估计，或在下方手动补记。</string>
     <string name="sleep_chart_legend_auto">自动估计</string>
     <string name="sleep_chart_legend_manual">手动修正</string>
     <string name="sleep_chart_legend_goal_met">达标</string>
@@ -514,7 +514,7 @@
     <string name="sleep_mode_channel_name">睡眠模式</string>
     <string name="sleep_mode_channel_desc">睡前提醒与睡眠模式自动结束通知</string>
     <string name="sleep_mode_reminder_notif_title">该准备睡觉了</string>
-    <string name="sleep_mode_reminder_notif_text">已到设定的睡前时间，点击进入睡眠模式并放下手机休息。</string>
+    <string name="sleep_mode_reminder_notif_text">已到设定的睡前时间，点击核对退出时间并确认进入睡眠模式。</string>
     <string name="sleep_mode_complete_notif_title">睡眠模式已自动结束</string>
     <string name="sleep_mode_complete_notif_text">已到自动退出时间，点击查看睡眠统计。</string>
     <string name="sleep_mode_encouragement_start">第 %1$d 次开启睡眠模式，今晚也给自己留点休息时间。</string>
@@ -602,4 +602,7 @@
     <string name="positive_analytics_breakdown_focus">专注 %1$d</string>
     <string name="positive_analytics_breakdown_sleep">睡眠模式 %1$d</string>
     <string name="positive_analytics_empty_hint">在应用拦截允许时段内主动结束、提前退出使用申请、主动放弃申请，或开启专注与睡眠模式后，这里会累计你的正向自律数据。</string>
+    <string name="sleep_guard_title">睡眠守护</string>
+    <string name="sleep_review_title">睡眠复盘</string>
+    <string name="sleep_schedule_title">排程与锁定</string>
 </resources>

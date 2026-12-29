@@ -39,16 +39,34 @@ internal data class ResolvedFilmRecord(
     val description: FilmEventDescription,
 )
 
-internal object FilmRecordPresentation {
-    private const val SELECTOR_EVENT_PREFIX = "selector_intercept:v2:"
-    private const val DISPLAY_SEPARATOR = " · "
+private const val SELECTOR_EVENT_PREFIX = "selector_intercept:v2:"
 
-    private data class SelectorEventKey(
-        val subsId: Long,
-        val appId: String,
-        val groupType: Int,
-        val groupKey: Int,
+internal data class SelectorEventKey(
+    val subsId: Long,
+    val appId: String,
+    val groupType: Int,
+    val groupKey: Int,
+)
+
+internal fun parseSelectorEventKey(eventKey: String): SelectorEventKey? {
+    if (!eventKey.startsWith(SELECTOR_EVENT_PREFIX)) return null
+    val parts = eventKey.removePrefix(SELECTOR_EVENT_PREFIX).split(':', limit = 5)
+    if (parts.size < 5) return null
+    val subsId = parts[0].toLongOrNull() ?: return null
+    val appId = parts[1]
+    val groupType = parts[2].toIntOrNull() ?: return null
+    val groupKey = parts[3].toIntOrNull() ?: return null
+    if (groupType !in setOf(SubsConfig.GlobalGroupType, SubsConfig.AppGroupType)) return null
+    return SelectorEventKey(
+        subsId = subsId,
+        appId = appId,
+        groupType = groupType,
+        groupKey = groupKey,
     )
+}
+
+internal object FilmRecordPresentation {
+    private const val DISPLAY_SEPARATOR = " · "
 
     fun resolve(
         record: FilmRecord,
@@ -288,23 +306,6 @@ internal object FilmRecordPresentation {
             iconAppId = resolvedAppId,
             title = title,
             description = description,
-        )
-    }
-
-    private fun parseSelectorEventKey(eventKey: String): SelectorEventKey? {
-        if (!eventKey.startsWith(SELECTOR_EVENT_PREFIX)) return null
-        val parts = eventKey.removePrefix(SELECTOR_EVENT_PREFIX).split(':', limit = 5)
-        if (parts.size < 5) return null
-        val subsId = parts[0].toLongOrNull() ?: return null
-        val appId = parts[1]
-        val groupType = parts[2].toIntOrNull() ?: return null
-        val groupKey = parts[3].toIntOrNull() ?: return null
-        if (groupType !in setOf(SubsConfig.GlobalGroupType, SubsConfig.AppGroupType)) return null
-        return SelectorEventKey(
-            subsId = subsId,
-            appId = appId,
-            groupType = groupType,
-            groupKey = groupKey,
         )
     }
 

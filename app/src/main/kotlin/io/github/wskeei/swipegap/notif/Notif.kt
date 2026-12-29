@@ -199,7 +199,7 @@ val sleepReminderNotif: Notif get() = Notif(
     autoCancel = true,
     priority = NotificationCompat.PRIORITY_HIGH,
     category = NotificationCompat.CATEGORY_REMINDER,
-    uri = "swipegap://page/sleep",
+    uri = "swipegap://page/sleep?confirm=1",
 )
 
 fun sleepCompleteNotif(sessionCount: Long?): Notif = Notif(

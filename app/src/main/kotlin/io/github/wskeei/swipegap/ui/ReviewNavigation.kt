@@ -1,11 +1,17 @@
 package io.github.wskeei.swipegap.ui
 
 import androidx.navigation3.runtime.NavKey
+import io.github.wskeei.swipegap.data.BlockTimeRule
+import io.github.wskeei.swipegap.data.SubsConfig
 import io.github.wskeei.swipegap.data.SelfControlAttemptEvent
 import io.github.wskeei.swipegap.data.SelfControlIntervalRepository.ReviewSource
 import io.github.wskeei.swipegap.ui.home.AppBlockerAnalyticsRoute
 import io.github.wskeei.swipegap.ui.home.HomeDashboardPolicy
 import io.github.wskeei.swipegap.ui.home.SleepEstimateRoute
+import io.github.wskeei.swipegap.ui.home.SelectorEventKey
+import io.github.wskeei.swipegap.ui.home.parseSelectorEventKey
+import io.github.wskeei.swipegap.util.AppBlockerAnalyticsPolicy.TargetFilter
+import io.github.wskeei.swipegap.util.RuleEffectivenessPolicy.RuleKind
 import io.github.wskeei.swipegap.ui.home.WeeklyReportRoute
 import io.github.wskeei.swipegap.util.AttentionRiverPolicy
 import io.github.wskeei.swipegap.util.AttentionTimelinePolicy.TimelineKind
@@ -119,6 +125,17 @@ internal fun attentionRiverReview(
         ReviewRange.SevenDays -> (6L - ago).toInt()
         ReviewRange.ThirtyDays -> ((29L - ago) / 5L).toInt()
     }
+    if (segment.id.startsWith("blocker_")) {
+        val target = segment.windowTargets.firstOrNull() ?: segment.targetKey?.substringBefore('|')
+        val group = target?.startsWith("group:") == true
+        val id = target?.substringAfter(':')?.takeIf { it.isNotBlank() }
+        return if (id == null) AppBlockerAnalyticsRoute(range) else AppBlockerAnalyticsRoute(
+            initialRange = range,
+            initialFilter = if (group) TargetFilter.Groups else TargetFilter.Apps,
+            initialTargetType = if (group) BlockTimeRule.TARGET_TYPE_GROUP else BlockTimeRule.TARGET_TYPE_APP,
+            initialTargetId = id,
+        )
+    }
     return when (segment.kind) {
         AttentionRiverPolicy.RiverKind.SLEEP,
         AttentionRiverPolicy.RiverKind.PRE_SLEEP,
@@ -170,5 +187,26 @@ internal fun attentionRiverReview(
             metric = ReviewMetric.USAGE_RATIO,
             periodIndex = periodIndex,
         )
+    }
+}
+
+/** Missing or unidentifiable selector groups fall back to the Pause tab. */
+internal fun ruleManagementRoute(
+    kind: RuleKind,
+    key: String,
+    selectorExists: (SelectorEventKey) -> Boolean = { true },
+): NavKey? = when (kind) {
+    RuleKind.USAGE_GUARD_APP, RuleKind.USAGE_GUARD_RULE -> UsageGuardRoute
+    RuleKind.APP_BLOCKER -> AppBlockerRoute
+    RuleKind.URL_BLOCKER -> UrlBlockRoute
+    RuleKind.FOCUS_RULE -> FocusModeRoute
+    RuleKind.SELECTOR_INTERCEPT -> parseSelectorEventKey(key)?.takeIf(selectorExists)?.let { selector ->
+        when {
+            selector.groupType == SubsConfig.GlobalGroupType ->
+                SubsGlobalGroupListRoute(selector.subsId, selector.groupKey)
+            selector.appId.isNotBlank() ->
+                SubsAppGroupListRoute(selector.subsId, selector.appId, selector.groupKey)
+            else -> null
+        }
     }
 }

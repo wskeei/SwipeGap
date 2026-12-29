@@ -169,6 +169,8 @@ import io.github.wskeei.swipegap.ui.home.RuleReviewPage
 import io.github.wskeei.swipegap.ui.home.RuleReviewRoute
 import io.github.wskeei.swipegap.ui.home.SleepEstimatePage
 import io.github.wskeei.swipegap.ui.home.SleepEstimateRoute
+import io.github.wskeei.swipegap.ui.home.SleepGuardPage
+import io.github.wskeei.swipegap.ui.home.SleepGuardRoute
 import io.github.wskeei.swipegap.ui.home.WeeklyReportPage
 import io.github.wskeei.swipegap.ui.home.WeeklyReportRoute
 import io.github.wskeei.swipegap.ui.share.FixedWindowInsets
@@ -352,6 +354,7 @@ class MainActivity : ComponentActivity() {
                             entry<RuleReviewRoute> { RuleReviewPage(it) }
                             entry<UsageGuardRoute> { UsageGuardPage() }
                             entry<UsageGuardReviewRoute> { UsageGuardReviewPage(it) }
+                            entry<SleepGuardRoute> { SleepGuardPage() }
                             entry<SleepEstimateRoute> { SleepEstimatePage() }
                             entry<DigitalGardenRoute> { DigitalGardenPage() }
                             entry<DigitalGardenPlaybackRoute> { DigitalGardenPage(initialModeIndex = 2, initialYear = it.year) }
