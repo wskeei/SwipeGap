@@ -97,13 +97,37 @@ class CandidateTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             candidate.validate_manifest(duplicate, "abc", "123000", "v4.2.3")
 
-    @patch.dict("os.environ", GITHUB_EVENT_NAME="pull_request")
+    @patch.dict("os.environ", GITHUB_EVENT_NAME="pull_request", GITHUB_HEAD_REF="feat/example")
     @patch.object(candidate, "metadata", return_value={"workflow_runs": [{"status": "in_progress"}]})
     @patch.object(candidate.time, "sleep")
     def test_optional_pr_wait_is_bounded(self, sleep, metadata):
         candidate.wait_for_push("feature")
         self.assertEqual(sleep.call_count, 12)
         self.assertEqual(metadata.call_count, 12)
+
+    @patch.dict("os.environ", GITHUB_EVENT_NAME="pull_request", GITHUB_HEAD_REF="chore/release-v26.1229.1")
+    @patch.object(candidate, "metadata")
+    @patch.object(candidate.time, "sleep")
+    def test_release_pr_does_not_wait_for_push(self, sleep, metadata):
+        candidate.wait_for_push("feature")
+        metadata.assert_not_called()
+        sleep.assert_not_called()
+
+    @patch.dict("os.environ", GITHUB_REPOSITORY="org/repo", GITHUB_EVENT_NAME="pull_request",
+                GITHUB_HEAD_REF="chore/release-v26.1229.1")
+    @patch.object(candidate, "reuse_source", return_value=("abc", False))
+    @patch.object(candidate, "stable_tag", return_value="v26.1229.1")
+    @patch.object(candidate, "verify_identity")
+    @patch.object(candidate, "download")
+    @patch.object(candidate, "metadata")
+    @patch.object(candidate.time, "sleep")
+    def test_release_pr_can_still_reuse_already_verified_push(self, sleep, metadata, download, verify, tag, source):
+        item = dict(name="key", expired=False, workflow_run={"id": 123})
+        metadata.side_effect = [{"artifacts": [item]}, self.run_info, {"tree": {"sha": "tree"}}]
+        self.assertEqual(candidate.restore(False, "key", "tree"), "abc")
+        sleep.assert_not_called()
+        download.assert_called_once_with(item)
+        verify.assert_called_once_with("abc", "v26.1229.1")
 
     def test_archive_integrity_and_exact_contents(self):
         for name in ("candidate.apk", "../candidate.apk"):
