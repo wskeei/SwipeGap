@@ -23,6 +23,23 @@ SHA = re.compile(r"[0-9a-f]{40}")
 extract_notes = runpy.run_path(str(Path(__file__).with_name("release-notes.py")))["extract"]
 
 
+def tracked_regular_file(root, relative):
+    # Never read/write feature-controlled symlinks, including a symlinked
+    # parent directory. The two permitted outputs must be tracked regular files.
+    root = root.resolve(strict=True)
+    current = root
+    for part in Path(relative).parts:
+        current = current / part
+        if current.is_symlink():
+            raise ValueError(f"release metadata path cannot be a symlink: {relative}")
+    if not current.is_file():
+        raise ValueError(f"release metadata path is not a regular file: {relative}")
+    entry = git(root, "ls-files", "--stage", "--", relative)
+    if not re.fullmatch(r"100(?:644|755) [0-9a-f]{40} 0\t" + re.escape(relative), entry):
+        raise ValueError(f"release metadata is not one tracked regular file: {relative}")
+    return current
+
+
 def property_map(source):
     values = {}
     for line in source.splitlines():
@@ -100,7 +117,9 @@ def prepare(root, base, head, apply=False):
         raise ValueError("feature is not based on current main; update it first")
     if head == base:
         raise ValueError("use the existing standalone release PR flow for main-only releases")
-    version = property_map((root / PROPS).read_text(encoding="utf-8"))
+    props_file = tracked_regular_file(root, PROPS)
+    notes_file = tracked_regular_file(root, LOG)
+    version = property_map(props_file.read_text(encoding="utf-8"))
     old = property_map(git(root, "show", f"{base}:{PROPS}"))
     for key in ("versionName", "versionCode", "releaseRetry", "releaseIntent"):
         if version.get(key) != old.get(key):
@@ -111,14 +130,14 @@ def prepare(root, base, head, apply=False):
     day = today()
     name, number = next_version(root, day, code(version["upstreamVersionCode"]))
     require_published_predecessor(name)
-    new_log = move_unreleased((root / LOG).read_text(encoding="utf-8"), name, day)
+    new_log = move_unreleased(notes_file.read_text(encoding="utf-8"), name, day)
     version.update(versionName=name, versionCode=str(number), releaseIntent=name)
     version.pop("releaseRetry", None)
     new_props = "".join(f"{key}={value}\n" for key, value in version.items())
     if apply:
         # All validations above complete before either file is written.
-        (root / PROPS).write_text(new_props, encoding="utf-8")
-        (root / LOG).write_text(new_log, encoding="utf-8")
+        props_file.write_text(new_props, encoding="utf-8")
+        notes_file.write_text(new_log, encoding="utf-8")
     print(f"release intent v{name}, versionCode={number}; " + ("two files prepared" if apply else "dry run only"))
 
 
@@ -129,8 +148,12 @@ def verify_pr(root, event):
     if not SHA.fullmatch(base) or not SHA.fullmatch(head):
         raise ValueError("malformed PR source identity")
     old = property_map(git(root, "show", f"{base}:{PROPS}"))
-    current = property_map((root / PROPS).read_text(encoding="utf-8"))
+    props_file = tracked_regular_file(root, PROPS)
+    notes_file = tracked_regular_file(root, LOG)
+    current = property_map(props_file.read_text(encoding="utf-8"))
     if all(current.get(k) == old.get(k) for k in ("versionName", "releaseRetry", "releaseIntent")):
+        if current["versionCode"] != old["versionCode"]:
+            raise ValueError("versionCode cannot change without explicit release metadata")
         return False  # Ordinary PRs do not request releases.
     if git(root, "rev-parse", "HEAD^1") != base or git(root, "rev-parse", "HEAD^2") != head:
         raise ValueError("release verification requires the actual PR merge tree and both event parents")
@@ -157,7 +180,7 @@ def verify_pr(root, event):
     if any(t[0] == "v" + new_name for t in history(root)):
         raise ValueError("release tag already exists; do not reuse or move it")
     require_published_predecessor(new_name)
-    validate_notes((root / LOG).read_text(encoding="utf-8"), new_name)
+    validate_notes(notes_file.read_text(encoding="utf-8"), new_name)
     subprocess.check_call(["bash", str(Path(__file__).with_name("verify-release-metadata.sh")), "--no-tag"],
                           cwd=root, env=dict(os.environ, RELEASE_ROOT=str(root.resolve())))
     return True
