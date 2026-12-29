@@ -30,9 +30,22 @@ if [[ "$keep_data" != "true" ]]; then adb uninstall "$package_name" >/dev/null 2
 adb install --no-incremental "$apk_path" >/dev/null
 adb shell am force-stop "$package_name"
 adb logcat -c >/dev/null 2>&1 || true
-start_output="$(adb shell am start -W -S "${package_name}/${activity_name}" 2>&1)"
+diagnose_launch_failure() {
+  echo "Cold-start failure diagnostics:" >&2
+  adb shell getprop sys.boot_completed | tr -d '\r' >&2 || true
+  adb shell pidof "$package_name" | tr -d '\r' >&2 || true
+  adb shell dumpsys activity activities | tr -d '\r' | grep -E 'mResumedActivity|topResumedActivity' >&2 || true
+  adb logcat -d -t 400 | tr -d '\r' | grep -En "${package_name}|FATAL EXCEPTION|ANR" >&2 || true
+}
+
+start_status=0
+start_output="$(adb shell am start -W -S "${package_name}/${activity_name}" 2>&1)" || start_status=$?
 echo "$start_output"
-grep -qE '^Status: ok$' <<<"$start_output" || { echo "release APK launch failed" >&2; exit 1; }
+if [[ "$start_status" != 0 ]] || ! grep -qE '^Status: ok$' <<<"$start_output"; then
+  echo "release APK launch failed (adb exit=$start_status)" >&2
+  diagnose_launch_failure
+  exit 1
+fi
 
 pid=""
 for _ in {1..20}; do
