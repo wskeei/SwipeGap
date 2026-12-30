@@ -32,6 +32,19 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
+/** All claims run on the main thread, before starting asynchronous disk I/O. */
+internal class MorningWakeAnswerClaim {
+    private var claimed: MorningWakePrompt? = null
+
+    fun tryClaim(current: MorningWakePrompt?, source: MorningWakePrompt): Boolean {
+        if (current !== source || claimed === source) return false
+        claimed = source
+        return true
+    }
+
+    fun clear() { claimed = null }
+}
+
 /** Process-wide, non-blocking prompt. A new screen cycle invalidates in-flight mounts. */
 internal object MorningWakeCoordinator {
     private val repository by lazy { SleepEstimateRepository(app) }
@@ -42,7 +55,7 @@ internal object MorningWakeCoordinator {
     val foregroundPrompt = dialog.asStateFlow()
     private var foreground = false
     private var cycle = 0L
-    private var answering: MorningWakePrompt? = null
+    private val answers = MorningWakeAnswerClaim()
     private var timeout: Job? = null
     private var settlement: Job? = null
     private var activeProbe: Job? = null
@@ -137,7 +150,7 @@ internal object MorningWakeCoordinator {
             }
             timeout = appScope.launch {
                 delay(60_000)
-                answer(check, MorningStatus.PENDING)
+                answer(request, MorningStatus.PENDING)
             }
         }
     }
@@ -170,12 +183,17 @@ internal object MorningWakeCoordinator {
         }
     }
 
-    fun answer(check: MorningCheckIn, status: MorningStatus, wake: Instant? = null, keepVisibleMs: Long = 0L) {
-        val shown = visible.value ?: return
-        if (shown.check != check || answering === shown) return
-        answering = shown
+    fun answer(shown: MorningWakePrompt, status: MorningStatus, wake: Instant? = null, keepVisibleMs: Long = 0L) {
+        if (!answers.tryClaim(visible.value, shown)) return
+        val check = shown.check
         timeout?.cancel()
         val closeAt = SystemClock.elapsedRealtime() + keepVisibleMs.coerceIn(0L, 300L)
+        // The timeout wins only if it claimed first. Remove its surface immediately, even
+        // if the repository write must queue behind an unrelated disk operation.
+        if (status == MorningStatus.PENDING && keepVisibleMs == 0L) {
+            close()
+            cancelNotification()
+        }
         // Persist immediately in the application scope; only dismissal may wait for the UI.
         enqueue(reportFailure = status != MorningStatus.PENDING) {
             val saved = try {
@@ -215,7 +233,7 @@ internal object MorningWakeCoordinator {
     }
 
     private fun close() {
-        answering = null
+        answers.clear()
         timeout?.cancel()
         dialog.value = null
         visible.value = null

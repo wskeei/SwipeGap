@@ -61,6 +61,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -316,10 +317,12 @@ internal fun MorningWakeDialog() {
         ),
     ) {
         ClearDialogDefaultDim()
-        MorningWakeContent(
-            prompt = prompt,
-            externalDismissTrigger = dismissTrigger,
-        )
+        key(prompt) {
+            MorningWakeContent(
+                prompt = prompt,
+                externalDismissTrigger = dismissTrigger,
+            )
+        }
     }
 }
 
@@ -361,7 +364,7 @@ internal fun MorningWakeContent(
         if (previewDismiss != null) {
             previewScope.launch { delay(keepVisibleMs); previewDismiss() }
         } else {
-            MorningWakeCoordinator.answer(check, status, wake, keepVisibleMs)
+            MorningWakeCoordinator.answer(prompt, status, wake, keepVisibleMs)
         }
     }
     val now = if (previewDismiss != null) check.observedAt else Instant.now()

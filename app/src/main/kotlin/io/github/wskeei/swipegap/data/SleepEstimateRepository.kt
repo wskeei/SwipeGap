@@ -25,7 +25,8 @@ import java.time.ZoneId
 private val historyRevision = MutableStateFlow(0L)
 internal val sleepHistoryChanges = historyRevision.asStateFlow()
 
-internal data class MorningWakePrompt(
+// Presentation token: two mounts of the same persisted check must not conflate.
+internal class MorningWakePrompt(
     val check: MorningCheckIn,
     val autoEstimateEnabled: Boolean,
 )

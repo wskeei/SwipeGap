@@ -1,6 +1,9 @@
 package io.github.wskeei.swipegap.ui.home
 
 import io.github.wskeei.swipegap.R
+import io.github.wskeei.swipegap.a11y.MorningWakeAnswerClaim
+import io.github.wskeei.swipegap.data.MorningCheckIn
+import io.github.wskeei.swipegap.data.MorningWakePrompt
 import io.github.wskeei.swipegap.data.WakeOffset
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -31,6 +34,23 @@ class MorningWakeCheckInUiStateTest {
         valid = true,
         autoEstimateEnabled = false,
     )
+
+    @Test
+    fun timeoutAndTapShareOneClaimAndOldSurfaceCannotAnswerReopenedCheck() {
+        val check = MorningCheckIn(
+            state.selectedWakeTimeAt.atZone(state.zone).toLocalDate(), state.zone,
+            state.estimatedBedtimeAt, state.selectedWakeTimeAt,
+        )
+        val first = MorningWakePrompt(check, true)
+        val reopened = MorningWakePrompt(check.copy(), true)
+        val claim = MorningWakeAnswerClaim()
+        assertEquals(true, claim.tryClaim(first, first))
+        assertEquals(false, claim.tryClaim(first, first))
+        claim.clear()
+        assertEquals(false, claim.tryClaim(null, first))
+        assertEquals(false, claim.tryClaim(reopened, first))
+        assertEquals(true, claim.tryClaim(reopened, reopened))
+    }
 
     @Test
     fun skipOnlyPromisesAnEstimateWhenEnabledOrPreviewing() {
