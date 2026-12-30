@@ -5,6 +5,16 @@ All notable SwipeGap changes are documented here. The format follows
 
 ## [Unreleased]
 
+### 中文
+
+- 晨起确认新增日出弧线、滚动时钟和分场景触觉反馈，支持在弹窗内调整起床时间。
+- 自律运行状态卡用本地化文字展示最近判定。自动重开与限额面板可直接选择巡检间隔和每日关闭次数，从预设切换到自定义时预填 30 分钟。
+
+### English
+
+- Morning check-in now shows a sunrise arc and rolling clock, with inline time adjustments and haptic feedback for each action.
+- The runtime card describes recent decisions in your language. The automatic recovery sheet groups interval presets and daily limits, and starts custom intervals at 30 minutes when switching from a preset.
+
 ## [26.1230.2] - 2026-12-30
 
 ### 中文
