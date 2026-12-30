@@ -6,11 +6,11 @@ export const zh = {
   switchLabel: "EN",
   switchLang: "en",
   nav: ["核心能力", "对比", "常见问题"],
-  eyebrow: "开源 · 免费 · 100% 本机运行 · Android",
+  eyebrow: "开源 · 免费 · 本机处理 · Android",
   headline: ["留住好用的 App，", "只切掉停不下来的刷"],
   punctuation: "。",
   metaTitle: "SwipeGap · 开源 Android 专注与应用拦截工具",
-  intro: "打开前先设目的与时长，自动退出 App 内短视频信息流，关键时刻硬核防绕过。全部数据仅留本机，免费开源。",
+  intro: "打开前先设目的与时长，自动退出 App 内短视频信息流，关键时刻硬核防绕过。使用记录在本机处理，免费开源。",
   shareAlt: "SwipeGap 标志与专注界面",
   download: "免费下载 APK",
   downloadShort: "下载 APK",
@@ -49,7 +49,7 @@ export const zh = {
     ],
     [
       "使用记录会上传吗？",
-      "不会。使用申请、规则配置与拦截记录全部在本机处理，不设账号系统。主动导出、分享或 Android 系统备份可能让部分数据离开设备。",
+      "使用申请、规则配置与拦截记录全部在本机处理，不设账号系统。主动导出、分享或 Android 系统备份可能让部分数据离开设备。",
     ],
     [
       "SwipeGap 和 GKD 有什么关系？",
@@ -60,7 +60,7 @@ export const zh = {
   privacyFile: "PRIVACY.md",
   guideLabel: "使用指南",
   guideFile: "docs/guide.md",
-  issues: "反馈问题",
+  supportFile: "SUPPORT.md",
 };
 
 export const en = {
@@ -69,7 +69,7 @@ export const en = {
   switchLabel: "中文",
   switchLang: "zh-CN",
   nav: ["Features", "Compare", "FAQ"],
-  eyebrow: "Open-source · Free · 100% On-device · Android",
+  eyebrow: "Open-source · Free · On-device processing · Android",
   headline: ["Keep the apps you need.", "Cut the endless scroll"],
   punctuation: ".",
   metaTitle: "SwipeGap · Open-source Android Focus Tool and App Blocker",
@@ -112,7 +112,7 @@ export const en = {
     ],
     [
       "Does my usage history leave my device?",
-      "No. Usage requests, rules, and blocking records stay on your device with no account required. Exports you choose to share and Android system backups can move some data off the device.",
+      "Usage requests, rules, and blocking records are processed locally with no account required. Exports you choose to share and Android system backups can move some data off the device.",
     ],
     [
       "How is SwipeGap related to GKD?",
@@ -123,5 +123,5 @@ export const en = {
   privacyFile: "PRIVACY.en.md",
   guideLabel: "User guide",
   guideFile: "docs/guide.en.md",
-  issues: "Report an issue",
+  supportFile: "SUPPORT.en.md",
 };

@@ -319,7 +319,7 @@ class MainViewModel : BaseViewModel(), OnSimpleLife by DefaultSimpleLifeImpl() {
             // Continue accepting previously issued shortcuts while using SwipeGap for new routes.
             handleGkdUri(uri)
         } else if (source == OpenFileActivity::class.jvmName && uri != null) {
-            withContext(Dispatchers.IO) { BackupUtils.importBackUpData(uri) }
+            withContext(Dispatchers.IO) { BackupUtils.importBackUpData(uri, this@MainViewModel) }
         }
     }
 

@@ -110,6 +110,31 @@ plugins {
     alias(libs.plugins.loc)
 }
 
+abstract class OfflineDocuments : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val documents: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val output: DirectoryProperty
+
+    @TaskAction
+    fun writeAssets() {
+        val folder = output.get().asFile.resolve("offline")
+        documents.forEach { source ->
+            val file = folder.resolve(if (source.name.startsWith("terms.")) "docs/${source.name}" else source.name)
+            source.copyTo(file, overwrite = true)
+        }
+    }
+}
+
+androidComponents.onVariants { variant ->
+    val task = tasks.register<OfflineDocuments>("generate${variant.name.replaceFirstChar { it.uppercase() }}Documents") {
+        documents.from(rootProject.files("PRIVACY.md", "PRIVACY.en.md", "docs/terms.md", "docs/terms.en.md", "CHANGELOG.md", "LICENSE"))
+    }
+    variant.sources.assets?.addGeneratedSourceDirectory(task, OfflineDocuments::output)
+}
+
 android {
     namespace = rootProject.ext["android.namespace"].toString()
     compileSdk = rootProject.ext["android.compileSdk"] as Int

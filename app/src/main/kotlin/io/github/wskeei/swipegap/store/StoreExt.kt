@@ -15,7 +15,8 @@ import io.github.wskeei.swipegap.util.toast
 val storeFlow by lazy {
     createAnyFlow(
         key = "store",
-        default = { SettingsStore() }
+        default = { SettingsStore() },
+        initialize = { it.stableChannel() },
     )
 }
 

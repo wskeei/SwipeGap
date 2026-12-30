@@ -45,7 +45,7 @@ data class SettingsStore(
     val useCustomNotifText: Boolean = false,
     val customNotifTitle: String = META.appName,
     val customNotifText: String = localizedCoreText(R.string.i18n_core_notification_template),
-    val updateChannel: Int = if (META.isBeta) UpdateChannelOption.Beta.value else UpdateChannelOption.Stable.value,
+    val updateChannel: Int = UpdateChannelOption.Stable.value,
     val appSort: Int = AppSortOption.ByUsedTime.value,
     val installMonitorSeeded: Boolean = false,
     val showBlockApp: Boolean = true,
@@ -105,3 +105,17 @@ internal val SettingsStore.intentReminder: ReminderConfig
         usageGuardIntentReminderOnReturn,
         usageGuardIntentReminderAutoDismissSeconds,
     ).normalized()
+
+internal fun SettingsStore.stableChannel() =
+    if (updateChannel == 0) this else copy(updateChannel = 0)
+
+/** Runtime/guard state belongs to this device, not to the configuration archive. */
+internal fun SettingsStore.forRestoreOn(local: SettingsStore) = stableChannel().copy(
+    installMonitorSeeded = local.installMonitorSeeded,
+    accessibilityGuardEnabled = local.accessibilityGuardEnabled,
+    accessibilityGuardLockEndTime = local.accessibilityGuardLockEndTime,
+    accessibilityGuardAutoReenableArmed = local.accessibilityGuardAutoReenableArmed,
+    autoReenableDailyDisableUsed = local.autoReenableDailyDisableUsed,
+    autoReenableDailyDisableDayStartAt = local.autoReenableDailyDisableDayStartAt,
+    enableStatusService = local.accessibilityGuardEnabled || enableStatusService,
+)
