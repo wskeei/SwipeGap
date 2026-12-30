@@ -5,6 +5,8 @@ All notable SwipeGap changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [26.1230.3] - 2026-12-30
+
 ### 中文
 
 - 睡眠守护新增授权后启用的系统勿扰、Android 15 就寝效果和可选 Shizuku 原生应用暂停（仅限已配置启用整应用拦截规则的符合条件应用），支持未锁定时确认退出及通话设置实时更新。
