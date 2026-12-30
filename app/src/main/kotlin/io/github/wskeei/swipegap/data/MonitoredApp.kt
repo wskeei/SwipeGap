@@ -69,6 +69,9 @@ data class MonitoredApp(
         @Query("UPDATE monitored_app SET is_currently_installed = :installed WHERE package_name = :packageName")
         suspend fun updateInstalledStatus(packageName: String, installed: Boolean)
 
+        @Query("SELECT COUNT(*) FROM monitored_app")
+        suspend fun count(): Int
+
         @Query("DELETE FROM monitored_app")
         suspend fun deleteAll()
     }

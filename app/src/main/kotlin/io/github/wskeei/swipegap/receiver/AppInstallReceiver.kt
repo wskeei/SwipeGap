@@ -3,90 +3,53 @@ package io.github.wskeei.swipegap.receiver
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
+import io.github.wskeei.swipegap.data.InstallMonitorRepository
+import io.github.wskeei.swipegap.db.DbSet
+import io.github.wskeei.swipegap.util.LogUtils
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import io.github.wskeei.swipegap.data.AppInstallLog
-import io.github.wskeei.swipegap.db.DbSet
-import io.github.wskeei.swipegap.util.LogUtils
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
-/**
- * 监听应用安装/卸载事件
- */
+internal fun installBroadcastState(action: String?, replacing: Boolean): Boolean? = when {
+    replacing -> null
+    action == Intent.ACTION_PACKAGE_ADDED -> true
+    action == Intent.ACTION_PACKAGE_REMOVED -> false
+    else -> null
+}
+
 class AppInstallReceiver : BroadcastReceiver() {
-    
     companion object {
-        private const val TAG = "AppInstallReceiver"
-        private val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+        private val writes = Mutex()
     }
-    
+
     override fun onReceive(context: Context, intent: Intent) {
-        val packageName = intent.data?.schemeSpecificPart ?: return
-        
-        // 忽略自己的包名
-        if (packageName == context.packageName) return
-        
-        val action = when (intent.action) {
-            Intent.ACTION_PACKAGE_ADDED -> AppInstallLog.ACTION_INSTALL
-            Intent.ACTION_PACKAGE_REMOVED -> AppInstallLog.ACTION_UNINSTALL
-            Intent.ACTION_PACKAGE_REPLACED -> return  // 忽略更新
-            else -> return
-        }
-        
-        LogUtils.d("$TAG: $action - $packageName")
-        
-        val pendingResult = goAsync()
+        val pkg = intent.data?.schemeSpecificPart ?: return
+        if (pkg == context.packageName) return
+        val installed = installBroadcastState(
+            intent.action, intent.getBooleanExtra(Intent.EXTRA_REPLACING, false),
+        ) ?: return
+        val now = System.currentTimeMillis()
+        val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                // 检查是否在监控列表中
-                val enabledPackages = DbSet.monitoredAppDao.getEnabledPackageNames()
-                if (!enabledPackages.contains(packageName)) {
-                    LogUtils.d("$TAG: $packageName not in monitored list, skipping")
-                    return@launch
+                writes.withLock {
+                    if (DbSet.monitoredAppDao.getByPackageName(pkg)?.enabled != true) return@withLock
+                    val label = if (installed) {
+                        val pm = context.packageManager
+                        runCatching { pm.getApplicationInfo(pkg, 0).loadLabel(pm).toString() }.getOrNull()
+                    } else null
+                    InstallMonitorRepository.observe(pkg, installed, now, label, broadcast = true)
                 }
-                
-                // 获取应用名称
-                val appName = getAppName(context, packageName) ?: packageName
-                
-                val now = System.currentTimeMillis()
-                val log = AppInstallLog(
-                    packageName = packageName,
-                    appName = appName,
-                    action = action,
-                    timestamp = now,
-                    date = dateFormat.format(Date(now))
-                )
-                
-                DbSet.appInstallLogDao.insert(log)
-                
-                // 更新监控应用的安装状态
-                DbSet.monitoredAppDao.updateInstalledStatus(
-                    packageName = packageName,
-                    installed = action == AppInstallLog.ACTION_INSTALL
-                )
-                
-                LogUtils.d("$TAG: Logged $action for $appName ($packageName)")
-                
-            } catch (e: Exception) {
-                LogUtils.d("$TAG: Error logging install: ${e.message}")
-                e.printStackTrace()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                LogUtils.d("Install event write failed", failure::class.java.simpleName)
             } finally {
-                pendingResult.finish()
+                pending.finish()
             }
-        }
-    }
-    
-    private fun getAppName(context: Context, packageName: String): String? {
-        return try {
-            val pm = context.packageManager
-            val appInfo = pm.getApplicationInfo(packageName, PackageManager.GET_META_DATA)
-            pm.getApplicationLabel(appInfo).toString()
-        } catch (e: Exception) {
-            null
         }
     }
 }

@@ -7,10 +7,14 @@ All notable SwipeGap changes are documented here. The format follows
 
 ### 中文
 
+- 专注模式校验定时规则，防止快速启动覆盖进行中的会话。修复自定义锁定时长溢出。
+- 安装监测忽略应用更新，补录可识别的重装，按本地时区统一明细和 CSV 时间。移除的预置目标不会在重进页面后恢复。
 - 应用组锁定或开启全局锁后仍可添加应用，原有成员和启用状态保持锁定。
 
 ### English
 
+- Focus validates schedules and prevents quick starts from replacing active sessions. Fixed overflow in custom lock durations.
+- Install monitoring ignores package updates, reconciles reinstalls, and uses local time for details and CSV. Removed default targets stay removed.
 - You can add apps to a locked group, including under global lock. Existing members and the enabled state stay locked.
 
 ## [26.1230.3] - 2026-12-30

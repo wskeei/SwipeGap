@@ -42,7 +42,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.wskeei.swipegap.R
-import io.github.wskeei.swipegap.app
 import io.github.wskeei.swipegap.data.FocusRule
 import io.github.wskeei.swipegap.ui.component.AppIcon
 import io.github.wskeei.swipegap.ui.component.LiquidGlassAlertDialog
@@ -156,20 +155,14 @@ internal fun QuickStartSheet(
                 }
             }
 
+            val apps by appInfoMapFlow.collectAsState()
             if (vm.manualWhitelistApps.isNotEmpty()) {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     vm.manualWhitelistApps.forEach { packageName ->
-                        val appName = remember(packageName) {
-                            try {
-                                val appInfo = app.packageManager.getApplicationInfo(packageName, 0)
-                                app.packageManager.getApplicationLabel(appInfo).toString()
-                            } catch (e: Exception) {
-                                packageName.split(".").lastOrNull() ?: packageName
-                            }
-                        }
+                        val appName = apps[packageName]?.name ?: packageName
                         LiquidGlassChip(
                             label = appName,
                             selected = true,
@@ -197,6 +190,7 @@ internal fun QuickStartSheet(
             Spacer(modifier = Modifier.height(24.dp))
 
             Button(
+                enabled = vm.totalDurationMinutes >= 5,
                 onClick = onStart,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -413,20 +407,14 @@ internal fun RuleEditorSheet(
                 }
             }
 
+            val apps by appInfoMapFlow.collectAsState()
             if (vm.ruleWhitelistApps.isNotEmpty()) {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     vm.ruleWhitelistApps.forEach { packageName ->
-                        val appName = remember(packageName) {
-                            try {
-                                val appInfo = app.packageManager.getApplicationInfo(packageName, 0)
-                                app.packageManager.getApplicationLabel(appInfo).toString()
-                            } catch (e: Exception) {
-                                packageName.split(".").lastOrNull() ?: packageName
-                            }
-                        }
+                        val appName = apps[packageName]?.name ?: packageName
                         LiquidGlassChip(
                             label = appName,
                             selected = true,

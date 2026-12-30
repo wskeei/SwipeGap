@@ -30,6 +30,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import kotlinx.coroutines.CancellationException
@@ -45,6 +48,7 @@ import io.github.wskeei.swipegap.ui.component.PerfCheckbox
 import io.github.wskeei.swipegap.ui.component.PerfIcon
 import io.github.wskeei.swipegap.ui.component.PerfIconButton
 import io.github.wskeei.swipegap.ui.component.PerfTopAppBar
+import io.github.wskeei.swipegap.ui.component.QueryPkgAuthCard
 import io.github.wskeei.swipegap.ui.share.LocalMainViewModel
 import io.github.wskeei.swipegap.util.shareFile
 import io.github.wskeei.swipegap.util.toast
@@ -69,12 +73,9 @@ fun AppInstallMonitorPage() {
     val heatmapData by vm.heatmapDataFlow.collectAsState()
     
     var showAddDialog by remember { mutableStateOf(false) }
-    var selectedDate by remember { mutableStateOf<LocalDate?>(null) }
-    
-    val presentApps by produceState<List<PresenceInfo>>(emptyList(), selectedDate) {
-        value = emptyList()
-        selectedDate?.let { value = vm.loadLogsForDate(it) }
-    }
+    val selectedDate by vm.selectedDate.collectAsState()
+    val presentApps by vm.presenceFlow.collectAsState()
+    val canQuery by vm.queryPermission.collectAsState()
 
     LiquidGlassScaffold(
         topBar = {
@@ -125,6 +126,9 @@ fun AppInstallMonitorPage() {
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // 热力图区域
+            if (!canQuery) {
+                item { QueryPkgAuthCard() }
+            }
             item {
                 Text(
                     pageResources.getString(R.string.i18n_pages_install_history_heatmap),
@@ -136,7 +140,7 @@ fun AppInstallMonitorPage() {
                 HeatmapGrid(
                     data = heatmapData,
                     onDateClick = { date ->
-                        selectedDate = date
+                        vm.selectedDate.value = date
                     }
                 )
             }
@@ -161,7 +165,7 @@ fun AppInstallMonitorPage() {
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.weight(1f)
                                 )
-                                TextButton(onClick = { selectedDate = null }) {
+                                TextButton(onClick = { vm.selectedDate.value = null }) {
                                     Text(pageResources.getString(R.string.i18n_pages_close))
                                 }
                             }
@@ -192,14 +196,15 @@ fun AppInstallMonitorPage() {
                                                 app.appName,
                                                 style = MaterialTheme.typography.bodyMedium
                                             )
-                                            val installWaitDays = (System.currentTimeMillis() - app.installTime) / (1000 * 60 * 60 * 24)
+                                            val end = app.uninstallTime ?: System.currentTimeMillis()
+                                            val installWaitDays = (end - app.installTime).coerceAtLeast(0) / 86_400_000L
                                             Text(
                                                 pageResources.getString(R.string.i18n_pages_installed_days_installed, formatTime(app.installTime), installWaitDays.toString()),
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                                             )
                                             if (app.uninstallTime != null) {
-                                                val uninstallDate = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(app.uninstallTime))
+                                                val uninstallDate = formatTime(app.uninstallTime)
                                                 val durationDays = (app.uninstallTime - app.installTime) / (1000 * 60 * 60 * 24)
                                                 Text(
                                                     pageResources.getString(R.string.i18n_pages_uninstalled_days_installed, uninstallDate, durationDays.toString()),
@@ -209,8 +214,7 @@ fun AppInstallMonitorPage() {
                                             }
                                         }
                                         
-                                        // 是否现在仍存在
-                                        Text(
+                                        if (canQuery) Text(
                                             if (app.isStillInstalledNow) pageResources.getString(R.string.i18n_pages_present) else pageResources.getString(R.string.i18n_pages_removed),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = if (app.isStillInstalledNow) Color(0xFF4CAF50) else Color(0xFFF44336)
@@ -266,7 +270,7 @@ fun AppInstallMonitorPage() {
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                                 )
-                                if (app.isCurrentlyInstalled) {
+                                if (canQuery && app.enabled && app.isCurrentlyInstalled) {
                                     Text(
                                         pageResources.getString(R.string.i18n_pages_currently_installed),
                                         style = MaterialTheme.typography.bodySmall,
@@ -308,8 +312,11 @@ fun AppInstallMonitorPage() {
     }
     
     // 初始化默认应用列表
-    LaunchedEffect(Unit) {
-        vm.initDefaultApps()
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(owner, canQuery) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            vm.initDefaultApps().join()
+        }
     }
 }
 
@@ -520,5 +527,5 @@ private fun AddMonitoredAppDialog(
 }
 
 private fun formatTime(timestamp: Long): String {
-    return SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(timestamp))
+    return SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(timestamp))
 }

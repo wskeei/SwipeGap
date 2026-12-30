@@ -29,7 +29,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.key
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,7 +40,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import kotlinx.serialization.Serializable
 import io.github.wskeei.swipegap.R
-import io.github.wskeei.swipegap.app
+import io.github.wskeei.swipegap.util.appInfoMapFlow
 import io.github.wskeei.swipegap.data.FocusRule
 import io.github.wskeei.swipegap.data.FocusSession
 import io.github.wskeei.swipegap.ui.component.AppIcon
@@ -71,18 +71,16 @@ fun FocusModePage() {
     val scheduledRules = remember(allRules) { allRules.filterNot { it.isQuickStart } }
     val effectiveFocus by vm.effectiveFocusFlow.collectAsState()
     val activeSession = effectiveFocus.session
-    val isActive by vm.isActiveFlow.collectAsState()
-    val currentWhitelist by vm.currentWhitelistFlow.collectAsState()
-    val nowEpochMs = rememberPeriodicEpochMillis(30_000L)
+    val nowEpochMs = key(effectiveFocus) { rememberPeriodicEpochMillis(30_000L) }
+    val status = focusPresentation(effectiveFocus, allRules, nowEpochMs, ZoneId.systemDefault())
+    val isActive = status != null
 
     var showQuickStartSheet by remember { mutableStateOf(false) }
-    var showRuleEditorSheet by remember { mutableStateOf(false) }
     var showWhitelistPicker by remember { mutableStateOf(false) }
     var showLockSheet by remember { mutableStateOf(false) }
     var lockTargetRule by remember { mutableStateOf<FocusRule?>(null) }
     var whitelistPickerMode by remember { mutableStateOf("rule") } // "rule" or "manual"
 
-    val scope = rememberCoroutineScope()
 
     LiquidGlassScaffold(
         topBar = {
@@ -97,7 +95,7 @@ fun FocusModePage() {
                 actions = {
                     IconButton(onClick = {
                         vm.resetRuleForm()
-                        showRuleEditorSheet = true
+                        vm.showRuleEditor = true
                     }) {
                         Icon(PerfIcon.Add, contentDescription = pageResources.getString(R.string.i18n_pages_add_rule))
                     }
@@ -114,9 +112,10 @@ fun FocusModePage() {
                     scheduledLocked = scheduledLocked,
                     isActive = isActive,
                     nowEpochMs = nowEpochMs,
-                    currentWhitelist = currentWhitelist,
-                    onStop = { vm.stopManualSession() },
-                    onRemoveWhitelist = { vm.removeFromSessionWhitelist(it) }
+                    currentWhitelist = status?.whitelist.orEmpty(),
+                    remainingMs = status?.remainingMs,
+                    onStop = { activeSession?.let { vm.stopManualSession(it.startTime) } },
+                    onRemoveWhitelist = { pkg -> activeSession?.let { vm.removeFromSessionWhitelist(pkg, it.startTime) } }
                 )
                 Spacer(modifier = Modifier.height(16.dp))
             }
@@ -189,13 +188,13 @@ fun FocusModePage() {
                         onToggleEnabled = { vm.toggleRuleEnabled(rule) },
                         onEdit = {
                             vm.loadRuleForEdit(rule)
-                            showRuleEditorSheet = true
                         },
                         onDelete = { vm.deleteRule(rule) },
                         onLock = {
                             lockTargetRule = rule
                             showLockSheet = true
                         },
+                        canStart = !isActive && rule.enabled,
                         onStart = { vm.startQuickRule(rule) }
                     )
                     Spacer(modifier = Modifier.height(8.dp))
@@ -233,13 +232,13 @@ fun FocusModePage() {
                         onToggleEnabled = { vm.toggleRuleEnabled(rule) },
                         onEdit = {
                             vm.loadRuleForEdit(rule)
-                            showRuleEditorSheet = true
                         },
                         onDelete = { vm.deleteRule(rule) },
                         onLock = {
                             lockTargetRule = rule
                             showLockSheet = true
                         },
+                        canStart = !isActive && rule.enabled,
                         onStart = { vm.startQuickRule(rule) }
                     )
                     Spacer(modifier = Modifier.height(8.dp))
@@ -265,11 +264,10 @@ fun FocusModePage() {
     }
 
     // 规则编辑 Sheet
-    if (showRuleEditorSheet || vm.showRuleEditor) {
+    if (vm.showRuleEditor) {
         RuleEditorSheet(
             vm = vm,
             onDismiss = {
-                showRuleEditorSheet = false
                 vm.resetRuleForm()
             },
             onShowWhitelistPicker = {
@@ -278,7 +276,6 @@ fun FocusModePage() {
             },
             onSave = {
                 vm.saveRule()
-                showRuleEditorSheet = false
             }
         )
     }
@@ -324,6 +321,7 @@ private fun ActiveSessionCard(
     isActive: Boolean,
     nowEpochMs: Long,
     currentWhitelist: List<String>,
+    remainingMs: Long?,
     onStop: () -> Unit,
     onRemoveWhitelist: (String) -> Unit
 ) {
@@ -352,8 +350,8 @@ private fun ActiveSessionCard(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
-                    if (isActive && session?.isValidAt(nowEpochMs) == true) {
-                        val remainingMinutes = ((session.endTime - nowEpochMs).coerceAtLeast(0L)) / 60_000L
+                    if (remainingMs != null) {
+                        val remainingMinutes = (remainingMs + 59_999L) / 60_000L
                         Text(
                             text = if (remainingMinutes >= 60) {
                                 pageResources.getString(R.string.i18n_pages_h_min_remaining, (remainingMinutes / 60).toString(), (remainingMinutes % 60).toString())
@@ -363,7 +361,7 @@ private fun ActiveSessionCard(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                         )
-                        if (sessionLocked) {
+                        if (sessionLocked || scheduledLocked) {
                             Text(
                                 text = pageResources.getString(R.string.i18n_pages_locked_491a7f),
                                 style = MaterialTheme.typography.bodySmall,
@@ -415,14 +413,8 @@ private fun WhitelistAppRow(
     onRemove: () -> Unit
 ) {
     val pageResources = androidx.compose.ui.platform.LocalResources.current
-    val appName = remember(packageName) {
-        try {
-            val appInfo = app.packageManager.getApplicationInfo(packageName, 0)
-            app.packageManager.getApplicationLabel(appInfo).toString()
-        } catch (e: Exception) {
-            packageName
-        }
-    }
+    val apps by appInfoMapFlow.collectAsState()
+    val appName = apps[packageName]?.name ?: packageName
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -456,6 +448,7 @@ private fun FocusRuleCard(
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onLock: () -> Unit,
+    canStart: Boolean,
     onStart: () -> Unit  // 快速启动
 ) {
     val pageResources = androidx.compose.ui.platform.LocalResources.current
@@ -545,7 +538,7 @@ private fun FocusRuleCard(
 
                 if (rule.isQuickStart) {
                     // 快速启动：显示开始按钮
-                    Button(onClick = onStart) {
+                    Button(enabled = canStart, onClick = onStart) {
                         Text(pageResources.getString(R.string.i18n_pages_start))
                     }
                 } else {
