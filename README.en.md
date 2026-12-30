@@ -51,14 +51,25 @@ The bottom tabs are **Home**, **Pause**, **Analytics**, and **Settings**, from l
 | Tab | Role |
 | :--- | :--- |
 | **Home** | Shows runtime conditions and the next action; open runtime details to check the service, change modes, or investigate recent triggers. When protection is ready and no focus session is active, browse the last seven local dates on the **Home filmstrip** (drag to browse wake and bedtime markers, focus, requests, allowed use by app or group, cancellations, blocks and early exits; tap the center icon for details or the date to switch days; longer gaps are compressed). The Today link and daily summary open Analytics for today. |
-| **Pause** | Manage usage requests, focus sessions, app/URL rules, subscriptions, and installation monitoring. Start focus sessions here. |
+| **Pause** | Manage usage requests, focus sessions, Sleep Guard, app/URL rules, subscriptions, and installation monitoring. Start focus sessions here. |
 | **Analytics** | Inspect on-device requests, blocks, gap-to-use ratios, sleep reviews. The Analytics tab keeps your last selected range. |
-| **Settings** | Manage the persistent notification, work mode, and built-in per-app feed exit presets under App list. |
+| **Settings** | Manage the persistent notification. Open App list for built-in per-app feed exit presets. |
 
 > [!TIP]
 > Install the [stable APK](https://github.com/wskeei/SwipeGap/releases/latest), open **Home**, and follow the [accessibility setup](docs/guide.en.md#accessibility). Pick one distracting app or feed, set a block schedule or require a usage request, and test a normal page that should stay available. You can revoke permissions at any time in Android Settings.
 
 ---
+
+## Where to find settings
+
+| Task | Path and scope |
+| --- | --- |
+| Change the operating mode | Home → Runtime details → Operating mode |
+| Inspect one app’s rules | Settings → App list → select the app |
+| Skip rule matching | Settings → App list → Edit allowlist |
+| Pause the service in selected apps | Settings → Pause for selected apps → Allowlist (visible when enabled with Shizuku connected). Follow the app allowlist or maintain a separate list. |
+| Move configuration | Settings → Backup and restore includes general settings, lists and subscriptions. Request history and private sleep data are excluded. See [restore instructions](docs/guide.en.md#restore). |
+| Diagnose and report | Check triggers in Home → Runtime details and snapshots in Settings → Advanced settings. Open Settings → About → Feedback → Report an issue or choose a [support channel](SUPPORT.en.md). |
 
 ## What It Does
 

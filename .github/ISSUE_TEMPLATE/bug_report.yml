@@ -13,12 +13,15 @@ body:
         **隐私提示：** 上传日志、截图或录屏前，请删除申请理由、账号、URL 中的 token/Cookie/私密 query、通知正文和其他屏幕敏感内容。URL blocker 问题可以提供合成或脱敏后的 host/path。不要上传 keystore 或密码。
 
         Search existing reports first. Remove accounts, reasons, credentials, notification or screen content and signing materials. Use a synthetic or redacted URL.
+
+        **切勿公开上传完整诊断包 ZIP、真实规则 URL 或个人记录。** 安全漏洞请按 [Security](https://github.com/wskeei/SwipeGap/security/advisories/new) 私密报告。
+        **Never post a full diagnostic ZIP, real rule URLs or personal records.** Report vulnerabilities privately.
   - type: input
     id: version
     attributes:
       label: SwipeGap 版本 / SwipeGap version
-      description: 例如 2.1.0，以及 Release/Nightly/自行构建来源 / Version and build source — release, nightly or local
-      placeholder: 2.1.0 (Release)
+      description: YY.MMDD.R + versionCode + 来源（正式版、Nightly 或自行构建） / Version, versionCode and source (Release, Nightly or local)
+      placeholder: 26.1230.3 (versionCode 127, Release)
     validations:
       required: true
   - type: input
@@ -55,7 +58,8 @@ body:
         - 专注模式 / Self Control / Focus sessions
         - 自动重开 / 无障碍守护 / Automatic recovery / accessibility guard
         - 订阅选择器 / GKD 核心 / Subscription selectors / GKD core
-        - 更新 / 构建 / Release / Updates / builds / releases
+        - 设置 / 导入导出 / 更新 / Settings, import/export, updates
+        - 构建与发布 / Builds and releases
         - 其他 / Other
     validations:
       required: true
@@ -83,6 +87,12 @@ body:
     attributes:
       label: 回归信息和脱敏证据 / Regressions and redacted evidence
       description: 上一个正常版本、复现频率，以及必要的脱敏日志/截图链接；不要求所有问题上传原始日志 / Last working version, frequency and redacted evidence; raw logs are not required
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: 粘贴预览后的诊断摘要（可选） / Paste a reviewed diagnostic summary (optional)
+      description: 只保留相关版本、运行模式和权限状态，删除个人信息。请勿附原始日志或 ZIP。 / Include only relevant version, mode and permission states. Remove personal details. No raw logs or ZIP files.
+      render: text
   - type: checkboxes
     id: checks
     attributes:

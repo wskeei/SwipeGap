@@ -477,7 +477,7 @@ export default function StoryHome({ copy: c }) {
         <div className={s.footerLinks}>
           <a href={repo}>{e.source} ↗</a>
           <a href={`${repo}/releases`}>{e.releases} ↗</a>
-          <a href={`${repo}/issues`}>{e.report} ↗</a>
+          <a href={`${repo}/blob/main/${c.supportFile}`}>{e.report} ↗</a>
           <a href={privacy}>{c.privacyLabel} ↗</a>
           <a href={license}>GPL-3.0 ↗</a>
         </div>

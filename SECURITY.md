@@ -12,7 +12,7 @@
 
 ## Report a vulnerability privately
 
-请通过仓库 **Security → Report a vulnerability** 使用 GitHub Private Vulnerability Reporting。不要在公开 Issue、Discussion、PR、README 或聊天中发布未修复漏洞、exploit、敏感日志或复现代码。
+登录 GitHub 后打开[私密漏洞报告表单 / Report a vulnerability](https://github.com/wskeei/SwipeGap/security/advisories/new)，也可在仓库 **Security → Report a vulnerability** 进入。不要在公开 Issue、Discussion、PR、README 或聊天中发布未修复漏洞、exploit、敏感日志或复现代码。
 
 报告尽量包含：
 
@@ -24,7 +24,7 @@
 
 维护流程为：私密确认 → 影响评估 → 修复 PR → Actions/CodeQL/设备验证 → 新的不可变版本 → 在适当范围内披露。请不要在修复前公开 tag、commit 或下载链接。
 
-如果 Private Vulnerability Reporting 暂时不可用，请通过维护者 GitHub profile 中的私密联系方式联系，并在标题中标明 `SwipeGap security report`。
+若表单不可用，请先确认已登录且仓库正确。仅在维护者明确提供私密渠道时使用该渠道，否则稍后重试。请勿在公开讨论中补发漏洞细节。
 
 ## Scope and privacy
 
