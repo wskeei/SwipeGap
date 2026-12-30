@@ -1167,7 +1167,7 @@ fun SelfControlRuntimeStatusCard(
     // Gentle living pulse for the healthy running status dot (static when reduceMotion is on)
     val dotPulse = if (readiness.ready && !a11y.reduceMotion) {
         val transition = rememberInfiniteTransition(label = "runtime_dot_pulse")
-        val value by transition.animateFloat(
+        transition.animateFloat(
             initialValue = 0.45f,
             targetValue = 1.0f,
             animationSpec = infiniteRepeatable(
@@ -1176,9 +1176,8 @@ fun SelfControlRuntimeStatusCard(
             ),
             label = "runtime_dot_alpha",
         )
-        value
     } else {
-        1f
+        null
     }
 
     val cardShape = RoundedCornerShape(24.dp)
@@ -1314,7 +1313,7 @@ fun SelfControlRuntimeStatusCard(
                                 Box(
                                     modifier = Modifier
                                         .size(8.dp)
-                                        .graphicsLayer { alpha = (1f - dotPulse) * 0.55f }
+                                        .graphicsLayer { alpha = (1f - (dotPulse?.value ?: 1f)) * 0.55f }
                                         .clip(CircleShape)
                                         .background(semanticAccent),
                                 )
@@ -1322,7 +1321,7 @@ fun SelfControlRuntimeStatusCard(
                             Box(
                                 modifier = Modifier
                                     .size(5.5.dp)
-                                    .graphicsLayer { alpha = if (readiness.ready) 0.72f + 0.28f * dotPulse else 1f }
+                                    .graphicsLayer { alpha = if (readiness.ready) 0.72f + 0.28f * (dotPulse?.value ?: 1f) else 1f }
                                     .clip(CircleShape)
                                     .background(semanticAccent),
                             )

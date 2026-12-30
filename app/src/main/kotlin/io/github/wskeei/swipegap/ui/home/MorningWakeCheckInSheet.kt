@@ -69,6 +69,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -129,12 +130,21 @@ private val DawnOdometerEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 private val DawnArcSweepEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 private val DawnExitEasing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
 
-private enum class MorningWakeExitAction {
-    NONE,
-    CONFIRM_AWAKE,
-    SNOOZE,
-    SKIP,
-    DISMISS,
+internal enum class MorningWakeExitAction(val visualDurationMs: Long) {
+    NONE(0), CONFIRM_AWAKE(260), SNOOZE(220), SKIP(170), DISMISS(170),
+}
+
+/** Claim once at the tap, not after a cancellable visual transition. */
+internal class MorningWakeExitLatch {
+    var action by mutableStateOf(MorningWakeExitAction.NONE)
+        private set
+
+    fun submit(next: MorningWakeExitAction, reduceMotion: Boolean, answer: (Long) -> Unit): Boolean {
+        if (action != MorningWakeExitAction.NONE || next == MorningWakeExitAction.NONE) return false
+        action = next
+        answer(if (reduceMotion) 0L else next.visualDurationMs)
+        return true
+    }
 }
 
 @Immutable
@@ -346,8 +356,13 @@ internal fun MorningWakeContent(
     isWindowBlurActive: Boolean = false,
 ) {
     val check = prompt.check
-    fun answer(status: MorningStatus, wake: Instant? = null) {
-        if (previewDismiss != null) previewDismiss() else MorningWakeCoordinator.answer(check, status, wake)
+    val previewScope = rememberCoroutineScope()
+    fun answer(status: MorningStatus, keepVisibleMs: Long, wake: Instant? = null) {
+        if (previewDismiss != null) {
+            previewScope.launch { delay(keepVisibleMs); previewDismiss() }
+        } else {
+            MorningWakeCoordinator.answer(check, status, wake, keepVisibleMs)
+        }
     }
     val now = if (previewDismiss != null) check.observedAt else Instant.now()
     var offset by remember(check) { mutableStateOf(WakeOffset.JustNow) }
@@ -375,11 +390,11 @@ internal fun MorningWakeContent(
         },
         onSelectCustomTime = { custom = check.date.atTime(it).atZone(check.zone).toInstant() },
         onConfirmAwake = {
-            answer(MorningStatus.CONFIRMED, wake)
+            answer(MorningStatus.CONFIRMED, it, wake)
         },
-        onSnooze = { answer(MorningStatus.SNOOZED) },
-        onSkip = { answer(MorningStatus.SKIPPED) },
-        onDismissWithoutAction = { answer(MorningStatus.PENDING) },
+        onSnooze = { answer(MorningStatus.SNOOZED, it) },
+        onSkip = { answer(MorningStatus.SKIPPED, it) },
+        onDismissWithoutAction = { answer(MorningStatus.PENDING, it) },
         externalDismissTrigger = externalDismissTrigger,
         isWindowBlurActive = isWindowBlurActive,
     )
@@ -396,10 +411,10 @@ internal fun MorningWakeCheckInSheet(
     state: MorningWakeCheckInUiState,
     onSelectOffset: (WakeOffset) -> Unit,
     onSelectCustomTime: (LocalTime) -> Unit,
-    onConfirmAwake: () -> Unit,
-    onSnooze: () -> Unit,
-    onSkip: () -> Unit,
-    onDismissWithoutAction: () -> Unit,
+    onConfirmAwake: (Long) -> Unit,
+    onSnooze: (Long) -> Unit,
+    onSkip: (Long) -> Unit,
+    onDismissWithoutAction: (Long) -> Unit,
     externalDismissTrigger: Int = 0,
     isWindowBlurActive: Boolean = false,
 ) {
@@ -445,7 +460,8 @@ internal fun MorningWakeCheckInSheet(
     val wakeRollDirection = wakeRollTracker.direction
 
     // ---- Entrance & Exit Choreography State ----
-    var exitAction by remember { mutableStateOf(MorningWakeExitAction.NONE) }
+    val latch = remember { MorningWakeExitLatch() }
+    val exitAction = latch.action
     val isExiting = exitAction != MorningWakeExitAction.NONE
 
     val scrimAlpha = remember { Animatable(if (reduceMotion) 1f else 0f) }
@@ -517,9 +533,8 @@ internal fun MorningWakeCheckInSheet(
         }
     }
 
-    fun triggerExit(action: MorningWakeExitAction, callback: () -> Unit) {
-        if (isExiting) return
-        exitAction = action
+    fun triggerExit(action: MorningWakeExitAction, callback: (Long) -> Unit) {
+        if (!latch.submit(action, reduceMotion, callback)) return
         val cue = when (action) {
             MorningWakeExitAction.CONFIRM_AWAKE -> MorningWakeHapticPolicy.Cue.SUNRISE_CONFIRM
             MorningWakeExitAction.SNOOZE -> MorningWakeHapticPolicy.Cue.SLEEPY_LULLABY
@@ -530,10 +545,7 @@ internal fun MorningWakeCheckInSheet(
         }
         MorningWakeHaptics.play(context, view, cue)
 
-        if (reduceMotion) {
-            callback()
-            return
-        }
+        if (reduceMotion) return
 
         scope.launch {
             when (action) {
@@ -554,7 +566,6 @@ internal fun MorningWakeCheckInSheet(
                         scrimAlpha.animateTo(0f, tween(durationMillis = 155, easing = DawnExitEasing))
                     }
                     exitProgress.animateTo(1f, tween(durationMillis = 155, easing = DawnExitEasing))
-                    callback()
                 }
 
                 MorningWakeExitAction.SNOOZE -> {
@@ -566,7 +577,6 @@ internal fun MorningWakeCheckInSheet(
                         scrimAlpha.animateTo(0f, tween(durationMillis = 220, easing = DawnExitEasing))
                     }
                     exitProgress.animateTo(1f, tween(durationMillis = 220, easing = DawnExitEasing))
-                    callback()
                 }
 
                 MorningWakeExitAction.SKIP,
@@ -577,7 +587,6 @@ internal fun MorningWakeCheckInSheet(
                         scrimAlpha.animateTo(0f, tween(durationMillis = 170, easing = DawnExitEasing))
                     }
                     exitProgress.animateTo(1f, tween(durationMillis = 170, easing = DawnExitEasing))
-                    callback()
                 }
             }
         }
@@ -594,10 +603,10 @@ internal fun MorningWakeCheckInSheet(
 
     // Subtle calm dawn ambient breathing (strictly disabled when reduceMotion == true)
     val ambientBreath = if (reduceMotion) {
-        0f
+        null
     } else {
         val infiniteTransition = rememberInfiniteTransition(label = "dawn_ambient_breath")
-        val value by infiniteTransition.animateFloat(
+        infiniteTransition.animateFloat(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
@@ -606,7 +615,6 @@ internal fun MorningWakeCheckInSheet(
             ),
             label = "dawn_breath_phase",
         )
-        value
     }
 
     val cardShape = RoundedCornerShape(28.dp)
@@ -637,7 +645,7 @@ internal fun MorningWakeCheckInSheet(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(effectiveScrimColor.copy(alpha = effectiveScrimColor.alpha * scrimAlpha.value))
+            .drawBehind { drawRect(effectiveScrimColor.copy(alpha = effectiveScrimColor.alpha * scrimAlpha.value)) }
             .clickable(
                 interactionSource = backdropInteraction,
                 indication = null,
@@ -698,7 +706,7 @@ internal fun MorningWakeCheckInSheet(
             if (!a11y.reduceTransparency) {
                 Canvas(modifier = Modifier.matchParentSize()) {
                     val bloomBoost = confirmBloom.value
-                    val glowBreath = ambientBreath * 0.035f
+                    val glowBreath = (ambientBreath?.value ?: 0f) * 0.035f
                     // Warm dawn horizon glow in upper center (gently breathes & blooms on confirm)
                     drawCircle(
                         brush = Brush.radialGradient(
@@ -870,9 +878,9 @@ internal fun MorningWakeCheckInSheet(
                         valid = state.valid,
                         hasBedtimeSummary = state.valid && hasBedtime && durationMinutes > 0L,
                         sleepDurationMinutes = durationMinutes,
-                        arcEntranceProgress = arcSweep.value,
-                        ambientBreath = ambientBreath,
-                        confirmBloom = confirmBloom.value,
+                        readArcEntrance = { arcSweep.value },
+                        readAmbientBreath = { ambientBreath?.value ?: 0f },
+                        readConfirmBloom = { confirmBloom.value },
                         dawn = dawn,
                         reduceMotion = reduceMotion,
                     )
@@ -1083,9 +1091,9 @@ private fun DawnSunriseArcHero(
     valid: Boolean,
     hasBedtimeSummary: Boolean,
     sleepDurationMinutes: Long,
-    arcEntranceProgress: Float,
-    ambientBreath: Float,
-    confirmBloom: Float,
+    readArcEntrance: () -> Float,
+    readAmbientBreath: () -> Float,
+    readConfirmBloom: () -> Float,
     dawn: DawnSanctuaryPalette,
     reduceMotion: Boolean,
 ) {
@@ -1109,7 +1117,6 @@ private fun DawnSunriseArcHero(
         },
         label = "dawn_arc_progress",
     )
-    val drawnProgress = (animatedTargetProgress * arcEntranceProgress).coerceIn(0f, 1f)
     val heroA11y = stringResource(R.string.morning_hero_a11y, wakeText, summaryText)
 
     Column(
@@ -1129,6 +1136,10 @@ private fun DawnSunriseArcHero(
                     .fillMaxWidth()
                     .height(148.dp),
             ) {
+                val arcEntranceProgress = readArcEntrance()
+                val ambientBreath = readAmbientBreath()
+                val confirmBloom = readConfirmBloom()
+                val drawnProgress = (animatedTargetProgress * arcEntranceProgress).coerceIn(0f, 1f)
                 val strokePx = 9.dp.toPx()
                 val horizonY = size.height - 6.dp.toPx()
                 val radius = minOf(

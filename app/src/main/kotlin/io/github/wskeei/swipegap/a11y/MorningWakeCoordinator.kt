@@ -3,6 +3,7 @@ package io.github.wskeei.swipegap.a11y
 import android.app.KeyguardManager
 import android.content.Intent
 import android.os.PowerManager
+import android.os.SystemClock
 import androidx.core.app.NotificationManagerCompat
 import io.github.wskeei.swipegap.R
 import io.github.wskeei.swipegap.app
@@ -41,6 +42,7 @@ internal object MorningWakeCoordinator {
     val foregroundPrompt = dialog.asStateFlow()
     private var foreground = false
     private var cycle = 0L
+    private var answering: MorningWakePrompt? = null
     private var timeout: Job? = null
     private var settlement: Job? = null
     private var activeProbe: Job? = null
@@ -168,14 +170,31 @@ internal object MorningWakeCoordinator {
         }
     }
 
-    fun answer(check: MorningCheckIn, status: MorningStatus, wake: Instant? = null) {
-        if (visible.value?.check != check) return
+    fun answer(check: MorningCheckIn, status: MorningStatus, wake: Instant? = null, keepVisibleMs: Long = 0L) {
+        val shown = visible.value ?: return
+        if (shown.check != check || answering === shown) return
+        answering = shown
+        timeout?.cancel()
+        val closeAt = SystemClock.elapsedRealtime() + keepVisibleMs.coerceIn(0L, 300L)
+        // Persist immediately in the application scope; only dismissal may wait for the UI.
         enqueue(reportFailure = status != MorningStatus.PENDING) {
-            val saved = repository.answerMorning(check, status, wake)
-            if (visible.value?.check == check) {
-                if (!saved && status != MorningStatus.PENDING) toast(localizedCoreText(R.string.morning_error))
-                close()
-                cancelNotification()
+            val saved = try {
+                repository.answerMorning(check, status, wake)
+            } catch (error: IOException) {
+                if (visible.value === shown) {
+                    close()
+                    if (status != MorningStatus.PENDING) checkMorning()
+                }
+                throw error
+            }
+            if (visible.value !== shown) return@enqueue
+            if (!saved && status != MorningStatus.PENDING) toast(localizedCoreText(R.string.morning_error))
+            appScope.launch {
+                delay((closeAt - SystemClock.elapsedRealtime()).coerceAtLeast(0L))
+                if (visible.value === shown) {
+                    close()
+                    cancelNotification()
+                }
             }
         }
     }
@@ -196,6 +215,7 @@ internal object MorningWakeCoordinator {
     }
 
     private fun close() {
+        answering = null
         timeout?.cancel()
         dialog.value = null
         visible.value = null

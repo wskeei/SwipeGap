@@ -11,6 +11,7 @@ import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.annotation.RequiresApi
+import io.github.wskeei.swipegap.ui.style.SwipeGapHapticPolicy
 
 /**
  * Pure Kotlin tactile choreography policy for the Morning Wake Check-In experience.
@@ -313,9 +314,9 @@ object MorningWakeHapticPolicy {
  *
  * Works identically inside in-app Dialogs (`Activity` context) and `MorningWakeOverlayService`
  * (`Service` context):
- * 1. API 30+: `VibratorManager` (API 31+) / `Vibrator` `VibrationEffect.Composition` with
+ * 1. API 31+: `VibratorManager` (API 31+) / `Vibrator` `VibrationEffect.Composition` with
  *    `areAllPrimitivesSupported` probing and graceful per-primitive substitution.
- * 2. API 26–29 (or non-primitive motors): Calibrated `createWaveform` with amplitude control,
+ * 2. API 26–30 (or non-primitive motors): Calibrated `createWaveform` with amplitude control,
  *    or `createOneShot` / fallback waveform on basic motors.
  * 3. `View.performHapticFeedback` fallback (`CONFIRM` / `SEGMENT_TICK` / `CLOCK_TICK` / `REJECT`)
  *    if hardware vibration is unavailable or rejected by OEM policy.
@@ -337,7 +338,7 @@ object MorningWakeHaptics {
         view: View?,
         cue: MorningWakeHapticPolicy.Cue,
     ): Boolean {
-        if (!isHapticsAllowed(context)) return false
+        if (view?.isHapticFeedbackEnabled == false || !isHapticsAllowed(context)) return false
         val hardwarePlayed = playHardware(context, cue)
         if (hardwarePlayed) return true
         return playViewFallback(view, cue)
@@ -395,7 +396,9 @@ object MorningWakeHaptics {
         } else {
             false
         }
-        val primitives = if (hasVibrator && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        val primitives = if (hasVibrator && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            SwipeGapHapticPolicy.supportsReliablePrimitiveQuery(Build.VERSION.SDK_INT)
+        ) {
             querySupportedPrimitives(vibrator)
         } else {
             emptySet()

@@ -8,6 +8,20 @@ import java.time.Instant
 import java.time.ZoneOffset
 
 class MorningWakeCheckInUiStateTest {
+    @Test
+    fun answerIsClaimedBeforeAnimationAndBackCannotReplaceIt() {
+        for (reduced in listOf(false, true)) {
+            for (first in MorningWakeExitAction.entries - MorningWakeExitAction.NONE) {
+                val latch = MorningWakeExitLatch()
+                val writes = mutableListOf<Pair<MorningWakeExitAction, Long>>()
+                assertEquals(true, latch.submit(first, reduced) { writes += latch.action to it })
+                // Even if no animation completes, the business decision is already delivered.
+                assertEquals(listOf(first to if (reduced) 0L else first.visualDurationMs), writes)
+                assertEquals(false, latch.submit(MorningWakeExitAction.DISMISS, reduced) { error("second answer") })
+            }
+        }
+    }
+
     private val state = MorningWakeCheckInUiState(
         greeting = "",
         estimatedBedtimeAt = Instant.parse("2026-12-29T23:30:00Z"),
