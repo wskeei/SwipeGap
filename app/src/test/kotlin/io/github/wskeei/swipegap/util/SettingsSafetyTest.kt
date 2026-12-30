@@ -1,6 +1,7 @@
 package io.github.wskeei.swipegap.util
 
 import io.github.wskeei.swipegap.store.SettingsStore
+import io.github.wskeei.swipegap.store.forRestoreOn
 import io.github.wskeei.swipegap.store.stableChannel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -51,6 +52,16 @@ class SettingsSafetyTest {
         }
         val old = SettingsStore(actionToast = "", customNotifTitle = "", updateChannel = 1)
         assertEquals(old.copy(updateChannel = 0), old.stableChannel())
+    }
+
+    @Test fun restoreKeepsInstallSeedAndGuardStateOnThisDevice() {
+        val incoming = SettingsStore(actionToast = "", customNotifTitle = "", installMonitorSeeded = false)
+        val local = incoming.copy(installMonitorSeeded = true, accessibilityGuardEnabled = true)
+        assertTrue(incoming.forRestoreOn(local).installMonitorSeeded)
+        assertFalse(local.forRestoreOn(incoming).installMonitorSeeded)
+        assertTrue(incoming.forRestoreOn(local).enableStatusService)
+        assertTrue(BackupUtils.hasKnownSetting(setOf("enableMatch")))
+        assertFalse(BackupUtils.hasKnownSetting(setOf("future_unknown")))
     }
 
     private fun zip(vararg names: String) = ByteArrayOutputStream().apply {

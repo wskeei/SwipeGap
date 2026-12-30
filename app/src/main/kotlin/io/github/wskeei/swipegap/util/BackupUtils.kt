@@ -3,7 +3,7 @@ package io.github.wskeei.swipegap.util
 import io.github.wskeei.swipegap.MainViewModel
 import io.github.wskeei.swipegap.app
 import io.github.wskeei.swipegap.store.SettingsStore
-import io.github.wskeei.swipegap.store.stableChannel
+import io.github.wskeei.swipegap.store.forRestoreOn
 import io.github.wskeei.swipegap.ui.component.waitResult
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -44,31 +44,31 @@ object BackupUtils {
         )
 
     suspend fun exportBackUpData(): File {
-        val tempDir = createGkdTempDir()
-        tempDir.resolve("store").run {
-            mkdir()
-            backupStoreFlowList.forEach { storeFlow ->
-                resolve(storeFlow.filename).writeText(storeFlow.encodeSelf())
+        val tempDir = java.nio.file.Files.createTempDirectory(app.cacheDir.toPath(), "backup-").toFile()
+        val file = sharedDir.resolve("swipegap-${tempDir.name}.zip")
+        try {
+            tempDir.resolve("store").run {
+                mkdir()
+                backupStoreFlowList.forEach { storeFlow ->
+                    resolve(storeFlow.filename).writeText(storeFlow.encodeSelf())
+                }
             }
-        }
-        tempDir.resolve("db.json").writeText(
-            json.encodeToString(
-                DbData(
-                    subsItems = DbSet.subsItemDao.queryAll(),
-                    subsConfigs = DbSet.subsConfigDao.queryAll(),
-                    categoryConfigs = DbSet.categoryConfigDao.queryAll(),
-                    appConfigs = DbSet.appConfigDao.queryAll(),
+            tempDir.resolve("db.json").writeText(
+                json.encodeToString(
+                    DbData(
+                        subsItems = DbSet.subsItemDao.queryAll(),
+                        subsConfigs = DbSet.subsConfigDao.queryAll(),
+                        categoryConfigs = DbSet.categoryConfigDao.queryAll(),
+                        appConfigs = DbSet.appConfigDao.queryAll(),
+                    )
                 )
             )
-        )
-        tempDir.resolve("subscription").run {
-            mkdir()
-            subsMapFlow.value.values.forEach { subs ->
-                resolve("${subs.id}.json").writeText(json.encodeToString(subs))
+            tempDir.resolve("subscription").run {
+                mkdir()
+                subsMapFlow.value.values.forEach { subs ->
+                    resolve("${subs.id}.json").writeText(json.encodeToString(subs))
+                }
             }
-        }
-        val file = sharedDir.resolve("swipegap-backup-${System.currentTimeMillis()}.zip")
-        try {
             check(ZipUtils.zipFiles(tempDir.listFiles()!!.filterNotNull(), file))
             file.inputStream().use { BackupPreflight.read(it, app.cacheDir) }
         } catch (e: Exception) {
@@ -81,6 +81,12 @@ object BackupUtils {
     }
 
     private val restoreMutex = Mutex()
+
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    internal fun hasKnownSetting(fields: Set<String>): Boolean {
+        val descriptor = SettingsStore.serializer().descriptor
+        return fields.any { descriptor.getElementIndex(it) >= 0 }
+    }
 
     internal fun prepare(files: Map<String, String>) = RestorePlan().apply {
         for ((path, text) in files) validate {
@@ -97,21 +103,10 @@ object BackupUtils {
                 }
                 path == "store/store.json" -> {
                     val fields = json.parseToJsonElement(text).jsonObject
-                    val known = json.parseToJsonElement(storeFlow.encodeSelf()).jsonObject
-                    require(fields.keys.any { it in known })
-                    val settings = json.decodeFromString<SettingsStore>(text).stableChannel()
-                    require(settings.httpServerPort in 1..65535 && (settings.useA11y || settings.useAutomation))
-                    replace {
-                        val local = storeFlow.value
-                        storeFlow.restore(settings.copy(
-                            accessibilityGuardEnabled = local.accessibilityGuardEnabled,
-                            accessibilityGuardLockEndTime = local.accessibilityGuardLockEndTime,
-                            accessibilityGuardAutoReenableArmed = local.accessibilityGuardAutoReenableArmed,
-                            autoReenableDailyDisableUsed = local.autoReenableDailyDisableUsed,
-                            autoReenableDailyDisableDayStartAt = local.autoReenableDailyDisableDayStartAt,
-                            enableStatusService = local.accessibilityGuardEnabled || settings.enableStatusService,
-                        ))
-                    }
+                    require(hasKnownSetting(fields.keys))
+                    val settings = json.decodeFromString<SettingsStore>(text)
+                    require(settings.httpServerPort in 1000..65535 && (settings.useA11y || settings.useAutomation))
+                    replace { storeFlow.restore(settings.forRestoreOn(storeFlow.value)) }
                 }
                 path == "store/action_count.txt" -> {
                     val value = text.trim().toLong()

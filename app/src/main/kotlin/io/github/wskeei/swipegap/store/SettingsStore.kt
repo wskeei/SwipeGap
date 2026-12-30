@@ -108,3 +108,14 @@ internal val SettingsStore.intentReminder: ReminderConfig
 
 internal fun SettingsStore.stableChannel() =
     if (updateChannel == 0) this else copy(updateChannel = 0)
+
+/** Runtime/guard state belongs to this device, not to the configuration archive. */
+internal fun SettingsStore.forRestoreOn(local: SettingsStore) = stableChannel().copy(
+    installMonitorSeeded = local.installMonitorSeeded,
+    accessibilityGuardEnabled = local.accessibilityGuardEnabled,
+    accessibilityGuardLockEndTime = local.accessibilityGuardLockEndTime,
+    accessibilityGuardAutoReenableArmed = local.accessibilityGuardAutoReenableArmed,
+    autoReenableDailyDisableUsed = local.autoReenableDailyDisableUsed,
+    autoReenableDailyDisableDayStartAt = local.autoReenableDailyDisableDayStartAt,
+    enableStatusService = local.accessibilityGuardEnabled || enableStatusService,
+)
