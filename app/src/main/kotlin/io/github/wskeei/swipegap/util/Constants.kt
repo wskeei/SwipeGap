@@ -30,3 +30,6 @@ val EMPTY_RULE_TIP: String get() = localizedCoreText(R.string.i18n_core_no_rules
 const val shizukuAppId = "moe.shizuku.privileged.api"
 
 const val systemUiAppId = "com.android.systemui"
+
+internal fun projectWebsite(chinese: Boolean) =
+    if (chinese) "https://wskeei.github.io/SwipeGap/" else "https://wskeei.github.io/SwipeGap/en/"

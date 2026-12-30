@@ -61,9 +61,19 @@ internal class RestorePlan {
     var skipped = 0
     var kept = 0
     var applied = 0
+    var replaced = 0
 
     fun add(action: suspend () -> Boolean) {
         actions.add(action)
+    }
+
+    fun replace(exists: () -> Boolean = { true }, write: suspend () -> Unit) {
+        add {
+            val overwrites = exists()
+            write()
+            if (overwrites) replaced++
+            true
+        }
     }
 
     fun validate(block: () -> Unit) {

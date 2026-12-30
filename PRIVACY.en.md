@@ -63,7 +63,7 @@ The diagnostic summary shows only the version, short commit, Android API, langua
 | Type | What it can contain | Risk and controls |
 | --- | --- | --- |
 | Configuration backup | General settings, action count, matching and pause allowlists, accessibility scope, subscription entries, loaded rules and per-subscription, category and app settings | The unencrypted ZIP can reveal app choices and subscription URLs. It excludes the full database, request history and private sleep settings. [Restore](docs/guide.en.md#restore) only trusted copies. |
-| Full diagnostic archive (Export logs) | Databases, settings, subscriptions, logs, crashes, app list, permission states and build details | May expose request reasons and personal records. Never post the ZIP publicly. Share only the necessary details after review. |
+| Full diagnostic archive | Databases, settings, subscriptions, logs, crashes, app list, permission states and build details | May expose request reasons and personal records. Never post the ZIP publicly. Share only the necessary details after review. |
 | Snapshot | Screenshots, node text, app and screen details | Replacing an image can leave readable text in nodes. Reproduce with test data and review both separately. |
 | Android system backup | The manifest permits backups (`android:allowBackup="true"`). Coverage depends on Android, the manufacturer and your settings. Excluded private sleep data stays outside these backups. | Eligible data may reach cloud storage or another device during migration. Manage and delete backups through Android or your backup provider. |
 

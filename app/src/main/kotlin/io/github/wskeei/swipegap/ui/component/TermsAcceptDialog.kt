@@ -22,7 +22,6 @@ import androidx.compose.ui.text.withLink
 import io.github.wskeei.swipegap.MainActivity
 import io.github.wskeei.swipegap.R
 import io.github.wskeei.swipegap.ui.share.LocalMainViewModel
-import io.github.wskeei.swipegap.util.ProjectLinks
 import io.github.wskeei.swipegap.util.throttle
 
 
@@ -32,7 +31,8 @@ fun TermsAcceptDialog() {
     val mainVm = LocalMainViewModel.current
     val context = LocalActivity.current as MainActivity
     val modifier = Modifier.fillMaxWidth()
-    val stepDataList = remember {
+    var document by rememberSaveable { androidx.compose.runtime.mutableStateOf<OfflineDocument?>(null) }
+    val stepDataList = remember(pageResources.configuration.locales[0]) {
         arrayOf(
             pageResources.getString(R.string.i18n_pages_terms_of_use_92ee99) to @Composable {
                 val linkStyles = TextLinkStyles(
@@ -46,19 +46,13 @@ fun TermsAcceptDialog() {
                     text = buildAnnotatedString {
                         append(pageResources.getString(R.string.i18n_pages_welcome_to_to_continue_read_and, context.getString(R.string.app_name)))
                         withLink(
-                            LinkAnnotation.Url(
-                                ProjectLinks.TERMS,
-                                linkStyles
-                            )
+                            LinkAnnotation.Clickable("Terms", linkStyles) { document = OfflineDocument.Terms }
                         ) {
                             append(pageResources.getString(R.string.i18n_pages_terms_of_use_0399ad))
                         }
                         append(pageResources.getString(R.string.i18n_pages_and))
                         withLink(
-                            LinkAnnotation.Url(
-                                ProjectLinks.PRIVACY,
-                                linkStyles
-                            )
+                            LinkAnnotation.Clickable("Privacy", linkStyles) { document = OfflineDocument.Privacy }
                         ) {
                             append(pageResources.getString(R.string.i18n_pages_privacy_policy))
                         }
@@ -76,6 +70,10 @@ fun TermsAcceptDialog() {
     }
     var step by rememberSaveable { mutableIntStateOf(0) }
 
+    document?.let {
+        OfflineReader(it) { document = null }
+        return
+    }
     LiquidGlassAlertDialog(
         onDismissRequest = {},
         title = {

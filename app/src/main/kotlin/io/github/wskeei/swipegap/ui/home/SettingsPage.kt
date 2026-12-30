@@ -1,5 +1,12 @@
 package io.github.wskeei.swipegap.ui.home
 
+import io.github.wskeei.swipegap.a11y.sdpRuntimeFeatureCoordinator
+import io.github.wskeei.swipegap.ui.AuthA11yRoute
+import io.github.wskeei.swipegap.ui.A11YScopeAppListRoute
+import io.github.wskeei.swipegap.ui.component.OfflineReader
+import io.github.wskeei.swipegap.ui.component.OfflineDocument
+import io.github.wskeei.swipegap.util.tryStartActivity
+
 import io.github.wskeei.swipegap.util.launchTry
 import androidx.compose.ui.platform.LocalResources
 import androidx.activity.compose.LocalActivity
@@ -100,6 +107,8 @@ fun useSettingsPage(): ScaffoldExt {
     val context = LocalActivity.current as MainActivity
     val store by storeFlow.collectAsState()
     val vm = viewModel<HomeVm>()
+    var showPrivacy by rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    if (showPrivacy) OfflineReader(OfflineDocument.Privacy) { showPrivacy = false }
 
     var showToastInputDlg by vm.showToastInputDlgFlow.asMutableState()
     var showPositivePreviewDlg by rememberSaveable { mutableStateOf(false) }
@@ -385,7 +394,166 @@ fun useSettingsPage(): ScaffoldExt {
                 )
             }
 
-            LiquidGlassSectionHeader(title = homeResources.getString(R.string.i18n_home_general))
+            val scope = rememberCoroutineScope()
+            val shizukuContext by shizukuContextFlow.collectAsState()
+            val pauseForSelectedAppsEnabled = store.enableBlockA11yAppList && shizukuContext.ok
+            val lazyOn = remember(scope) {
+                combine(storeFlow, shizukuContextFlow) { s, ctx ->
+                    s.enableBlockA11yAppList && ctx.ok
+                }
+                    .distinctUntilChanged()
+                    .debounce(300)
+                    .stateIn(
+                        scope,
+                        SharingStarted.Eagerly,
+                        storeFlow.value.enableBlockA11yAppList && shizukuContextFlow.value.ok,
+                    )
+            }.collectAsState()
+            LiquidGlassSectionHeader(title = homeResources.getString(R.string.settings_runtime))
+            LiquidGlassGroupedCard(
+                modifier = Modifier.padding(horizontal = itemHorizontalPadding),
+            ) {
+                val runtime by sdpRuntimeFeatureCoordinator.statusFlow.collectAsState()
+                val mode by mainVm.automatorModeFlow.collectAsState()
+                val overlay by canDrawOverlaysState.stateFlow.collectAsState()
+                val notifications by notificationState.stateFlow.collectAsState()
+                val status = when {
+                    runtime.switching -> R.string.home_details_mode_status_switching
+                    runtime.connected -> R.string.home_details_mode_status_connected
+                    else -> R.string.home_details_mode_status_disconnected
+                }
+                fun permission(granted: Boolean) =
+                    homeResources.getString(if (granted) R.string.settings_on else R.string.settings_off)
+                SettingItem(
+                    title = homeResources.getString(status, (runtime.mode ?: mode).label),
+                    subtitle = homeResources.getString(R.string.settings_permissions,
+                        permission(overlay), permission(notifications)),
+                    onClick = { mainVm.navigatePage(AuthA11yRoute) },
+                )
+                if (store.useAutomation) {
+                    LiquidGlassInsetDivider()
+                    SettingItem(title = homeResources.getString(R.string.settings_scope),
+                        onClick = { mainVm.navigatePage(A11YScopeAppListRoute) })
+                }
+                LiquidGlassInsetDivider()
+                TextSwitch(
+                    title = homeResources.getString(R.string.i18n_home_pause_for_selected_apps),
+                    subtitle = homeResources.getString(R.string.i18n_home_pause_the_service_in_allowlisted_apps),
+                    checked = pauseForSelectedAppsEnabled,
+                    onCheckedChange = vm.viewModelScope.launchAsFn<Boolean> {
+                        if (it) {
+                            showA11yBlockDlg = true
+                        } else {
+                            storeFlow.value = store.copy(enableBlockA11yAppList = false)
+                            fixRestartAutomatorService()
+                        }
+                    },
+                )
+                AnimatedVisibility(visible = lazyOn.value) {
+                    Column {
+                        LiquidGlassInsetDivider()
+                        SettingItem(title = homeResources.getString(R.string.settings_pause), onClickLabel = homeResources.getString(R.string.i18n_home_open_the_accessibility_allowlist), onClick = {
+                            mainVm.navigatePage(BlockA11yAppListRoute)
+                        })
+                    }
+                }
+            }
+
+            LiquidGlassSectionHeader(title = homeResources.getString(R.string.settings_appearance))
+            LiquidGlassGroupedCard(
+                modifier = Modifier.padding(horizontal = itemHorizontalPadding),
+            ) {
+                val locale = homeResources.configuration.locales[0]
+                SettingItem(
+                    title = homeResources.getString(R.string.settings_language),
+                    subtitle = locale.getDisplayName(locale),
+                    onClick = {
+                        val opened = android.os.Build.VERSION.SDK_INT >= 33 && context.tryStartActivity(
+                            android.content.Intent(
+                                android.provider.Settings.ACTION_APP_LOCALE_SETTINGS,
+                                android.net.Uri.fromParts("package", context.packageName, null),
+                            )
+                        )
+                        if (!opened) toast(homeResources.getString(
+                            R.string.settings_language_unavailable, locale.getDisplayName(locale)
+                        ))
+                    },
+                )
+                LiquidGlassInsetDivider()
+                TextMenu(
+                    title = homeResources.getString(R.string.i18n_home_dark_mode),
+                    option = DarkThemeOption.objects.findOption(store.enableDarkTheme),
+                    onOptionChange = {
+                        storeFlow.update { s -> s.copy(enableDarkTheme = it.value) }
+                    }
+                )
+
+                if (AndroidTarget.S) {
+                    LiquidGlassInsetDivider()
+                    TextSwitch(
+                        title = homeResources.getString(R.string.i18n_home_dynamic_colors),
+                        subtitle = homeResources.getString(R.string.i18n_home_use_the_system_accent_color_in_liquid),
+                        checked = store.enableDynamicColor,
+                        onCheckedChange = {
+                            storeFlow.update { s -> s.copy(enableDynamicColor = it) }
+                        }
+                    )
+                }
+
+                LiquidGlassInsetDivider()
+                TextSwitch(
+                    title = homeResources.getString(R.string.i18n_home_reduce_transparency),
+                    subtitle = homeResources.getString(R.string.i18n_home_use_high_contrast_opaque_surfaces_for_liquid),
+                    checked = store.reduceTransparency,
+                    onCheckedChange = {
+                        storeFlow.update { s -> s.copy(reduceTransparency = it) }
+                    }
+                )
+            }
+
+            LiquidGlassGroupedCard(
+                modifier = Modifier.padding(horizontal = itemHorizontalPadding),
+            ) {
+                TextSwitch(
+                    title = homeResources.getString(R.string.positive_settings_enable_title),
+                    subtitle = homeResources.getString(R.string.positive_settings_enable_subtitle),
+                    checked = store.enablePositiveReinforcement,
+                    onCheckedChange = { enabled ->
+                        storeFlow.update { s -> s.copy(enablePositiveReinforcement = enabled) }
+                    },
+                )
+                AnimatedVisibility(visible = store.enablePositiveReinforcement) {
+                    Column {
+                        LiquidGlassInsetDivider()
+                        TextSwitch(
+                            title = homeResources.getString(R.string.positive_settings_haptics_title),
+                            subtitle = homeResources.getString(R.string.positive_settings_haptics_subtitle),
+                            checked = store.enablePositiveHaptics,
+                            onCheckedChange = { enabled ->
+                                storeFlow.update { s -> s.copy(enablePositiveHaptics = enabled) }
+                            },
+                        )
+                    }
+                }
+                LiquidGlassInsetDivider()
+                TextSwitch(
+                    title = homeResources.getString(R.string.digital_garden_settings_title),
+                    subtitle = homeResources.getString(R.string.digital_garden_settings_subtitle),
+                    checked = store.enableDigitalGarden,
+                    onCheckedChange = { enabled ->
+                        storeFlow.update { s -> s.copy(enableDigitalGarden = enabled) }
+                        io.github.wskeei.swipegap.widget.DigitalGardenWidget.refreshAll(context)
+                    },
+                )
+                LiquidGlassInsetDivider()
+                SettingItem(
+                    title = homeResources.getString(R.string.positive_settings_preview_title),
+                    subtitle = homeResources.getString(R.string.positive_settings_preview_subtitle),
+                    onClick = { showPositivePreviewDlg = true },
+                )
+            }
+
+            LiquidGlassSectionHeader(title = homeResources.getString(R.string.settings_notifications))
             LiquidGlassGroupedCard(
                 modifier = Modifier.padding(horizontal = itemHorizontalPadding),
             ) {
@@ -554,150 +722,47 @@ fun useSettingsPage(): ScaffoldExt {
                             excludeFromRecents = !store.excludeFromRecents
                         )
                     })
-            }
-
-            val scope = rememberCoroutineScope()
-            val shizukuContext by shizukuContextFlow.collectAsState()
-            val pauseForSelectedAppsEnabled = store.enableBlockA11yAppList && shizukuContext.ok
-            val lazyOn = remember(scope) {
-                combine(storeFlow, shizukuContextFlow) { s, ctx ->
-                    s.enableBlockA11yAppList && ctx.ok
-                }
-                    .distinctUntilChanged()
-                    .debounce(300)
-                    .stateIn(
-                        scope,
-                        SharingStarted.Eagerly,
-                        storeFlow.value.enableBlockA11yAppList && shizukuContextFlow.value.ok,
-                    )
-            }.collectAsState()
-            LiquidGlassSectionHeader(title = homeResources.getString(R.string.i18n_home_accessibility))
-            LiquidGlassGroupedCard(
-                modifier = Modifier.padding(horizontal = itemHorizontalPadding),
-            ) {
-                TextSwitch(
-                    title = homeResources.getString(R.string.i18n_home_pause_for_selected_apps),
-                    subtitle = homeResources.getString(R.string.i18n_home_pause_the_service_in_allowlisted_apps),
-                    checked = pauseForSelectedAppsEnabled,
-                    onCheckedChange = vm.viewModelScope.launchAsFn<Boolean> {
-                        if (it) {
-                            showA11yBlockDlg = true
-                        } else {
-                            storeFlow.value = store.copy(enableBlockA11yAppList = false)
-                            fixRestartAutomatorService()
-                        }
-                    },
-                )
-                AnimatedVisibility(visible = lazyOn.value) {
-                    Column {
-                        LiquidGlassInsetDivider()
-                        SettingItem(title = homeResources.getString(R.string.i18n_home_allowlist), onClickLabel = homeResources.getString(R.string.i18n_home_open_the_accessibility_allowlist), onClick = {
-                            mainVm.navigatePage(BlockA11yAppListRoute)
-                        })
-                    }
-                }
-            }
-
-            LiquidGlassSectionHeader(title = homeResources.getString(R.string.i18n_home_appearance))
-            LiquidGlassGroupedCard(
-                modifier = Modifier.padding(horizontal = itemHorizontalPadding),
-            ) {
-                TextMenu(
-                    title = homeResources.getString(R.string.i18n_home_dark_mode),
-                    option = DarkThemeOption.objects.findOption(store.enableDarkTheme),
-                    onOptionChange = {
-                        storeFlow.update { s -> s.copy(enableDarkTheme = it.value) }
-                    }
-                )
-
-                if (AndroidTarget.S) {
-                    LiquidGlassInsetDivider()
-                    TextSwitch(
-                        title = homeResources.getString(R.string.i18n_home_dynamic_colors),
-                        subtitle = homeResources.getString(R.string.i18n_home_use_the_system_accent_color_in_liquid),
-                        checked = store.enableDynamicColor,
-                        onCheckedChange = {
-                            storeFlow.update { s -> s.copy(enableDynamicColor = it) }
-                        }
-                    )
-                }
-
-                LiquidGlassInsetDivider()
-                TextSwitch(
-                    title = homeResources.getString(R.string.i18n_home_reduce_transparency),
-                    subtitle = homeResources.getString(R.string.i18n_home_use_high_contrast_opaque_surfaces_for_liquid),
-                    checked = store.reduceTransparency,
-                    onCheckedChange = {
-                        storeFlow.update { s -> s.copy(reduceTransparency = it) }
-                    }
-                )
-            }
-
-            LiquidGlassSectionHeader(title = homeResources.getString(R.string.positive_settings_section_title))
-            LiquidGlassGroupedCard(
-                modifier = Modifier.padding(horizontal = itemHorizontalPadding),
-            ) {
-                TextSwitch(
-                    title = homeResources.getString(R.string.positive_settings_enable_title),
-                    subtitle = homeResources.getString(R.string.positive_settings_enable_subtitle),
-                    checked = store.enablePositiveReinforcement,
-                    onCheckedChange = { enabled ->
-                        storeFlow.update { s -> s.copy(enablePositiveReinforcement = enabled) }
-                    },
-                )
-                AnimatedVisibility(visible = store.enablePositiveReinforcement) {
-                    Column {
-                        LiquidGlassInsetDivider()
-                        TextSwitch(
-                            title = homeResources.getString(R.string.positive_settings_haptics_title),
-                            subtitle = homeResources.getString(R.string.positive_settings_haptics_subtitle),
-                            checked = store.enablePositiveHaptics,
-                            onCheckedChange = { enabled ->
-                                storeFlow.update { s -> s.copy(enablePositiveHaptics = enabled) }
-                            },
-                        )
-                    }
-                }
-                LiquidGlassInsetDivider()
-                TextSwitch(
-                    title = homeResources.getString(R.string.digital_garden_settings_title),
-                    subtitle = homeResources.getString(R.string.digital_garden_settings_subtitle),
-                    checked = store.enableDigitalGarden,
-                    onCheckedChange = { enabled ->
-                        storeFlow.update { s -> s.copy(enableDigitalGarden = enabled) }
-                        io.github.wskeei.swipegap.widget.DigitalGardenWidget.refreshAll(context)
-                    },
-                )
                 LiquidGlassInsetDivider()
                 SettingItem(
-                    title = homeResources.getString(R.string.positive_settings_preview_title),
-                    subtitle = homeResources.getString(R.string.positive_settings_preview_subtitle),
-                    onClick = { showPositivePreviewDlg = true },
+                    title = homeResources.getString(R.string.i18n_pages_check_for_updates),
+                    subtitle = homeResources.getString(R.string.stable_check_hint),
+                    onClick = { mainVm.updateStatus.checkUpdate(true) },
                 )
+                SettingItem(title = homeResources.getString(R.string.i18n_pages_swipegap_releases),
+                    onClick = { mainVm.openUrl(io.github.wskeei.swipegap.util.RELEASES_PAGE_URL) })
             }
 
-            LiquidGlassSectionHeader(title = homeResources.getString(R.string.i18n_home_other))
-            LiquidGlassGroupedCard(
-                modifier = Modifier.padding(horizontal = itemHorizontalPadding),
-            ) {
-                SettingItem(title = homeResources.getString(R.string.i18n_home_advanced_settings), onClick = {
-                    mainVm.navigatePage(AdvancedPageRoute)
-                })
-                LiquidGlassInsetDivider()
+            LiquidGlassSectionHeader(title = homeResources.getString(R.string.settings_data))
+            LiquidGlassGroupedCard(Modifier.padding(horizontal = itemHorizontalPadding)) {
                 SettingItem(title = homeResources.getString(R.string.i18n_home_backup_and_restore), onClick = {
                     vm.viewModelScope.launchTry {
-                            mainVm.dialogFlow.waitResult(
-                                title = homeResources.getString(R.string.i18n_home_backup_and_restore),
-                                text = homeResources.getString(R.string.backup_scope),
-                                dismissRequest = true,
-                            )
-                            vm.showBackupDlgFlow.value = true
-                        }
+                        mainVm.dialogFlow.waitResult(
+                            title = homeResources.getString(R.string.i18n_home_backup_and_restore),
+                            text = homeResources.getString(R.string.backup_scope),
+                            dismissRequest = true,
+                        )
+                        vm.showBackupDlgFlow.value = true
+                    }
                 })
                 LiquidGlassInsetDivider()
-                SettingItem(title = homeResources.getString(R.string.i18n_home_about), onClick = {
-                    mainVm.navigatePage(AboutRoute)
-                })
+                SettingItem(title = homeResources.getString(R.string.i18n_pages_privacy_policy),
+                    onClick = { showPrivacy = true })
+            }
+
+            LiquidGlassSectionHeader(title = homeResources.getString(R.string.settings_advanced))
+            LiquidGlassGroupedCard(Modifier.padding(horizontal = itemHorizontalPadding)) {
+                SettingItem(title = homeResources.getString(R.string.i18n_home_advanced_settings),
+                    onClick = { mainVm.navigatePage(AdvancedPageRoute) })
+                LiquidGlassInsetDivider()
+                SettingItem(title = homeResources.getString(R.string.i18n_pages_export_logs),
+                    onClick = { mainVm.showShareLogDlgFlow.value = true })
+            }
+
+            LiquidGlassSectionHeader(title = homeResources.getString(R.string.settings_about))
+            LiquidGlassGroupedCard(Modifier.padding(horizontal = itemHorizontalPadding)) {
+                SettingItem(title = homeResources.getString(R.string.i18n_home_about),
+                    subtitle = io.github.wskeei.swipegap.META.versionName,
+                    onClick = { mainVm.navigatePage(AboutRoute) })
             }
 
                 Spacer(modifier = Modifier.height(contentPadding.calculateBottomPadding() + 24.dp))

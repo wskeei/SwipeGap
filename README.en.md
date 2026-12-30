@@ -67,8 +67,9 @@ The bottom tabs are **Home**, **Pause**, **Analytics**, and **Settings**, from l
 | Change the operating mode | Home → Runtime details → Operating mode |
 | Inspect one app’s rules | Settings → App list → select the app |
 | Skip rule matching | Settings → App list → Edit allowlist |
-| Pause the service in selected apps | Settings → Pause for selected apps → Allowlist (visible when enabled with Shizuku connected). Follow the app allowlist or maintain a separate list. |
+| Pause the service in selected apps | Settings → Pause for selected apps → Apps that pause accessibility (visible when enabled with Shizuku connected). Follow the app allowlist or maintain a separate list. |
 | Move configuration | Settings → Configuration backup and restore includes general settings, lists and subscriptions. Request history and private sleep data are excluded. See [restore instructions](docs/guide.en.md#restore). |
+| Read offline | Settings → About includes privacy, terms, release notes and licenses. Privacy and terms are also available before accepting. |
 | Diagnose and report | Check triggers in Home → Runtime details and snapshots in Settings → Advanced settings. Open Settings → About → Feedback → Report an issue or choose a [support channel](SUPPORT.en.md). |
 
 ## What It Does

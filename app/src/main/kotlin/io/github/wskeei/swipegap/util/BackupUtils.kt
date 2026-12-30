@@ -82,7 +82,7 @@ object BackupUtils {
 
     private val restoreMutex = Mutex()
 
-    private fun prepare(files: Map<String, String>) = RestorePlan().apply {
+    internal fun prepare(files: Map<String, String>) = RestorePlan().apply {
         for ((path, text) in files) validate {
             when {
                 path == "db.json" -> {
@@ -100,8 +100,8 @@ object BackupUtils {
                     val known = json.parseToJsonElement(storeFlow.encodeSelf()).jsonObject
                     require(fields.keys.any { it in known })
                     val settings = json.decodeFromString<SettingsStore>(text).stableChannel()
-                    require(settings.httpServerPort in 1..65535)
-                    add {
+                    require(settings.httpServerPort in 1..65535 && (settings.useA11y || settings.useAutomation))
+                    replace {
                         val local = storeFlow.value
                         storeFlow.restore(settings.copy(
                             accessibilityGuardEnabled = local.accessibilityGuardEnabled,
@@ -111,13 +111,12 @@ object BackupUtils {
                             autoReenableDailyDisableDayStartAt = local.autoReenableDailyDisableDayStartAt,
                             enableStatusService = local.accessibilityGuardEnabled || settings.enableStatusService,
                         ))
-                        true
                     }
                 }
                 path == "store/action_count.txt" -> {
                     val value = text.trim().toLong()
                     require(value >= 0)
-                    add { actionCountFlow.restore(value); true }
+                    replace { actionCountFlow.restore(value) }
                 }
                 path.startsWith("store/") -> {
                     val target = listOf(blockA11yAppListFlow, blockMatchAppListFlow, a11yScopeAppListFlow)
@@ -125,13 +124,15 @@ object BackupUtils {
                     if (target == null) skipped++ else {
                         val apps = AppListString.decode(text)
                         require(text.lines().all { it.isBlank() || it in apps })
-                        add { target.restore(apps); true }
+                        replace { target.restore(apps) }
                     }
                 }
                 path.startsWith("subscription/") && path.endsWith(".json") -> {
                     val subscription = json.decodeFromString<RawSubscription>(text)
                     require(path == "subscription/${subscription.id}.json")
-                    add { persistSubscription { subscription }; true }
+                    replace(exists = { subscription.id in subsMapFlow.value }) {
+                        persistSubscription { subscription }
+                    }
                 }
                 else -> skipped++
             }
@@ -154,19 +155,27 @@ object BackupUtils {
             null
         }
         if (plan == null || plan.count == 0) {
-            show(localizedCoreText(R.string.backup_invalid))
+            val counts = if (plan == null) "" else "\n" + localizedCoreText(
+                R.string.backup_result, 0, 0, 0, plan.skipped, plan.failed,
+            )
+            show(localizedCoreText(R.string.backup_invalid) + counts)
             return@withLock
         }
         show(localizedCoreText(R.string.backup_scope) + "\n\n" +
             localizedCoreText(R.string.backup_review, plan.count, plan.skipped, plan.failed))
-        if (storeFlow.value.accessibilityGuardLockEndTime > System.currentTimeMillis() ||
-            DbSet.digitalSelfDisciplineLockDao.hasAnyActiveLock(System.currentTimeMillis())
+        val now = System.currentTimeMillis()
+        if (storeFlow.value.accessibilityGuardLockEndTime > now ||
+            io.github.wskeei.swipegap.a11y.SleepModeEngine.isLockedNow(now) ||
+            DbSet.digitalSelfDisciplineLockDao.hasAnyActiveLock(now)
         ) {
             show(localizedCoreText(R.string.backup_locked))
             return@withLock
         }
         plan.applyAll()
         if (plan.applied > 0 && plan.failed == 0) checkSubsUpdate(false)
-        show(localizedCoreText(R.string.backup_result, plan.applied, plan.kept, plan.skipped, plan.failed))
+        show(localizedCoreText(
+            R.string.backup_result, plan.applied - plan.replaced, plan.replaced,
+            plan.kept, plan.skipped, plan.failed,
+        ))
     }
 }

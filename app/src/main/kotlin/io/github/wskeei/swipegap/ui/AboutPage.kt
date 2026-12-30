@@ -1,5 +1,9 @@
 package io.github.wskeei.swipegap.ui
 
+import io.github.wskeei.swipegap.ui.component.OfflineDocument
+import io.github.wskeei.swipegap.ui.component.OfflineReader
+import io.github.wskeei.swipegap.util.tryStartActivity
+
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.graphics.res.animatedVectorResource
 import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
@@ -37,24 +41,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.colorResource
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.serialization.Serializable
 import io.github.wskeei.swipegap.META
 import io.github.wskeei.swipegap.MainActivity
 import io.github.wskeei.swipegap.R
-import io.github.wskeei.swipegap.store.storeFlow
 import io.github.wskeei.swipegap.ui.component.PerfIcon
 import io.github.wskeei.swipegap.ui.component.LiquidGlassScaffold
 import io.github.wskeei.swipegap.ui.component.LiquidGlassAlertDialog
@@ -63,7 +61,6 @@ import io.github.wskeei.swipegap.ui.component.PerfTopAppBar
 import io.github.wskeei.swipegap.ui.component.RotatingLoadingIcon
 import io.github.wskeei.swipegap.ui.component.SettingItem
 import io.github.wskeei.swipegap.ui.component.TextListDialog
-import io.github.wskeei.swipegap.ui.component.waitResult
 import io.github.wskeei.swipegap.ui.share.LocalDarkTheme
 import io.github.wskeei.swipegap.ui.share.LocalMainViewModel
 import io.github.wskeei.swipegap.ui.share.asMutableState
@@ -92,6 +89,12 @@ fun AboutPage() {
     val context = LocalActivity.current as MainActivity
     val mainVm = LocalMainViewModel.current
     val vm = viewModel<AboutVm>()
+    var document by androidx.compose.runtime.saveable.rememberSaveable {
+        androidx.compose.runtime.mutableStateOf<OfflineDocument?>(null)
+    }
+    document?.let { OfflineReader(it) { document = null } }
+    val chinese = pageResources.configuration.locales[0].language == "zh"
+    val site = io.github.wskeei.swipegap.util.projectWebsite(chinese)
 
     var showInfoDlg by vm.showInfoDlgFlow.asMutableState()
     if (showInfoDlg) {
@@ -157,6 +160,7 @@ fun AboutPage() {
                 actions = {
                     PerfIconButton(
                         imageVector = PerfIcon.Share,
+                        contentDescription = pageResources.getString(R.string.about_apk),
                         onClick = {
                             showShareAppDlg = true
                         },
@@ -213,63 +217,35 @@ fun AboutPage() {
                 title = pageResources.getString(R.string.i18n_pages_user_guide),
                 onClick = { mainVm.openUrl(ProjectLinks.GUIDE) },
             )
-            SettingItem(
-                imageVector = null,
-                title = pageResources.getString(R.string.i18n_pages_terms_of_use),
-                onClick = {
-                    mainVm.openUrl(ProjectLinks.TERMS)
-                },
-            )
-            SettingItem(
-                imageVector = null,
-                title = pageResources.getString(R.string.i18n_pages_privacy_policy),
-                onClick = {
-                    mainVm.openUrl(ProjectLinks.PRIVACY)
-                },
-            )
-
+            SettingItem(title = pageResources.getString(R.string.about_build), onClick = { showInfoDlg = true })
+            SettingItem(title = pageResources.getString(R.string.about_apk), onClick = { showShareAppDlg = true })
+            SettingItem(title = pageResources.getString(R.string.website_visit), onClick = { mainVm.openUrl(site) })
+            SettingItem(title = pageResources.getString(R.string.support_site), onClick = {
+                context.tryStartActivity(android.content.Intent.createChooser(
+                    android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(android.content.Intent.EXTRA_TEXT, site)
+                    }, pageResources.getString(R.string.support_site)
+                ))
+            })
+            OfflineDocument.entries.forEach { item ->
+                SettingItem(title = pageResources.getString(item.title), onClick = { document = item })
+            }
             Text(
                 text = pageResources.getString(R.string.i18n_pages_feedback),
                 modifier = Modifier.titleItemPadding(),
                 style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
             )
-            Column(
-                modifier = Modifier
-                    .clickable(onClick = throttle(mainVm.viewModelScope.launchAsFn {
-                        mainVm.dialogFlow.waitResult(
-                            title = pageResources.getString(R.string.i18n_pages_before_sending_feedback),
-                            textContent = {
-                                Text(text = buildAnnotatedString {
-                                    val highlightStyle = SpanStyle(
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                    appendLine(pageResources.getString(R.string.i18n_pages_thanks_for_your_feedback))
-                                    withStyle(style = highlightStyle) {
-                                        append(pageResources.getString(R.string.i18n_pages_if_swipegap_is_not_working_as))
-                                    }
-                                    append("\n\n")
-                                    append(pageResources.getString(R.string.i18n_pages_if_only_one_third_party_rule))
-                                    withStyle(style = highlightStyle) {
-                                        append(pageResources.getString(R.string.i18n_pages_hide_personal_information_such_as_account))
-                                    }
-                                    appendLine()
-                                    append(pageResources.getString(R.string.no_public_zip))
-                                })
-                            },
-                            confirmText = pageResources.getString(R.string.i18n_pages_continue),
-                            dismissRequest = true,
-                        )
-                        mainVm.openUrl(ISSUES_URL)
-                    }))
-                    .fillMaxWidth()
-                    .itemPadding()
-            ) {
-                Text(
-                    text = pageResources.getString(R.string.i18n_pages_report_an_issue),
-                    style = MaterialTheme.typography.bodyLarge,
-                )
+            Text(pageResources.getString(R.string.no_public_zip), Modifier.itemPadding())
+            listOf(
+                R.string.support_start to "${site}start/",
+                R.string.support_discuss to "$REPOSITORY_URL/discussions",
+                R.string.support_search to ISSUES_URL,
+                R.string.i18n_pages_report_an_issue to "$ISSUES_URL/new?template=bug_report.yml",
+                R.string.support_feature to "$ISSUES_URL/new?template=feature_request.yml",
+                R.string.support_private to "$REPOSITORY_URL/security/advisories/new",
+            ).forEach { (label, url) ->
+                SettingItem(title = pageResources.getString(label), onClick = { mainVm.openUrl(url) })
             }
             SettingItem(
                 title = pageResources.getString(R.string.i18n_pages_export_logs),

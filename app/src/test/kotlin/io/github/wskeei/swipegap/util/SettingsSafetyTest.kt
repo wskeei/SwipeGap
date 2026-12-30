@@ -66,15 +66,31 @@ class SettingsSafetyTest {
         }
     }
 
+    @Test fun preflightCountsInvalidAndUnknownEntriesWithoutApplyingAnything() {
+        val empty = BackupUtils.prepare(mapOf("db.json" to "{}"))
+        assertEquals(0, empty.count)
+        val plan = BackupUtils.prepare(mapOf(
+            "db.json" to "{",
+            "store/action_count.txt" to "42",
+            "subscription/8.json" to "{}",
+            "future.txt" to "ignored",
+        ))
+        assertEquals(1, plan.count)
+        assertEquals(0, plan.applied)
+        assertEquals(2, plan.failed)
+        assertEquals(1, plan.skipped)
+    }
+
     @Test fun mixedOutcomesAreReportedSeparately() = runBlocking {
         val plan = RestorePlan()
         plan.validate { error("invalid field") }
-        plan.add { true }
+        plan.replace { }
         plan.add { false }
         plan.add { error("write failed") }
         assertEquals(0, plan.applied)
         plan.applyAll()
         assertEquals(1, plan.applied)
+        assertEquals(1, plan.replaced)
         assertEquals(1, plan.kept)
         assertEquals(2, plan.failed)
     }
