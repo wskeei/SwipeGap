@@ -35,6 +35,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,6 +66,7 @@ internal fun UrlGroupCard(
     group: UrlRuleGroup,
     rules: List<UrlTimeRule>,
     urlRules: List<UrlBlockRule>,
+    onAddOwnTime: (UrlBlockRule) -> Unit,
     access: UrlEditPolicy,
     onToggleEnabled: () -> Unit,
     onEdit: () -> Unit,
@@ -146,12 +148,35 @@ internal fun UrlGroupCard(
                 )
 
                 urlRules.forEach { urlRule ->
-                    UrlInGroupRow(
-                        canDelete = access.canSaveRule(urlRule, urlRule.groupId),
-                        rule = urlRule,
-                        onEdit = { onEditUrlRule(urlRule) },
-                        onDelete = { onDeleteUrlRule(urlRule) }
-                    )
+                    key(urlRule.id) {
+                        UrlInGroupRow(
+                            canDelete = access.canSaveRule(urlRule, urlRule.groupId),
+                            rule = urlRule,
+                            onEdit = { onEditUrlRule(urlRule) },
+                            onDelete = { onDeleteUrlRule(urlRule) }
+                        )
+                        val own = access.timesFor(UrlTimeRule.TARGET_TYPE_RULE, urlRule.id)
+                        Text(pageResources.getString(
+                            if (own.none { it.enabled }) R.string.url_rules_follow else R.string.url_rules_union
+                        ))
+                        own.forEach { time ->
+                            key(time.id) {
+                                TimeRuleRow(
+                                    canLock = access.canLock(time),
+                                    canDelete = access.canSaveTime(time, time.targetType, time.targetId),
+                                    rule = time,
+                                    onEdit = { onTimeRuleEdit(time) },
+                                    onDelete = { onTimeRuleDelete(time) },
+                                    onLock = { onTimeRuleLock(time) },
+                                )
+                            }
+                        }
+                        if (access.canSaveTime(null, UrlTimeRule.TARGET_TYPE_RULE, urlRule.id)) {
+                            TextButton(onClick = { onAddOwnTime(urlRule) }) {
+                                Text(pageResources.getString(R.string.url_rules_own))
+                            }
+                        }
+                    }
                 }
             }
 
@@ -162,20 +187,22 @@ internal fun UrlGroupCard(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
-                    text = pageResources.getString(R.string.i18n_pages_time_rules, rules.size.toString()),
+                    text = pageResources.getString(R.string.url_rules_group_list),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                 )
 
                 rules.forEach { rule ->
-                    TimeRuleRow(
-                        canLock = access.canLock(rule),
-                        canDelete = access.canSaveTime(rule, rule.targetType, rule.targetId),
-                        rule = rule,
-                        onEdit = { onTimeRuleEdit(rule) },
-                        onDelete = { onTimeRuleDelete(rule) },
-                        onLock = { onTimeRuleLock(rule) }
-                    )
+                    key(rule.id) {
+                        TimeRuleRow(
+                            canLock = access.canLock(rule),
+                            canDelete = access.canSaveTime(rule, rule.targetType, rule.targetId),
+                            rule = rule,
+                            onEdit = { onTimeRuleEdit(rule) },
+                            onDelete = { onTimeRuleDelete(rule) },
+                            onLock = { onTimeRuleLock(rule) }
+                        )
+                    }
                 }
             }
 
@@ -331,26 +358,29 @@ internal fun UrlItemCard(
             }
 
             // 时间规则列表
+            if (timeRules.none { it.enabled }) Text(pageResources.getString(R.string.url_rules_all_day))
             if (timeRules.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(12.dp))
                 HorizontalDivider()
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
-                    text = pageResources.getString(R.string.i18n_pages_time_rules, timeRules.size.toString()),
+                    text = pageResources.getString(R.string.url_rules_own_list),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                 )
 
                 timeRules.forEach { tr ->
-                    TimeRuleRow(
-                        canLock = access.canLock(tr),
-                        canDelete = access.canSaveTime(tr, tr.targetType, tr.targetId),
-                        rule = tr,
-                        onEdit = { onTimeRuleEdit(tr) },
-                        onDelete = { onTimeRuleDelete(tr) },
-                        onLock = { onTimeRuleLock(tr) }
-                    )
+                    key(tr.id) {
+                        TimeRuleRow(
+                            canLock = access.canLock(tr),
+                            canDelete = access.canSaveTime(tr, tr.targetType, tr.targetId),
+                            rule = tr,
+                            onEdit = { onTimeRuleEdit(tr) },
+                            onDelete = { onTimeRuleDelete(tr) },
+                            onLock = { onTimeRuleLock(tr) }
+                        )
+                    }
                 }
             }
 
@@ -463,11 +493,7 @@ fun UrlInGroupRow(
             }
         }
 
-        Switch(
-            checked = rule.enabled,
-            onCheckedChange = { /* 内部逻辑处理 */ },
-            enabled = false // 只读展示，通过 Edit 修改
-        )
+        Text(pageResources.getString(if (rule.enabled) R.string.url_rules_enabled else R.string.url_rules_disabled))
     }
 
     if (showDeleteConfirm) {
@@ -513,24 +539,17 @@ fun TimeRuleRow(
             .padding(vertical = 4.dp)
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = if (rule.isAllowMode) "✓" else "🚫",
-                    style = MaterialTheme.typography.bodySmall
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = "${rule.formatTimeRange()} ${rule.formatDaysOfWeek()}",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
-            if (rule.isAllowMode) {
-                Text(
-                    text = pageResources.getString(R.string.i18n_pages_allowed_time_window),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
+            Text(
+                text = "${rule.formatTimeRange()} ${rule.formatDaysOfWeek()}",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                text = pageResources.getString(
+                    if (rule.isAllowMode) R.string.i18n_pages_allowed_time_window_78bb3a
+                    else R.string.i18n_pages_blocked_time_window
+                ),
+                style = MaterialTheme.typography.bodySmall,
+            )
             if (rule.isCurrentlyLocked) {
                 val lockEndTime = java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault())
                     .format(java.util.Date(rule.lockEndTime))
@@ -564,11 +583,7 @@ fun TimeRuleRow(
             }
         }
         
-        Switch(
-            checked = rule.enabled,
-            onCheckedChange = { /* 内部逻辑处理 */ },
-            enabled = false // 只读展示，通过 Edit 修改
-        )
+        Text(pageResources.getString(if (rule.enabled) R.string.url_rules_enabled else R.string.url_rules_disabled))
     }
 
     if (showDeleteConfirm) {
@@ -595,12 +610,13 @@ fun TimeRuleRow(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun UrlGroupEditorSheet(
+internal fun UrlGroupEditorSheet(
     vm: UrlBlockVm,
-    isLocked: Boolean = false,
+    sourceError: UrlEditError?,
     onDismiss: () -> Unit,
     onSave: () -> Unit
 ) {
+    val isLocked = sourceError != null
     val pageResources = androidx.compose.ui.platform.LocalResources.current
     LiquidGlassModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -616,7 +632,7 @@ fun UrlGroupEditorSheet(
         ) {
             Text(
                 text = if (vm.editingGroup != null) {
-                    if (isLocked) pageResources.getString(R.string.i18n_pages_view_rule_group_locked) else pageResources.getString(R.string.i18n_pages_edit_rule_group)
+                    if (sourceError == UrlEditError.LOCKED) pageResources.getString(R.string.i18n_pages_view_rule_group_locked) else pageResources.getString(R.string.i18n_pages_edit_rule_group)
                 } else pageResources.getString(R.string.i18n_pages_add_rule_group),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
@@ -626,12 +642,15 @@ fun UrlGroupEditorSheet(
 
             LiquidGlassTextField(
                 value = vm.groupName,
-                onValueChange = { vm.groupName = it },
+                onValueChange = {
+                    vm.groupName = it
+                    vm.clearSaveError()
+                },
                 label = { Text(pageResources.getString(R.string.i18n_pages_rule_group_name)) },
                 placeholder = { Text(pageResources.getString(R.string.i18n_pages_for_example_video_sites)) },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                enabled = !isLocked
+                enabled = !isLocked && !vm.saving
             )
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -645,14 +664,23 @@ fun UrlGroupEditorSheet(
                 singleLine = false,
                 minLines = 3,
                 maxLines = 5,
-                enabled = !isLocked
+                enabled = !isLocked && !vm.saving
             )
 
             Spacer(modifier = Modifier.height(24.dp))
 
+            val batch = remember(vm.groupQuickUrls) { UrlBatchDraft(vm.groupQuickUrls) }
+            batch.errors.forEach { (line, reason) ->
+                Text(
+                    pageResources.getString(R.string.url_rules_line, line, pageResources.getString(reason.messageId())),
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            EditorFeedback(vm, sourceError)
             if (!isLocked) {
                 Button(
                     onClick = onSave,
+                    enabled = !vm.saving && batch.errors.isEmpty(),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(pageResources.getString(R.string.i18n_pages_save))
@@ -677,13 +705,15 @@ fun UrlGroupEditorSheet(
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun UrlRuleEditorSheet(
+internal fun UrlRuleEditorSheet(
     vm: UrlBlockVm,
     allGroups: List<UrlRuleGroup>,
-    isLocked: Boolean = false,
+    access: UrlEditPolicy,
+    sourceError: UrlEditError?,
     onDismiss: () -> Unit,
     onSave: () -> Unit
 ) {
+    val isLocked = sourceError != null
     val pageResources = androidx.compose.ui.platform.LocalResources.current
     LiquidGlassModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -697,7 +727,7 @@ fun UrlRuleEditorSheet(
             item {
                 Text(
                     text = if (vm.editingUrlRule != null) {
-                        if (isLocked) pageResources.getString(R.string.i18n_pages_view_rule_locked) else pageResources.getString(R.string.i18n_pages_edit_rule)
+                        if (sourceError == UrlEditError.LOCKED) pageResources.getString(R.string.i18n_pages_view_rule_locked) else pageResources.getString(R.string.i18n_pages_edit_rule)
                     } else pageResources.getString(R.string.i18n_pages_add_rule),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
@@ -712,7 +742,7 @@ fun UrlRuleEditorSheet(
                     placeholder = { Text(pageResources.getString(R.string.i18n_pages_for_example_bilibili_com)) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    enabled = !isLocked
+                    enabled = !isLocked && !vm.saving
                 )
                 Text(
                     text = pageResources.getString(R.string.i18n_pages_omit_http_enter_a_domain_or),
@@ -730,7 +760,7 @@ fun UrlRuleEditorSheet(
                     placeholder = { Text(pageResources.getString(R.string.i18n_pages_for_example_bilibili)) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    enabled = !isLocked
+                    enabled = !isLocked && !vm.saving
                 )
 
                 Spacer(modifier = Modifier.height(16.dp))
@@ -743,13 +773,13 @@ fun UrlRuleEditorSheet(
                         label = pageResources.getString(R.string.i18n_pages_domain),
                         selected = vm.urlMatchType == UrlBlockRule.MATCH_TYPE_DOMAIN,
                         onClick = { vm.urlMatchType = UrlBlockRule.MATCH_TYPE_DOMAIN },
-                        enabled = !isLocked,
+                        enabled = !isLocked && !vm.saving,
                     )
                     LiquidGlassChip(
                         label = pageResources.getString(R.string.i18n_pages_prefix),
                         selected = vm.urlMatchType == UrlBlockRule.MATCH_TYPE_PREFIX,
                         onClick = { vm.urlMatchType = UrlBlockRule.MATCH_TYPE_PREFIX },
-                        enabled = !isLocked,
+                        enabled = !isLocked && !vm.saving,
                     )
                 }
 
@@ -765,15 +795,22 @@ fun UrlRuleEditorSheet(
                     LiquidGlassChip(
                         label = pageResources.getString(R.string.i18n_pages_no_group),
                         selected = vm.urlGroupId == 0L,
-                        onClick = { vm.urlGroupId = 0L },
-                        enabled = !isLocked,
+                        onClick = {
+                            vm.urlGroupId = 0L
+                            vm.clearSaveError()
+                        },
+                        enabled = !vm.saving && access.canSaveRule(vm.editingUrlRule, 0L),
                     )
                     allGroups.forEach { group ->
                         LiquidGlassChip(
-                            label = group.name,
+                            label = if (access.canSaveRule(null, group.id)) group.name
+                            else pageResources.getString(R.string.url_rules_unavailable, group.name),
                             selected = vm.urlGroupId == group.id,
-                            onClick = { vm.urlGroupId = group.id },
-                            enabled = !isLocked && !group.isCurrentlyLocked,
+                            onClick = {
+                                vm.urlGroupId = group.id
+                                vm.clearSaveError()
+                            },
+                            enabled = !vm.saving && access.canSaveRule(vm.editingUrlRule, group.id),
                         )
                     }
                 }
@@ -782,93 +819,46 @@ fun UrlRuleEditorSheet(
                 HorizontalDivider()
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // ================== 时间规则设置 ==================
-                Text(pageResources.getString(R.string.i18n_pages_schedule_when_blocking_applies), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // 模式选择
-                Text(pageResources.getString(R.string.i18n_pages_rule_mode), style = MaterialTheme.typography.bodyMedium)
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    LiquidGlassChip(
-                        label = pageResources.getString(R.string.i18n_pages_blocked_time_window),
-                        selected = !vm.timeRuleIsAllowMode,
-                        onClick = { vm.timeRuleIsAllowMode = false },
-                        enabled = !isLocked,
-                    )
-                    LiquidGlassChip(
-                        label = pageResources.getString(R.string.i18n_pages_allowed_time_window_78bb3a),
-                        selected = vm.timeRuleIsAllowMode,
-                        onClick = { vm.timeRuleIsAllowMode = true },
-                        enabled = !isLocked,
+                val patternError = urlPatternError(vm.urlPattern, vm.urlMatchType)
+                val destinationError = access.ruleError(vm.editingUrlRule, vm.urlGroupId)
+                if (!isLocked && destinationError != null) {
+                    Text(
+                        pageResources.getString(
+                            if (destinationError == UrlEditError.STALE) R.string.url_rules_missing_group
+                            else destinationError.messageId()
+                        ),
+                        color = MaterialTheme.colorScheme.error,
                     )
                 }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // 时间段
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    LiquidGlassTextField(
-                        value = vm.timeRuleStartTime,
-                        onValueChange = { vm.timeRuleStartTime = it },
-                        label = { Text(pageResources.getString(R.string.i18n_pages_start_time)) },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true,
-                        enabled = !isLocked
+                val original = vm.editingUrlRule
+                if (original == null) {
+                    LiquidGlassChip(
+                        label = pageResources.getString(R.string.url_rules_own),
+                        selected = vm.addOwnSchedule,
+                        enabled = !vm.saving,
+                        onClick = { vm.addOwnSchedule = !vm.addOwnSchedule },
                     )
-                    LiquidGlassTextField(
-                        value = vm.timeRuleEndTime,
-                        onValueChange = { vm.timeRuleEndTime = it },
-                        label = { Text(pageResources.getString(R.string.i18n_pages_end_time)) },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true,
-                        enabled = !isLocked
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // 星期选择
-                Text(pageResources.getString(R.string.i18n_pages_active_days), style = MaterialTheme.typography.bodyMedium)
-                Spacer(modifier = Modifier.height(8.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    val dayNames = listOf(pageResources.getString(R.string.i18n_pages_mon), pageResources.getString(R.string.i18n_pages_tue), pageResources.getString(R.string.i18n_pages_wed), pageResources.getString(R.string.i18n_pages_thu), pageResources.getString(R.string.i18n_pages_fri), pageResources.getString(R.string.i18n_pages_sat), pageResources.getString(R.string.i18n_pages_sun))
-                    val currentDays = vm.timeRuleDaysOfWeek
-                    (1..7).forEach { day ->
-                        LiquidGlassChip(
-                            label = pageResources.getString(R.string.i18n_pages_label, dayNames[day - 1]),
-                            selected = currentDays.contains(day),
-                            onClick = {
-                                val newDays = if (currentDays.contains(day)) {
-                                    currentDays - day
-                                } else {
-                                    (currentDays + day).sorted()
-                                }
-                                vm.timeRuleDaysOfWeek = newDays
-                            },
-                            enabled = !isLocked,
-                        )
+                    if (vm.addOwnSchedule) {
+                        if (vm.urlGroupId != 0L) Text(pageResources.getString(R.string.url_rules_union))
+                        ScheduleFields(vm, isLocked)
+                    } else {
+                        Text(pageResources.getString(
+                            if (vm.urlGroupId == 0L) R.string.url_rules_all_day else R.string.url_rules_follow
+                        ))
                     }
+                } else if (original.groupId != vm.urlGroupId) {
+                    Text(pageResources.getString(R.string.url_rules_move))
                 }
-
+                val timeError = if (original == null && vm.addOwnSchedule) vm.scheduleDraft().error() else null
+                EditorFeedback(vm, sourceError ?: patternError?.takeIf { vm.urlPattern.isNotEmpty() } ?: timeError)
                 Spacer(modifier = Modifier.height(24.dp))
 
                 if (!isLocked) {
-                    val validDays = validUrlDays(vm.timeRuleDaysOfWeek)
-                    if (!validDays) {
-                        Text(
-                            text = pageResources.getString(R.string.i18n_pages_choose_at_least_one_active_day),
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                    Button(onClick = onSave, enabled = validDays, modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = onSave,
+                        enabled = !vm.saving && timeError == null && patternError == null && destinationError == null,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
                         Text(pageResources.getString(R.string.i18n_pages_save))
                     }
                 } else {
@@ -892,12 +882,13 @@ fun UrlRuleEditorSheet(
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun TimeRuleEditorSheet(
+internal fun TimeRuleEditorSheet(
     vm: UrlBlockVm,
-    isLocked: Boolean = false,
+    sourceError: UrlEditError?,
     onDismiss: () -> Unit,
     onSave: () -> Unit
 ) {
+    val isLocked = sourceError != null
     val pageResources = androidx.compose.ui.platform.LocalResources.current
     var showTemplateDialog by remember { mutableStateOf(false) }
 
@@ -913,7 +904,7 @@ fun TimeRuleEditorSheet(
             item {
                 Text(
                     text = if (vm.editingTimeRule != null) {
-                        if (isLocked) pageResources.getString(R.string.i18n_pages_view_time_rule_locked) else pageResources.getString(R.string.i18n_pages_edit_time_rule)
+                        if (sourceError == UrlEditError.LOCKED) pageResources.getString(R.string.i18n_pages_view_time_rule_locked) else pageResources.getString(R.string.i18n_pages_edit_time_rule)
                     } else pageResources.getString(R.string.i18n_pages_add_time_rule),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
@@ -933,7 +924,7 @@ fun TimeRuleEditorSheet(
                     )
                     TextButton(
                         onClick = { showTemplateDialog = true },
-                        enabled = !isLocked
+                        enabled = !isLocked && !vm.saving
                     ) {
                         Text(pageResources.getString(R.string.i18n_pages_choose_template))
                     }
@@ -941,88 +932,13 @@ fun TimeRuleEditorSheet(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // 模式选择
-                Text(pageResources.getString(R.string.i18n_pages_rule_mode), style = MaterialTheme.typography.bodyMedium)
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    LiquidGlassChip(
-                        label = pageResources.getString(R.string.i18n_pages_blocked_time_window),
-                        selected = !vm.timeRuleIsAllowMode,
-                        onClick = { vm.timeRuleIsAllowMode = false },
-                        enabled = !isLocked,
-                    )
-                    LiquidGlassChip(
-                        label = pageResources.getString(R.string.i18n_pages_allowed_time_window_78bb3a),
-                        selected = vm.timeRuleIsAllowMode,
-                        onClick = { vm.timeRuleIsAllowMode = true },
-                        enabled = !isLocked,
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // 时间段
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    LiquidGlassTextField(
-                        value = vm.timeRuleStartTime,
-                        onValueChange = { vm.timeRuleStartTime = it },
-                        label = { Text(pageResources.getString(R.string.i18n_pages_start_time)) },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true,
-                        enabled = !isLocked
-                    )
-                    LiquidGlassTextField(
-                        value = vm.timeRuleEndTime,
-                        onValueChange = { vm.timeRuleEndTime = it },
-                        label = { Text(pageResources.getString(R.string.i18n_pages_end_time)) },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true,
-                        enabled = !isLocked
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // 星期选择
-                Text(pageResources.getString(R.string.i18n_pages_active_days), style = MaterialTheme.typography.bodyMedium)
-                Spacer(modifier = Modifier.height(8.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    val dayNames = listOf(pageResources.getString(R.string.i18n_pages_mon), pageResources.getString(R.string.i18n_pages_tue), pageResources.getString(R.string.i18n_pages_wed), pageResources.getString(R.string.i18n_pages_thu), pageResources.getString(R.string.i18n_pages_fri), pageResources.getString(R.string.i18n_pages_sat), pageResources.getString(R.string.i18n_pages_sun))
-                    val currentDays = vm.timeRuleDaysOfWeek
-                    (1..7).forEach { day ->
-                        LiquidGlassChip(
-                            label = pageResources.getString(R.string.i18n_pages_label, dayNames[day - 1]),
-                            selected = currentDays.contains(day),
-                            onClick = {
-                                val newDays = if (currentDays.contains(day)) {
-                                    currentDays - day
-                                } else {
-                                    (currentDays + day).sorted()
-                                }
-                                vm.timeRuleDaysOfWeek = newDays
-                            },
-                            enabled = !isLocked,
-                        )
-                    }
-                }
-
+                ScheduleFields(vm, isLocked)
+                val timeError = vm.scheduleDraft().error()
+                EditorFeedback(vm, sourceError ?: timeError)
                 Spacer(modifier = Modifier.height(24.dp))
 
                 if (!isLocked) {
-                    val validDays = validUrlDays(vm.timeRuleDaysOfWeek)
-                    if (!validDays) {
-                        Text(
-                            text = pageResources.getString(R.string.i18n_pages_choose_at_least_one_active_day),
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                    Button(onClick = onSave, enabled = validDays, modifier = Modifier.fillMaxWidth()) {
+                    Button(onClick = onSave, enabled = !vm.saving && timeError == null, modifier = Modifier.fillMaxWidth()) {
                         Text(pageResources.getString(R.string.i18n_pages_save))
                     }
                 } else {
@@ -1188,7 +1104,8 @@ fun BrowserEditSheet(
                 label = { Text(pageResources.getString(R.string.i18n_pages_browser_name)) },
                 placeholder = { Text(pageResources.getString(R.string.i18n_pages_for_example_chrome)) },
                 modifier = Modifier.fillMaxWidth(),
-                singleLine = true
+                singleLine = true,
+                enabled = !vm.saving,
             )
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -1196,16 +1113,21 @@ fun BrowserEditSheet(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 LiquidGlassTextField(
                     value = vm.browserPackageName,
-                    onValueChange = { if (!isBuiltin) vm.browserPackageName = it },
+                    onValueChange = {
+                        if (!isBuiltin) {
+                            vm.browserPackageName = it
+                            vm.clearSaveError()
+                        }
+                    },
                     label = { Text(pageResources.getString(R.string.i18n_pages_package_name_a49504)) },
                     placeholder = { Text(pageResources.getString(R.string.i18n_pages_for_example_com_android_chrome)) },
                     modifier = Modifier.weight(1f),
                     singleLine = true,
-                    enabled = !isBuiltin
+                    enabled = !vm.saving && !isBuiltin
                 )
                 if (!isBuiltin) {
                     Spacer(modifier = Modifier.width(8.dp))
-                    TextButton(onClick = { showAppPicker = true }) {
+                    TextButton(enabled = !vm.saving, onClick = { showAppPicker = true }) {
                         Text(pageResources.getString(R.string.i18n_pages_choose_app))
                     }
                 }
@@ -1215,11 +1137,15 @@ fun BrowserEditSheet(
 
             LiquidGlassTextField(
                 value = vm.browserUrlBarId,
-                onValueChange = { vm.browserUrlBarId = it },
+                onValueChange = {
+                    vm.browserUrlBarId = it
+                    vm.clearSaveError()
+                },
                 label = { Text(pageResources.getString(R.string.i18n_pages_address_bar_node_id)) },
                 placeholder = { Text(pageResources.getString(R.string.i18n_pages_for_example_com_android_chrome_id)) },
                 modifier = Modifier.fillMaxWidth(),
-                singleLine = true
+                singleLine = true,
+                enabled = !vm.saving,
             )
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -1232,7 +1158,9 @@ fun BrowserEditSheet(
 
             Spacer(modifier = Modifier.height(24.dp))
 
+            EditorFeedback(vm)
             Button(
+                enabled = !vm.saving,
                 onClick = onSave,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -1251,6 +1179,7 @@ fun BrowserEditSheet(
             onConfirm = { selected ->
                 val pkg = selected.firstOrNull()
                 if (pkg != null) {
+                    vm.clearSaveError()
                     vm.browserPackageName = pkg
                     if (vm.browserName.isBlank()) {
                         vm.browserName = appInfoMap[pkg]?.name ?: ""
@@ -1260,5 +1189,109 @@ fun BrowserEditSheet(
             },
             singleSelect = true
         )
+    }
+}
+
+
+internal fun UrlEditError.messageId() = when (this) {
+    UrlEditError.LOCKED -> R.string.i18n_pages_this_rule_is_locked_and_cannot
+    UrlEditError.DESTINATION_LOCKED -> R.string.url_rules_destination_locked
+    UrlEditError.STALE -> R.string.url_rules_stale
+    UrlEditError.DUPLICATE_PACKAGE -> R.string.url_rules_duplicate_package
+    UrlEditError.INVALID_PATTERN -> R.string.url_rules_invalid_pattern
+    UrlEditError.DOMAIN_PATH -> R.string.url_rules_domain_path
+    UrlEditError.INVALID_TIME -> R.string.url_rules_invalid_time
+    UrlEditError.INVALID_DAYS -> R.string.i18n_pages_choose_at_least_one_active_day
+    UrlEditError.MISSING_GROUP_NAME -> R.string.i18n_pages_enter_a_rule_group_name
+    UrlEditError.MISSING_BROWSER_FIELDS -> R.string.i18n_pages_complete_the_browser_details
+    UrlEditError.SAVE_FAILED -> R.string.url_rules_save_failed
+}
+
+@Composable
+private fun EditorFeedback(vm: UrlBlockVm, error: UrlEditError? = null) {
+    val reason = error ?: vm.saveError ?: return
+    val resources = androidx.compose.ui.platform.LocalResources.current
+    Text(resources.getString(reason.messageId()), color = MaterialTheme.colorScheme.error)
+    if (reason == UrlEditError.STALE) {
+        val reload = vm.reloadAction() ?: return
+        TextButton(enabled = !vm.saving, onClick = reload) {
+            Text(resources.getString(R.string.url_rules_reload))
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ScheduleFields(vm: UrlBlockVm, isLocked: Boolean) {
+    val pageResources = androidx.compose.ui.platform.LocalResources.current
+    // 模式选择
+    Text(pageResources.getString(R.string.i18n_pages_rule_mode), style = MaterialTheme.typography.bodyMedium)
+    Spacer(modifier = Modifier.height(8.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        LiquidGlassChip(
+            label = pageResources.getString(R.string.i18n_pages_blocked_time_window),
+            selected = !vm.timeRuleIsAllowMode,
+            onClick = { vm.timeRuleIsAllowMode = false },
+            enabled = !isLocked && !vm.saving,
+        )
+        LiquidGlassChip(
+            label = pageResources.getString(R.string.i18n_pages_allowed_time_window_78bb3a),
+            selected = vm.timeRuleIsAllowMode,
+            onClick = { vm.timeRuleIsAllowMode = true },
+            enabled = !isLocked && !vm.saving,
+        )
+    }
+
+    Spacer(modifier = Modifier.height(16.dp))
+
+    // 时间段
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        LiquidGlassTextField(
+            value = vm.timeRuleStartTime,
+            onValueChange = { vm.timeRuleStartTime = it },
+            label = { Text(pageResources.getString(R.string.i18n_pages_start_time)) },
+            modifier = Modifier.weight(1f),
+            singleLine = true,
+            enabled = !isLocked && !vm.saving
+        )
+        LiquidGlassTextField(
+            value = vm.timeRuleEndTime,
+            onValueChange = { vm.timeRuleEndTime = it },
+            label = { Text(pageResources.getString(R.string.i18n_pages_end_time)) },
+            modifier = Modifier.weight(1f),
+            singleLine = true,
+            enabled = !isLocked && !vm.saving
+        )
+    }
+
+    Spacer(modifier = Modifier.height(16.dp))
+
+    // 星期选择
+    Text(pageResources.getString(R.string.i18n_pages_active_days), style = MaterialTheme.typography.bodyMedium)
+    Spacer(modifier = Modifier.height(8.dp))
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        val dayNames = listOf(pageResources.getString(R.string.i18n_pages_mon), pageResources.getString(R.string.i18n_pages_tue), pageResources.getString(R.string.i18n_pages_wed), pageResources.getString(R.string.i18n_pages_thu), pageResources.getString(R.string.i18n_pages_fri), pageResources.getString(R.string.i18n_pages_sat), pageResources.getString(R.string.i18n_pages_sun))
+        val currentDays = vm.timeRuleDaysOfWeek
+        (1..7).forEach { day ->
+            LiquidGlassChip(
+                label = pageResources.getString(R.string.i18n_pages_label, dayNames[day - 1]),
+                selected = currentDays.contains(day),
+                onClick = {
+                    val newDays = if (currentDays.contains(day)) {
+                        currentDays - day
+                    } else {
+                        (currentDays + day).sorted()
+                    }
+                    vm.timeRuleDaysOfWeek = newDays
+                },
+                enabled = !isLocked && !vm.saving,
+            )
+        }
     }
 }

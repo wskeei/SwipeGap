@@ -63,9 +63,9 @@ fun UrlBlockPage() {
     val browsers by vm.browsersFlow.collectAsState()
     val nowEpochMs = rememberPeriodicEpochMillis(30_000L)
     val isGloballyLocked = globalLock?.let { it.isLocked && it.lockEndTime > nowEpochMs } == true
-    val access = UrlEditPolicy(
-        isGloballyLocked, allGroups, allUrlRules, allTimeRules, nowEpochMs,
-    )
+    val access = remember(isGloballyLocked, allGroups, allUrlRules, allTimeRules, nowEpochMs) {
+        UrlEditPolicy(isGloballyLocked, allGroups, allUrlRules, allTimeRules, nowEpochMs)
+    }
 
     var showGlobalLockSheet by remember { mutableStateOf(false) }
     var showGroupLockSheet by remember { mutableStateOf(false) }
@@ -211,18 +211,11 @@ fun UrlBlockPage() {
                 }
             } else {
                 items(allGroups, key = { "group_${it.id}" }) { group ->
-                    val groupTimeRules = allTimeRules.filter {
-                        it.targetType == UrlTimeRule.TARGET_TYPE_GROUP &&
-                        it.targetId == group.id
-                    }
-                    val groupUrlRules = allUrlRules.filter {
-                        it.groupId == group.id
-                    }
-                    
                     UrlGroupCard(
                         group = group,
-                        rules = groupTimeRules,
-                        urlRules = groupUrlRules,
+                        rules = access.timesFor(UrlTimeRule.TARGET_TYPE_GROUP, group.id),
+                        urlRules = access.children(group.id),
+                        onAddOwnTime = vm::addOwnTime,
                         access = access,
                         onToggleEnabled = { vm.toggleGroupEnabled(group) },
                         onEdit = {
@@ -295,7 +288,7 @@ fun UrlBlockPage() {
             }
 
             // 过滤出未分组的规则 (groupId = 0)
-            val standaloneRules = allUrlRules.filter { it.groupId == 0L }
+            val standaloneRules = access.children(0L)
             
             if (standaloneRules.isEmpty()) {
                 item(key = "no_rules") {
@@ -308,26 +301,16 @@ fun UrlBlockPage() {
                 }
             } else {
                 items(standaloneRules, key = { "rule_${it.id}" }) { rule ->
-                    val ruleTimeRules = allTimeRules.filter {
-                        it.targetType == UrlTimeRule.TARGET_TYPE_RULE &&
-                        it.targetId == rule.id
-                    }
-                    
                     UrlItemCard(
                         rule = rule,
-                        timeRules = ruleTimeRules,
+                        timeRules = access.timesFor(UrlTimeRule.TARGET_TYPE_RULE, rule.id),
                         access = access,
                         onToggleEnabled = { vm.toggleUrlRuleEnabled(rule) },
                         onEdit = {
                             vm.loadUrlForEdit(rule)
                         },
                         onDelete = { vm.deleteUrlRule(rule) },
-                        onAddTimeRule = {
-                            vm.resetTimeRuleForm()
-                            vm.timeRuleTargetType = UrlTimeRule.TARGET_TYPE_RULE
-                            vm.timeRuleTargetId = rule.id
-                            vm.showTimeRuleEditor = true
-                        },
+                        onAddTimeRule = { vm.addOwnTime(rule) },
                         onTimeRuleEdit = { tr ->
                             vm.loadTimeRuleForEdit(tr)
                             vm.showTimeRuleEditor = true
@@ -355,34 +338,35 @@ fun UrlBlockPage() {
     // ================== Editors ==================
 
     if (vm.showGroupEditor) {
-        val isLocked = !access.canSaveGroup(vm.editingGroup)
+        val sourceError = access.groupError(vm.editingGroup)
         UrlGroupEditorSheet(
             vm = vm,
-            isLocked = isLocked,
-            onDismiss = { vm.showGroupEditor = false },
+            sourceError = sourceError,
+            onDismiss = { if (!vm.saving) vm.showGroupEditor = false },
             onSave = { vm.saveGroup() }
         )
     }
 
     if (vm.showUrlEditor) {
         val editingRule = vm.editingUrlRule
-        val isLocked = !access.canSaveRule(editingRule, editingRule?.groupId ?: vm.urlGroupId)
+        val sourceError = access.ruleError(editingRule, editingRule?.groupId ?: 0L)
         UrlRuleEditorSheet(
             vm = vm,
             allGroups = allGroups,
-            isLocked = isLocked,
-            onDismiss = { vm.showUrlEditor = false },
+            access = access,
+            sourceError = sourceError,
+            onDismiss = { if (!vm.saving) vm.showUrlEditor = false },
             onSave = { vm.saveUrlRule() }
         )
     }
     
     if (vm.showTimeRuleEditor) {
         val editingTimeRule = vm.editingTimeRule
-        val isLocked = !access.canSaveTime(editingTimeRule, vm.timeRuleTargetType, vm.timeRuleTargetId)
+        val sourceError = access.timeError(editingTimeRule, vm.timeRuleTargetType, vm.timeRuleTargetId)
         TimeRuleEditorSheet(
             vm = vm,
-            isLocked = isLocked,
-            onDismiss = { vm.showTimeRuleEditor = false },
+            sourceError = sourceError,
+            onDismiss = { if (!vm.saving) vm.showTimeRuleEditor = false },
             onSave = { vm.saveTimeRule() }
         )
     }
@@ -408,7 +392,7 @@ fun UrlBlockPage() {
     if (vm.showBrowserEditor) {
         BrowserEditSheet(
             vm = vm,
-            onDismiss = { vm.showBrowserEditor = false },
+            onDismiss = { if (!vm.saving) vm.showBrowserEditor = false },
             onSave = { vm.saveBrowser() }
         )
     }

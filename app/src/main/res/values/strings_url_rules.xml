@@ -1,0 +1,22 @@
+<resources>
+    <string name="url_rules_own">Add a separate schedule</string>
+    <string name="url_rules_follow">Follows the group. Without an enabled schedule, blocking applies all day.</string>
+    <string name="url_rules_all_day">Without an enabled schedule, blocking applies all day.</string>
+    <string name="url_rules_move">Moving keeps all separate schedules. Blocking applies when either the group or the rule blocks. With no enabled schedules, blocking applies all day.</string>
+    <string name="url_rules_union">Group and separate schedules both apply. Either can trigger blocking.</string>
+    <string name="url_rules_enabled">Enabled</string>
+    <string name="url_rules_disabled">Disabled</string>
+    <string name="url_rules_destination_locked">This group or its schedule is locked. Choose another group or no group.</string>
+    <string name="url_rules_stale">This item changed or was removed. Reload it if available.</string>
+    <string name="url_rules_duplicate_package">This package already has a browser configuration.</string>
+    <string name="url_rules_invalid_pattern">Enter a valid host name without spaces or wildcards.</string>
+    <string name="url_rules_domain_path">Domain matching excludes paths, queries and fragments. Use prefix matching in the single URL editor to keep them.</string>
+    <string name="url_rules_invalid_time">Enter a time from 00:00 to 23:59 in HH:mm format.</string>
+    <string name="url_rules_save_failed">Could not save. Your changes are still here. Try again.</string>
+    <string name="url_rules_reload">Discard draft and reload</string>
+    <string name="url_rules_line">Line %1$d · %2$s</string>
+    <string name="url_rules_unavailable">%1$s (locked)</string>
+    <string name="url_rules_missing_group">This group was removed. Select another group or no group.</string>
+    <string name="url_rules_own_list">Separate schedules</string>
+    <string name="url_rules_group_list">Group schedules</string>
+</resources>

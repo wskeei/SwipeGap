@@ -7,14 +7,11 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.firstOrNull
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import io.github.wskeei.swipegap.a11y.UrlBlockerEngine
 import io.github.wskeei.swipegap.data.BrowserConfig
 import io.github.wskeei.swipegap.data.RuleLifecycleEvent
 import io.github.wskeei.swipegap.data.RuleLifecycleRepository
@@ -26,6 +23,25 @@ import io.github.wskeei.swipegap.db.DbSet
 import io.github.wskeei.swipegap.ui.share.BaseViewModel
 import io.github.wskeei.swipegap.util.AutoReenableDisableGuard
 import io.github.wskeei.swipegap.util.toast
+
+internal fun canToggleUrl(error: UrlEditError?, enabled: Boolean, consume: () -> Boolean): Boolean =
+    error == null && (!UrlBlockVm.shouldConsumeDisableQuota(enabled, !enabled) || consume())
+
+// Editor events and completion are serialized on Main.
+internal class UrlSaveGate {
+    var saving by mutableStateOf(false)
+        private set
+
+    fun begin(): Boolean {
+        if (saving) return false
+        saving = true
+        return true
+    }
+
+    fun finish() {
+        saving = false
+    }
+}
 
 class UrlBlockVm : BaseViewModel() {
 
@@ -52,6 +68,54 @@ class UrlBlockVm : BaseViewModel() {
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     // ======================== UI States ========================
+
+    private val gate = UrlSaveGate()
+    val saving get() = gate.saving
+    internal var saveError by mutableStateOf<UrlEditError?>(null)
+        private set
+    var addOwnSchedule by mutableStateOf(false)
+
+    fun clearSaveError() {
+        if (!saving) saveError = null
+    }
+
+    internal fun scheduleDraft() = UrlScheduleDraft(
+        timeRuleStartTime, timeRuleEndTime, timeRuleDaysOfWeek, timeRuleIsAllowMode,
+    )
+
+    internal fun reloadAction(): (() -> Unit)? = when {
+        showUrlEditor -> allUrlRulesFlow.value.find { it.id == editingUrlRule?.id }?.let { { loadUrlForEdit(it) } }
+        showGroupEditor -> allGroupsFlow.value.find { it.id == editingGroup?.id }?.let { { loadGroupForEdit(it) } }
+        showTimeRuleEditor -> allTimeRulesFlow.value.find { it.id == editingTimeRule?.id }?.let { { loadTimeRuleForEdit(it) } }
+        showBrowserEditor -> browsersFlow.value.find { it.packageName == editingBrowser?.packageName }?.let { { loadBrowserForEdit(it) } }
+        else -> null
+    }
+
+    private fun save(
+        success: Int,
+        reset: () -> Unit,
+        write: suspend () -> UrlEditError?,
+    ) {
+        if (!gate.begin()) return
+        saveError = null
+        viewModelScope.launch {
+            try {
+                saveError = try {
+                    DbSet.withTransaction(write)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    UrlEditError.SAVE_FAILED
+                }
+                if (saveError == null) {
+                    toast(pagesText(success))
+                    reset()
+                }
+            } finally {
+                gate.finish()
+            }
+        }
+    }
 
     // 编辑器显示状态
     var showGroupEditor by mutableStateOf(false)
@@ -104,22 +168,21 @@ class UrlBlockVm : BaseViewModel() {
         now = System.currentTimeMillis(),
     )
 
-    private fun rejected() = toast(pagesText(R.string.i18n_pages_this_rule_is_locked_and_cannot))
+    private fun rejected(error: UrlEditError) = toast(pagesText(error.messageId()))
 
-    private fun allowToggle(allowed: Boolean, enabled: Boolean): Boolean {
-        if (!allowed) {
-            rejected()
-            return false
+    private fun allowToggle(error: UrlEditError?, enabled: Boolean): Boolean {
+        if (error != null) rejected(error)
+        return canToggleUrl(error, enabled) {
+            val attempt = AutoReenableDisableGuard.tryConsumeForDisable()
+            if (!attempt.allowed) toast(quotaBlockedToast(attempt.limit))
+            attempt.allowed
         }
-        if (!shouldConsumeDisableQuota(enabled, !enabled)) return true
-        val attempt = AutoReenableDisableGuard.tryConsumeForDisable()
-        if (!attempt.allowed) toast(quotaBlockedToast(attempt.limit))
-        return attempt.allowed
     }
 
     // ======================== 规则组 Logic ========================
 
     fun resetGroupForm() {
+        saveError = null
         editingGroup = null
         groupName = ""
         groupQuickUrls = ""
@@ -127,54 +190,54 @@ class UrlBlockVm : BaseViewModel() {
     }
 
     fun loadGroupForEdit(group: UrlRuleGroup) {
+        saveError = null
+        groupQuickUrls = ""
         editingGroup = group
         groupName = group.name
         showGroupEditor = true
     }
 
-    fun saveGroup() = viewModelScope.launch(Dispatchers.IO) {
-        if (groupName.isBlank()) {
-            toast(pagesText(R.string.i18n_pages_enter_a_rule_group_name))
-            return@launch
-        }
-
+    fun saveGroup() {
         val original = editingGroup
+        val batch = UrlBatchDraft(groupQuickUrls)
+        if (groupName.isBlank()) {
+            saveError = UrlEditError.MISSING_GROUP_NAME
+            return
+        }
+        if (batch.errors.isNotEmpty()) return
         val group = (original ?: UrlRuleGroup(name = groupName)).copy(name = groupName.trim())
-        val urls = groupQuickUrls.lines().map { it.trim() }.filter { it.isNotBlank() }
-        val saved = DbSet.withTransaction {
-            if (!editPolicy().canSaveGroup(original)) return@withTransaction false
-            val groupId = DbSet.urlRuleGroupDao.insert(group)
-            urls.forEach { url ->
-                DbSet.urlBlockRuleDao.insert(UrlBlockRule(pattern = url, name = url, groupId = groupId))
+        save(
+            if (original != null) R.string.i18n_pages_rule_group_updated else R.string.i18n_pages_rule_group_added,
+            ::resetGroupForm,
+        ) {
+            editPolicy().groupError(original)?.let { return@save it }
+            val id = if (original == null) DbSet.urlRuleGroupDao.insert(group) else {
+                DbSet.urlRuleGroupDao.update(group)
+                group.id
             }
-            true
+            batch.rules(id).forEach { insertDraft(it) }
+            null
         }
-        if (!saved) {
-            rejected()
-            return@launch
-        }
-        toast(if (original != null) pagesText(R.string.i18n_pages_rule_group_updated) else pagesText(R.string.i18n_pages_rule_group_added))
-        resetGroupForm()
     }
 
     fun deleteGroup(group: UrlRuleGroup) = viewModelScope.launch(Dispatchers.IO) {
-        val deleted = DbSet.withTransaction {
+        val error = DbSet.withTransaction {
             val access = editPolicy()
-            if (!access.canSaveGroup(group)) return@withTransaction false
+            access.groupError(group)?.let { return@withTransaction it }
             DbSet.urlTimeRuleDao.deleteByTarget(UrlTimeRule.TARGET_TYPE_GROUP, group.id)
             access.children(group.id).forEach { rule ->
                 DbSet.urlTimeRuleDao.deleteByTarget(UrlTimeRule.TARGET_TYPE_RULE, rule.id)
                 DbSet.urlBlockRuleDao.delete(rule)
             }
             DbSet.urlRuleGroupDao.delete(group)
-            true
+            null
         }
-        if (deleted) toast(pagesText(R.string.i18n_pages_rule_group_deleted)) else rejected()
+        if (error == null) toast(pagesText(R.string.i18n_pages_rule_group_deleted)) else rejected(error)
     }
 
     fun toggleGroupEnabled(group: UrlRuleGroup) = viewModelScope.launch(Dispatchers.IO) {
         DbSet.withTransaction {
-            if (!allowToggle(editPolicy().canSaveGroup(group), group.enabled)) return@withTransaction
+            if (!allowToggle(editPolicy().groupError(group), group.enabled)) return@withTransaction
             DbSet.urlRuleGroupDao.update(group.copy(enabled = !group.enabled))
             RuleLifecycleRepository.record(
                 ruleKey = RuleLifecycleEvent.urlGroupKey(group.id),
@@ -189,6 +252,7 @@ class UrlBlockVm : BaseViewModel() {
     // ======================== URL 规则 Logic ========================
 
     fun resetUrlForm() {
+        saveError = null
         editingUrlRule = null
         editingTimeRule = null
         urlPattern = ""
@@ -199,7 +263,7 @@ class UrlBlockVm : BaseViewModel() {
         urlInterceptMessage = pagesText(R.string.i18n_pages_does_this_really_matter)
         urlGroupId = 0L
         
-        // 重置时间规则字段为默认值 (全天拦截)
+        addOwnSchedule = false
         timeRuleStartTime = "00:00"
         timeRuleEndTime = "23:59"
         timeRuleDaysOfWeek = listOf(1, 2, 3, 4, 5, 6, 7)
@@ -208,7 +272,8 @@ class UrlBlockVm : BaseViewModel() {
         showUrlEditor = false
     }
 
-    fun loadUrlForEdit(rule: UrlBlockRule) = viewModelScope.launch {
+    fun loadUrlForEdit(rule: UrlBlockRule) {
+        saveError = null
         editingUrlRule = rule
         urlPattern = rule.pattern
         urlMatchType = rule.matchType
@@ -218,41 +283,21 @@ class UrlBlockVm : BaseViewModel() {
         urlInterceptMessage = rule.interceptMessage
         urlGroupId = rule.groupId
         
-        // 尝试加载该规则下的第一个时间规则
-        val timeRules = DbSet.urlTimeRuleDao.queryByTarget(UrlTimeRule.TARGET_TYPE_RULE, rule.id).firstOrNull() ?: emptyList()
-        if (timeRules.isNotEmpty()) {
-            val tr = timeRules.first()
-            editingTimeRule = tr
-            timeRuleStartTime = tr.startTime
-            timeRuleEndTime = tr.endTime
-            timeRuleDaysOfWeek = tr.getDaysOfWeekList()
-            timeRuleInterceptMsg = tr.interceptMessage
-            timeRuleIsAllowMode = tr.isAllowMode
-        } else {
-            // 如果没有时间规则，重置为默认值
-            editingTimeRule = null
-            timeRuleStartTime = "00:00"
-            timeRuleEndTime = "23:59"
-            timeRuleDaysOfWeek = listOf(1, 2, 3, 4, 5, 6, 7)
-            timeRuleIsAllowMode = false
-        }
-        
+        addOwnSchedule = false
         showUrlEditor = true
     }
 
-    fun saveUrlRule() = viewModelScope.launch(Dispatchers.IO) {
-        if (urlPattern.isBlank()) {
-            toast(pagesText(R.string.i18n_pages_enter_a_url_match_pattern))
-            return@launch
-        }
+    private suspend fun insertDraft(draft: UrlRuleDraft): Long {
+        val id = DbSet.urlBlockRuleDao.insert(draft.rule)
+        draft.ownRow(id, System.currentTimeMillis())?.let { DbSet.urlTimeRuleDao.insert(it) }
+        return id
+    }
 
-        val days = timeRuleDaysOfWeek
-        if (!validUrlDays(days)) {
-            toast(pagesText(R.string.i18n_pages_choose_at_least_one_active_day))
-            return@launch
-        }
+    fun saveUrlRule() {
         val original = editingUrlRule
-        val originalTime = editingTimeRule
+        val schedule = if (original == null && addOwnSchedule) scheduleDraft() else null
+        saveError = urlPatternError(urlPattern, urlMatchType) ?: schedule?.error()
+        if (saveError != null) return
         val rule = (original ?: UrlBlockRule(pattern = urlPattern.trim())).copy(
             pattern = urlPattern.trim(),
             matchType = urlMatchType,
@@ -262,27 +307,15 @@ class UrlBlockVm : BaseViewModel() {
             interceptMessage = urlInterceptMessage.ifBlank { pagesText(R.string.i18n_pages_does_this_really_matter) },
             groupId = urlGroupId,
         )
-        val schedule = (originalTime ?: UrlTimeRule(
-            targetType = UrlTimeRule.TARGET_TYPE_RULE, targetId = rule.id,
-            startTime = "00:00", endTime = "23:59", daysOfWeek = "1,2,3,4,5,6,7",
-            interceptMessage = rule.interceptMessage,
-        )).withSchedule(timeRuleStartTime, timeRuleEndTime, days, timeRuleIsAllowMode)
-        val saved = DbSet.withTransaction {
-            val access = editPolicy()
-            if (!access.canSaveRule(original, rule.groupId)) return@withTransaction false
-            if (originalTime != access.latestSchedule(rule.id)) return@withTransaction false
-            val ruleId = if (original == null) {
-                DbSet.urlBlockRuleDao.insert(rule)
-            } else {
+        save(
+            if (original != null) R.string.i18n_pages_rule_updated else R.string.i18n_pages_rule_added,
+            ::resetUrlForm,
+        ) {
+            editPolicy().ruleError(original, rule.groupId)?.let { return@save it }
+            if (original != null) {
                 if (rule != original) DbSet.urlBlockRuleDao.update(rule)
-                rule.id
-            }
-            if (originalTime != null) {
-                if (originalTime != schedule) DbSet.urlTimeRuleDao.update(schedule)
-            } else if (original == null || !schedule.isDefaultSchedule()) {
-                DbSet.urlTimeRuleDao.insert(schedule.copy(targetId = ruleId))
-            }
-            if (original == null && rule.enabled) {
+            } else {
+                val ruleId = insertDraft(UrlRuleDraft(rule, schedule))
                 RuleLifecycleRepository.record(
                     ruleKey = RuleLifecycleEvent.urlRuleKey(ruleId),
                     ruleKind = RuleLifecycleEvent.KIND_URL_RULE,
@@ -291,29 +324,23 @@ class UrlBlockVm : BaseViewModel() {
                     action = RuleLifecycleEvent.ACTION_ENABLED,
                 )
             }
-            true
+            null
         }
-        if (!saved) {
-            rejected()
-            return@launch
-        }
-        toast(if (original != null) pagesText(R.string.i18n_pages_rule_updated) else pagesText(R.string.i18n_pages_rule_added))
-        resetUrlForm()
     }
 
     fun deleteUrlRule(rule: UrlBlockRule) = viewModelScope.launch(Dispatchers.IO) {
-        val deleted = DbSet.withTransaction {
-            if (!editPolicy().canSaveRule(rule, rule.groupId)) return@withTransaction false
+        val error = DbSet.withTransaction {
+            editPolicy().ruleError(rule, rule.groupId)?.let { return@withTransaction it }
             DbSet.urlTimeRuleDao.deleteByTarget(UrlTimeRule.TARGET_TYPE_RULE, rule.id)
             DbSet.urlBlockRuleDao.delete(rule)
-            true
+            null
         }
-        if (deleted) toast(pagesText(R.string.i18n_pages_rule_deleted)) else rejected()
+        if (error == null) toast(pagesText(R.string.i18n_pages_rule_deleted)) else rejected(error)
     }
 
     fun toggleUrlRuleEnabled(rule: UrlBlockRule) = viewModelScope.launch(Dispatchers.IO) {
         DbSet.withTransaction {
-            if (!allowToggle(editPolicy().canSaveRule(rule, rule.groupId), rule.enabled)) return@withTransaction
+            if (!allowToggle(editPolicy().ruleError(rule, rule.groupId), rule.enabled)) return@withTransaction
             DbSet.urlBlockRuleDao.update(rule.copy(enabled = !rule.enabled))
             RuleLifecycleRepository.record(
                 ruleKey = RuleLifecycleEvent.urlRuleKey(rule.id),
@@ -328,6 +355,7 @@ class UrlBlockVm : BaseViewModel() {
     // ======================== 时间规则 Logic ========================
 
     fun resetTimeRuleForm() {
+        saveError = null
         editingTimeRule = null
         timeRuleTargetType = UrlTimeRule.TARGET_TYPE_RULE
         timeRuleTargetId = 0L
@@ -339,7 +367,14 @@ class UrlBlockVm : BaseViewModel() {
         showTimeRuleEditor = false
     }
 
+    fun addOwnTime(rule: UrlBlockRule) {
+        resetTimeRuleForm()
+        timeRuleTargetId = rule.id
+        showTimeRuleEditor = true
+    }
+
     fun loadTimeRuleForEdit(rule: UrlTimeRule) {
+        saveError = null
         editingTimeRule = rule
         timeRuleTargetType = rule.targetType
         timeRuleTargetId = rule.targetId
@@ -357,58 +392,43 @@ class UrlBlockVm : BaseViewModel() {
         timeRuleDaysOfWeek = template.daysOfWeek.split(",").mapNotNull { it.toIntOrNull() }
     }
 
-    fun saveTimeRule() = viewModelScope.launch(Dispatchers.IO) {
-        if (timeRuleTargetId == 0L) {
-            toast(pagesText(R.string.i18n_pages_choose_what_to_block))
-            return@launch
-        }
-
-        val days = timeRuleDaysOfWeek
-        if (!validUrlDays(days)) {
-            toast(pagesText(R.string.i18n_pages_choose_at_least_one_active_day))
-            return@launch
-        }
+    fun saveTimeRule() {
+        val schedule = scheduleDraft()
+        saveError = schedule.error()
+        if (saveError != null) return
         val original = editingTimeRule
-        val rule = UrlTimeRule(
-            id = original?.id ?: 0,
+        val rule = original?.withSchedule(schedule.start, schedule.end, schedule.days, schedule.allow) ?: UrlTimeRule(
             targetType = timeRuleTargetType,
             targetId = timeRuleTargetId,
-            startTime = timeRuleStartTime,
-            endTime = timeRuleEndTime,
-            daysOfWeek = days.joinToString(","),
-            enabled = original?.enabled ?: true,
-            isLocked = original?.isLocked ?: false,
-            lockEndTime = original?.lockEndTime ?: 0,
-            createdAt = original?.createdAt ?: System.currentTimeMillis(),
-            interceptMessage = timeRuleInterceptMsg.ifBlank { pagesText(R.string.i18n_pages_does_this_really_matter) },
-            isAllowMode = timeRuleIsAllowMode,
+            startTime = schedule.start,
+            endTime = schedule.end,
+            daysOfWeek = schedule.days.joinToString(","),
+            interceptMessage = timeRuleInterceptMsg,
+            isAllowMode = schedule.allow,
         )
-        val saved = DbSet.withTransaction {
-            if (!editPolicy().canSaveTime(original, rule.targetType, rule.targetId)) return@withTransaction false
-            DbSet.urlTimeRuleDao.insert(rule)
-            true
+        save(
+            if (original != null) R.string.i18n_pages_time_rule_updated else R.string.i18n_pages_time_rule_added,
+            ::resetTimeRuleForm,
+        ) {
+            editPolicy().timeError(original, rule.targetType, rule.targetId)?.let { return@save it }
+            if (original == null) DbSet.urlTimeRuleDao.insert(rule) else DbSet.urlTimeRuleDao.update(rule)
+            null
         }
-        if (!saved) {
-            rejected()
-            return@launch
-        }
-        toast(if (original != null) pagesText(R.string.i18n_pages_time_rule_updated) else pagesText(R.string.i18n_pages_time_rule_added))
-        resetTimeRuleForm()
     }
 
     fun deleteTimeRule(rule: UrlTimeRule) = viewModelScope.launch(Dispatchers.IO) {
-        val deleted = DbSet.withTransaction {
-            if (!editPolicy().canSaveTime(rule, rule.targetType, rule.targetId)) return@withTransaction false
+        val error = DbSet.withTransaction {
+            editPolicy().timeError(rule, rule.targetType, rule.targetId)?.let { return@withTransaction it }
             DbSet.urlTimeRuleDao.delete(rule)
-            true
+            null
         }
-        if (deleted) toast(pagesText(R.string.i18n_pages_time_rule_deleted)) else rejected()
+        if (error == null) toast(pagesText(R.string.i18n_pages_time_rule_deleted)) else rejected(error)
     }
 
     fun toggleTimeRuleEnabled(rule: UrlTimeRule) = viewModelScope.launch(Dispatchers.IO) {
         DbSet.withTransaction {
-            val allowed = editPolicy().canSaveTime(rule, rule.targetType, rule.targetId)
-            if (!allowToggle(allowed, rule.enabled)) return@withTransaction
+            val error = editPolicy().timeError(rule, rule.targetType, rule.targetId)
+            if (!allowToggle(error, rule.enabled)) return@withTransaction
             DbSet.urlTimeRuleDao.update(rule.copy(enabled = !rule.enabled))
         }
     }
@@ -438,18 +458,21 @@ class UrlBlockVm : BaseViewModel() {
             return@launch
         }
 
-        val updated = DbSet.withTransaction {
-            if (!editPolicy().canLock(group)) return@withTransaction false
+        val error = DbSet.withTransaction {
+            val access = editPolicy()
+            if (!access.canLock(group)) {
+                return@withTransaction access.groupError(group) ?: UrlEditError.LOCKED
+            }
             val latest = group
             val now = System.currentTimeMillis()
             val until = if (latest.isCurrentlyLocked) latest.lockEndTime else now
             DbSet.urlRuleGroupDao.update(
                 latest.copy(isLocked = true, lockEndTime = until + durationMillis, enabled = true),
             )
-            true
+            null
         }
-        if (!updated) {
-            rejected()
+        if (error != null) {
+            rejected(error)
             return@launch
         }
         toast(pagesText(R.string.i18n_pages_rule_group_locked))
@@ -462,18 +485,21 @@ class UrlBlockVm : BaseViewModel() {
             return@launch
         }
 
-        val updated = DbSet.withTransaction {
-            if (!editPolicy().canLock(rule)) return@withTransaction false
+        val error = DbSet.withTransaction {
+            val access = editPolicy()
+            if (!access.canLock(rule)) {
+                return@withTransaction access.ruleError(rule, rule.groupId) ?: UrlEditError.LOCKED
+            }
             val latest = rule
             val now = System.currentTimeMillis()
             val until = if (latest.isCurrentlyLocked) latest.lockEndTime else now
             DbSet.urlBlockRuleDao.update(
                 latest.copy(isLocked = true, lockEndTime = until + durationMillis, enabled = true),
             )
-            true
+            null
         }
-        if (!updated) {
-            rejected()
+        if (error != null) {
+            rejected(error)
             return@launch
         }
         toast(pagesText(R.string.i18n_pages_rule_locked))
@@ -486,18 +512,21 @@ class UrlBlockVm : BaseViewModel() {
             return@launch
         }
 
-        val updated = DbSet.withTransaction {
-            if (!editPolicy().canLock(rule)) return@withTransaction false
+        val error = DbSet.withTransaction {
+            val access = editPolicy()
+            if (!access.canLock(rule)) {
+                return@withTransaction access.timeError(rule, rule.targetType, rule.targetId) ?: UrlEditError.LOCKED
+            }
             val latest = rule
             val now = System.currentTimeMillis()
             val until = if (latest.isCurrentlyLocked) latest.lockEndTime else now
             DbSet.urlTimeRuleDao.update(
                 latest.copy(isLocked = true, lockEndTime = until + durationMillis, enabled = true),
             )
-            true
+            null
         }
-        if (!updated) {
-            rejected()
+        if (error != null) {
+            rejected(error)
             return@launch
         }
         toast(pagesText(R.string.i18n_pages_time_rule_locked))
@@ -506,6 +535,7 @@ class UrlBlockVm : BaseViewModel() {
     // ======================== 浏览器 Logic (保留) ========================
     
     fun resetBrowserForm() {
+        saveError = null
         editingBrowser = null
         browserName = ""
         browserPackageName = ""
@@ -514,6 +544,7 @@ class UrlBlockVm : BaseViewModel() {
     }
 
     fun loadBrowserForEdit(browser: BrowserConfig) {
+        saveError = null
         editingBrowser = browser
         browserName = browser.name
         browserPackageName = browser.packageName
@@ -521,10 +552,10 @@ class UrlBlockVm : BaseViewModel() {
         showBrowserEditor = true
     }
 
-    fun saveBrowser() = viewModelScope.launch(Dispatchers.IO) {
+    fun saveBrowser() {
         if (browserPackageName.isBlank() || browserUrlBarId.isBlank()) {
-            toast(pagesText(R.string.i18n_pages_complete_the_browser_details))
-            return@launch
+            saveError = UrlEditError.MISSING_BROWSER_FIELDS
+            return
         }
 
         val original = editingBrowser
@@ -536,26 +567,23 @@ class UrlBlockVm : BaseViewModel() {
             isBuiltin = original?.isBuiltin ?: false
         )
 
-        val saved = DbSet.withTransaction {
-            val current = DbSet.browserConfigDao.getByPackageName(browser.packageName)
-            if (original == null) {
-                if (current != null) return@withTransaction false
-            } else {
-                if (!browserEditable(original)) return@withTransaction false
-                if (original.packageName != browser.packageName) {
-                    if (original.isBuiltin || current != null) return@withTransaction false
-                    DbSet.browserConfigDao.delete(original)
-                }
+        save(
+            if (original != null) R.string.i18n_pages_browser_settings_updated else R.string.i18n_pages_browser_added,
+            ::resetBrowserForm,
+        ) {
+            browserSaveError(
+                original,
+                original?.let { DbSet.browserConfigDao.getByPackageName(it.packageName) },
+                DbSet.browserConfigDao.getByPackageName(browser.packageName),
+                DbSet.urlBlockerLockDao.getLockNow()?.isCurrentlyLocked == true,
+            )?.let { return@save it }
+            if (original != null && original.packageName != browser.packageName) {
+                if (original.isBuiltin) return@save UrlEditError.LOCKED
+                DbSet.browserConfigDao.delete(original)
             }
             DbSet.browserConfigDao.insert(browser)
-            true
+            null
         }
-        if (!saved) {
-            rejected()
-            return@launch
-        }
-        toast(if (original != null) pagesText(R.string.i18n_pages_browser_settings_updated) else pagesText(R.string.i18n_pages_browser_added))
-        resetBrowserForm()
     }
 
     fun deleteBrowser(browser: BrowserConfig) = viewModelScope.launch(Dispatchers.IO) {
@@ -563,23 +591,27 @@ class UrlBlockVm : BaseViewModel() {
             toast(pagesText(R.string.i18n_pages_built_in_browsers_cannot_be_deleted))
             return@launch
         }
-        val deleted = DbSet.withTransaction {
-            if (!browserEditable(browser)) return@withTransaction false
+        val error = DbSet.withTransaction {
+            browserError(browser)?.let { return@withTransaction it }
             DbSet.browserConfigDao.delete(browser)
-            true
+            null
         }
-        if (deleted) toast(pagesText(R.string.i18n_pages_browser_settings_deleted)) else rejected()
+        if (error == null) toast(pagesText(R.string.i18n_pages_browser_settings_deleted)) else rejected(error)
     }
 
-    private suspend fun browserEditable(browser: BrowserConfig): Boolean =
-        DbSet.urlBlockerLockDao.getLockNow()?.isCurrentlyLocked != true &&
-            DbSet.browserConfigDao.getByPackageName(browser.packageName) == browser
+    private suspend fun browserError(browser: BrowserConfig) = browserSaveError(
+        browser,
+        DbSet.browserConfigDao.getByPackageName(browser.packageName),
+        null,
+        DbSet.urlBlockerLockDao.getLockNow()?.isCurrentlyLocked == true,
+    )
 
     fun toggleBrowserEnabled(browser: BrowserConfig) = viewModelScope.launch(Dispatchers.IO) {
         DbSet.withTransaction {
-            if (browserEditable(browser)) {
+            val error = browserError(browser)
+            if (error == null) {
                 DbSet.browserConfigDao.update(browser.copy(enabled = !browser.enabled))
-            } else rejected()
+            } else rejected(error)
         }
     }
 

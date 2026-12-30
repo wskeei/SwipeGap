@@ -99,4 +99,55 @@ class BlockerEditPolicyTest {
         assertFalse(canEditFocusRule(before, null, 100))
         assertTrue(canEditFocusRule(locked, locked, 101))
     }
+
+    @Test
+    fun destinationScheduleLockDoesNotFreezeTheSourceOrOtherChoices() {
+        val destination = group.copy(id = 7)
+        val lock = time.copy(
+            targetType = UrlTimeRule.TARGET_TYPE_GROUP, targetId = 7, isLocked = true, lockEndTime = 101,
+        )
+        with(UrlEditPolicy(false, listOf(group, destination), listOf(url), listOf(lock), 100)) {
+            assertEquals(UrlEditError.DESTINATION_LOCKED, ruleError(null, 7))
+            assertEquals(UrlEditError.DESTINATION_LOCKED, ruleError(url, 7))
+            assertEquals(UrlEditError.STALE, ruleError(url, 8))
+            assertTrue(canSaveRule(url, group.id))
+            assertTrue(canSaveRule(url, 0))
+            assertTrue(canSaveRule(null, 0))
+        }
+    }
+
+    @Test
+    fun disabledNewestRowDoesNotHideTheOlderRowOrCollideWithGroupOfSameId() {
+        val newer = time.copy(id = 4, createdAt = 20)
+        val older = time.copy(enabled = true)
+        val groupTime = time.copy(id = 5, targetType = UrlTimeRule.TARGET_TYPE_GROUP)
+        val rows = listOf(newer, groupTime, older)
+        for (current in listOf(url, url.copy(groupId = 0))) {
+            with(UrlEditPolicy(false, listOf(group), listOf(current), rows, 100)) {
+                assertTrue(canSaveRule(current, if (current.groupId == 0L) group.id else 0))
+                assertEquals(listOf(newer, older), timesFor(UrlTimeRule.TARGET_TYPE_RULE, current.id))
+                assertEquals(listOf(groupTime), timesFor(UrlTimeRule.TARGET_TYPE_GROUP, current.id))
+                assertTrue(canSaveTime(older, older.targetType, current.id))
+                assertEquals(UrlEditError.STALE, timeError(older.copy(enabled = false), older.targetType, current.id))
+                assertEquals(UrlEditError.STALE, timeError(newer, newer.targetType, current.id + 1))
+            }
+        }
+    }
+
+    @Test
+    fun staleSecondDisableIsRejectedBeforeChargingAgain() {
+        var charges = 0
+        var current = url
+        repeat(2) {
+            val access = policy(rule = current)
+            val allowed = canToggleUrl(access.ruleError(url, url.groupId), url.enabled) {
+                charges++
+                true
+            }
+            if (allowed) current = current.copy(enabled = false)
+        }
+        assertEquals(1, charges)
+        assertEquals(UrlEditError.STALE, policy(rule = current).ruleError(url, 0))
+        assertEquals(UrlEditError.LOCKED, policy(global = true).ruleError(url, 0))
+    }
 }

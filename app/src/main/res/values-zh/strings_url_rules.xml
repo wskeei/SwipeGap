@@ -1,0 +1,22 @@
+<resources>
+    <string name="url_rules_own">添加独立时段</string>
+    <string name="url_rules_follow">跟随组时段。没有启用的时段时默认全天拦截。</string>
+    <string name="url_rules_all_day">没有启用的时段时默认全天拦截。</string>
+    <string name="url_rules_move">移组会保留全部独立时段。组或规则任一要求拦截时即拦截。两者都没有启用的时段时默认全天拦截。</string>
+    <string name="url_rules_union">组时段和独立时段同时生效，任一要求拦截时即拦截。</string>
+    <string name="url_rules_enabled">已启用</string>
+    <string name="url_rules_disabled">已停用</string>
+    <string name="url_rules_destination_locked">该组或组时段已锁定，请选择其他组或未分组。</string>
+    <string name="url_rules_stale">数据已变化或已删除。若仍存在，请重新载入。</string>
+    <string name="url_rules_duplicate_package">该包名已有浏览器配置。</string>
+    <string name="url_rules_invalid_pattern">请输入有效主机名，不含空格或通配符。</string>
+    <string name="url_rules_domain_path">域名模式不能包含路径、查询参数或片段。要保留这些内容，请在单条网址编辑中选择前缀模式。</string>
+    <string name="url_rules_invalid_time">请按 HH:mm 格式输入 00:00 到 23:59 之间的时间。</string>
+    <string name="url_rules_save_failed">未能保存，草稿已保留，请重试。</string>
+    <string name="url_rules_reload">放弃草稿并重新载入</string>
+    <string name="url_rules_line">第 %1$d 行 · %2$s</string>
+    <string name="url_rules_unavailable">%1$s（已锁定）</string>
+    <string name="url_rules_missing_group">该组已删除，请选择其他组或未分组。</string>
+    <string name="url_rules_own_list">独立时段</string>
+    <string name="url_rules_group_list">组时段</string>
+</resources>

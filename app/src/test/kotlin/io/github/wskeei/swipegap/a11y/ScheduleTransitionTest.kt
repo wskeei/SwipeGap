@@ -7,6 +7,9 @@ import io.github.wskeei.swipegap.data.FocusSession
 import io.github.wskeei.swipegap.data.UrlBlockRule
 import io.github.wskeei.swipegap.data.UrlRuleGroup
 import io.github.wskeei.swipegap.data.UrlTimeRule
+import io.github.wskeei.swipegap.ui.UrlBatchDraft
+import io.github.wskeei.swipegap.ui.UrlRuleDraft
+import io.github.wskeei.swipegap.ui.UrlScheduleDraft
 import io.github.wskeei.swipegap.util.AppBlockerDecision
 import io.github.wskeei.swipegap.util.AppBlockerDecisionPolicy
 import io.github.wskeei.swipegap.util.AutomatorModeOption
@@ -211,5 +214,50 @@ class ScheduleTransitionTest {
         assertEquals(null, index.match(monday, ::read))
         assertEquals(null, BrowserRuleIndex(emptyList(), UrlSchedule(emptyList(), emptyList())).match(midnight, ::read))
         assertEquals(2, reads)
+    }
+
+    @Test
+    fun singleAndBatchDraftRowsFollowTheSameOvernightGroup() {
+        val group = UrlRuleGroup(id = 3, name = "Night", createdAt = 100)
+        val window = UrlTimeRule(
+            targetType = UrlTimeRule.TARGET_TYPE_GROUP, targetId = group.id, createdAt = 100,
+            startTime = "22:00", endTime = "08:00", daysOfWeek = "1,2,3,4,5,6,7",
+        )
+        val batch = UrlBatchDraft("a.example.invalid").rules(group.id).single()
+        val single = UrlRuleDraft(UrlBlockRule(pattern = "b.example.invalid", groupId = group.id))
+        val explicit = single.copy(schedule = UrlScheduleDraft("00:00", "23:59", (1..7).toList(), false))
+        val noon = monday.withHour(12).withMinute(0)
+        fun results(draft: UrlRuleDraft, id: Long): List<Boolean> {
+            val rows = listOfNotNull(window, draft.ownRow(id, 100))
+            val policy = UrlSchedule(listOf(group), rows)
+            return listOf(noon, monday, midnight, midnight.plusHours(9)).map {
+                policy.active(draft.rule.copy(id = id), it)
+            }
+        }
+        assertEquals(listOf(false, true, true, false), results(batch, 1))
+        assertEquals(results(batch, 1), results(single, 2))
+        assertEquals(listOf(true, true, true, true), results(explicit, 4))
+        assertTrue(UrlSchedule(emptyList(), emptyList()).active(single.rule.copy(groupId = 0), noon))
+    }
+
+    @Test
+    fun movingBetweenStandaloneAndGroupKeepsAllOwnWindowsIncludingDisabledLatest() {
+        val group = UrlRuleGroup(id = 4, name = "Night", createdAt = 1)
+        val rule = UrlBlockRule(id = 4, pattern = "moved.example.invalid")
+        val own = UrlTimeRule(
+            id = 1, targetType = UrlTimeRule.TARGET_TYPE_RULE, targetId = rule.id, createdAt = 1,
+            startTime = "12:00", endTime = "13:00", daysOfWeek = "1",
+        )
+        val second = own.copy(id = 2, startTime = "16:00", endTime = "17:00", createdAt = 2)
+        val latest = own.copy(id = 3, startTime = "00:00", endTime = "23:59", createdAt = 3, enabled = false)
+        val night = own.copy(id = 4, targetType = UrlTimeRule.TARGET_TYPE_GROUP, startTime = "22:00", endTime = "08:00")
+        val policy = UrlSchedule(listOf(group), listOf(latest, second, own, night))
+        val moved = rule.copy(groupId = group.id)
+        for (item in listOf(rule, moved, moved.copy(groupId = 0))) {
+            assertTrue(policy.active(item, monday.withHour(12)))
+            assertTrue(policy.active(item, monday.withHour(16)))
+            assertFalse(policy.active(item, monday.withHour(14)))
+            assertEquals(item.groupId != 0L, policy.active(item, monday))
+        }
     }
 }
