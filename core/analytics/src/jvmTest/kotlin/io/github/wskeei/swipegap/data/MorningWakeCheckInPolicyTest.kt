@@ -37,6 +37,20 @@ class MorningWakeCheckInPolicyTest {
     }
 
     @Test
+    fun disablingDiscardsUnfinishedCheckInAndPreventsFallbackEvenAfterRestart() {
+        val disabled = policy.setEnabled(pending, false)
+        assertNull(disabled.morning)
+        assertNull(policy.settle(disabled, check.deadline).automatic[date])
+        val restored = decodeSleepHistory(encodeSleepHistory(pending.copy(morningEnabled = false)).lines())
+        assertNull(policy.settle(restored, check.deadline).automatic[date])
+        val confirmed = requireNotNull(policy.answer(pending, check, now, MorningStatus.CONFIRMED, now))
+        val disabledConfirmed = policy.setEnabled(confirmed, false)
+        assertEquals(confirmed.manual, disabledConfirmed.manual)
+        assertEquals(MorningStatus.CONFIRMED, disabledConfirmed.morning?.status)
+        assertNull(prompt(policy.setEnabled(disabledConfirmed, true)))
+    }
+
+    @Test
     fun notificationCanConfirmAfterAnEstimateButManualEditsAlwaysWin() {
         val automatic = SleepEstimateDay(date, bed, now, SleepEstimateSource.AUTOMATIC, zone)
         val estimated = pending.copy(automatic = mapOf(date to automatic))

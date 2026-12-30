@@ -97,13 +97,22 @@ object MorningWakeCheckInPolicy {
         return history.copy(morning = updated, manual = history.manual + (date to day))
     }
 
+    /** Turning off check-in never promotes an unfinished prompt into an automatic record. */
+    fun setEnabled(history: SleepEstimateHistory, enabled: Boolean): SleepEstimateHistory =
+        history.copy(
+            morningEnabled = enabled,
+            morning = history.morning?.takeIf {
+                enabled || it.status == MorningStatus.CONFIRMED || it.status == MorningStatus.SKIPPED
+            },
+        )
+
     /** Prefer the detector's sustained-use estimate. Never use the guard deadline as a wake. */
     fun settle(history: SleepEstimateHistory, now: Instant): SleepEstimateHistory {
         val check = history.morning ?: return history
         val date = check.date
         if (now < check.deadline) return history
         val cleared = history.copy(morning = null)
-        if (!history.trackingEnabled || check.status == MorningStatus.CONFIRMED ||
+        if (!history.morningEnabled || !history.trackingEnabled || check.status == MorningStatus.CONFIRMED ||
             date in history.manual || date in history.dismissed || date in history.automatic
         ) return cleared
         val day = SleepEstimateDay(

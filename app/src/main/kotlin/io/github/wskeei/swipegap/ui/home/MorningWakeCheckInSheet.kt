@@ -302,7 +302,7 @@ internal fun MorningWakeContent(prompt: MorningWakePrompt, previewDismiss: (() -
         },
         onSelectCustomTime = { custom = check.date.atTime(it).atZone(check.zone).toInstant() },
         onConfirmAwake = {
-            answer(MorningStatus.CONFIRMED, offset.resolve(Instant.now(), custom))
+            answer(MorningStatus.CONFIRMED, wake)
         },
         onSnooze = { answer(MorningStatus.SNOOZED) },
         onSkip = { answer(MorningStatus.SKIPPED) },

@@ -114,6 +114,9 @@ internal object InterventionExecutor {
                 outcome = result.outcome,
             )
         }
+        if (result.launchResult == OverlayLaunchResult.Accepted) {
+            MorningWakeCoordinator.yieldToIntervention()
+        }
         return result.launchResult
     }
 

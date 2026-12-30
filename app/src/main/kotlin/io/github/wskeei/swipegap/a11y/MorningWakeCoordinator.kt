@@ -142,10 +142,27 @@ internal object MorningWakeCoordinator {
 
     fun accepts(stamp: Long) = stamp == cycle && overlayRequested && visible.value != null && canPresent()
 
+    /** A blocking intervention always wins, including after this prompt has mounted. */
+    fun yieldToIntervention() {
+        appScope.launch {
+            if (visible.value != null && !canPresent()) {
+                cycle++
+                close()
+            }
+        }
+    }
+
+    fun mountRejected(stamp: Long) {
+        if (stamp == cycle && overlayRequested && !canPresent()) {
+            cycle++
+            close()
+        }
+    }
+
     fun mountFailed() {
         val check = visible.value?.check ?: return
         close()
-        if (unlocked() && notificationDate == null) {
+        if (canPresent() && notificationDate == null) {
             val posted = runCatching { morningNotification(check.deadline).notifySelf() }.getOrDefault(false)
             if (posted) notificationDate = check.date
         }
@@ -165,6 +182,10 @@ internal object MorningWakeCoordinator {
 
     fun disable() {
         cycle++
+        settlement?.cancel()
+        settlement = null
+        activeProbe?.cancel()
+        activeProbe = null
         close()
         cancelNotification()
     }

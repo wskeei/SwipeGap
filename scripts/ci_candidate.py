@@ -19,12 +19,16 @@ def git(ref):
     return subprocess.check_output(["git", "rev-parse", ref], text=True).strip()
 
 
-def api(path):
-    return subprocess.check_output(["gh", "api", f"repos/{os.environ['GITHUB_REPOSITORY']}/{path}"])
+def api(path, *, deadline=None):
+    command = ["gh", "api", f"repos/{os.environ['GITHUB_REPOSITORY']}/{path}"]
+    timeout = 60 if deadline is None else min(60, deadline - time.monotonic())
+    if timeout <= 0:
+        raise subprocess.TimeoutExpired(command, 0)
+    return subprocess.check_output(command, timeout=timeout)
 
 
-def metadata(path):
-    return json.loads(api(path))
+def metadata(path, *, deadline=None):
+    return json.loads(api(path, deadline=deadline))
 
 
 def trusted(run, repo, require_main, head):
@@ -92,12 +96,42 @@ def wait_for_push(sha):
     # artifact below, and retain the ordinary feature PR reuse window.
     if os.environ.get("GITHUB_HEAD_REF", "").startswith("chore/release-") or integrated_release_pr():
         return
-    for _ in range(12):
-        runs = metadata(f"actions/workflows/ci.yml/runs?event=push&head_sha={sha}&per_page=1")
-        if not runs["workflow_runs"] or runs["workflow_runs"][0]["status"] == "completed":
-            break
-        time.sleep(10)
-
+    branch = os.environ.get("GITHUB_HEAD_REF", "")
+    if not branch.startswith(("codex/", "feat/", "fix/", "chore/")):
+        return  # outside the push trigger: never wait for a phantom producer
+    repo = os.environ["GITHUB_REPOSITORY"]
+    start = time.monotonic()
+    deadline = start + 360  # #147 and #151 needed ~4m50s; limit the slow-producer tail
+    while time.monotonic() < deadline:
+        runs = metadata(f"actions/workflows/ci.yml/runs?event=push&head_sha={sha}&per_page=10", deadline=deadline)
+        run = next((r for r in runs["workflow_runs"] if r.get("head_branch") == branch
+                    and r.get("head_sha") == sha and r.get("event") == "push"
+                    and r.get("path") == ".github/workflows/ci.yml"
+                    and (r.get("repository") or {}).get("full_name") == repo
+                    and (r.get("head_repository") or {}).get("full_name") == repo), None)
+        elapsed = time.monotonic() - start
+        if not run or run["status"] == "completed":
+            # Briefly cover a push event still being registered. Never wait
+            # for a fork, an integrated release, or a nonexistent long build.
+            if not run and elapsed < 10:
+                time.sleep(max(0, min(5, deadline - time.monotonic())))
+                continue
+            return
+        jobs = metadata(f"actions/runs/{int(run['id'])}/jobs?filter=latest&per_page=100", deadline=deadline)["jobs"]
+        producer = next((j for j in jobs if j["name"] == "candidate"), {})
+        # Do not queue behind a stalled queue, failing/unscheduled run, or
+        # another candidate that is itself awaiting promotion.
+        if any(j.get("conclusion") in ("failure", "cancelled", "timed_out") for j in jobs):
+            return
+        if producer.get("conclusion") not in (None, "success"):
+            return
+        started = producer.get("status") in ("in_progress", "completed")
+        if not started and elapsed >= 25:
+            return
+        if elapsed < 1 and started:
+            print(f"Following same-head push run {run['id']} for verified R8 promotion", flush=True)
+        time.sleep(max(0, min(10, deadline - time.monotonic())))
+    print("Push producer wait budget exhausted; compiling this PR candidate")
 
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 
@@ -161,7 +195,41 @@ def restore(release, name, tree):
     return None
 
 
+def current_attempt_artifact(run_id, tree):
+    """The final build gate compares the consumed immutable ID with the producer output."""
+    expected = f"unsigned-release-{os.environ['RUNNER_OS']}-{os.environ['RUNNER_ARCH']}-zulu{os.environ['JAVA_VERSION']}-{tree}"
+    start = time.monotonic()
+    while time.monotonic() - start < 42 * 60:
+        jobs = metadata(f"actions/runs/{run_id}/jobs?filter=latest&per_page=100")["jobs"]
+        candidates = [j for j in jobs if j.get("name") in ("candidate", "nightly / candidate")]
+        if len(candidates) > 1:
+            raise ValueError("Ambiguous candidate job")
+        if candidates and candidates[0].get("status") == "completed":
+            if candidates[0].get("conclusion") != "success":
+                raise ValueError("Candidate producer did not succeed")
+            items = metadata(f"actions/runs/{run_id}/artifacts?per_page=100")["artifacts"]
+            found = [a for a in items if not a["expired"] and a.get("name") == expected
+                     and (a.get("workflow_run") or {}).get("id") == run_id]
+            if len(found) != 1:
+                raise ValueError("Missing/ambiguous immutable run-local candidate")
+            return found[0]
+        time.sleep(8)
+    raise TimeoutError("Waiting for the current run's candidate timed out")
+
+
+def receive_smoke_candidate():
+    tree = git("HEAD^{tree}")
+    item = current_attempt_artifact(int(os.environ["GITHUB_RUN_ID"]), tree)
+    download(item)  # checks archive digest and shape before writing a byte to test
+    with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+        print(f"artifact={int(item['id'])}", file=output)
+    print(f"Smoke received candidate {item['id']} for tree {tree}", flush=True)
+
+
 def main(mode):
+    if mode == "receive-smoke":
+        receive_smoke_candidate()
+        return
     if mode not in {"ci", "smoke", "release", "verify"}:
         raise ValueError("Unknown candidate operation")
     if mode == "verify":
@@ -180,7 +248,7 @@ def main(mode):
     name = f"unsigned-release-{platform}-zulu{os.environ['JAVA_VERSION']}-{tree}"
     try:
         source_sha = restore(mode == "release", name, tree)
-    except subprocess.CalledProcessError:
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
         print("Candidate lookup unavailable, building locally")
         source_sha = None
     with open(os.environ["GITHUB_OUTPUT"], "a") as output:

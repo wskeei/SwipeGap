@@ -46,7 +46,8 @@ class SleepEstimateRepository(context: Context) {
 
     internal suspend fun enableMorning(enabled: Boolean) = access {
         val current = read()
-        save(current.copy(morningEnabled = enabled))
+        val next = MorningWakeCheckInPolicy.setEnabled(current, enabled)
+        if (next != current) save(next)
     }
 
     private fun settleMorning(): SleepEstimateHistory {

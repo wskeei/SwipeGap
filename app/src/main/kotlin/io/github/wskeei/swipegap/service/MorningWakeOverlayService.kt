@@ -31,7 +31,9 @@ class MorningWakeOverlayService : LifecycleService(), SavedStateRegistryOwner {
         super.onStartCommand(intent, flags, startId)
         if (mounted != null) return START_NOT_STICKY
         val prompt = MorningWakeCoordinator.prompt.value
-        if (prompt == null || !MorningWakeCoordinator.accepts(intent?.getLongExtra("cycle", -1) ?: -1)) {
+        val stamp = intent?.getLongExtra("cycle", -1) ?: -1
+        if (prompt == null || !MorningWakeCoordinator.accepts(stamp)) {
+            MorningWakeCoordinator.mountRejected(stamp)
             stopSelfResult(startId)
             return START_NOT_STICKY
         }
