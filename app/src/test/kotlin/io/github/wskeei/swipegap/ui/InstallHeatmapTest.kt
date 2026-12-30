@@ -86,6 +86,16 @@ class InstallHeatmapTest {
     }
 
     @Test
+    fun elapsedDaysDoNotRunPastTheSelectedDayOrCurrentTime() {
+        val start = at(today.minusDays(2), 12).toInstant().toEpochMilli()
+        val now = at(today.plusDays(8), 12).toInstant().toEpochMilli()
+        val row = PresenceInfo("pkg", "Pkg", start, null, false)
+        assertEquals(2L, row.elapsedDaysOn(today, utc, now))
+        assertEquals(1L, row.copy(uninstallTime = start + 86_400_000L).elapsedDaysOn(today, utc, now))
+        assertEquals(0L, row.elapsedDaysOn(today, utc, start + 1L))
+    }
+
+    @Test
     fun csvQuotesNamesAndProtectsFormulaPrefixes() {
         assertEquals("\"-\"", csvField("-"))
         assertEquals("\"a,\"\"b\"\"\nc\"", csvField("a,\"b\"\nc"))

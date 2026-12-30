@@ -40,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -594,9 +595,9 @@ private fun ActiveFocusHeroCard(
                 repeatMode = RepeatMode.Reverse,
             ),
             label = "focus_hero_breath_val",
-        ).value
+        )
     } else {
-        0.5f
+        null
     }
 
     val statusAccent = if (presentation.locked) palette.amberInk else palette.ink
@@ -633,7 +634,7 @@ private fun ActiveFocusHeroCard(
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            palette.teal.copy(alpha = (if (palette.isDark) 0.18f else 0.11f) + breathPhase * 0.06f),
+                            palette.teal.copy(alpha = (if (palette.isDark) 0.18f else 0.11f) + (breathPhase?.value ?: 0.5f) * 0.06f),
                             Color.Transparent,
                         ),
                         center = Offset(size.width * 0.5f, size.height * 0.24f),
@@ -682,7 +683,7 @@ private fun ActiveFocusHeroCard(
                             Box(
                                 modifier = Modifier
                                     .size(7.dp)
-                                    .graphicsLayer { alpha = 0.55f + breathPhase * 0.45f }
+                                    .graphicsLayer { alpha = 0.55f + (breathPhase?.value ?: 0.5f) * 0.45f }
                                     .clip(CircleShape)
                                     .background(statusAccent),
                             )
@@ -1031,7 +1032,7 @@ private fun IdleFocusHeroCard(
             FocusSanctuaryArcHero(
                 isActive = false,
                 progress = 0.68f,
-                breathPhase = 0f,
+                breathPhase = null,
                 isLocked = false,
                 palette = palette,
                 eyebrow = pageResources.getString(R.string.focus_ui_idle_eyebrow),
@@ -1130,7 +1131,7 @@ private fun IdleFocusHeroCard(
 private fun FocusSanctuaryArcHero(
     isActive: Boolean,
     progress: Float,
-    breathPhase: Float,
+    breathPhase: State<Float>?,
     isLocked: Boolean,
     palette: FocusSanctuaryPalette,
     eyebrow: String,
@@ -1217,7 +1218,7 @@ private fun FocusSanctuaryArcHero(
                     useCenter = false,
                     topLeft = arcTopLeft,
                     size = arcSize,
-                    alpha = (if (palette.isDark) 0.22f else 0.14f) + breathPhase * 0.10f,
+                    alpha = (if (palette.isDark) 0.22f else 0.14f) + (breathPhase?.value ?: 0.5f) * 0.10f,
                     style = Stroke(width = strokePx * 2.2f, cap = StrokeCap.Round),
                 )
                 // Active luminous progress arc

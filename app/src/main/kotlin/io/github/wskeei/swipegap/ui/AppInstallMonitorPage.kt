@@ -1246,7 +1246,7 @@ private fun InstallDayDetailBottomSheet(
                     Text(
                         text = pageResources.getString(
                             R.string.install_monitor_day_summary,
-                            presentApps.size,
+                            presentApps.distinctBy { it.packageName }.size,
                             events.size,
                         ),
                         style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
@@ -1321,6 +1321,7 @@ private fun InstallDayDetailBottomSheet(
                         }
                         PresenceItemRow(
                             presence = presence,
+                            selectedDay = date,
                             icon = appIcons[presence.packageName],
                             zone = zone,
                             canQuery = canQuery,
@@ -1337,6 +1338,7 @@ private fun InstallDayDetailBottomSheet(
 @Composable
 private fun PresenceItemRow(
     presence: PresenceInfo,
+    selectedDay: LocalDate,
     icon: Drawable?,
     zone: ZoneId,
     canQuery: Boolean,
@@ -1347,8 +1349,7 @@ private fun PresenceItemRow(
     val installedTimeText = remember(presence.installTime, zone) {
         Instant.ofEpochMilli(presence.installTime).atZone(zone).format(monitorDateTimeFormatter)
     }
-    val endMs = presence.uninstallTime ?: System.currentTimeMillis()
-    val daysInstalled = ((endMs - presence.installTime).coerceAtLeast(0L) / 86_400_000L).toString()
+    val daysInstalled = presence.elapsedDaysOn(selectedDay, zone, System.currentTimeMillis()).toString()
 
     Row(
         modifier = Modifier

@@ -61,6 +61,12 @@ data class PresenceInfo(
     val isStillInstalledNow: Boolean
 )
 
+// History is an as-of view. Never count days after the selected local date.
+internal fun PresenceInfo.elapsedDaysOn(day: LocalDate, zone: ZoneId, now: Long): Long {
+    val cutoff = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+    return (minOf(uninstallTime ?: now, now, cutoff) - installTime).coerceAtLeast(0L) / 86_400_000L
+}
+
 internal fun presenceOnDate(
     logs: List<AppInstallLog>,
     day: LocalDate,
