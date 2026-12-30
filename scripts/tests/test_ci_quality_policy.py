@@ -34,7 +34,8 @@ class CiQualityPolicyTest(unittest.TestCase):
             self.assertIn(f"      - {branch}\n", branches)
         image = ci.split("  image:\n", 1)[1].split("  smoke:\n", 1)[0]
         self.assertIn("github.event_name != 'push' || github.ref == 'refs/heads/main'", image)
-        self.assertIn("needs: [candidate, image]", ci)
+        self.assertIn("needs: image", ci)
+        self.assertIn("needs.smoke.outputs.artifact", ci)
         self.assertIn("needs: [changes, candidate, image, smoke]", ci)
         self.assertIn('test "$SMOKE_RESULT" = success', ci)
         self.assertIn("  dependency-review:\n    name: dependency-review\n"

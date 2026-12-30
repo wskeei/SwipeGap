@@ -272,21 +272,18 @@ jobs:
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "system-images;android-35;google_apis;x86_64"'
 
   smoke:
-    needs: [candidate, image]
-    if: needs.image.result == 'success' && needs.candidate.result == 'success'
+    needs: image
+    if: needs.image.result == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # Includes the bounded producer rendezvous; app/boot timeouts are unchanged.
+    timeout-minutes: 55
+    outputs:
+      artifact: ${{ steps.test.outputs.artifact }}
     steps:
       - name: Check out source
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-
-      - name: Verify candidate from this run
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ARTIFACT_ID: ${{ needs.candidate.outputs.artifact }}
-        run: python3 scripts/ci_candidate.py smoke
 
       - name: Enable KVM permissions
         run: |
@@ -309,9 +306,11 @@ jobs:
           fi
 
       - name: Smoke test minified release APK
+        id: test
         env:
+          GH_TOKEN: ${{ github.token }}
           SWIPEGAP_BILINGUAL_SMOKE: "1"
-        run: bash scripts/run-release-apk-smoke-emulator.sh --api 35 --unsigned-apk candidate.apk
+        run: bash scripts/run-release-apk-smoke-emulator.sh --api 35 --await-run-candidate
 
   build:
     name: build
@@ -321,6 +320,8 @@ jobs:
     steps:
       - name: Require candidate and applicable smoke checks
         env:
+          PRODUCED_ID: ${{ needs.candidate.outputs.artifact }}
+          TESTED_ID: ${{ needs.smoke.outputs.artifact }}
           CANDIDATE: ${{ needs.candidate.result }}
           IMAGE: ${{ needs.image.result }}
           SMOKE_RESULT: ${{ needs.smoke.result }}
@@ -330,6 +331,7 @@ jobs:
           if [[ "$REQUIRED" == true ]]; then
             test "$IMAGE" = success
             test "$SMOKE_RESULT" = success
+            [[ "$PRODUCED_ID" =~ ^[1-9][0-9]*$ && "$TESTED_ID" == "$PRODUCED_ID" ]]
           fi
 
   dependency-review:
