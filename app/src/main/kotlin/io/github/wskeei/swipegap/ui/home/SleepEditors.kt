@@ -1,6 +1,8 @@
 package io.github.wskeei.swipegap.ui.home
 
+import io.github.wskeei.swipegap.a11y.SleepNativeShieldState
 import android.app.TimePickerDialog
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -42,12 +45,14 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.wskeei.swipegap.R
 import io.github.wskeei.swipegap.data.SleepEstimateSource
+import io.github.wskeei.swipegap.ui.component.LiquidGlassAlertDialog
 import io.github.wskeei.swipegap.ui.component.LiquidGlassButton
 import io.github.wskeei.swipegap.ui.component.LiquidGlassDestructiveButton
 import io.github.wskeei.swipegap.ui.component.LiquidGlassGroupedCard
@@ -1012,4 +1017,647 @@ private fun TimeStepperPill(
             maxLines = 1,
         )
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun SleepShieldControls(
+    state: SleepNativeShieldState,
+    editable: Boolean,
+    onZen: (Boolean) -> Unit,
+    onFreeze: (Boolean) -> Unit,
+    onGrantZen: () -> Unit,
+    onGrantShizuku: () -> Unit,
+    onRecover: () -> Unit,
+) {
+    val res = LocalResources.current
+    val cs = MaterialTheme.colorScheme
+    val isDark = io.github.wskeei.swipegap.ui.share.LocalDarkTheme.current
+    val view = LocalView.current
+
+    val indigoInk = if (isDark) Color(0xFFA5B4FC) else Color(0xFF4338CA)
+    val emeraldInk = if (isDark) Color(0xFF6EE7B7) else Color(0xFF047857)
+    val amberInk = if (isDark) Color(0xFFFCD34D) else Color(0xFFB45309)
+    val noticeInk = if (isDark) Color(0xFFFCA5A5) else Color(0xFFB91C1C)
+
+    val canFreeze = editable && (state.isShizukuReady || state.shizukuFreezeEnabled)
+    var showFreezeConfirm by remember { mutableStateOf(false) }
+
+    if (showFreezeConfirm && canFreeze && !state.shizukuFreezeEnabled) {
+        SleepFreezeConfirmDialog(
+            amberInk = amberInk,
+            isDark = isDark,
+            onDismiss = { showFreezeConfirm = false },
+            onConfirm = {
+                showFreezeConfirm = false
+                LiquidGlassHaptics.toggle(view, true)
+                onFreeze(true)
+            },
+        )
+    }
+
+    val isShieldActive = state.activeNativeZen || state.activeFrozenCount > 0
+    val isShieldReady = state.lastNativeShieldNotice == null && !state.pendingZenRecovery &&
+        (!state.nativeZenEnabled || state.hasNotificationPolicyAccess) &&
+        (!state.shizukuFreezeEnabled || state.isShizukuReady) &&
+        state.pendingRecoveryFrozenCount == 0
+    val sectionTagText = when {
+        isShieldActive -> res.getString(R.string.sleep_shield_section_tag_active)
+        isShieldReady -> res.getString(R.string.sleep_shield_section_tag_ready)
+        else -> res.getString(R.string.sleep_shield_section_tag_layered)
+    }
+    val sectionTagTint = when {
+        isShieldActive -> indigoInk
+        isShieldReady -> emeraldInk
+        else -> cs.onSurfaceVariant
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        // Editorial section eyebrow aligned with SleepScheduleCard
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = res.getString(R.string.sleep_shield_section_title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { heading() },
+            )
+            Surface(
+                shape = CircleShape,
+                color = if (isShieldActive || isShieldReady) {
+                    sectionTagTint.copy(alpha = if (isDark) 0.16f else 0.10f)
+                } else {
+                    cs.surfaceContainerHighest.copy(alpha = if (isDark) 0.55f else 0.72f)
+                },
+                border = if (isShieldActive || isShieldReady) {
+                    BorderStroke(0.65.dp, sectionTagTint.copy(alpha = if (isDark) 0.32f else 0.22f))
+                } else {
+                    null
+                },
+            ) {
+                Text(
+                    text = sectionTagText,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = sectionTagTint,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 8.5.dp, vertical = 3.dp),
+                )
+            }
+        }
+
+        LiquidGlassGroupedCard {
+            // Top emergency recovery banner when suspended apps remain from a previous session
+            if (state.pendingRecoveryFrozenCount > 0) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(amberInk.copy(alpha = if (isDark) 0.12f else 0.08f))
+                        .padding(horizontal = 15.dp, vertical = 13.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(11.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .padding(top = 1.dp)
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(amberInk.copy(alpha = if (isDark) 0.20f else 0.14f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            PerfIcon(
+                                imageVector = PerfIcon.WarningAmber,
+                                modifier = Modifier.size(18.dp),
+                                tint = amberInk,
+                                contentDescription = null,
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = res.getString(
+                                    R.string.sleep_shield_recovery_title,
+                                    state.pendingRecoveryFrozenCount,
+                                ),
+                                style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.SemiBold,
+                                color = amberInk,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = res.getString(
+                                    if (state.isShizukuReady) {
+                                        R.string.sleep_shield_recovery_desc
+                                    } else {
+                                        R.string.sleep_shield_recovery_desc_shizuku
+                                    },
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurface.copy(alpha = 0.85f),
+                            )
+                        }
+                    }
+
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Surface(
+                            onClick = {
+                                LiquidGlassHaptics.softTap(view)
+                                onRecover()
+                            },
+                            shape = CircleShape,
+                            color = amberInk.copy(alpha = if (isDark) 0.22f else 0.14f),
+                            border = BorderStroke(0.75.dp, amberInk.copy(alpha = if (isDark) 0.42f else 0.30f)),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                PerfIcon(
+                                    imageVector = PerfIcon.Autorenew,
+                                    modifier = Modifier.size(14.dp),
+                                    tint = amberInk,
+                                    contentDescription = null,
+                                )
+                                Text(
+                                    text = res.getString(
+                                        R.string.sleep_shield_recover,
+                                        state.pendingRecoveryFrozenCount,
+                                    ),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = amberInk,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+
+                        if (!state.isShizukuReady) {
+                            Surface(
+                                onClick = {
+                                    LiquidGlassHaptics.softTap(view)
+                                    onGrantShizuku()
+                                },
+                                shape = CircleShape,
+                                color = cs.surfaceContainerHighest.copy(alpha = if (isDark) 0.55f else 0.78f),
+                                border = BorderStroke(0.65.dp, cs.outlineVariant.copy(alpha = 0.65f)),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                ) {
+                                    Text(
+                                        text = res.getString(R.string.sleep_shield_recovery_reconnect),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = cs.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    PerfIcon(
+                                        imageVector = PerfIcon.KeyboardArrowRight,
+                                        modifier = Modifier.size(14.dp),
+                                        tint = cs.onSurfaceVariant,
+                                        contentDescription = null,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                LiquidGlassInsetDivider(startIndent = 0.dp, endIndent = 0.dp)
+            }
+
+            // L1 · Native Do Not Disturb & Bedtime visual effects
+            val zenActiveOrOn = state.activeNativeZen || state.nativeZenEnabled
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = editable, role = Role.Switch) {
+                        val next = !state.nativeZenEnabled
+                        LiquidGlassHaptics.toggle(view, next)
+                        onZen(next)
+                    }
+                    .padding(horizontal = 15.dp, vertical = 13.dp),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .padding(top = 2.dp)
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(
+                            if (zenActiveOrOn) {
+                                indigoInk.copy(alpha = if (isDark) 0.18f else 0.11f)
+                            } else {
+                                cs.surfaceContainerHighest.copy(alpha = 0.8f)
+                            },
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    PerfIcon(
+                        imageVector = PerfIcon.DarkMode,
+                        modifier = Modifier.size(18.dp),
+                        tint = if (zenActiveOrOn) indigoInk else cs.onSurfaceVariant,
+                        contentDescription = null,
+                    )
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = res.getString(
+                                if (state.supportsZenDeviceEffects) {
+                                    R.string.sleep_shield_zen
+                                } else {
+                                    R.string.sleep_shield_zen_legacy
+                                },
+                            ),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (editable) cs.onSurface else cs.onSurface.copy(alpha = 0.68f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+
+                        when {
+                            !state.hasNotificationPolicyAccess -> {
+                                SleepShieldStatusPill(
+                                    label = res.getString(R.string.sleep_shield_status_grant),
+                                    accent = amberInk,
+                                    isDark = isDark,
+                                    showChevron = true,
+                                    onClick = {
+                                        LiquidGlassHaptics.softTap(view)
+                                        onGrantZen()
+                                    },
+                                )
+                            }
+
+                            state.activeNativeZen -> {
+                                SleepShieldStatusPill(
+                                    label = res.getString(R.string.sleep_shield_status_active),
+                                    accent = indigoInk,
+                                    isDark = isDark,
+                                    showDot = true,
+                                )
+                            }
+
+                            else -> {
+                                SleepShieldStatusPill(
+                                    label = res.getString(R.string.sleep_shield_status_ready),
+                                    accent = emeraldInk,
+                                    isDark = isDark,
+                                )
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = res.getString(
+                            if (state.supportsZenDeviceEffects) {
+                                R.string.sleep_shield_effects
+                            } else {
+                                R.string.sleep_shield_legacy
+                            },
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+
+                Switch(
+                    checked = state.nativeZenEnabled,
+                    onCheckedChange = { next ->
+                        LiquidGlassHaptics.toggle(view, next)
+                        onZen(next)
+                    },
+                    enabled = editable,
+                )
+            }
+
+            LiquidGlassInsetDivider(startIndent = 56.dp)
+
+            // L2 · Shizuku kernel-level third-party app freeze
+            val freezeActiveOrOn = state.activeFrozenCount > 0 || state.shizukuFreezeEnabled
+            fun requestFreezeToggle(next: Boolean) {
+                if (next) {
+                    LiquidGlassHaptics.softTap(view)
+                    showFreezeConfirm = true
+                } else {
+                    LiquidGlassHaptics.toggle(view, false)
+                    onFreeze(false)
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = canFreeze, role = Role.Switch) {
+                        requestFreezeToggle(!state.shizukuFreezeEnabled)
+                    }
+                    .padding(horizontal = 15.dp, vertical = 13.dp),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .padding(top = 2.dp)
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(
+                            if (freezeActiveOrOn) {
+                                emeraldInk.copy(alpha = if (isDark) 0.18f else 0.11f)
+                            } else {
+                                cs.surfaceContainerHighest.copy(alpha = 0.8f)
+                            },
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    PerfIcon(
+                        imageVector = PerfIcon.Memory,
+                        modifier = Modifier.size(18.dp),
+                        tint = if (freezeActiveOrOn) emeraldInk else cs.onSurfaceVariant,
+                        contentDescription = null,
+                    )
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = res.getString(R.string.sleep_shield_freeze),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (canFreeze) cs.onSurface else cs.onSurface.copy(alpha = 0.68f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+
+                        when {
+                            state.activeFrozenCount > 0 -> {
+                                SleepShieldStatusPill(
+                                    label = res.getString(
+                                        R.string.sleep_shield_status_frozen,
+                                        state.activeFrozenCount,
+                                    ),
+                                    accent = indigoInk,
+                                    isDark = isDark,
+                                    showDot = true,
+                                )
+                            }
+
+                            state.isShizukuReady -> {
+                                SleepShieldStatusPill(
+                                    label = res.getString(R.string.sleep_shield_status_shizuku_ready),
+                                    accent = emeraldInk,
+                                    isDark = isDark,
+                                )
+                            }
+
+                            else -> {
+                                SleepShieldStatusPill(
+                                    label = res.getString(R.string.sleep_shield_status_shizuku_setup),
+                                    accent = amberInk,
+                                    isDark = isDark,
+                                    showChevron = true,
+                                    onClick = {
+                                        LiquidGlassHaptics.softTap(view)
+                                        onGrantShizuku()
+                                    },
+                                )
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = res.getString(R.string.sleep_shield_freeze_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+
+                Switch(
+                    checked = state.shizukuFreezeEnabled,
+                    onCheckedChange = ::requestFreezeToggle,
+                    enabled = canFreeze,
+                )
+            }
+
+            state.lastNativeShieldNotice?.takeUnless {
+                state.pendingRecoveryFrozenCount > 0 && it == R.string.sleep_shield_freeze_error
+            }?.let { noticeRes ->
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = noticeInk.copy(alpha = if (isDark) 0.14f else 0.08f),
+                    border = BorderStroke(0.65.dp, noticeInk.copy(alpha = if (isDark) 0.30f else 0.22f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 14.dp, end = 14.dp, bottom = 13.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        PerfIcon(
+                            imageVector = PerfIcon.Info,
+                            modifier = Modifier
+                                .padding(top = 1.dp)
+                                .size(15.dp),
+                            tint = noticeInk,
+                            contentDescription = null,
+                        )
+                        Text(
+                            text = res.getString(noticeRes),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = noticeInk,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SleepShieldStatusPill(
+    label: String,
+    accent: Color,
+    isDark: Boolean,
+    showChevron: Boolean = false,
+    showDot: Boolean = false,
+    onClick: (() -> Unit)? = null,
+) {
+    val bgColor = accent.copy(alpha = if (isDark) 0.17f else 0.10f)
+    val borderStroke = BorderStroke(
+        width = 0.65.dp,
+        color = accent.copy(alpha = if (isDark) 0.35f else 0.24f),
+    )
+    val content: @Composable () -> Unit = {
+        Row(
+            modifier = Modifier.padding(
+                start = 8.dp,
+                end = if (showChevron) 5.dp else 8.dp,
+                top = 3.dp,
+                bottom = 3.dp,
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (showDot) {
+                Box(
+                    modifier = Modifier
+                        .size(5.5.dp)
+                        .clip(CircleShape)
+                        .background(accent),
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFeatureSettings = "tnum",
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = accent,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (showChevron) {
+                PerfIcon(
+                    imageVector = PerfIcon.KeyboardArrowRight,
+                    modifier = Modifier.size(13.dp),
+                    tint = accent,
+                    contentDescription = null,
+                )
+            }
+        }
+    }
+    if (onClick != null) {
+        Surface(
+            onClick = onClick,
+            shape = CircleShape,
+            color = bgColor,
+            border = borderStroke,
+            content = content,
+        )
+    } else {
+        Surface(
+            shape = CircleShape,
+            color = bgColor,
+            border = borderStroke,
+            content = content,
+        )
+    }
+}
+
+@Composable
+private fun SleepFreezeConfirmDialog(
+    amberInk: Color,
+    isDark: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val res = LocalResources.current
+    LiquidGlassAlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = res.getString(R.string.sleep_shield_freeze_confirm_title),
+                fontWeight = FontWeight.SemiBold,
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = res.getString(R.string.sleep_shield_freeze_desc),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = amberInk.copy(alpha = if (isDark) 0.14f else 0.09f),
+                    border = BorderStroke(0.75.dp, amberInk.copy(alpha = if (isDark) 0.34f else 0.24f)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        PerfIcon(
+                            imageVector = PerfIcon.WarningAmber,
+                            modifier = Modifier
+                                .padding(top = 1.dp)
+                                .size(16.dp),
+                            tint = amberInk,
+                            contentDescription = null,
+                        )
+                        Text(
+                            text = res.getString(R.string.sleep_shield_warning),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = amberInk,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(
+                    text = res.getString(R.string.sleep_shield_freeze_confirm_btn),
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(res.getString(R.string.i18n_home_cancel))
+            }
+        },
+    )
 }

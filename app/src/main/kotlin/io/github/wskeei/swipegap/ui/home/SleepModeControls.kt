@@ -61,6 +61,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.wskeei.swipegap.R
+import io.github.wskeei.swipegap.a11y.SleepNativeShieldState
 import io.github.wskeei.swipegap.data.SleepModeConfig
 import io.github.wskeei.swipegap.data.SleepModePolicy
 import io.github.wskeei.swipegap.store.storeFlow
@@ -90,6 +91,7 @@ internal fun SleepModeControlCard(
     config: SleepModeConfig,
     nowEpochMs: Long,
     palette: SleepVisualPalette,
+    shield: SleepNativeShieldState = SleepNativeShieldState(),
     hasOverlayPermission: Boolean = true,
     onGrantOverlayPermission: (() -> Unit)? = null,
     onStartClick: () -> Unit,
@@ -102,7 +104,7 @@ internal fun SleepModeControlCard(
 
     val isActive = SleepModePolicy.isSessionActiveAt(config, nowEpochMs)
     val isLocked = SleepModePolicy.isLockedAt(config, nowEpochMs)
-    val editable = SleepModePolicy.canModifySchedule(config, nowEpochMs)
+    val editable = !isLocked
 
     val reminderTime = LocalTime.of(config.reminderMinuteOfDay / 60, config.reminderMinuteOfDay % 60)
     val autoExitTime = LocalTime.of(config.autoExitMinuteOfDay / 60, config.autoExitMinuteOfDay % 60)
@@ -136,11 +138,16 @@ internal fun SleepModeControlCard(
         config.reminderEnabled -> homeResources.getString(R.string.sleep_guard_hero_scheduled, sleepTimeLabel(reminderTime))
         else -> homeResources.getString(R.string.sleep_guard_hero_ready)
     }
+    val indigoInk = if (isDark) Color(0xFFA5B4FC) else Color(0xFF4338CA)
+    val emeraldInk = if (isDark) Color(0xFF6EE7B7) else Color(0xFF047857)
+    val amberInk = if (isDark) Color(0xFFFCD34D) else Color(0xFFB45309)
+    val skyInk = if (isDark) Color(0xFF7DD3FC) else Color(0xFF0369A1)
+
     val statusAccent = when {
-        isActive -> palette.bedtime
-        isLocked -> overlaySemanticWarningColor()
-        config.reminderEnabled -> palette.bedtime
-        else -> palette.bedtime
+        isActive -> indigoInk
+        isLocked -> amberInk
+        config.reminderEnabled -> indigoInk
+        else -> indigoInk
     }
 
     val heroShape = RoundedCornerShape(24.dp)
@@ -210,7 +217,11 @@ internal fun SleepModeControlCard(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = statusAccent.copy(alpha = if (isDark) 0.24f else 0.13f),
+                    color = statusAccent.copy(alpha = if (isDark) 0.17f else 0.11f),
+                    border = BorderStroke(
+                        width = 0.65.dp,
+                        color = statusAccent.copy(alpha = if (isDark) 0.34f else 0.22f),
+                    ),
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.5.dp),
@@ -283,6 +294,50 @@ internal fun SleepModeControlCard(
                     homeResources.getString(R.string.sleep_guard_hero_duration_badge, windowDurationLabel)
                 },
             )
+
+            // Active native shield micro-glass status capsules
+            if (isActive && (shield.activeNativeZen || shield.activeFrozenCount > 0)) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (shield.activeNativeZen) {
+                        SleepHeroShieldCapsule(
+                            icon = PerfIcon.DarkMode,
+                            label = homeResources.getString(
+                                if (shield.supportsZenDeviceEffects) {
+                                    R.string.sleep_shield_hero_zen_grayscale
+                                } else {
+                                    R.string.sleep_shield_hero_zen_dnd
+                                },
+                            ),
+                            accent = indigoInk,
+                            isDark = isDark,
+                        )
+                    }
+                    if (shield.activeFrozenCount > 0) {
+                        SleepHeroShieldCapsule(
+                            icon = PerfIcon.Memory,
+                            label = homeResources.getString(
+                                R.string.sleep_shield_hero_frozen_apps,
+                                shield.activeFrozenCount,
+                            ),
+                            accent = emeraldInk,
+                            isDark = isDark,
+                        )
+                    }
+                    if (config.allowPhoneCalls) {
+                        SleepHeroShieldCapsule(
+                            icon = PerfIcon.VerifiedUser,
+                            label = homeResources.getString(R.string.sleep_shield_hero_calls_allowed),
+                            accent = skyInk,
+                            isDark = isDark,
+                        )
+                    }
+                }
+            }
 
             // Completion encouragement (only within 12h after finishing a sleep session)
             if (SleepModePolicy.shouldShowCompletionEncouragement(config, nowEpochMs) &&
@@ -602,9 +657,14 @@ private fun NocturnalWindowArcHero(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            val badgeInk = if (isDark) Color(0xFFA5B4FC) else Color(0xFF4338CA)
             Surface(
                 shape = CircleShape,
-                color = palette.bedtime.copy(alpha = if (isDark) 0.22f else 0.12f),
+                color = badgeInk.copy(alpha = if (isDark) 0.17f else 0.10f),
+                border = BorderStroke(
+                    width = 0.65.dp,
+                    color = badgeInk.copy(alpha = if (isDark) 0.32f else 0.22f),
+                ),
             ) {
                 Text(
                     text = badgeText,
@@ -612,11 +672,51 @@ private fun NocturnalWindowArcHero(
                         fontFeatureSettings = "tnum",
                         fontWeight = FontWeight.SemiBold,
                     ),
-                    color = palette.bedtime,
+                    color = badgeInk,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
                     maxLines = 1,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun SleepHeroShieldCapsule(
+    icon: ImageVector,
+    label: String,
+    accent: Color,
+    isDark: Boolean,
+) {
+    Surface(
+        shape = CircleShape,
+        color = accent.copy(alpha = if (isDark) 0.16f else 0.10f),
+        border = BorderStroke(
+            width = 0.65.dp,
+            color = accent.copy(alpha = if (isDark) 0.34f else 0.24f),
+        ),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 9.5.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            PerfIcon(
+                imageVector = icon,
+                modifier = Modifier.size(12.dp),
+                tint = accent,
+                contentDescription = null,
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFeatureSettings = "tnum",
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = accent,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -1135,10 +1235,48 @@ internal fun SleepModeStartConfirmDialog(
         homeResources.getString(R.string.sleep_mode_start_confirm_body_full, endLabel, durationText)
     }
 
+    val isDark = LocalDarkTheme.current
+    val amberInk = if (isDark) Color(0xFFFCD34D) else Color(0xFFB45309)
+
     LiquidGlassAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(homeResources.getString(R.string.sleep_mode_start_confirm_title)) },
-        text = { Text(text = bodyText, style = MaterialTheme.typography.bodyMedium) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(text = bodyText, style = MaterialTheme.typography.bodyMedium)
+                if (config.shizukuFreezeEnabled) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = amberInk.copy(alpha = if (isDark) 0.14f else 0.09f),
+                        border = BorderStroke(0.75.dp, amberInk.copy(alpha = if (isDark) 0.34f else 0.24f)),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            PerfIcon(
+                                imageVector = PerfIcon.WarningAmber,
+                                modifier = Modifier
+                                    .padding(top = 1.dp)
+                                    .size(16.dp),
+                                tint = amberInk,
+                                contentDescription = null,
+                            )
+                            Text(
+                                text = homeResources.getString(R.string.sleep_shield_warning),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = amberInk,
+                            )
+                        }
+                    }
+                }
+            }
+        },
         confirmButton = {
             TextButton(onClick = { onConfirm(endEpochMs) }) {
                 Text(homeResources.getString(R.string.sleep_mode_start_confirm_btn))
