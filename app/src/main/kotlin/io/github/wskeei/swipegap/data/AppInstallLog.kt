@@ -37,7 +37,7 @@ data class AppInstallLog(
         @Insert(onConflict = OnConflictStrategy.REPLACE)
         suspend fun insert(log: AppInstallLog)
 
-        @Query("SELECT * FROM app_install_log ORDER BY timestamp DESC")
+        @Query("SELECT * FROM app_install_log ORDER BY timestamp DESC, id DESC")
         fun queryAll(): Flow<List<AppInstallLog>>
 
         @Query(
@@ -48,10 +48,10 @@ data class AppInstallLog(
         )
         fun countByTimestampRange(startAt: Long, endAt: Long): Flow<Int>
 
-        @Query("SELECT * FROM app_install_log ORDER BY timestamp DESC")
+        @Query("SELECT * FROM app_install_log ORDER BY timestamp DESC, id DESC")
         suspend fun getAll(): List<AppInstallLog>
 
-        @Query("SELECT EXISTS(SELECT 1 FROM app_install_log WHERE package_name = :packageName AND action = 'install')")
-        suspend fun hasInstallLog(packageName: String): Boolean
+        @Query("SELECT * FROM app_install_log WHERE package_name = :packageName ORDER BY timestamp DESC, id DESC LIMIT 1")
+        suspend fun latest(packageName: String): AppInstallLog?
     }
 }

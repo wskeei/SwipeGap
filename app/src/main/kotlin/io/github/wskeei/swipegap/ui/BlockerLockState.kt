@@ -13,12 +13,13 @@ internal class BlockerLockState {
 
     fun durationMillis(): Long {
         val minutes = if (isCustomLockDuration) {
-            val days = customLockDaysText.toIntOrNull() ?: 0
-            val hours = customLockHoursText.toIntOrNull() ?: 0
-            days * 24 * 60 + hours * 60
+            val days = customLockDaysText.ifBlank { "0" }.toIntOrNull() ?: return 0L
+            val hours = customLockHoursText.ifBlank { "0" }.toIntOrNull() ?: return 0L
+            if (days < 0 || hours < 0) return 0L
+            days * 1440L + hours * 60L
         } else {
-            selectedLockDuration
+            selectedLockDuration.toLong()
         }
-        return if (minutes > 0) minutes * 60 * 1000L else 0L
+        return minutes.coerceAtLeast(0L) * 60_000L
     }
 }

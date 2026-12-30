@@ -313,7 +313,9 @@ object FocusModeEngine {
         isLocked: Boolean = false,
         sessionName: String = "",
         ruleId: Long? = null,
+        expectedRule: FocusRule? = null,
     ): Boolean {
+        if (durationMinutes < 5) return false
         val now = System.currentTimeMillis()
         val endTime = now + durationMinutes * 60_000L
         val lockEndTime = focusLockDeadline(isLocked, endTime)
@@ -336,7 +338,10 @@ object FocusModeEngine {
                 DbSet.focusSessionDao.getSessionNow(), DbSet.focusRuleDao.getEnabledList(),
                 System.currentTimeMillis(), ZoneId.systemDefault(),
             )
-            if (access.lockEnd != 0L) return@withTransaction false
+            if (access.rejection(stopping = false) != null) return@withTransaction false
+            if (expectedRule != null && DbSet.focusRuleDao.getById(expectedRule.id) != expectedRule) {
+                return@withTransaction false
+            }
             DbSet.focusSessionDao.insert(session)
             true
         }
@@ -387,10 +392,10 @@ object FocusModeEngine {
         )
     }
 
-    suspend fun stopManualSession(): Boolean {
+    suspend fun stopManualSession(expectedStart: Long? = null): Boolean {
         val stopped = DbSet.withTransaction {
             val session = DbSet.focusSessionDao.getSessionNow()
-            if (session?.isManual != true || session.isCurrentlyLocked) return@withTransaction false
+            if (!canChangeFocusSession(session, expectedStart, System.currentTimeMillis())) return@withTransaction false
             DbSet.focusSessionDao.deactivate()
             true
         }
@@ -407,9 +412,9 @@ object FocusModeEngine {
         return stopped
     }
 
-    suspend fun removeFromWhitelist(packageName: String) = DbSet.withTransaction {
+    suspend fun removeFromWhitelist(packageName: String, expectedStart: Long) = DbSet.withTransaction {
         val session = DbSet.focusSessionDao.getSessionNow() ?: return@withTransaction
-        if (!session.isValidNow() || !session.isManual || session.isCurrentlyLocked) return@withTransaction
+        if (!canChangeFocusSession(session, expectedStart, System.currentTimeMillis())) return@withTransaction
         val currentWhitelist = session.getWhitelistPackages().toMutableList()
         if (currentWhitelist.remove(packageName)) {
             DbSet.focusSessionDao.updateWhitelist(json.encodeToString(currentWhitelist))
@@ -423,3 +428,8 @@ object FocusModeEngine {
 }
 
 internal fun focusLockDeadline(locked: Boolean, sessionEnd: Long): Long = if (locked) sessionEnd else 0L
+
+internal fun canChangeFocusSession(session: FocusSession?, expectedStart: Long?, now: Long): Boolean =
+    session?.isManual == true && session.isValidAt(now) &&
+        (expectedStart == null || expectedStart == session.startTime) &&
+        !(session.isLocked && session.lockEndTime > now)

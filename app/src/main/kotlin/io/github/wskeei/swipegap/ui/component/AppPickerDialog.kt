@@ -40,6 +40,7 @@ fun AppPickerDialog(
     onConfirm: (List<String>) -> Unit,
     singleSelect: Boolean = false,
     excludedApps: Set<String> = emptySet(),
+    lockedApps: Set<String> = emptySet(),
     titleText: String = if (singleSelect) pagesText(R.string.i18n_pages_choose_app) else pagesText(R.string.i18n_pages_choose_apps),
     emptyText: String = pagesText(R.string.i18n_pages_no_matching_apps),
 ) {
@@ -132,11 +133,12 @@ fun AppPickerDialog(
                         }
                     } else {
                         items(filteredApps) { appInfo ->
+                            val locked = appInfo.id in lockedApps
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable {
+                                    .clickable(enabled = !locked) {
                                         selectedApps = if (singleSelect) {
                                             setOf(appInfo.id)
                                         } else {
@@ -150,6 +152,7 @@ fun AppPickerDialog(
                                     .padding(vertical = 8.dp)
                             ) {
                                 Checkbox(
+                                    enabled = !locked,
                                     checked = selectedApps.contains(appInfo.id),
                                     onCheckedChange = {
                                         selectedApps = if (singleSelect) {
@@ -164,6 +167,9 @@ fun AppPickerDialog(
                                     }
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
+                                if (locked) {
+                                    PerfIcon(PerfIcon.Lock, contentDescription = pageResources.getString(R.string.app_blocker_locked_add_only))
+                                }
                                 AppIcon(appId = appInfo.id)
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Column(modifier = Modifier.weight(1f)) {

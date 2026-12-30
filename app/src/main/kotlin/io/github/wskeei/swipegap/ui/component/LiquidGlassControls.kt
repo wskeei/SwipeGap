@@ -79,6 +79,7 @@ fun LiquidGlassButton(
     contentPadding: PaddingValues = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
     destructiveHaptic: Boolean = false,
     hapticStyle: LiquidGlassButtonHaptic? = null,
+    disabledAlpha: Float = 0.45f,
     content: @Composable RowScope.() -> Unit,
 ) {
     val a11y = LocalLiquidGlassAccessibility.current
@@ -100,7 +101,7 @@ fun LiquidGlassButton(
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
-                alpha = if (enabled) 1f else 0.45f
+                alpha = if (enabled) 1f else disabledAlpha
             }
             .clip(CircleShape)
             .background(containerColor)

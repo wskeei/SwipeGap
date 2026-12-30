@@ -200,11 +200,10 @@ internal fun RuleItemRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onEdit)
             .padding(vertical = 8.dp),
     ) {
         Column(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).clickable(onClick = onEdit),
             verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             Column(
@@ -297,6 +296,7 @@ internal fun RuleItemRow(
             checked = rule.enabled,
             onCheckedChange = { onToggleEnabled() },
             enabled = !ruleLocked,
+            colors = blockerSwitchColors(),
         )
     }
 

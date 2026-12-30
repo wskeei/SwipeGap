@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SwitchColors
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -27,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,9 +49,22 @@ import io.github.wskeei.swipegap.ui.component.PerfIcon
 import io.github.wskeei.swipegap.ui.component.PerfSwitch
 import io.github.wskeei.swipegap.ui.component.liquidGlassContentWidth
 import io.github.wskeei.swipegap.ui.home.AppBlockerAnalyticsPresentation
+import io.github.wskeei.swipegap.ui.share.LocalDarkTheme
 import io.github.wskeei.swipegap.ui.style.itemHorizontalPadding
 import io.github.wskeei.swipegap.util.AppBlockerDecisionPolicy
 import io.github.wskeei.swipegap.util.LockRemainingFormatter
+
+@Composable
+internal fun blockerSwitchColors(): SwitchColors {
+    val dark = LocalDarkTheme.current
+    val thumb = if (dark) Color(0xFFD4D4D4) else Color(0xFFF5F5F5)
+    return SwitchDefaults.colors(
+        disabledCheckedTrackColor = if (dark) Color(0xFF666666) else Color(0xFF858585),
+        disabledUncheckedTrackColor = if (dark) Color(0xFF444444) else Color(0xFFBDBDBD),
+        disabledCheckedThumbColor = thumb,
+        disabledUncheckedThumbColor = thumb,
+    )
+}
 
 @Composable
 internal fun BlockerCenteredSlot(content: @Composable () -> Unit) {
@@ -262,6 +278,7 @@ internal fun AppGroupCard(
     val cs = MaterialTheme.colorScheme
     var showDeleteConfirm by remember { mutableStateOf(false) }
     val isLocked = group.isCurrentlyLocked || globalLock?.isCurrentlyLocked == true
+    val groupProtected = isLocked || rules.any { it.isCurrentlyLocked }
     val minCapMinutes = rules.filter { it.enabled && it.allowedDurationMinutes > 0 }
         .minOfOrNull { it.allowedDurationMinutes }
 
@@ -270,8 +287,7 @@ internal fun AppGroupCard(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onEditGroup),
+                    .fillMaxWidth(),
             ) {
                 Box(
                     modifier = Modifier
@@ -289,7 +305,7 @@ internal fun AppGroupCard(
                 }
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).clickable(onClick = onEditGroup),
                     verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
                     Row(
@@ -304,7 +320,7 @@ internal fun AppGroupCard(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
-                        if (group.isCurrentlyLocked) {
+                        if (groupProtected) {
                             PerfIcon(
                                 imageVector = PerfIcon.Lock,
                                 contentDescription = pageResources.getString(R.string.i18n_pages_locked),
@@ -326,14 +342,15 @@ internal fun AppGroupCard(
                         Text(
                             text = pageResources.getString(R.string.i18n_pages_locked_until, lockEndTime),
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.error,
+                            color = if (LocalDarkTheme.current) Color(0xFFFCA5A5) else cs.error,
                         )
                     }
                 }
                 PerfSwitch(
                     checked = group.enabled,
                     onCheckedChange = { onToggleEnabled() },
-                    enabled = !isLocked,
+                    enabled = !groupProtected,
+                    colors = blockerSwitchColors(),
                 )
             }
 
@@ -405,11 +422,13 @@ internal fun AppGroupCard(
                         style = MaterialTheme.typography.labelMedium,
                         color = cs.onSurfaceVariant,
                     )
-                    Text(
-                        text = pageResources.getString(R.string.app_blocker_edit_rule_hint),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant.copy(alpha = 0.8f),
-                    )
+                    if (!groupProtected) {
+                        Text(
+                            text = pageResources.getString(R.string.app_blocker_edit_rule_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant.copy(alpha = 0.8f),
+                        )
+                    }
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 rules.forEachIndexed { idx, rule ->
@@ -437,12 +456,10 @@ internal fun AppGroupCard(
                 horizontalArrangement = Arrangement.End,
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                if (!isLocked) {
-                    TextButton(onClick = onAddApps) {
-                        PerfIcon(PerfIcon.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(pageResources.getString(R.string.i18n_pages_add_app))
-                    }
+                TextButton(onClick = onAddApps) {
+                    PerfIcon(PerfIcon.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(pageResources.getString(R.string.i18n_pages_add_app))
                 }
                 if (!group.isCurrentlyLocked) {
                     TextButton(onClick = onAddRule) {
@@ -466,7 +483,7 @@ internal fun AppGroupCard(
                         ),
                     )
                 }
-                if (!isLocked) {
+                if (!groupProtected) {
                     TextButton(onClick = { showDeleteConfirm = true }) {
                         PerfIcon(
                             PerfIcon.Delete,

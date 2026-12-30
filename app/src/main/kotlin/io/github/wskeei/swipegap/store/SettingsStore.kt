@@ -47,6 +47,7 @@ data class SettingsStore(
     val customNotifText: String = localizedCoreText(R.string.i18n_core_notification_template),
     val updateChannel: Int = if (META.isBeta) UpdateChannelOption.Beta.value else UpdateChannelOption.Stable.value,
     val appSort: Int = AppSortOption.ByUsedTime.value,
+    val installMonitorSeeded: Boolean = false,
     val showBlockApp: Boolean = true,
     val appRuleSort: Int = RuleSortOption.ByDefault.value,
     val subsAppSort: Int = AppSortOption.ByUsedTime.value,

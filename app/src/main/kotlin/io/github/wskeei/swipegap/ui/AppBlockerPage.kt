@@ -447,7 +447,13 @@ fun AppBlockerPage() {
 
     // 应用组编辑器
     if (vm.showGroupEditor) {
-        val isLocked = !canWriteBlocker(vm.editingGroup == null, isGloballyLocked) || vm.editingGroup?.isCurrentlyLocked == true
+        val isLocked = vm.editingGroup?.let { edited ->
+            val current = allGroups.find { it.id == edited.id } ?: edited
+            !AppBlockerEditorPolicy.canToggleGroup(current, isGloballyLocked, allRules.any {
+                it.targetType == BlockTimeRule.TARGET_TYPE_GROUP &&
+                    it.targetId == current.id.toString() && it.isCurrentlyLocked
+            })
+        } == true
         GroupEditorSheet(
             vm = vm,
             isLocked = isLocked,

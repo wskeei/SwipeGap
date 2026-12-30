@@ -30,6 +30,7 @@ import io.github.wskeei.swipegap.data.otherUserMapFlow
 import io.github.wskeei.swipegap.data.toAppInfo
 import io.github.wskeei.swipegap.data.toAppInfoAndIcon
 import io.github.wskeei.swipegap.permission.canQueryPkgState
+import io.github.wskeei.swipegap.receiver.AppInstallReceiver
 import io.github.wskeei.swipegap.shizuku.currentUserId
 import io.github.wskeei.swipegap.shizuku.shizukuContextFlow
 
@@ -84,6 +85,18 @@ private fun registerPackageListener() {
                 Intent.ACTION_PACKAGE_REPLACED,
                 Intent.ACTION_PACKAGE_REMOVED,
             ).forEach { addAction(it) }
+            addDataScheme("package")
+        },
+        ContextCompat.RECEIVER_EXPORTED,
+    )
+
+    // Manifest delivery can be restricted. Duplicate transitions are rejected in Room.
+    ContextCompat.registerReceiver(
+        app,
+        AppInstallReceiver(),
+        IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
             addDataScheme("package")
         },
         ContextCompat.RECEIVER_EXPORTED,
