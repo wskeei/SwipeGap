@@ -190,7 +190,9 @@ jobs:
 
       - name: Set isolated Gradle task-cache directory
         if: steps.reuse.outputs.hit != 'true'
-        run: echo "SWIPEGAP_CI_TASK_CACHE_DIR=$RUNNER_TEMP/swipegap-task-cache-candidate" >> "$GITHUB_ENV"
+        run: |
+          echo "SWIPEGAP_CANDIDATE_SNAPSHOT=$RUNNER_TEMP/swipegap-task-cache-candidate" >> "$GITHUB_ENV"
+          echo "SWIPEGAP_CI_TASK_CACHE_DIR=$RUNNER_TEMP/swipegap-task-cache-candidate-live" >> "$GITHUB_ENV"
 
       - name: Restore Gradle task outputs
         if: steps.reuse.outputs.hit != 'true'
@@ -198,10 +200,16 @@ jobs:
         uses: actions/cache/restore@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
         continue-on-error: true
         with:
-          path: ${{ env.SWIPEGAP_CI_TASK_CACHE_DIR }}
+          path: ${{ env.SWIPEGAP_CANDIDATE_SNAPSHOT }}
           key: swipegap-task-v1-candidate-${{ runner.os }}-${{ runner.arch }}-zulu${{ env.JAVA_VERSION }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', 'gradle/*.versions.toml', 'gradle.properties', '**/gradle.lockfile') }}-${{ github.sha }}
           restore-keys: |
             swipegap-task-v1-candidate-${{ runner.os }}-${{ runner.arch }}-zulu${{ env.JAVA_VERSION }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', 'gradle/*.versions.toml', 'gradle.properties', '**/gradle.lockfile') }}-
+
+      - name: Prepare rolling R8 task-cache inputs
+        if: steps.reuse.outputs.hit != 'true'
+        id: task-cache-inputs
+        continue-on-error: true
+        run: python3 scripts/ci_candidate_cache.py prepare "$SWIPEGAP_CANDIDATE_SNAPSHOT" "$SWIPEGAP_CI_TASK_CACHE_DIR"
 
       - name: Build unsigned R8 candidate
         if: steps.reuse.outputs.hit != 'true'
@@ -238,10 +246,10 @@ jobs:
           if-no-files-found: error
 
       # A fresh, bounded snapshot only after this trusted main job passes.
-      - name: Check Gradle task-cache size
-        if: ${{ success() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.task-cache.outputs.cache-hit != 'true' && steps.reuse.outputs.hit != 'true' }}
+      - name: Stage bounded R8 task-cache snapshot (read-only preview on PRs)
+        if: ${{ success() && steps.reuse.outputs.hit != 'true' && steps.task-cache-inputs.outputs.allowed == 'true' && steps.task-cache.outputs.cache-hit != 'true' }}
         id: task-cache-budget
-        run: python3 scripts/ci_gradle_cache.py budget "$SWIPEGAP_CI_TASK_CACHE_DIR"
+        run: python3 scripts/ci_candidate_cache.py pack "$SWIPEGAP_CANDIDATE_SNAPSHOT" "$SWIPEGAP_CI_TASK_CACHE_DIR"
         continue-on-error: true
 
       - name: Save Gradle task outputs
@@ -249,7 +257,7 @@ jobs:
         uses: actions/cache/save@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
         continue-on-error: true
         with:
-          path: ${{ env.SWIPEGAP_CI_TASK_CACHE_DIR }}
+          path: ${{ env.SWIPEGAP_CANDIDATE_SNAPSHOT }}
           key: ${{ steps.task-cache.outputs.cache-primary-key }}
 
   image:

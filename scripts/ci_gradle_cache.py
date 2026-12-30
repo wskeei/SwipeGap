@@ -56,12 +56,18 @@ def main():
         counts = Counter(tasks.values())
         # Unmarked console tasks include lifecycle tasks, not only executed actions.
         print("Task outcomes (Gradle plain console; UNMARKED is not an execution count):", dict(sorted(counts.items())))
+        expensive = {task: outcome for task, outcome in sorted(tasks.items())
+                     if re.search(r"compileReleaseKotlin|transformReleaseClassesWithAsm|minifyReleaseWithR8", task)}
+        if expensive:
+            print("Candidate hot-path task outcomes:", expensive)
         directory = os.environ.get("SWIPEGAP_CI_TASK_CACHE_DIR")
         size_line = None
         if directory:
             size = cache_size(Path(directory))
             allowed = size is not None and 0 < size <= MAX_CACHE_BYTES
             size_line = f"Task-cache bytes: {size}; within upload budget: {allowed}"
+            if os.environ.get("SWIPEGAP_CANDIDATE_SNAPSHOT"):
+                size_line = f"R8 working cache bytes before snapshot selection: {size}"
             print(size_line)
         # Only task names and outcomes: never upload raw logs or environment data.
         if os.environ.get("GITHUB_STEP_SUMMARY"):
