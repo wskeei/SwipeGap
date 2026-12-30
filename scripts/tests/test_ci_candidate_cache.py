@@ -43,7 +43,7 @@ class RollingCandidateTest(unittest.TestCase):
         (self.snap / cache.HISTORY).write_text(f"{a} 80\n{b} 16\n{c} 13\n")
         self.assertTrue(cache.prepare(self.snap, self.live))
         self.assertTrue(cache.pack(self.snap, self.live, 37))
-        self.assertEqual(cache.history(self.snap), {b: 0x2c})
+        self.assertEqual(cache.history(self.snap), {c: 0x26})
 
     def test_oversize_key_does_not_prevent_small_snapshot_or_count_as_hit(self):
         self.assertTrue(cache.prepare(self.snap, self.live))

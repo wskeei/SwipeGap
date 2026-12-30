@@ -106,7 +106,12 @@ def pack(snapshot, live, limit):
         rows.append((path, info.st_size, mask))
     # Current working set first; then distinct builds used in the last 8,
     # recency, and a stable key tie-breaker. Skip individual oversized entries.
-    rows.sort(key=lambda r: (-(r[2] & 1), -r[2].bit_count(), -r[2], r[0].name))
+    def priority(row):
+        path, _, mask = row
+        # Bit 0 denotes this run. Compare recent bits before old ones when
+        # equally frequent (ordinary integer comparison reverses recency).
+        return (-(mask & 1), -mask.bit_count(), tuple(-(mask >> bit & 1) for bit in range(8)), path.name)
+    rows.sort(key=priority)
     stage = Path(tempfile.mkdtemp(prefix="candidate-cache-stage-", dir=snapshot.parent))
     records, total, manifest_size = [], 0, 0
     for path, size, mask in rows:
