@@ -106,3 +106,26 @@ internal fun installMonitorPresentation(
         today.zoneId,
     )
 }
+
+// Measure each month at its natural width, then fit labels back from the right edge.
+internal fun installMonthOffsets(
+    width: Int,
+    columns: Int,
+    cellWidth: Int,
+    starts: List<Int>,
+    widths: List<Int>,
+): IntArray {
+    val offsets = IntArray(starts.size)
+    val stride = (width - cellWidth).coerceAtLeast(0) / (columns - 1).coerceAtLeast(1).toFloat()
+    val gap = ((width - widths.sum()) / (widths.size - 1).coerceAtLeast(1)).coerceIn(0, cellWidth / 2)
+    var edge = width
+    for (i in starts.indices.reversed()) {
+        offsets[i] = minOf((stride * starts[i]).toInt(), edge - widths[i]).coerceAtLeast(0)
+        edge = offsets[i] - gap
+    }
+    // A partial first month may leave only one week before the next label.
+    for (i in 1 until offsets.size) {
+        offsets[i] = maxOf(offsets[i], offsets[i - 1] + widths[i - 1] + gap)
+    }
+    return offsets
+}

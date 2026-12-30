@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SwitchColors
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -71,7 +70,7 @@ fun PerfSwitch(
     key: Any? = null,
     thumbContent: (@Composable () -> Unit)? = null,
     enabled: Boolean = true,
-    colors: SwitchColors = SwitchDefaults.colors(),
+    colors: SwitchColors? = null,
     interactionSource: MutableInteractionSource? = null,
 ) = androidx.compose.runtime.key(key) {
     val palette = LocalLiquidGlassPalette.current
@@ -88,8 +87,16 @@ fun PerfSwitch(
     val latestChecked by rememberUpdatedState(checked)
     val latestThrottledChange by rememberUpdatedState(throttledChange)
 
-    val activeTrackColor = if (enabled) palette.activeSwitchTrack else palette.activeSwitchTrack.copy(alpha = 0.42f)
-    val inactiveTrackColor = if (enabled) palette.inactiveSwitchTrack else palette.inactiveSwitchTrack.copy(alpha = 0.45f)
+    val activeTrackColor = if (enabled) palette.activeSwitchTrack else
+        colors?.disabledCheckedTrackColor ?: palette.activeSwitchTrack.copy(alpha = 0.42f)
+    val inactiveTrackColor = if (enabled) palette.inactiveSwitchTrack else
+        colors?.disabledUncheckedTrackColor ?: palette.inactiveSwitchTrack.copy(alpha = 0.45f)
+    val thumbColor = when {
+        enabled -> palette.switchThumb
+        colors == null -> palette.switchThumb.copy(alpha = 0.75f)
+        checked -> colors.disabledCheckedThumbColor
+        else -> colors.disabledUncheckedThumbColor
+    }
 
     val animatedTrackColor by animateColorAsState(
         targetValue = if (checked) activeTrackColor else inactiveTrackColor,
@@ -229,9 +236,7 @@ fun PerfSwitch(
                     spotColor = Color.Black.copy(alpha = 0.24f),
                 )
                 .clip(CircleShape)
-                .background(
-                    if (enabled) palette.switchThumb else palette.switchThumb.copy(alpha = 0.75f)
-                )
+                .background(thumbColor)
                 .border(
                     border = BorderStroke(0.75.dp, thumbRimBrush),
                     shape = CircleShape,

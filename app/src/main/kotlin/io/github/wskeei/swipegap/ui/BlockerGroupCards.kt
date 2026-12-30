@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SwitchColors
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -27,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,9 +49,22 @@ import io.github.wskeei.swipegap.ui.component.PerfIcon
 import io.github.wskeei.swipegap.ui.component.PerfSwitch
 import io.github.wskeei.swipegap.ui.component.liquidGlassContentWidth
 import io.github.wskeei.swipegap.ui.home.AppBlockerAnalyticsPresentation
+import io.github.wskeei.swipegap.ui.share.LocalDarkTheme
 import io.github.wskeei.swipegap.ui.style.itemHorizontalPadding
 import io.github.wskeei.swipegap.util.AppBlockerDecisionPolicy
 import io.github.wskeei.swipegap.util.LockRemainingFormatter
+
+@Composable
+internal fun blockerSwitchColors(): SwitchColors {
+    val dark = LocalDarkTheme.current
+    val thumb = if (dark) Color(0xFFD4D4D4) else Color(0xFFF5F5F5)
+    return SwitchDefaults.colors(
+        disabledCheckedTrackColor = if (dark) Color(0xFF666666) else Color(0xFF858585),
+        disabledUncheckedTrackColor = if (dark) Color(0xFF444444) else Color(0xFFBDBDBD),
+        disabledCheckedThumbColor = thumb,
+        disabledUncheckedThumbColor = thumb,
+    )
+}
 
 @Composable
 internal fun BlockerCenteredSlot(content: @Composable () -> Unit) {
@@ -326,7 +342,7 @@ internal fun AppGroupCard(
                         Text(
                             text = pageResources.getString(R.string.i18n_pages_locked_until, lockEndTime),
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.error,
+                            color = if (LocalDarkTheme.current) Color(0xFFFCA5A5) else cs.error,
                         )
                     }
                 }
@@ -334,6 +350,7 @@ internal fun AppGroupCard(
                     checked = group.enabled,
                     onCheckedChange = { onToggleEnabled() },
                     enabled = !groupProtected,
+                    colors = blockerSwitchColors(),
                 )
             }
 
@@ -405,11 +422,13 @@ internal fun AppGroupCard(
                         style = MaterialTheme.typography.labelMedium,
                         color = cs.onSurfaceVariant,
                     )
-                    Text(
-                        text = pageResources.getString(R.string.app_blocker_edit_rule_hint),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant.copy(alpha = 0.8f),
-                    )
+                    if (!groupProtected) {
+                        Text(
+                            text = pageResources.getString(R.string.app_blocker_edit_rule_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant.copy(alpha = 0.8f),
+                        )
+                    }
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 rules.forEachIndexed { idx, rule ->

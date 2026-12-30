@@ -21,6 +21,9 @@ object AppBlockerEditorPolicy {
         return current.copy(name = name.trim()).withAppList(selected.toList())
     }
 
+    fun removeDraftApp(draft: List<String>, saved: List<String>, packageName: String): List<String> =
+        if (packageName in saved) draft else draft - packageName
+
     fun resolveGroupApps(
         existingApps: List<String>,
         pickedApps: List<String>,

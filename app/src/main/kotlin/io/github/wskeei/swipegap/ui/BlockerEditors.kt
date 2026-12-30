@@ -35,6 +35,8 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -49,6 +51,7 @@ import io.github.wskeei.swipegap.ui.component.LiquidGlassModalBottomSheet
 import io.github.wskeei.swipegap.ui.component.LiquidGlassSegmentedControl
 import io.github.wskeei.swipegap.ui.component.LiquidGlassTextField
 import io.github.wskeei.swipegap.ui.component.OverlayInsetPanel
+import io.github.wskeei.swipegap.ui.component.PerfIcon
 import io.github.wskeei.swipegap.ui.home.AppBlockerAnalyticsPresentation
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -69,7 +72,7 @@ internal fun GroupEditorSheet(
     }
     val isAppendMode = vm.groupEditorMode == AppBlockerVm.GroupEditorMode.AppendApps
     val isExistingGroup = vm.editingGroup != null
-    val appsReadOnly = isExistingGroup
+    val savedApps = remember(vm.editingGroup) { vm.editingGroup?.getAppList().orEmpty().toSet() }
     val canOpenAppPicker = isLocked || !isExistingGroup || isAppendMode
     val scrollState = rememberScrollState()
     val blockTopEdgeUpwardSwipe = remember(scrollState) {
@@ -166,15 +169,25 @@ internal fun GroupEditorSheet(
                 ) {
                     vm.groupApps.forEach { packageName ->
                         val appName = remember(packageName) { resolveAppLabelFallback(packageName) }
+                        val saved = packageName in savedApps
                         LiquidGlassChip(
                             label = appName,
-                            selected = true,
-                            onClick = {
-                                if (!appsReadOnly && !isLocked) {
-                                    vm.removeAppFromGroup(packageName)
+                            // A muted chip is still a member of the saved group.
+                            modifier = Modifier.semantics { selected = true },
+                            selected = !isLocked || !saved,
+                            onClick = { vm.removeAppFromGroup(packageName) },
+                            enabled = !saved,
+                            leadingIcon = if (isLocked) {
+                                {
+                                    PerfIcon(
+                                        imageVector = if (saved) PerfIcon.Lock else PerfIcon.Close,
+                                        modifier = Modifier.size(15.dp),
+                                        contentDescription = pageResources.getString(
+                                            if (saved) R.string.i18n_pages_locked else R.string.i18n_pages_remove,
+                                        ),
+                                    )
                                 }
-                            },
-                            enabled = !isLocked && !appsReadOnly,
+                            } else null,
                         )
                     }
                 }
@@ -197,7 +210,7 @@ internal fun GroupEditorSheet(
         AppPickerDialog(
             currentApps = if (isLocked) vm.groupApps else pickerConfig.initialSelection,
             excludedApps = if (isLocked) emptySet() else pickerConfig.excludedApps,
-            lockedApps = if (isLocked) vm.editingGroup?.getAppList().orEmpty().toSet() else emptySet(),
+            lockedApps = if (isLocked) savedApps else emptySet(),
             titleText = if (isAppendMode) pageResources.getString(R.string.i18n_pages_add_app) else pageResources.getString(R.string.i18n_pages_choose_apps),
             emptyText = if (isAppendMode) pageResources.getString(R.string.i18n_pages_no_more_apps_to_add) else pageResources.getString(R.string.i18n_pages_no_matching_apps),
             onDismiss = { showAppPicker = false },

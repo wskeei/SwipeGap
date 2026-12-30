@@ -13,6 +13,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class InstallMonitorPresentationTest {
+    @Test
+    fun monthLabelsFitPartialWeeksAndWideNames() {
+        for (columns in 13..14) {
+            val widths = listOf(48, 48, 48, 48)
+            val offsets = installMonthOffsets(420, columns, 26, listOf(0, 1, 6, columns - 1), widths)
+            assertEquals(0, offsets.first())
+            assertEquals(420, offsets.last() + widths.last())
+            assertTrue((1..3).all { offsets[it] >= offsets[it - 1] + widths[it - 1] })
+        }
+        assertArrayEquals(intArrayOf(0), installMonthOffsets(48, 1, 48, listOf(0), listOf(48)))
+    }
+
     private val target = MonitoredApp("demo.app", "Demo")
     private val zone = ZoneOffset.ofHours(8)
     private val clock = LocalDay(LocalDate.of(1970, 1, 2), zone)

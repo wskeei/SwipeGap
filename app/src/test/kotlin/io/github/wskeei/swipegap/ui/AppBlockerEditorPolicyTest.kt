@@ -7,6 +7,15 @@ import org.junit.Test
 
 class AppBlockerEditorPolicyTest {
     @Test
+    fun onlyPendingMembersCanBeRemovedBeforeSaving() {
+        val saved = listOf("old.app")
+        val draft = saved + "new.app"
+        assertEquals(draft, AppBlockerEditorPolicy.removeDraftApp(draft, saved, "old.app"))
+        assertEquals(saved, AppBlockerEditorPolicy.removeDraftApp(draft, saved, "new.app"))
+        assertEquals(emptyList<String>(), AppBlockerEditorPolicy.removeDraftApp(saved, emptyList(), "old.app"))
+    }
+
+    @Test
     fun appendOnlyMergeKeepsExistingAppsAndAddsOnlyNewOnes() {
         val resolved = AppBlockerEditorPolicy.resolveGroupApps(
             existingApps = listOf("video.app", "chat.app"),

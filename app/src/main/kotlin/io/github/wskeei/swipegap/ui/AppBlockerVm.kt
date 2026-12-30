@@ -196,7 +196,9 @@ class AppBlockerVm : BaseViewModel() {
     }
 
     fun removeAppFromGroup(packageName: String) {
-        if (editingGroup == null) groupApps = groupApps - packageName
+        groupApps = AppBlockerEditorPolicy.removeDraftApp(
+            groupApps, editingGroup?.getAppList().orEmpty(), packageName,
+        )
     }
 
     fun resetRuleForm() {

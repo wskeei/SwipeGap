@@ -296,6 +296,7 @@ internal fun RuleItemRow(
             checked = rule.enabled,
             onCheckedChange = { onToggleEnabled() },
             enabled = !ruleLocked,
+            colors = blockerSwitchColors(),
         )
     }
 
