@@ -5,13 +5,20 @@ All notable SwipeGap changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [26.1230.2] - 2026-12-30
+
 ### 中文
 
 - 睡眠守护新增可关闭、可预览的晨起确认，支持回溯或自选起床时间、再睡会儿和今天跳过。未确认时保留已开启的自动估计。
 
+- 关闭晨起确认时清除未完成的提示，不凭旧状态写入兜底记录；已确认的历史记录保留。正式拦截优先，确认保存界面所显示的起床时刻。
+- 优化云端候选构建复用与模拟器并行准备，保留候选来源校验及全部质量门槛。
+
 ### English
 
 - Sleep Guard adds an optional morning check-in with a preview, earlier or custom wake times, snooze and skip. Automatic estimates continue when enabled.
+- Disabling morning check-in discards unfinished prompts and prevents stale fallback records, while preserving confirmed records. Blocking interventions keep priority, and confirmation saves the displayed wake time.
+- Streamlined cloud candidate reuse and parallel emulator preparation while retaining source verification and all quality gates.
 
 ## [26.1230.1] - 2026-12-30
 
