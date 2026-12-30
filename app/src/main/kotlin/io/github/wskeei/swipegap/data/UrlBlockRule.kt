@@ -44,6 +44,9 @@ data class UrlBlockRule(
         internal fun normalize(value: String) =
             value.lowercase().removePrefix("http://").removePrefix("https://").removePrefix("www.")
 
+        // Paths, queries and fragments do not form part of a domain rule's authority.
+        internal fun authorityOf(normalized: String): String = normalized.takeWhile { it != '/' && it != '?' && it != '#' }
+
         const val MATCH_TYPE_DOMAIN = 0  // 域名匹配
         const val MATCH_TYPE_PREFIX = 1  // 前缀匹配
         const val DEFAULT_REDIRECT_URL = "https://www.google.com"
@@ -66,7 +69,7 @@ data class UrlBlockRule(
         return when (matchType) {
             MATCH_TYPE_DOMAIN -> {
                 // 域名匹配：URL 的域名部分包含 pattern
-                val urlDomain = normalizedUrl.substringBefore("/").substringBefore("?")
+                val urlDomain = authorityOf(normalizedUrl)
                 urlDomain == normalizedPattern || urlDomain.endsWith(".$normalizedPattern")
             }
             MATCH_TYPE_PREFIX -> {
