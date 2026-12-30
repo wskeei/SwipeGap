@@ -102,7 +102,8 @@ class CandidateTest(unittest.TestCase):
     def test_only_follow_matching_active_push_with_a_bounded_clock(self, intent):
         from itertools import count
         run = dict(self.run_info, id=123, status="in_progress", conclusion=None, head_branch="feat/example")
-        def response(path):
+        def response(path, *, deadline):
+            self.assertEqual(deadline, 360)
             if "jobs?" in path:
                 return {"jobs": [{"name": "candidate", "status": "in_progress"}]}
             return {"workflow_runs": [run]}
@@ -110,7 +111,7 @@ class CandidateTest(unittest.TestCase):
                 candidate.time, "monotonic", side_effect=count(0, 10)), patch.object(candidate.time, "sleep") as sleep:
             candidate.wait_for_push("abc")
             self.assertGreater(sleep.call_count, 0)
-            self.assertLessEqual(sleep.call_count, 54)
+            self.assertLessEqual(sleep.call_count, 36)
             self.assertTrue(any("runs/123/jobs" in c.args[0] for c in calls.call_args_list))
         for changed in ({"head_sha":"wrong"}, {"head_branch":"other"}, {"event":"pull_request"},
                         {"head_repository":{"full_name":"fork/repo"}}):
@@ -118,6 +119,18 @@ class CandidateTest(unittest.TestCase):
                     candidate.time, "monotonic", side_effect=count(0, 5)), patch.object(candidate.time, "sleep"):
                 candidate.wait_for_push("abc")
                 self.assertFalse(any("/jobs?" in c.args[0] for c in calls.call_args_list))
+
+    @patch.dict("os.environ", GITHUB_REPOSITORY="org/repo")
+    @patch.object(candidate.subprocess, "check_output")
+    def test_wait_deadline_also_caps_a_slow_api_request(self, execute):
+        with patch.object(candidate.time, "monotonic", return_value=358):
+            candidate.api("actions/runs", deadline=360)
+            self.assertEqual(execute.call_args.kwargs["timeout"], 2)
+        execute.reset_mock()
+        with patch.object(candidate.time, "monotonic", return_value=361):
+            with self.assertRaises(subprocess.TimeoutExpired):
+                candidate.api("actions/runs", deadline=360)
+        execute.assert_not_called()
 
     @patch.dict("os.environ", RUNNER_OS="Linux", RUNNER_ARCH="X64", JAVA_VERSION="21")
     def test_only_unique_expected_artifact_from_successful_local_job(self):

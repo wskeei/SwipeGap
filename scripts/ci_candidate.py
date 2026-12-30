@@ -19,12 +19,16 @@ def git(ref):
     return subprocess.check_output(["git", "rev-parse", ref], text=True).strip()
 
 
-def api(path):
-    return subprocess.check_output(["gh", "api", f"repos/{os.environ['GITHUB_REPOSITORY']}/{path}"], timeout=60)
+def api(path, *, deadline=None):
+    command = ["gh", "api", f"repos/{os.environ['GITHUB_REPOSITORY']}/{path}"]
+    timeout = 60 if deadline is None else min(60, deadline - time.monotonic())
+    if timeout <= 0:
+        raise subprocess.TimeoutExpired(command, 0)
+    return subprocess.check_output(command, timeout=timeout)
 
 
-def metadata(path):
-    return json.loads(api(path))
+def metadata(path, *, deadline=None):
+    return json.loads(api(path, deadline=deadline))
 
 
 def trusted(run, repo, require_main, head):
@@ -97,8 +101,9 @@ def wait_for_push(sha):
         return  # outside the push trigger: never wait for a phantom producer
     repo = os.environ["GITHUB_REPOSITORY"]
     start = time.monotonic()
-    while time.monotonic() - start < 540:
-        runs = metadata(f"actions/workflows/ci.yml/runs?event=push&head_sha={sha}&per_page=10")
+    deadline = start + 360  # #147 and #151 needed ~4m50s; limit the slow-producer tail
+    while time.monotonic() < deadline:
+        runs = metadata(f"actions/workflows/ci.yml/runs?event=push&head_sha={sha}&per_page=10", deadline=deadline)
         run = next((r for r in runs["workflow_runs"] if r.get("head_branch") == branch
                     and r.get("head_sha") == sha and r.get("event") == "push"
                     and r.get("path") == ".github/workflows/ci.yml"
@@ -109,10 +114,10 @@ def wait_for_push(sha):
             # Briefly cover a push event still being registered. Never wait
             # for a fork, an integrated release, or a nonexistent long build.
             if not run and elapsed < 10:
-                time.sleep(5)
+                time.sleep(max(0, min(5, deadline - time.monotonic())))
                 continue
             return
-        jobs = metadata(f"actions/runs/{int(run['id'])}/jobs?filter=latest&per_page=100")["jobs"]
+        jobs = metadata(f"actions/runs/{int(run['id'])}/jobs?filter=latest&per_page=100", deadline=deadline)["jobs"]
         producer = next((j for j in jobs if j["name"] == "candidate"), {})
         # Do not queue behind a stalled queue, failing/unscheduled run, or
         # another candidate that is itself awaiting promotion.
@@ -125,7 +130,7 @@ def wait_for_push(sha):
             return
         if elapsed < 1 and started:
             print(f"Following same-head push run {run['id']} for verified R8 promotion", flush=True)
-        time.sleep(10)
+        time.sleep(max(0, min(10, deadline - time.monotonic())))
     print("Push producer wait budget exhausted; compiling this PR candidate")
 
 ANDROID = "{http://schemas.android.com/apk/res/android}"

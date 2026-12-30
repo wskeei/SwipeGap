@@ -70,7 +70,7 @@ Draft Release：上传 APK/swipegap-update.json/SHA256SUMS
 
 ## 候选 APK 与重试
 
-CI 用 `-PswipegapCandidate=true :app:assembleRelease` 一次生成未签名的 R8 APK，提前使用版本文件中的稳定版本名和目标标签。正式 main 候选只复用相同提交 SHA、相同 Git 树且来自本仓库成功 main push 的产物；复用时和正式签名前核对 APK 中实际嵌入的 commitId、commitTime 与目标标签。PR 仅在同仓 head 的 Git 树与 PR 合并树一致时才复用该 head 的产物；普通 PR 仅跟随准确同仓提交、同分支且可实际运行的 push（发现窗口 10 秒、排队宽限 25 秒、总预算 9 分钟，失败或不可用即自行构建），`chore/release-*` 发布 PR 或带本次新 releaseIntent 的一体化 PR 仅尝试立即可用的产物，未就绪即完整构建。正式签名前仍须通过标签、版本及祖先校验。
+CI 用 `-PswipegapCandidate=true :app:assembleRelease` 一次生成未签名的 R8 APK，提前使用版本文件中的稳定版本名和目标标签。正式 main 候选只复用相同提交 SHA、相同 Git 树且来自本仓库成功 main push 的产物；复用时和正式签名前核对 APK 中实际嵌入的 commitId、commitTime 与目标标签。PR 仅在同仓 head 的 Git 树与 PR 合并树一致时才复用该 head 的产物；普通 PR 仅跟随准确同仓提交、同分支且可实际运行的 push（发现窗口 10 秒、排队宽限 25 秒、总预算 6 分钟，包含网络查询和轮询间隔，失败或不可用即自行构建），`chore/release-*` 发布 PR 或带本次新 releaseIntent 的一体化 PR 仅尝试立即可用的产物，未就绪即完整构建。正式签名前仍须通过标签、版本及祖先校验。
 
 - `scripts/ci_candidate.py` 只接受本仓库成功的 `ci.yml` push 运行。工作流、Gradle、版本文件和源码都在完整 Git 树中，另核对 JDK、构建类型、GitHub 归档 SHA-256 和唯一文件名。PR 和 fork 产物不能用于跨运行复用。历史标签的手动签名验证仍可从新版 workflow 入口执行：保留原提交的 GKD 构建任务和测试、Lint，用内部测试签名编译，再用同一正式密钥重签并校验唯一签名者、原证书指纹及实际源码提交信息；已有正式 Release 仍不可替换。
 - PR、main 和手动运行分别执行双语冒烟。镜像准备和全新模拟器冷启动与编译并行，不共享活模拟器或快照。模拟器 runner 等待本次成功 candidate job 的唯一同树产物，校验归档摘要后才在临时副本上签名并测试。最终门禁要求测试使用的不可变产物 ID 与生产者输出完全一致。这样节省墙钟时间，但独立 runner 等候会增加 runner 分钟；编译失败、摘要/ID 不符、超时均不能通过。模拟器失败时重跑失败的 job，保留同一运行中的候选 APK。候选保留 7 天。
@@ -125,4 +125,4 @@ GitHub Release 是静态正文，同时展示两段。更新清单保留双语 `
 
 ### Parallel smoke and push promotion / 并行冒烟与编译复用
 
-A regular same-repo PR may follow a matching active push CI producer within a bounded budget; it can only promote the complete successful run after the original commit/tree, archive and manifest checks. No push producer, changed merge inputs or failed producer means a fresh build. Release-intent PRs still only reuse immediately ready verified artifacts. Main never promotes a PR artifact. The smoke runner warms a clean emulator during R8, accepts only a current-run artifact after candidate job success, and reports its immutable ID for equality validation at the final gate. This trades some extra hosted runner minutes for lower wall time; emulator and application launch deadlines are unchanged.
+A regular same-repo PR may follow a matching active push CI producer for up to six minutes including polling and metadata requests; it can only promote the complete successful run after the original commit/tree, archive and manifest checks. No push producer, changed merge inputs or failed producer means a fresh build. Release-intent PRs still only reuse immediately ready verified artifacts. Main never promotes a PR artifact. The smoke runner warms a clean emulator during R8, accepts only a current-run artifact after candidate job success, and reports its immutable ID for equality validation at the final gate. This trades some extra hosted runner minutes for lower wall time; emulator and application launch deadlines are unchanged.
