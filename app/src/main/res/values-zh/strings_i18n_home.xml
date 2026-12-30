@@ -43,7 +43,7 @@
     <string name="i18n_home_average_interval_to_use_ratio">"平均间用比"</string>
     <string name="i18n_home_average_time_without_use">"平均未使用间隔"</string>
     <string name="i18n_home_back">"返回"</string>
-    <string name="i18n_home_backup_and_restore">"备份恢复"</string>
+    <string name="i18n_home_backup_and_restore">配置备份与恢复</string>
     <string name="i18n_home_battery_warning">"耗电警告"</string>
     <string name="i18n_home_bedtime">"入睡"</string>
     <string name="i18n_home_bedtime_alt">"入睡时间 %1$s"</string>

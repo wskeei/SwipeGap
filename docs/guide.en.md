@@ -61,9 +61,9 @@ Disable duplicate rule groups and repeat the same action on the same page. Broad
 
 ## Back up and restore configuration
 
-1. In **Settings → Backup and restore**, export your current configuration and keep it separately. Import only a trusted configuration ZIP. It is unencrypted and excludes request history and private sleep data. See [data coverage](../PRIVACY.en.md#exports).
+1. In **Settings → Configuration backup and restore**, export your current configuration and keep it separately. Import only a trusted configuration ZIP. It is unencrypted and excludes request history and private sleep data. See [data coverage](../PRIVACY.en.md#exports).
 2. Import writes items separately. Settings and lists can be replaced, conflicting database rows can keep local values, and subscription files update independently. After import, the app checks for subscription updates and may contact sources specified in the archive.
-3. Even after a completion message, check lists, subscription sources, versions and rule switches. Missing items or a failure can leave earlier changes in place. Check the original archive and available space, then compare with your saved copy and correct individual settings. Keep your app data intact.
+3. Review validation counts before confirming. Active locks block import. Check the result counts, lists, subscription sources, versions and rule switches. Missing items or a failure can leave earlier changes in place. Check the original archive and available space, then compare with your saved copy and correct individual settings. Keep your app data intact.
 
 <a name="updates"></a>
 
@@ -79,7 +79,7 @@ Disable duplicate rule groups and repeat the same action on the same page. Broad
 
 Open **Settings → Advanced settings → Snapshots**. Use the snapshot button for a manual capture; open snapshot history to view it. Screenshot-triggered snapshots require both the app ID that emits the screenshot event and a matching event selector. They match an accessibility event, not any control visible in the screenshot. Some devices do not expose a suitable event; protected content may be hidden.
 
-Select a snapshot in history to export it. For logs, open **Settings → About → Export logs**. Save the ZIP to Downloads to review it, or choose a recipient in Android's share sheet. No upload to an image host or repository is needed. Replacing a screenshot does not remove node text from the snapshot. Log bundles can contain databases, installed apps, subscriptions and records. Do not share an unreviewed, unredacted archive.
+Select a snapshot in history to export it. Open **Settings → About → Preview and copy diagnostic summary**. Copy only after review. For a full diagnostic archive, select a destination and confirm the risk. Save the ZIP to Downloads to review it, or choose a recipient in Android's share sheet. No upload to an image host or repository is needed. Replacing a screenshot does not remove node text from the snapshot. Log bundles can contain databases, installed apps, subscriptions and records. Do not share an unreviewed, unredacted archive.
 
 <a name="authorization"></a>
 

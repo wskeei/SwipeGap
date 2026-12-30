@@ -7,6 +7,7 @@ All notable SwipeGap changes are documented here. The format follows
 
 ### 中文
 
+- 诊断默认预览摘要，完整诊断包和 HTTP 调试需确认。配置导入先校验，再报告写入、保留和失败项。更新统一使用 GitHub 正式版。
 - 重设计专注模式和安装监测页面。可查看专注倒计时、运行状态和近 90 天安装变更，按事件类型筛选或点选日期查看明细。锁定组中的新应用可在保存前撤回。
 - 专注模式校验定时规则，防止快速启动覆盖进行中的会话。修复自定义锁定时长溢出。
 - 安装监测忽略应用更新，补录可识别的重装，按本地时区统一明细和 CSV 时间。移除的预置目标不会在重进页面后恢复。
@@ -14,6 +15,7 @@ All notable SwipeGap changes are documented here. The format follows
 
 ### English
 
+- Preview diagnostics before copying. Full archives and HTTP debugging require confirmation. Configuration restore validates the archive and reports applied, retained and failed items. Updates use stable GitHub releases.
 - Redesigned Focus Mode and Install Monitor with session countdowns, runtime status, and 90 days of changes filterable by event type or date. You can undo additions to locked groups before saving.
 - Focus validates schedules and prevents quick starts from replacing active sessions. Fixed overflow in custom lock durations.
 - Install monitoring ignores package updates, reconciles reinstalls, and uses local time for details and CSV. Removed default targets stay removed.

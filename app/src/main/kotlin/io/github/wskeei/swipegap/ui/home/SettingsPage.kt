@@ -1,5 +1,6 @@
 package io.github.wskeei.swipegap.ui.home
 
+import io.github.wskeei.swipegap.util.launchTry
 import androidx.compose.ui.platform.LocalResources
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
@@ -309,7 +310,7 @@ fun useSettingsPage(): ScaffoldExt {
                 homeResources.getString(R.string.i18n_home_import_backup) to vm.viewModelScope.launchAsFn(Dispatchers.IO) {
                     val uri = context.pickFile("application/zip")
                     if (uri != null) {
-                        BackupUtils.importBackUpData(uri)
+                        BackupUtils.importBackUpData(uri, mainVm)
                     }
                 },
                 homeResources.getString(R.string.i18n_home_export_backup) to {
@@ -684,7 +685,14 @@ fun useSettingsPage(): ScaffoldExt {
                 })
                 LiquidGlassInsetDivider()
                 SettingItem(title = homeResources.getString(R.string.i18n_home_backup_and_restore), onClick = {
-                    vm.showBackupDlgFlow.value = true
+                    vm.viewModelScope.launchTry {
+                            mainVm.dialogFlow.waitResult(
+                                title = homeResources.getString(R.string.i18n_home_backup_and_restore),
+                                text = homeResources.getString(R.string.backup_scope),
+                                dismissRequest = true,
+                            )
+                            vm.showBackupDlgFlow.value = true
+                        }
                 })
                 LiquidGlassInsetDivider()
                 SettingItem(title = homeResources.getString(R.string.i18n_home_about), onClick = {

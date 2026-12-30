@@ -1,5 +1,8 @@
 package io.github.wskeei.swipegap.ui
 
+import io.github.wskeei.swipegap.util.needsScreenshotSetup
+import io.github.wskeei.swipegap.ui.component.waitResult
+
 import android.app.Activity
 import android.content.Context
 import android.media.projection.MediaProjectionManager
@@ -393,6 +396,11 @@ fun AdvancedPage() {
                 checked = httpServerRunning,
                 onCheckedChange = throttle(fn = vm.viewModelScope.launchAsFn<Boolean> {
                     if (it) {
+                        mainVm.dialogFlow.waitResult(
+                            title = pageResources.getString(R.string.i18n_pages_http_service),
+                            text = pageResources.getString(R.string.http_consent),
+                            dismissRequest = true,
+                        )
                         requiredPermission(context, foregroundServiceSpecialUseState)
                         requiredPermission(context, notificationState)
                         HttpService.start()
@@ -401,7 +409,8 @@ fun AdvancedPage() {
                     }
                 })
             )
-            AnimatedVisibility(visible = httpServerRunning) {
+            if (httpServerRunning) {
+                SettingItem(title = pageResources.getString(R.string.http_stop), onClick = { HttpService.stop() })
                 CompositionLocalProvider(
                     LocalTextStyle provides MaterialTheme.typography.bodyMedium
                 ) {
@@ -546,7 +555,7 @@ fun AdvancedPage() {
                     storeFlow.value = store.copy(
                         captureScreenshot = it
                     )
-                    if (it && store.screenshotTargetAppId.isEmpty() || store.screenshotEventSelector.isEmpty()) {
+                    if (needsScreenshotSetup(it, store.screenshotTargetAppId, store.screenshotEventSelector)) {
                         toast(pageResources.getString(R.string.i18n_pages_set_a_target_app_and_an))
                     }
                 }
@@ -564,7 +573,7 @@ fun AdvancedPage() {
             )
 
             TextSwitch(
-                title = pageResources.getString(R.string.i18n_pages_save_apk),
+                title = pageResources.getString(R.string.snapshot_save_message),
                 subtitle = pageResources.getString(R.string.i18n_pages_show_saving_snapshot),
                 checked = store.showSaveSnapshotToast,
                 onCheckedChange = {

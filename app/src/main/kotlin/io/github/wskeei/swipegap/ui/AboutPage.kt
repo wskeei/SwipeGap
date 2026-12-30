@@ -63,7 +63,6 @@ import io.github.wskeei.swipegap.ui.component.PerfTopAppBar
 import io.github.wskeei.swipegap.ui.component.RotatingLoadingIcon
 import io.github.wskeei.swipegap.ui.component.SettingItem
 import io.github.wskeei.swipegap.ui.component.TextListDialog
-import io.github.wskeei.swipegap.ui.component.TextMenu
 import io.github.wskeei.swipegap.ui.component.waitResult
 import io.github.wskeei.swipegap.ui.share.LocalDarkTheme
 import io.github.wskeei.swipegap.ui.share.LocalMainViewModel
@@ -75,12 +74,9 @@ import io.github.wskeei.swipegap.util.ISSUES_URL
 import io.github.wskeei.swipegap.util.RELEASES_PAGE_URL
 import io.github.wskeei.swipegap.util.REPOSITORY_URL
 import io.github.wskeei.swipegap.util.ProjectLinks
-import io.github.wskeei.swipegap.util.UpdateChannelOption
-import io.github.wskeei.swipegap.util.findOption
 import io.github.wskeei.swipegap.util.format
 import io.github.wskeei.swipegap.util.getShareApkFile
 import io.github.wskeei.swipegap.util.launchAsFn
-import io.github.wskeei.swipegap.util.launchTry
 import io.github.wskeei.swipegap.util.openUri
 import io.github.wskeei.swipegap.util.saveFileToDownloads
 import io.github.wskeei.swipegap.util.shareFile
@@ -96,7 +92,6 @@ fun AboutPage() {
     val context = LocalActivity.current as MainActivity
     val mainVm = LocalMainViewModel.current
     val vm = viewModel<AboutVm>()
-    val store by storeFlow.collectAsState()
 
     var showInfoDlg by vm.showInfoDlgFlow.asMutableState()
     if (showInfoDlg) {
@@ -120,7 +115,7 @@ fun AboutPage() {
                         Text(text = META.versionName)
                     }
                     Column {
-                        Text(text = pageResources.getString(R.string.i18n_pages_commit_history))
+                        Text(text = pageResources.getString(if (META.tagName == null) R.string.i18n_pages_commit_history else R.string.source_tag))
                         Text(
                             modifier = Modifier.clickable { openUri(META.commitUrl) },
                             text = META.tagName ?: META.commitId.substring(0, 16),
@@ -250,7 +245,7 @@ fun AboutPage() {
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.primary,
                                     )
-                                    append(pageResources.getString(R.string.i18n_pages_thanks_for_your_feedback))
+                                    appendLine(pageResources.getString(R.string.i18n_pages_thanks_for_your_feedback))
                                     withStyle(style = highlightStyle) {
                                         append(pageResources.getString(R.string.i18n_pages_if_swipegap_is_not_working_as))
                                     }
@@ -259,7 +254,8 @@ fun AboutPage() {
                                     withStyle(style = highlightStyle) {
                                         append(pageResources.getString(R.string.i18n_pages_hide_personal_information_such_as_account))
                                     }
-                                    append(pageResources.getString(R.string.i18n_pages_nselect_continue_to_open_the_feedback))
+                                    appendLine()
+                                    append(pageResources.getString(R.string.no_public_zip))
                                 })
                             },
                             confirmText = pageResources.getString(R.string.i18n_pages_continue),
@@ -288,23 +284,10 @@ fun AboutPage() {
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.primary,
             )
-            TextMenu(
-                title = pageResources.getString(R.string.i18n_pages_update_channel),
-                option = UpdateChannelOption.objects.findOption(store.updateChannel)
-            ) {
-                if (mainVm.updateStatus.checkUpdatingFlow.value) return@TextMenu
-                if (it.value == UpdateChannelOption.Beta.value) {
-                    mainVm.viewModelScope.launchTry {
-                        mainVm.dialogFlow.waitResult(
-                            title = pageResources.getString(R.string.i18n_pages_release_channel),
-                            text = pageResources.getString(R.string.i18n_pages_test_builds_update_frequently_but_may),
-                        )
-                        storeFlow.update { s -> s.copy(updateChannel = it.value) }
-                    }
-                } else {
-                    storeFlow.update { s -> s.copy(updateChannel = it.value) }
-                }
-            }
+            SettingItem(
+                title = pageResources.getString(R.string.stable_updates),
+                onClick = { mainVm.openUrl(RELEASES_PAGE_URL) },
+            )
             Row(
                 modifier = Modifier
                     .clickable(

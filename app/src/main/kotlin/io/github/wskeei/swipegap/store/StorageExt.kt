@@ -48,7 +48,16 @@ class MutableStoreStateFlow<T>(
     val decode: (String?) -> T,
     val encode: (T) -> String,
     private val stateFlow: MutableStateFlow<T>,
+    private val file: File,
 ) : MutableStateFlow<T> by stateFlow {
+    /** Restore waits for the same atomic write as regular edits before reporting success. */
+    internal suspend fun restore(value: T) = withContext(Dispatchers.IO) {
+        synchronized(file) {
+            writeStoreText(file, encode(value))
+            stateFlow.value = value
+        }
+    }
+
     fun encodeSelf(): String = encode(value)
     fun updateByDecode(text: String?) {
         value = decode(text)
@@ -71,7 +80,10 @@ fun <T> createTextFlow(
     scope.launch {
         stateFlow.drop(1).conflate().debounce(debounceMillis).collect {
             withContext(Dispatchers.IO) {
-                writeStoreText(file, encode(it))
+                synchronized(file) {
+                    // A pending emission may predate a restore.
+                    if (stateFlow.value == it) writeStoreText(file, encode(it))
+                }
             }
         }
     }
@@ -80,6 +92,7 @@ fun <T> createTextFlow(
         decode = decode,
         encode = encode,
         stateFlow = stateFlow,
+        file = file,
     )
 }
 

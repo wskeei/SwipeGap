@@ -43,7 +43,7 @@
     <string name="i18n_home_average_interval_to_use_ratio">"Average interval-to-use ratio"</string>
     <string name="i18n_home_average_time_without_use">"Average time without use"</string>
     <string name="i18n_home_back">"Back"</string>
-    <string name="i18n_home_backup_and_restore">"Backup and restore"</string>
+    <string name="i18n_home_backup_and_restore">Configuration backup and restore</string>
     <string name="i18n_home_battery_warning">"Battery warning"</string>
     <string name="i18n_home_bedtime">"Bedtime"</string>
     <string name="i18n_home_bedtime_alt">"Bedtime: %1$s"</string>

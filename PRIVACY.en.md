@@ -54,6 +54,8 @@ Installation monitoring records install and uninstall events locally for monitor
 
 SwipeGap no longer uploads logs or snapshots to generate short links. You can save a local file or send it via the system share sheet. Exported backup or log archives can exist in shared cache; file managers, other apps or system backup can retain copies elsewhere. Clearing SwipeGap data will not erase those copies. Before sharing, remove request reasons, accounts, credentials and private URL parameters, screen text and other identifying data.
 
+The diagnostic summary shows only the version, short commit, Android API, language, mode and permission states. Copying puts it on the system clipboard. A full archive requires separate confirmation. Restore temporarily stages the ZIP in private cache for validation and removes it after reading.
+
 <a name="exports"></a>
 
 ## Backups, diagnostics and snapshots

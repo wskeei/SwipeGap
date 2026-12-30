@@ -134,39 +134,39 @@ val usedSubsEntriesFlow by lazy {
 fun updateSubscription(subscription: RawSubscription) = updateSubscription { subscription }
 
 internal fun updateSubscription(resolve: () -> RawSubscription?) {
-    appScope.launchTry {
-        updateSubsMutex.withStateLock {
-            val subscription = resolve() ?: return@withStateLock
-            val subsId = subscription.id
-            val subsName = subscription.name
-            val newMap = subsMapFlow.value.toMutableMap()
-            val nextSubsRaw = if (subsId < 0 && newMap[subsId]?.version == subscription.version) {
-                subscription.run {
-                    copy(
-                        version = version + 1,
-                        apps = apps.filterIfNotAll { it.groups.isNotEmpty() }
-                            .distinctByIfAny { it.id },
-                    )
+    appScope.launchTry { persistSubscription(resolve) }
+}
+
+internal suspend fun persistSubscription(resolve: () -> RawSubscription?) {
+    updateSubsMutex.withStateLock {
+        val subscription = resolve() ?: return@withStateLock
+        val subsId = subscription.id
+        val newMap = subsMapFlow.value.toMutableMap()
+        val nextSubsRaw = if (subsId < 0 && newMap[subsId]?.version == subscription.version) {
+            subscription.run {
+                copy(
+                    version = version + 1,
+                    apps = apps.filterIfNotAll { it.groups.isNotEmpty() }
+                        .distinctByIfAny { it.id },
+                )
+            }
+        } else {
+            subscription
+        }
+        withContext(Dispatchers.IO) {
+            cleanupSubsConfig(subsId, nextSubsRaw)
+            DbSet.subsItemDao.updateMtime(subsId, System.currentTimeMillis())
+            subsFolder.resolve("${subsId}.json")
+                .writeText(json.encodeToString(nextSubsRaw))
+        }
+        newMap[subsId] = nextSubsRaw
+        subsMapFlow.value = newMap
+        if (subsLoadErrorsFlow.value.contains(subsId)) {
+            subsLoadErrorsFlow.update {
+                it.toMutableMap().apply {
+                    remove(subsId)
                 }
-            } else {
-                subscription
             }
-            newMap[subsId] = nextSubsRaw
-            subsMapFlow.value = newMap
-            if (subsLoadErrorsFlow.value.contains(subsId)) {
-                subsLoadErrorsFlow.update {
-                    it.toMutableMap().apply {
-                        remove(subsId)
-                    }
-                }
-            }
-            withContext(Dispatchers.IO) {
-                cleanupSubsConfig(subsId, nextSubsRaw)
-                DbSet.subsItemDao.updateMtime(subsId, System.currentTimeMillis())
-                subsFolder.resolve("${subsId}.json")
-                    .writeText(json.encodeToString(nextSubsRaw))
-            }
-            LogUtils.d("更新订阅文件:id=${subsId},name=${subsName}")
         }
     }
 }
