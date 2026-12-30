@@ -67,6 +67,7 @@ internal fun SleepTrackingAndGoalCard(
     data: SleepScreenData,
     palette: SleepVisualPalette,
     onToggleTracking: (Boolean) -> Unit,
+    onToggleMorning: (Boolean) -> Unit,
     onOpenGoal: () -> Unit,
 ) {
     val homeResources = LocalResources.current
@@ -207,6 +208,115 @@ internal fun SleepTrackingAndGoalCard(
             )
         }
 
+        LiquidGlassInsetDivider(startIndent = 63.dp)
+
+        // Row 3: Morning Wake Check-In (warm dawn bridge inside Night Sanctuary card)
+        val canToggleMorning = !state.saving && !state.loading
+        val morningEnabled = data.bundle.morningEnabled
+        val dawnAccent = if (isDark) Color(0xFFF2AA3C) else Color(0xFFC8620B)
+        var preview by remember { mutableStateOf(false) }
+        if (preview) MorningWakePreview { preview = false }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(enabled = canToggleMorning, role = Role.Switch) {
+                    LiquidGlassHaptics.toggle(view, !morningEnabled)
+                    onToggleMorning(!morningEnabled)
+                }
+                .padding(horizontal = 15.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .padding(top = 2.dp)
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(
+                        if (morningEnabled) {
+                            dawnAccent.copy(alpha = if (isDark) 0.22f else 0.13f)
+                        } else {
+                            cs.surfaceContainerHighest.copy(alpha = 0.8f)
+                        },
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                PerfIcon(
+                    imageVector = PerfIcon.LightMode,
+                    modifier = Modifier.size(18.dp),
+                    tint = if (morningEnabled) dawnAccent else cs.onSurfaceVariant,
+                    contentDescription = null,
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = homeResources.getString(R.string.morning_check_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = homeResources.getString(R.string.morning_check_description),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Surface(
+                    onClick = {
+                        LiquidGlassHaptics.softTap(view)
+                        preview = true
+                    },
+                    shape = CircleShape,
+                    color = dawnAccent.copy(alpha = if (isDark) 0.16f else 0.10f),
+                    border = androidx.compose.foundation.BorderStroke(
+                        width = 0.65.dp,
+                        color = dawnAccent.copy(alpha = if (isDark) 0.34f else 0.24f),
+                    ),
+                    modifier = Modifier.padding(top = 3.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        PerfIcon(
+                            imageVector = PerfIcon.LightMode,
+                            modifier = Modifier.size(12.dp),
+                            tint = dawnAccent,
+                            contentDescription = null,
+                        )
+                        Text(
+                            text = homeResources.getString(R.string.morning_preview),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = dawnAccent,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        PerfIcon(
+                            imageVector = PerfIcon.KeyboardArrowRight,
+                            modifier = Modifier.size(13.dp),
+                            tint = dawnAccent.copy(alpha = 0.85f),
+                            contentDescription = null,
+                        )
+                    }
+                }
+            }
+            androidx.compose.material3.Switch(
+                checked = morningEnabled,
+                onCheckedChange = { next ->
+                    LiquidGlassHaptics.toggle(view, next)
+                    onToggleMorning(next)
+                },
+                enabled = canToggleMorning,
+            )
+        }
         if (state.trackingError) {
             Text(
                 text = homeResources.getString(R.string.i18n_home_could_not_update_automatic_recording_try_again),

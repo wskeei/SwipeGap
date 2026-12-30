@@ -22,6 +22,8 @@ Sleep estimates are off by default. When enabled on a device with a secure scree
 
 Sleep Mode can be started manually even with automatic estimates off. Private local settings include reminder and exit times, the call option, lock deadline, last reminder date and active session times and zone. Call handling checks the foreground app, default dialer and audio mode transiently without reading call content or saving numbers. Private local settings also keep a count of successful starts. Sleep Mode does not write daily sleep records.
 
+Morning check-in is on by default and can be disabled in Sleep Guard. Private settings retain the last Sleep Mode start and end. The sleep history file stores the switch and one day of temporary state including time zone, candidate bedtime, morning observation and action times, and whether screen-off is required. The next settlement after the window removes this temporary state. Confirmation saves a manual correction. Only enabled automatic estimates use the morning observation as a fallback. Silent reminders omit sleep times. Preview uses sample data and saves nothing.
+
 These data support local matching, display, recovery and deliberate exports. Request reasons, screen text and URLs should not be uploaded as ordinary telemetry. The manifest allows system backups (`android:allowBackup="true"`); depending on Android, your device and settings, private app data may leave the device for your backup destination. This is separate from uploads by SwipeGap.
 
 For apps covered by enabled schedules, including group schedules, an allowed foreground entry updates the latest local timestamp and daily open count keyed by package and event type. SwipeGap keeps no separate history of allowed opens.

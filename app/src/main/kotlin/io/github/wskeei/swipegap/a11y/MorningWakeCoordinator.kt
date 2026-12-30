@@ -1,0 +1,186 @@
+package io.github.wskeei.swipegap.a11y
+
+import android.app.KeyguardManager
+import android.content.Intent
+import android.os.PowerManager
+import androidx.core.app.NotificationManagerCompat
+import io.github.wskeei.swipegap.R
+import io.github.wskeei.swipegap.app
+import io.github.wskeei.swipegap.appScope
+import io.github.wskeei.swipegap.data.MorningCheckIn
+import io.github.wskeei.swipegap.data.MorningStatus
+import io.github.wskeei.swipegap.data.MorningWakeCheckInPolicy
+import io.github.wskeei.swipegap.data.MorningWakePrompt
+import io.github.wskeei.swipegap.data.SleepEstimateRepository
+import io.github.wskeei.swipegap.notif.MORNING_NOTIFICATION
+import io.github.wskeei.swipegap.notif.morningNotification
+import io.github.wskeei.swipegap.policy.InterventionVerdict
+import io.github.wskeei.swipegap.service.MorningWakeOverlayService
+import io.github.wskeei.swipegap.util.localizedCoreText
+import io.github.wskeei.swipegap.util.toast
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.io.IOException
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+
+/** Process-wide, non-blocking prompt. A new screen cycle invalidates in-flight mounts. */
+internal object MorningWakeCoordinator {
+    private val repository by lazy { SleepEstimateRepository(app) }
+    private val serial = Mutex()
+    private val visible = MutableStateFlow<MorningWakePrompt?>(null)
+    val prompt = visible.asStateFlow()
+    private val dialog = MutableStateFlow<MorningWakePrompt?>(null)
+    val foregroundPrompt = dialog.asStateFlow()
+    private var foreground = false
+    private var cycle = 0L
+    private var timeout: Job? = null
+    private var settlement: Job? = null
+    private var activeProbe: Job? = null
+    private var overlayRequested = false
+    private var notificationDate: LocalDate? = null
+
+    private fun enqueue(reportFailure: Boolean = false, block: suspend () -> Unit) {
+        appScope.launch {
+            serial.withLock {
+                try {
+                    block()
+                } catch (_: IOException) {
+                    // A failed write leaves the prompt retryable.
+                    if (reportFailure) toast(localizedCoreText(R.string.morning_error))
+                }
+            }
+        }
+    }
+
+    fun init() = enqueue {
+        repository.pendingMorning()?.let(::schedule)
+            ?: cancelNotification()
+    }
+
+    private fun schedule(check: MorningCheckIn) {
+        settlement?.cancel()
+        settlement = appScope.launch {
+            scheduleClock.awaitDeadline(check.deadline.toEpochMilli())
+            close()
+            cancelNotification()
+            enqueue { repository.pendingMorning() }
+        }
+        activeProbe?.cancel()
+        activeProbe = appScope.launch {
+            delay(241_000)
+            enqueue { repository.loadRecent(1) }
+        }
+    }
+
+    fun screenOff() {
+        cycle++
+        activeProbe?.cancel()
+        close()
+        enqueue { repository.morningScreenOff() }
+    }
+
+    fun setForeground(value: Boolean) {
+        foreground = value
+        if (value && overlayRequested) close()
+        if (value) checkMorning() else if (!overlayRequested) close()
+    }
+
+    private fun unlocked(): Boolean {
+        val keyguard = app.getSystemService(KeyguardManager::class.java) ?: return false
+        return app.getSystemService(PowerManager::class.java)?.isInteractive == true &&
+            !keyguard.isKeyguardLocked && !keyguard.isDeviceLocked
+    }
+
+    private fun canPresent() = unlocked() && !SleepModeEngine.isActiveNow() &&
+        !InterventionExecutor.isOccupiedAtOrAbove(InterventionVerdict.Request)
+
+    fun checkMorning(newUnlock: Boolean = false) {
+        val stamp = cycle
+        enqueue {
+            val now = Instant.now()
+            val zone = ZoneId.systemDefault()
+            if (notificationDate != null && notificationDate != now.atZone(zone).toLocalDate()) cancelNotification()
+            if (stamp != cycle || !MorningWakeCheckInPolicy.inWindow(now, zone) ||
+                !canPresent() || visible.value != null || notificationDate != null && !foreground
+            ) return@enqueue
+            val config = SleepModeEngine.configFlow.value
+            val completed = Instant.ofEpochMilli(config.lastCompletedAtEpochMs)
+            val bed = Instant.ofEpochMilli(config.lastCompletedStartEpochMs).takeIf {
+                completed <= now && completed.atZone(zone).toLocalDate() == now.atZone(zone).toLocalDate() &&
+                    Duration.between(it, completed) >= Duration.ofMinutes(150)
+            }
+            val request = repository.morningPrompt(bed, newUnlock) ?: return@enqueue
+            val check = request.check
+            schedule(check)
+            if (stamp != cycle || !canPresent()) return@enqueue
+            visible.value = request
+            if (foreground) {
+                dialog.value = request
+                cancelNotification()
+            } else {
+                overlayRequested = true
+                val intent = Intent(app, MorningWakeOverlayService::class.java).putExtra("cycle", cycle)
+                if (selfControlOverlayLauncher.launch(intent) != OverlayLaunchResult.Accepted) {
+                    mountFailed()
+                    return@enqueue
+                }
+            }
+            timeout = appScope.launch {
+                delay(60_000)
+                answer(check, MorningStatus.PENDING)
+            }
+        }
+    }
+
+    fun accepts(stamp: Long) = stamp == cycle && overlayRequested && visible.value != null && canPresent()
+
+    fun mountFailed() {
+        val check = visible.value?.check ?: return
+        close()
+        if (unlocked() && notificationDate == null) {
+            val posted = runCatching { morningNotification(check.deadline).notifySelf() }.getOrDefault(false)
+            if (posted) notificationDate = check.date
+        }
+    }
+
+    fun answer(check: MorningCheckIn, status: MorningStatus, wake: Instant? = null) {
+        if (visible.value?.check != check) return
+        enqueue(reportFailure = status != MorningStatus.PENDING) {
+            val saved = repository.answerMorning(check, status, wake)
+            if (visible.value?.check == check) {
+                if (!saved && status != MorningStatus.PENDING) toast(localizedCoreText(R.string.morning_error))
+                close()
+                cancelNotification()
+            }
+        }
+    }
+
+    fun disable() {
+        cycle++
+        close()
+        cancelNotification()
+    }
+
+    private fun cancelNotification() {
+        notificationDate = null
+        NotificationManagerCompat.from(app).cancel(MORNING_NOTIFICATION)
+    }
+
+    private fun close() {
+        timeout?.cancel()
+        dialog.value = null
+        visible.value = null
+        if (overlayRequested) {
+            overlayRequested = false
+            selfControlOverlayLauncher.stop(Intent(app, MorningWakeOverlayService::class.java))
+        }
+    }
+}

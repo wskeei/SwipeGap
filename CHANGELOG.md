@@ -5,6 +5,14 @@ All notable SwipeGap changes are documented here. The format follows
 
 ## [Unreleased]
 
+### 中文
+
+- 睡眠守护新增可关闭、可预览的晨起确认，支持回溯或自选起床时间、再睡会儿和今天跳过。未确认时保留已开启的自动估计。
+
+### English
+
+- Sleep Guard adds an optional morning check-in with a preview, earlier or custom wake times, snooze and skip. Automatic estimates continue when enabled.
+
 ## [26.1230.1] - 2026-12-30
 
 ### 中文

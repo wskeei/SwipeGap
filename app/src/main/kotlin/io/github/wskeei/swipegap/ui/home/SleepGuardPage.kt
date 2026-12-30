@@ -254,6 +254,7 @@ fun SleepGuardPage() {
                 data = data,
                 palette = palette,
                 onToggleTracking = vm::setTracking,
+                onToggleMorning = vm::setMorning,
                 onOpenGoal = vm::openGoalEditor,
             )
         }

@@ -332,6 +332,7 @@ object SleepModeEngine {
         stopOverlay()
         sdpRuntimeFeatureCoordinator.reconcileSchedule { true }
         lastCompletion.value = completed.activeEndEpochMs
+        withContext(Dispatchers.Main) { MorningWakeCoordinator.checkMorning() }
         WidgetRefreshCoordinator.requestRefresh(RefreshScope.SLEEP, RefreshScope.TILES)
         runCatching {
             val count = completed.sessionCount.takeIf { it > 0 && storeFlow.value.enablePositiveReinforcement }

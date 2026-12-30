@@ -1,0 +1,1250 @@
+package io.github.wskeei.swipegap.ui.home
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
+import io.github.wskeei.swipegap.R
+import io.github.wskeei.swipegap.a11y.MorningWakeCoordinator
+import io.github.wskeei.swipegap.data.MorningCheckIn
+import io.github.wskeei.swipegap.data.MorningStatus
+import io.github.wskeei.swipegap.data.MorningWakePrompt
+import io.github.wskeei.swipegap.data.WakeOffset
+import io.github.wskeei.swipegap.data.isValidManualSleep
+import io.github.wskeei.swipegap.ui.component.LiquidGlassButton
+import io.github.wskeei.swipegap.ui.component.LiquidGlassButtonHaptic
+import io.github.wskeei.swipegap.ui.component.PerfIcon
+import io.github.wskeei.swipegap.ui.share.LocalDarkTheme
+import io.github.wskeei.swipegap.ui.style.LiquidGlassHaptics
+import io.github.wskeei.swipegap.ui.style.LiquidGlassMotion
+import io.github.wskeei.swipegap.ui.style.LiquidGlassPolicy
+import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassAccessibility
+import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassPalette
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.cos
+import kotlin.math.sin
+
+@Immutable
+internal data class MorningWakeCheckInUiState(
+    val greeting: String,
+    val estimatedBedtimeAt: Instant,
+    val selectedWakeTimeAt: Instant,
+    val zone: ZoneId,
+    val selectedOffset: WakeOffset,
+    val valid: Boolean,
+    val autoEstimateEnabled: Boolean,
+    val isPreview: Boolean = false,
+) {
+    val skipLabelRes get() = if (isPreview || autoEstimateEnabled) {
+        R.string.morning_skip
+    } else {
+        R.string.morning_skip_today
+    }
+    val sleepDurationMinutes get() = Duration.between(estimatedBedtimeAt, selectedWakeTimeAt).toMinutes()
+}
+
+@Immutable
+private data class DawnSanctuaryPalette(
+    val isDark: Boolean,
+    val cardBase: Color,
+    val cardTopTint: Color,
+    val cardMidTint: Color,
+    val cardBottomTint: Color,
+    val sunGlow: Color,
+    val twilightGlow: Color,
+    val borderTop: Color,
+    val borderMid: Color,
+    val borderBottom: Color,
+    val shadowColor: Color,
+    val arcStart: Color,
+    val arcMid: Color,
+    val arcEnd: Color,
+    val sunAccent: Color,
+    val bedtimeAccent: Color,
+    val summaryPillBg: Color,
+    val summaryPillBorder: Color,
+    val summaryPillText: Color,
+    val chipSelectedBg: Color,
+    val chipSelectedFg: Color,
+    val chipUnselectedBg: Color,
+    val chipUnselectedBorder: Color,
+    val trayBg: Color,
+    val trayBorder: Color,
+    val stepperPodBg: Color,
+    val stepperBtnBg: Color,
+    val primaryBtnBg: Color,
+    val primaryBtnFg: Color,
+    val secondaryBtnBg: Color,
+    val closeBtnBg: Color,
+)
+
+@Composable
+private fun rememberDawnPalette(): DawnSanctuaryPalette {
+    val isDark = LocalDarkTheme.current
+    val glassPalette = LocalLiquidGlassPalette.current
+    val a11y = LocalLiquidGlassAccessibility.current
+    val reduceTransparency = a11y.reduceTransparency
+    return remember(isDark, reduceTransparency, glassPalette) {
+        if (isDark) {
+            DawnSanctuaryPalette(
+                isDark = true,
+                cardBase = if (reduceTransparency) Color(0xFF1A1B24) else Color(0xF5151722),
+                cardTopTint = Color(0xFF2B222E),
+                cardMidTint = Color(0xFF1A1D2B),
+                cardBottomTint = Color(0xFF13151E),
+                sunGlow = Color(0xFFF4AD42),
+                twilightGlow = Color(0xFF6B6AE8),
+                borderTop = Color(0x52F6C56E),
+                borderMid = Color(0x28FFFFFF),
+                borderBottom = Color(0x16FFFFFF),
+                shadowColor = Color(0x99000000),
+                arcStart = Color(0xFF706EEB),
+                arcMid = Color(0xFFE9963A),
+                arcEnd = Color(0xFFF8CB72),
+                sunAccent = Color(0xFFF5B74F),
+                bedtimeAccent = Color(0xFF9C9BF6),
+                summaryPillBg = Color(0x24F4AD42),
+                summaryPillBorder = Color(0x3DF5B74F),
+                summaryPillText = Color(0xFFFBE2B4),
+                chipSelectedBg = Color(0xFFE89A2C),
+                chipSelectedFg = Color(0xFF1B1204),
+                chipUnselectedBg = Color(0x1CFFFFFF),
+                chipUnselectedBorder = Color(0x22FFFFFF),
+                trayBg = Color(0x14FFFFFF),
+                trayBorder = Color(0x1EFFFFFF),
+                stepperPodBg = Color(0x18FFFFFF),
+                stepperBtnBg = Color(0x24FFFFFF),
+                primaryBtnBg = Color(0xFFE89A2C),
+                primaryBtnFg = Color(0xFF1B1204),
+                secondaryBtnBg = Color(0x22FFFFFF),
+                closeBtnBg = Color(0x1EFFFFFF),
+            )
+        } else {
+            DawnSanctuaryPalette(
+                isDark = false,
+                cardBase = if (reduceTransparency) Color(0xFFFFFDFB) else Color(0xFAFFFDFB),
+                cardTopTint = Color(0xFFFFF2E4),
+                cardMidTint = Color(0xFFFFFAF4),
+                cardBottomTint = Color(0xFFFFFFFF),
+                sunGlow = Color(0xFFF59E0B),
+                twilightGlow = Color(0xFF6366F1),
+                borderTop = Color(0xFAFFFFFF),
+                borderMid = Color(0x3AD97706),
+                borderBottom = Color(0x1A000000),
+                shadowColor = Color(0x2E3D2205),
+                arcStart = Color(0xFF6366F1),
+                arcMid = Color(0xFFEA8A24),
+                arcEnd = Color(0xFFF5B638),
+                sunAccent = Color(0xFFC25B0A),
+                bedtimeAccent = Color(0xFF5856D6),
+                summaryPillBg = Color(0x18E88B22),
+                summaryPillBorder = Color(0x33D97706),
+                summaryPillText = Color(0xFF8C4106),
+                chipSelectedBg = Color(0xFFC25B0A),
+                chipSelectedFg = Color(0xFFFFFFFF),
+                chipUnselectedBg = Color(0x0D1C1C1E),
+                chipUnselectedBorder = Color(0x16000000),
+                trayBg = Color(0x0B8C4106),
+                trayBorder = Color(0x1EBF630A),
+                stepperPodBg = Color(0xCCFFFFFF),
+                stepperBtnBg = Color(0x141C1C1E),
+                primaryBtnBg = Color(0xFFC25B0A),
+                primaryBtnFg = Color(0xFFFFFFFF),
+                secondaryBtnBg = Color(0xFFF2EDE7),
+                closeBtnBg = Color(0x0F1C1C1E),
+            )
+        }
+    }
+}
+
+private fun morningGreetingResId(hour: Int): Int = when {
+    hour < 6 -> R.string.morning_greeting_early
+    hour < 10 -> R.string.morning_greeting
+    else -> R.string.morning_greeting_late
+}
+
+@Composable
+internal fun MorningWakeDialog() {
+    val current by MorningWakeCoordinator.foregroundPrompt.collectAsState()
+    val prompt = current ?: return
+    Dialog(
+        onDismissRequest = { MorningWakeCoordinator.answer(prompt.check, MorningStatus.PENDING) },
+        properties = DialogProperties(
+            securePolicy = SecureFlagPolicy.SecureOn,
+            usePlatformDefaultWidth = false,
+        ),
+    ) { MorningWakeContent(prompt) }
+}
+
+@Composable
+internal fun MorningWakePreview(onDismiss: () -> Unit) {
+    val sample = remember {
+        val zone = ZoneId.systemDefault()
+        val date = LocalDate.now(zone)
+        val morning = date.atTime(7, 30).atZone(zone).toInstant()
+        MorningCheckIn(date, zone, morning.minusSeconds(8 * 3600), morning)
+    }
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        MorningWakeContent(MorningWakePrompt(sample, autoEstimateEnabled = true), onDismiss)
+    }
+}
+
+@Composable
+internal fun MorningWakeContent(prompt: MorningWakePrompt, previewDismiss: (() -> Unit)? = null) {
+    val check = prompt.check
+    fun answer(status: MorningStatus, wake: Instant? = null) {
+        if (previewDismiss != null) previewDismiss() else MorningWakeCoordinator.answer(check, status, wake)
+    }
+    val now = if (previewDismiss != null) check.observedAt else Instant.now()
+    var offset by remember(check) { mutableStateOf(WakeOffset.JustNow) }
+    var custom by remember(check) { mutableStateOf(now) }
+    val wake = offset.resolve(now, custom) ?: now
+    val greetingHour = remember(check, previewDismiss) {
+        now.atZone(check.zone).toLocalTime().hour
+    }
+    MorningWakeCheckInSheet(
+        state = MorningWakeCheckInUiState(
+            greeting = stringResource(morningGreetingResId(greetingHour)),
+            estimatedBedtimeAt = check.bedtimeAt,
+            selectedWakeTimeAt = wake,
+            zone = check.zone,
+            selectedOffset = offset,
+            valid = isValidManualSleep(check.date, check.bedtimeAt, wake, check.zone, now),
+            autoEstimateEnabled = prompt.autoEstimateEnabled,
+            isPreview = previewDismiss != null,
+        ),
+        onSelectOffset = { next ->
+            if (next == WakeOffset.Custom && offset != WakeOffset.Custom) {
+                custom = wake
+            }
+            offset = next
+        },
+        onSelectCustomTime = { custom = check.date.atTime(it).atZone(check.zone).toInstant() },
+        onConfirmAwake = {
+            answer(MorningStatus.CONFIRMED, offset.resolve(Instant.now(), custom))
+        },
+        onSnooze = { answer(MorningStatus.SNOOZED) },
+        onSkip = { answer(MorningStatus.SKIPPED) },
+        onDismissWithoutAction = { answer(MorningStatus.PENDING) },
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun MorningWakeCheckInSheet(
+    state: MorningWakeCheckInUiState,
+    onSelectOffset: (WakeOffset) -> Unit,
+    onSelectCustomTime: (LocalTime) -> Unit,
+    onConfirmAwake: () -> Unit,
+    onSnooze: () -> Unit,
+    onSkip: () -> Unit,
+    onDismissWithoutAction: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val view = LocalView.current
+    val a11y = LocalLiquidGlassAccessibility.current
+    val dawn = rememberDawnPalette()
+    val clockFormatter = remember(state.zone) {
+        DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT).withZone(state.zone)
+    }
+
+    val wakeZoned = state.selectedWakeTimeAt.atZone(state.zone)
+    val bedZoned = state.estimatedBedtimeAt.atZone(state.zone)
+    val wakeText = clockFormatter.format(state.selectedWakeTimeAt)
+    val hasBedtime = state.estimatedBedtimeAt.epochSecond > 0L &&
+        state.estimatedBedtimeAt < state.selectedWakeTimeAt
+    val durationMinutes = state.sleepDurationMinutes
+    val summaryText = when {
+        !state.valid -> stringResource(R.string.morning_invalid)
+        hasBedtime && durationMinutes > 0L -> {
+            val bedText = clockFormatter.format(state.estimatedBedtimeAt)
+            val durationText = sleepCompactDurationLabel(durationMinutes)
+            if (bedZoned.toLocalDate() < wakeZoned.toLocalDate()) {
+                stringResource(R.string.morning_sleep_summary_prev_night, bedText, durationText)
+            } else {
+                stringResource(R.string.morning_sleep_summary, bedText, durationText)
+            }
+        }
+        else -> stringResource(R.string.morning_ready_hint)
+    }
+
+    val cardShape = RoundedCornerShape(28.dp)
+    val cardGradient = Brush.verticalGradient(
+        colors = listOf(dawn.cardTopTint, dawn.cardMidTint, dawn.cardBottomTint),
+    )
+    val cardBorder = BorderStroke(
+        width = 0.9.dp,
+        brush = Brush.verticalGradient(
+            colors = listOf(dawn.borderTop, dawn.borderMid, dawn.borderBottom),
+        ),
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .widthIn(max = 404.dp)
+                .fillMaxWidth()
+                .shadow(
+                    elevation = if (dawn.isDark) 22.dp else 16.dp,
+                    shape = cardShape,
+                    clip = false,
+                    ambientColor = dawn.shadowColor,
+                    spotColor = dawn.shadowColor,
+                )
+                .clip(cardShape)
+                .background(dawn.cardBase)
+                .then(if (a11y.reduceTransparency) Modifier else Modifier.background(cardGradient))
+                .border(cardBorder, cardShape),
+        ) {
+            if (!a11y.reduceTransparency) {
+                Canvas(modifier = Modifier.matchParentSize()) {
+                    // Warm dawn horizon glow in upper center
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                dawn.sunGlow.copy(alpha = if (dawn.isDark) 0.16f else 0.15f),
+                                dawn.sunGlow.copy(alpha = if (dawn.isDark) 0.05f else 0.04f),
+                                Color.Transparent,
+                            ),
+                            center = Offset(size.width * 0.5f, size.height * 0.15f),
+                            radius = size.width * 0.72f,
+                        ),
+                        radius = size.width * 0.72f,
+                        center = Offset(size.width * 0.5f, size.height * 0.15f),
+                    )
+                    // Whisper of nocturnal twilight at top-left to mirror SleepGuardPage
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                dawn.twilightGlow.copy(alpha = if (dawn.isDark) 0.10f else 0.05f),
+                                Color.Transparent,
+                            ),
+                            center = Offset(size.width * 0.08f, size.height * 0.06f),
+                            radius = size.width * 0.48f,
+                        ),
+                        radius = size.width * 0.48f,
+                        center = Offset(size.width * 0.08f, size.height * 0.06f),
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 18.dp),
+            ) {
+                // Header: preview badge (if preview), warm time-of-day greeting, and discreet close pill
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        if (state.isPreview) {
+                            Surface(
+                                shape = CircleShape,
+                                color = dawn.summaryPillBg,
+                                border = BorderStroke(0.6.dp, dawn.summaryPillBorder),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(5.5.dp)
+                                            .clip(CircleShape)
+                                            .background(dawn.sunAccent),
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.morning_preview_badge),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = dawn.summaryPillText,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(2.dp))
+                        }
+                        Text(
+                            text = state.greeting,
+                            style = MaterialTheme.typography.headlineSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.3).sp,
+                            ),
+                            color = cs.onSurface,
+                            modifier = Modifier.semantics { heading() },
+                        )
+                        Text(
+                            text = stringResource(R.string.morning_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
+                    val closeDesc = stringResource(R.string.morning_close)
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(dawn.closeBtnBg)
+                            .border(0.6.dp, dawn.chipUnselectedBorder, CircleShape)
+                            .clickable(role = Role.Button) {
+                                LiquidGlassHaptics.softTap(view)
+                                onDismissWithoutAction()
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        PerfIcon(
+                            imageVector = PerfIcon.Close,
+                            modifier = Modifier.size(16.dp),
+                            tint = cs.onSurfaceVariant,
+                            contentDescription = closeDesc,
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(8.dp))
+
+                // Centerpiece: Warm Dawn Horizon Sunrise Arc Stage (day mirror of NocturnalWindowArcHero)
+                DawnSunriseArcHero(
+                    wakeText = wakeText,
+                    summaryText = summaryText,
+                    valid = state.valid,
+                    hasBedtimeSummary = state.valid && hasBedtime && durationMinutes > 0L,
+                    sleepDurationMinutes = durationMinutes,
+                    dawn = dawn,
+                    reduceMotion = a11y.reduceMotion,
+                )
+
+                Spacer(Modifier.height(14.dp))
+
+                // Zero-friction 4-chip quick wake offset row
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    WakeOffset.entries.forEach { option ->
+                        val labelRes = when (option) {
+                            WakeOffset.JustNow -> R.string.morning_now
+                            WakeOffset.Minus15m -> R.string.morning_15
+                            WakeOffset.Minus30m -> R.string.morning_30
+                            WakeOffset.Custom -> R.string.morning_custom
+                        }
+                        DawnOffsetChip(
+                            label = stringResource(labelRes),
+                            selected = state.selectedOffset == option,
+                            showClockIcon = option == WakeOffset.Custom,
+                            dawn = dawn,
+                            reduceMotion = a11y.reduceMotion,
+                            onClick = {
+                                LiquidGlassHaptics.selectionChip(view)
+                                onSelectOffset(option)
+                            },
+                        )
+                    }
+                }
+
+                // Pure inline custom wake time adjuster (safe inside Overlay Service & Dialog)
+                AnimatedVisibility(
+                    visible = state.selectedOffset == WakeOffset.Custom,
+                    enter = if (a11y.reduceMotion) fadeIn() else expandVertically(
+                        animationSpec = LiquidGlassMotion.gentleSpring(false),
+                    ) + fadeIn(),
+                    exit = if (a11y.reduceMotion) fadeOut() else shrinkVertically(
+                        animationSpec = LiquidGlassMotion.gentleSpring(false),
+                    ) + fadeOut(),
+                ) {
+                    DawnInlineTimeAdjuster(
+                        currentTime = wakeZoned.toLocalTime(),
+                        dawn = dawn,
+                        onSelectTime = onSelectCustomTime,
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                }
+
+                Spacer(Modifier.height(18.dp))
+
+                // Tier 1: Primary warm tactile CTA
+                LiquidGlassButton(
+                    onClick = onConfirmAwake,
+                    enabled = state.valid,
+                    containerColor = dawn.primaryBtnBg,
+                    contentColor = dawn.primaryBtnFg,
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 13.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    PerfIcon(
+                        imageVector = PerfIcon.Check,
+                        modifier = Modifier.size(18.dp),
+                        contentDescription = null,
+                    )
+                    Text(
+                        text = stringResource(R.string.morning_confirm),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                Spacer(Modifier.height(9.dp))
+
+                // Tier 2: Gentle snooze glass CTA
+                LiquidGlassButton(
+                    onClick = onSnooze,
+                    containerColor = dawn.secondaryBtnBg,
+                    contentColor = cs.onSurface,
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+                    hapticStyle = LiquidGlassButtonHaptic.SOFT_TAP,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    PerfIcon(
+                        imageVector = PerfIcon.DarkMode,
+                        modifier = Modifier.size(16.dp),
+                        tint = dawn.bedtimeAccent,
+                        contentDescription = null,
+                    )
+                    Text(
+                        text = stringResource(R.string.morning_snooze),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                Spacer(Modifier.height(4.dp))
+
+                // Tier 3: Quiet text escape to automatic estimation
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .defaultMinSize(minHeight = 40.dp)
+                        .clip(CircleShape)
+                        .clickable(role = Role.Button) {
+                            LiquidGlassHaptics.softTap(view)
+                            onSkip()
+                        }
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(state.skipLabelRes),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = cs.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DawnSunriseArcHero(
+    wakeText: String,
+    summaryText: String,
+    valid: Boolean,
+    hasBedtimeSummary: Boolean,
+    sleepDurationMinutes: Long,
+    dawn: DawnSanctuaryPalette,
+    reduceMotion: Boolean,
+) {
+    val cs = MaterialTheme.colorScheme
+    val trackColor = cs.onSurface.copy(alpha = if (dawn.isDark) 0.12f else 0.08f)
+    val tickColor = cs.onSurfaceVariant.copy(alpha = if (dawn.isDark) 0.28f else 0.20f)
+    val horizonColor = dawn.sunAccent.copy(alpha = if (dawn.isDark) 0.24f else 0.18f)
+    val errorAccent = cs.error
+
+    val targetProgress = when {
+        !valid -> 0.22f
+        hasBedtimeSummary -> (sleepDurationMinutes / 540f).coerceIn(0.30f, 0.94f)
+        else -> 0.62f
+    }
+    val animatedProgress by animateFloatAsState(
+        targetValue = targetProgress,
+        animationSpec = LiquidGlassMotion.fluidSpring(reduceMotion),
+        label = "dawn_arc_progress",
+    )
+    val heroA11y = stringResource(R.string.morning_hero_a11y, wakeText, summaryText)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clearAndSetSemantics { contentDescription = heroA11y },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(148.dp),
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(148.dp),
+            ) {
+                val strokePx = 9.dp.toPx()
+                val horizonY = size.height - 6.dp.toPx()
+                val radius = minOf(
+                    (size.width - 36.dp.toPx()) / 2f,
+                    horizonY - 18.dp.toPx(),
+                ).coerceAtLeast(58.dp.toPx())
+                val center = Offset(size.width / 2f, horizonY)
+                val arcTopLeft = Offset(center.x - radius, center.y - radius)
+                val arcSize = Size(radius * 2f, radius * 2f)
+
+                val startAngle = 180f
+                val totalSweep = 180f
+
+                // Delicate horizon whisper line beneath the sunrise arch
+                val horizonHalfSpan = (radius + 18.dp.toPx()).coerceAtMost(size.width * 0.48f)
+                drawLine(
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(Color.Transparent, horizonColor, Color.Transparent),
+                        startX = center.x - horizonHalfSpan,
+                        endX = center.x + horizonHalfSpan,
+                    ),
+                    start = Offset(center.x - horizonHalfSpan, horizonY),
+                    end = Offset(center.x + horizonHalfSpan, horizonY),
+                    strokeWidth = 1.dp.toPx(),
+                    cap = StrokeCap.Round,
+                )
+
+                // Outer watch-dial tick marks echoing SleepGuardPage's NocturnalWindowArcHero
+                val tickCount = 12
+                for (i in 0..tickCount) {
+                    val deg = startAngle + (totalSweep * i / tickCount.toFloat())
+                    val rad = Math.toRadians(deg.toDouble())
+                    val innerR = radius + strokePx * 0.72f
+                    val outerR = innerR + if (i % 3 == 0) 4.5.dp.toPx() else 2.2.dp.toPx()
+                    drawLine(
+                        color = tickColor,
+                        start = Offset(
+                            center.x + (innerR * cos(rad)).toFloat(),
+                            center.y + (innerR * sin(rad)).toFloat(),
+                        ),
+                        end = Offset(
+                            center.x + (outerR * cos(rad)).toFloat(),
+                            center.y + (outerR * sin(rad)).toFloat(),
+                        ),
+                        strokeWidth = if (i % 3 == 0) 1.3.dp.toPx() else 0.9.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
+                }
+
+                // Full semicircle track
+                drawArc(
+                    color = trackColor,
+                    startAngle = startAngle,
+                    sweepAngle = totalSweep,
+                    useCenter = false,
+                    topLeft = arcTopLeft,
+                    size = arcSize,
+                    style = Stroke(width = strokePx, cap = StrokeCap.Round),
+                )
+
+                // Rising dawn arc sweep
+                val activeSweep = (totalSweep * animatedProgress).coerceIn(28f, totalSweep)
+                val arcBrush = if (valid) {
+                    Brush.horizontalGradient(
+                        colors = listOf(dawn.arcStart, dawn.arcMid, dawn.arcEnd),
+                        startX = center.x - radius,
+                        endX = center.x + radius,
+                    )
+                } else {
+                    Brush.horizontalGradient(
+                        colors = listOf(errorAccent.copy(alpha = 0.7f), errorAccent),
+                        startX = center.x - radius,
+                        endX = center.x + radius,
+                    )
+                }
+
+                // Soft luminous halo behind rising arc
+                drawArc(
+                    brush = arcBrush,
+                    startAngle = startAngle,
+                    sweepAngle = activeSweep,
+                    useCenter = false,
+                    topLeft = arcTopLeft,
+                    size = arcSize,
+                    alpha = if (dawn.isDark) 0.25f else 0.17f,
+                    style = Stroke(width = strokePx * 2.15f, cap = StrokeCap.Round),
+                )
+
+                // Main dawn arc
+                drawArc(
+                    brush = arcBrush,
+                    startAngle = startAngle,
+                    sweepAngle = activeSweep,
+                    useCenter = false,
+                    topLeft = arcTopLeft,
+                    size = arcSize,
+                    style = Stroke(width = strokePx, cap = StrokeCap.Round),
+                )
+
+                fun pointOnArc(angleDeg: Float): Offset {
+                    val rad = Math.toRadians(angleDeg.toDouble())
+                    return Offset(
+                        center.x + (radius * cos(rad)).toFloat(),
+                        center.y + (radius * sin(rad)).toFloat(),
+                    )
+                }
+
+                // Left twilight bedtime anchor bead
+                val startPt = pointOnArc(startAngle)
+                drawCircle(color = Color.White, radius = 3.2.dp.toPx(), center = startPt)
+                drawCircle(
+                    color = if (valid) dawn.arcStart else errorAccent,
+                    radius = 1.9.dp.toPx(),
+                    center = startPt,
+                )
+
+                // Right luminous sun beacon at wake endpoint
+                val sunPt = pointOnArc(startAngle + activeSweep)
+                val sunColor = if (valid) dawn.arcEnd else errorAccent
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            sunColor.copy(alpha = if (dawn.isDark) 0.55f else 0.42f),
+                            Color.Transparent,
+                        ),
+                        center = sunPt,
+                        radius = 14.dp.toPx(),
+                    ),
+                    radius = 14.dp.toPx(),
+                    center = sunPt,
+                )
+                drawCircle(color = Color.White, radius = 5.5.dp.toPx(), center = sunPt)
+                drawCircle(color = sunColor, radius = 3.4.dp.toPx(), center = sunPt)
+            }
+
+            // Centered tabular wake clock nestled above the dawn horizon
+            Column(
+                modifier = Modifier.padding(bottom = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    PerfIcon(
+                        imageVector = PerfIcon.LightMode,
+                        modifier = Modifier.size(13.dp),
+                        tint = if (valid) dawn.sunAccent else cs.error,
+                        contentDescription = null,
+                    )
+                    Text(
+                        text = stringResource(R.string.morning_wake_label),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+
+                AnimatedContent(
+                    targetState = wakeText,
+                    transitionSpec = {
+                        if (reduceMotion) {
+                            fadeIn() togetherWith fadeOut()
+                        } else {
+                            (slideInVertically { it / 4 } + fadeIn()) togetherWith
+                                (slideOutVertically { -it / 4 } + fadeOut())
+                        }
+                    },
+                    label = "morning_wake_clock",
+                ) { clock ->
+                    Text(
+                        text = clock,
+                        style = MaterialTheme.typography.displaySmall.copy(
+                            fontSize = 38.sp,
+                            lineHeight = 42.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFeatureSettings = "tnum",
+                            letterSpacing = (-1.1).sp,
+                        ),
+                        color = if (valid) cs.onSurface else cs.error,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(4.dp))
+
+        // Warm linked sleep summary pill right below the sunrise horizon
+        val pillBg by animateColorAsState(
+            targetValue = if (valid) dawn.summaryPillBg else cs.errorContainer.copy(alpha = 0.78f),
+            animationSpec = LiquidGlassMotion.colorTween(reduceMotion, 180),
+            label = "morning_pill_bg",
+        )
+        val pillBorder by animateColorAsState(
+            targetValue = if (valid) dawn.summaryPillBorder else cs.error.copy(alpha = 0.35f),
+            animationSpec = LiquidGlassMotion.colorTween(reduceMotion, 180),
+            label = "morning_pill_border",
+        )
+        Surface(
+            shape = CircleShape,
+            color = pillBg,
+            border = BorderStroke(0.65.dp, pillBorder),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                PerfIcon(
+                    imageVector = when {
+                        !valid -> PerfIcon.WarningAmber
+                        hasBedtimeSummary -> PerfIcon.DarkMode
+                        else -> PerfIcon.LightMode
+                    },
+                    modifier = Modifier.size(13.dp),
+                    tint = when {
+                        !valid -> cs.error
+                        hasBedtimeSummary -> dawn.bedtimeAccent
+                        else -> dawn.sunAccent
+                    },
+                    contentDescription = null,
+                )
+                Text(
+                    text = summaryText,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontFeatureSettings = "tnum",
+                        fontWeight = FontWeight.Medium,
+                    ),
+                    color = if (valid) dawn.summaryPillText else cs.onErrorContainer,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DawnOffsetChip(
+    label: String,
+    selected: Boolean,
+    showClockIcon: Boolean,
+    dawn: DawnSanctuaryPalette,
+    reduceMotion: Boolean,
+    onClick: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = LiquidGlassPolicy.pressScaleTarget(pressed = pressed, reduceMotion = reduceMotion),
+        animationSpec = LiquidGlassMotion.snappySpring(reduceMotion),
+        label = "dawn_chip_scale",
+    )
+    val bgColor by animateColorAsState(
+        targetValue = if (selected) dawn.chipSelectedBg else dawn.chipUnselectedBg,
+        animationSpec = LiquidGlassMotion.colorTween(reduceMotion, 160),
+        label = "dawn_chip_bg",
+    )
+    val fgColor by animateColorAsState(
+        targetValue = if (selected) dawn.chipSelectedFg else cs.onSurface,
+        animationSpec = LiquidGlassMotion.colorTween(reduceMotion, 160),
+        label = "dawn_chip_fg",
+    )
+
+    Row(
+        modifier = Modifier
+            .heightIn(min = 36.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(CircleShape)
+            .background(bgColor)
+            .border(
+                width = if (selected) 0.75.dp else 0.6.dp,
+                color = if (selected) Color.White.copy(alpha = 0.28f) else dawn.chipUnselectedBorder,
+                shape = CircleShape,
+            )
+            .semantics { this.selected = selected }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.RadioButton,
+                onClick = onClick,
+            )
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        if (showClockIcon) {
+            PerfIcon(
+                imageVector = PerfIcon.Schedule,
+                modifier = Modifier.size(13.dp),
+                tint = fgColor.copy(alpha = 0.9f),
+                contentDescription = null,
+            )
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = fgColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun DawnInlineTimeAdjuster(
+    currentTime: LocalTime,
+    dawn: DawnSanctuaryPalette,
+    onSelectTime: (LocalTime) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val view = LocalView.current
+    val cs = MaterialTheme.colorScheme
+    val fontScale = LocalDensity.current.fontScale
+
+    fun shiftMinutes(delta: Int) {
+        val currentMin = currentTime.hour * 60 + currentTime.minute
+        val nextMin = (currentMin + delta).coerceIn(0, 1439)
+        LiquidGlassHaptics.segmentTick(view)
+        onSelectTime(LocalTime.of(nextMin / 60, nextMin % 60))
+    }
+
+    fun shiftHour(delta: Int) {
+        val nextHour = (currentTime.hour + delta).coerceIn(0, 23)
+        LiquidGlassHaptics.segmentTick(view)
+        onSelectTime(LocalTime.of(nextHour, currentTime.minute))
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(dawn.trayBg)
+            .border(0.65.dp, dawn.trayBorder, RoundedCornerShape(18.dp))
+            .padding(11.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp),
+    ) {
+        // Hour & Minute precision stepper pods
+        val hourPod: @Composable (Modifier) -> Unit = { mod ->
+            DawnUnitStepperPod(
+                label = stringResource(R.string.morning_custom_hour),
+                valueText = String.format(Locale.ROOT, "%02d", currentTime.hour),
+                decDesc = stringResource(R.string.morning_custom_hour_dec_desc),
+                incDesc = stringResource(R.string.morning_custom_hour_inc_desc),
+                canDecrease = currentTime.hour > 0,
+                canIncrease = currentTime.hour < 23,
+                dawn = dawn,
+                onDecrease = { shiftHour(-1) },
+                onIncrease = { shiftHour(1) },
+                modifier = mod,
+            )
+        }
+        val minutePod: @Composable (Modifier) -> Unit = { mod ->
+            DawnUnitStepperPod(
+                label = stringResource(R.string.morning_custom_minute),
+                valueText = String.format(Locale.ROOT, "%02d", currentTime.minute),
+                decDesc = stringResource(R.string.morning_custom_minute_dec_desc),
+                incDesc = stringResource(R.string.morning_custom_minute_inc_desc),
+                canDecrease = currentTime.hour > 0 || currentTime.minute > 0,
+                canIncrease = currentTime.hour < 23 || currentTime.minute < 59,
+                dawn = dawn,
+                onDecrease = { shiftMinutes(-1) },
+                onIncrease = { shiftMinutes(1) },
+                modifier = mod,
+            )
+        }
+
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            if (maxWidth < 250.dp || fontScale >= 1.45f) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    hourPod(Modifier.fillMaxWidth())
+                    minutePod(Modifier.fillMaxWidth())
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    hourPod(Modifier.weight(1f))
+                    Text(
+                        text = ":",
+                        style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.Bold,
+                        color = cs.onSurfaceVariant.copy(alpha = 0.65f),
+                    )
+                    minutePod(Modifier.weight(1f))
+                }
+            }
+        }
+
+        // Quick ±15m / ±5m nudge bar for half-awake effortless adjustments
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            DawnQuickNudgePill(
+                label = stringResource(R.string.morning_custom_minus_15m),
+                dawn = dawn,
+                onClick = { shiftMinutes(-15) },
+                modifier = Modifier.weight(1f),
+            )
+            DawnQuickNudgePill(
+                label = stringResource(R.string.morning_custom_minus_5m),
+                dawn = dawn,
+                onClick = { shiftMinutes(-5) },
+                modifier = Modifier.weight(1f),
+            )
+            DawnQuickNudgePill(
+                label = stringResource(R.string.morning_custom_plus_5m),
+                dawn = dawn,
+                onClick = { shiftMinutes(5) },
+                modifier = Modifier.weight(1f),
+            )
+            DawnQuickNudgePill(
+                label = stringResource(R.string.morning_custom_plus_15m),
+                dawn = dawn,
+                onClick = { shiftMinutes(15) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun DawnUnitStepperPod(
+    label: String,
+    valueText: String,
+    decDesc: String,
+    incDesc: String,
+    canDecrease: Boolean,
+    canIncrease: Boolean,
+    dawn: DawnSanctuaryPalette,
+    onDecrease: () -> Unit,
+    onIncrease: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(dawn.stepperPodBg)
+            .border(0.55.dp, dawn.chipUnselectedBorder, RoundedCornerShape(14.dp))
+            .padding(horizontal = 8.dp, vertical = 7.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            DawnStepCircleButton(
+                isPlus = false,
+                enabled = canDecrease,
+                contentDesc = decDesc,
+                dawn = dawn,
+                onClick = onDecrease,
+            )
+            Text(
+                text = valueText,
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontFeatureSettings = "tnum",
+                    fontWeight = FontWeight.Bold,
+                ),
+                color = cs.onSurface,
+                maxLines = 1,
+            )
+            DawnStepCircleButton(
+                isPlus = true,
+                enabled = canIncrease,
+                contentDesc = incDesc,
+                dawn = dawn,
+                onClick = onIncrease,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DawnStepCircleButton(
+    isPlus: Boolean,
+    enabled: Boolean,
+    contentDesc: String,
+    dawn: DawnSanctuaryPalette,
+    onClick: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val strokeColor = if (enabled) cs.onSurface else cs.onSurface.copy(alpha = 0.30f)
+    Box(
+        modifier = Modifier
+            .size(30.dp)
+            .clip(CircleShape)
+            .background(dawn.stepperBtnBg.copy(alpha = if (enabled) dawn.stepperBtnBg.alpha else 0.06f))
+            .semantics { contentDescription = contentDesc }
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.size(11.dp)) {
+            val stroke = 1.8.dp.toPx()
+            val midY = size.height / 2f
+            drawLine(
+                color = strokeColor,
+                start = Offset(1.dp.toPx(), midY),
+                end = Offset(size.width - 1.dp.toPx(), midY),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round,
+            )
+            if (isPlus) {
+                val midX = size.width / 2f
+                drawLine(
+                    color = strokeColor,
+                    start = Offset(midX, 1.dp.toPx()),
+                    end = Offset(midX, size.height - 1.dp.toPx()),
+                    strokeWidth = stroke,
+                    cap = StrokeCap.Round,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DawnQuickNudgePill(
+    label: String,
+    dawn: DawnSanctuaryPalette,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    Box(
+        modifier = modifier
+            .heightIn(min = 32.dp)
+            .clip(CircleShape)
+            .background(dawn.stepperPodBg)
+            .border(0.55.dp, dawn.chipUnselectedBorder, CircleShape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontFeatureSettings = "tnum",
+                fontWeight = FontWeight.SemiBold,
+            ),
+            color = cs.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}

@@ -9,10 +9,25 @@ fun decodeSleepHistory(lines: List<String>): SleepEstimateHistory {
     val automatic = mutableMapOf<LocalDate, SleepEstimateDay>()
     val manual = mutableMapOf<LocalDate, SleepEstimateDay>()
     val dismissed = mutableSetOf<LocalDate>()
+    var morningEnabled = true
+    var morning: MorningCheckIn? = null
     var goal = SleepGoalConfig()
     lines.drop(1).forEach { line ->
         val fields = line.split('\t')
         when (fields.first()) {
+            "morning" -> morningEnabled = fields.getOrNull(1) == "1"
+            "check" -> morning = runCatching {
+                require(fields.size == 8)
+                val date = LocalDate.parse(fields[1])
+                val zone = ZoneId.of(fields[2])
+                val bed = Instant.ofEpochMilli(fields[3].toLong())
+                val observed = Instant.ofEpochMilli(fields[4].toLong())
+                require(isValidManualSleep(date, bed, observed, zone, observed))
+                val status = MorningStatus.valueOf(fields[5])
+                val action = fields[6].takeUnless { it == "-" }?.toLong()?.let(Instant::ofEpochMilli)
+                require((status == MorningStatus.PENDING) == (action == null))
+                MorningCheckIn(date, zone, bed, observed, status, action, fields[7].toBooleanStrict())
+            }.getOrNull()
             "goal" -> if (fields.size == 4 && fields[1] in listOf("0", "1")) {
                 val bed = fields[2].toIntOrNull() ?: return@forEach
                 val wake = fields[3].toIntOrNull() ?: return@forEach
@@ -28,7 +43,7 @@ fun decodeSleepHistory(lines: List<String>): SleepEstimateHistory {
             }
         }
     }
-    return SleepEstimateHistory(enabled, automatic, manual, dismissed, goal)
+    return SleepEstimateHistory(enabled, automatic, manual, dismissed, goal, morningEnabled, morning)
 }
 
 private fun decodeDay(fields: List<String>): SleepEstimateDay? {
@@ -53,6 +68,11 @@ private fun decodeDay(fields: List<String>): SleepEstimateDay? {
 
 fun encodeSleepHistory(history: SleepEstimateHistory): String = buildString {
     appendLine("enabled\t" + if (history.trackingEnabled) "1" else "0")
+    appendLine("morning\t" + if (history.morningEnabled) "1" else "0")
+    history.morning?.run {
+        append("check\t$date\t${zone.id}\t${bedtimeAt.toEpochMilli()}\t${observedAt.toEpochMilli()}")
+        appendLine("\t$status\t${actionAt?.toEpochMilli() ?: "-"}\t$awaitingScreenOff")
+    }
     with(history.goal) {
         appendLine("goal\t${if (enabled) 1 else 0}\t$targetBedtimeMinutes\t$targetWakeMinutes")
     }

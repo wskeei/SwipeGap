@@ -20,6 +20,7 @@ data class SleepModeConfig(
     val sessionCount: Long = 0L,
     val activeZoneId: String? = null,
     val lastCompletedAtEpochMs: Long = 0L,
+    val lastCompletedStartEpochMs: Long = 0L,
 ) {
     fun isValid(): Boolean =
         reminderMinuteOfDay in 0..1439 && autoExitMinuteOfDay in 0..1439
@@ -179,6 +180,7 @@ object SleepModePolicy {
         activeStartEpochMs = 0L,
         activeEndEpochMs = 0L,
         activeZoneId = null,
+        lastCompletedStartEpochMs = config.activeStartEpochMs,
         lastCompletedAtEpochMs = config.activeEndEpochMs.takeIf { it > 0L } ?: config.lastCompletedAtEpochMs,
     )
 
