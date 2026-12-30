@@ -1,5 +1,7 @@
 package io.github.wskeei.swipegap.ui.home
 
+import io.github.wskeei.swipegap.a11y.SleepModeEngine
+import io.github.wskeei.swipegap.a11y.SleepNativeShield
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.wskeei.swipegap.R
@@ -21,6 +23,14 @@ import java.time.Instant
 import java.time.LocalDate
 
 internal class SleepEstimateVm(private val repository: SleepEstimateRepository) : ViewModel() {
+    val nativeShield = SleepNativeShield.state
+    fun setNativeZen(enabled: Boolean) = SleepModeEngine.updateShield(zen = enabled)
+    fun setShizukuFreeze(enabled: Boolean) = SleepModeEngine.updateShield(freeze = enabled)
+    fun setAllowCalls(enabled: Boolean) = SleepModeEngine.updateShield(calls = enabled)
+    fun recoverFrozenApps() {
+        if (!SleepModeEngine.isActiveNow()) SleepModeEngine.refreshNativeShield()
+    }
+
     private val mutableState = MutableStateFlow(SleepEstimateUiState())
     val state = mutableState.asStateFlow()
     private var refreshJob: Job? = null

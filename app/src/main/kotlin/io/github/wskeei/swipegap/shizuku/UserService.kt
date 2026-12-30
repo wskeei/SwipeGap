@@ -43,7 +43,6 @@ class UserService(val context: Context) : IUserService.Stub() {
     }
 
     override fun execCommand(command: String): CommandResult {
-        Log.d("UserService", "execCommand(command=$command)")
         val process = Runtime.getRuntime().exec("sh")
         val outputStream = DataOutputStream(process.outputStream)
         val commandResult = try {

@@ -1,5 +1,6 @@
 package io.github.wskeei.swipegap
 
+import io.github.wskeei.swipegap.a11y.SleepModeEngine
 import io.github.wskeei.swipegap.a11y.MorningWakeCoordinator
 import io.github.wskeei.swipegap.ui.home.MorningWakeDialog
 
@@ -463,6 +464,7 @@ class MainActivity : ComponentActivity() {
     var isFirstResume = true
     override fun onResume() {
         super.onResume()
+        SleepModeEngine.refreshNativeShield()
         MorningWakeCoordinator.setForeground(true)
         LogUtils.d()
         if (isFirstResume && startTime - app.startTime < 2000) {

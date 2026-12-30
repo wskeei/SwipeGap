@@ -23,6 +23,8 @@ import androidx.navigation3.runtime.NavKey
 import io.github.wskeei.swipegap.R
 import io.github.wskeei.swipegap.a11y.SleepModeEngine
 import io.github.wskeei.swipegap.data.SleepEstimateRepository
+import io.github.wskeei.swipegap.data.SleepModePolicy
+import io.github.wskeei.swipegap.ui.AdvancedPageRoute
 import io.github.wskeei.swipegap.ui.BlockerLockSheet
 import io.github.wskeei.swipegap.ui.BlockerLockState
 import io.github.wskeei.swipegap.ui.component.PerfIcon
@@ -44,6 +46,7 @@ fun SleepGuardPage() {
     val vm = viewModel { SleepEstimateVm(SleepEstimateRepository(appContext)) }
     val state by vm.state.collectAsState()
     val sleepModeConfig by SleepModeEngine.configFlow.collectAsState()
+    val shield by vm.nativeShield.collectAsState()
     val completedAt by SleepModeEngine.completion.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current
     val palette = rememberSleepPalette()
@@ -208,6 +211,7 @@ fun SleepGuardPage() {
                     config = sleepModeConfig,
                     nowEpochMs = nowEpochMs,
                     palette = palette,
+                    shield = shield,
                     hasOverlayPermission = hasOverlayPermission,
                     onGrantOverlayPermission = ::openOverlayPermissionSettings,
                     onStartClick = {
@@ -218,17 +222,25 @@ fun SleepGuardPage() {
                         }
                     },
                     onAllowCalls = { allowed ->
-                        val current = SleepModeEngine.configFlow.value
-                        val updated = SleepModeEngine.updateSchedule(
-                            reminderEnabled = current.reminderEnabled,
-                            reminderMinuteOfDay = current.reminderMinuteOfDay,
-                            autoExitMinuteOfDay = current.autoExitMinuteOfDay,
-                            allowPhoneCalls = allowed,
-                        )
-                        if (!updated) {
+                        if (!vm.setAllowCalls(allowed)) {
                             toast(homeResources.getString(R.string.sleep_mode_toast_locked))
                         }
                     },
+                )
+            }
+            item("sleep-native-shield") {
+                SleepShieldControls(
+                    state = shield,
+                    editable = SleepModePolicy.canModifySchedule(sleepModeConfig, nowEpochMs),
+                    onZen = { vm.setNativeZen(it) },
+                    onFreeze = { vm.setShizukuFreeze(it) },
+                    onGrantZen = {
+                        runCatching {
+                            context.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+                        }.onFailure { toast(homeResources.getString(R.string.sleep_shield_zen_error)) }
+                    },
+                    onGrantShizuku = { mainVm.navigatePage(AdvancedPageRoute) },
+                    onRecover = vm::recoverFrozenApps,
                 )
             }
             item("sleep-schedule") {

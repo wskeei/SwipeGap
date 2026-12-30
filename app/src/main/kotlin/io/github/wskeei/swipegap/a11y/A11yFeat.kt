@@ -1,6 +1,7 @@
 package io.github.wskeei.swipegap.a11y
 
 import io.github.wskeei.swipegap.widget.WidgetRefreshCoordinator
+import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -272,5 +273,15 @@ fun initA11yFeat() {
     initScreenStateReceiver()
     initScheduleClock()
     SleepModeEngine.init()
+    ContextCompat.registerReceiver(
+        app,
+        object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                SleepModeEngine.refreshNativeShield()
+            }
+        },
+        IntentFilter(NotificationManager.ACTION_NOTIFICATION_POLICY_ACCESS_GRANTED_CHANGED),
+        ContextCompat.RECEIVER_NOT_EXPORTED,
+    )
     MorningWakeCoordinator.init()
 }

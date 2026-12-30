@@ -5,6 +5,12 @@ import io.github.wskeei.swipegap.widget.RefreshScope
 import io.github.wskeei.swipegap.policy.DecisionSource
 import io.github.wskeei.swipegap.policy.InterventionVerdict
 import io.github.wskeei.swipegap.policy.RuntimeSnapshot
+import io.github.wskeei.swipegap.data.SleepNativeZenPolicy
+import io.github.wskeei.swipegap.shizuku.shizukuContextFlow
+import io.github.wskeei.swipegap.shizuku.shizukuUsedFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import android.content.Intent
 import android.media.AudioManager
 import android.provider.Settings
@@ -49,6 +55,7 @@ object SleepModeEngine {
     private var pending: SleepModeConfig? = null
     private val lastCompletion = MutableStateFlow(0L)
     val completion = lastCompletion.asStateFlow()
+    private val finishing = Mutex()
     private val initialized = AtomicBoolean(false)
     @Volatile
     private var suspendedForCall = false
@@ -64,6 +71,10 @@ object SleepModeEngine {
     fun init() {
         if (!initialized.compareAndSet(false, true)) return
 
+        appScope.launch(Dispatchers.IO) {
+            combine(sleepModeFlow, shizukuContextFlow, shizukuUsedFlow) { _, _, _ -> Unit }
+                .collect { SleepNativeShield.reconcile() }
+        }
         appScope.launch(Dispatchers.Default) {
             checkReminderAndExpiry()
             scheduleClock.collectScheduleChanges { _, _ ->
@@ -111,6 +122,7 @@ object SleepModeEngine {
         confirmedEndMs: Long,
         now: ZonedDateTime = ZonedDateTime.now(),
     ): StartSleepResult {
+        if (finishing.isLocked) return StartSleepResult.LAUNCH_FAILED
         if (!Settings.canDrawOverlays(app)) return StartSleepResult.MISSING_OVERLAY_PERMISSION
         val nowMs = now.toInstant().toEpochMilli()
         val current = sleepModeFlow.value
@@ -186,6 +198,26 @@ object SleepModeEngine {
                 return true
             }
         }
+    }
+
+    fun refreshNativeShield() = appScope.launch(Dispatchers.IO) {
+        finishExpiredSessionIfNeeded()
+        SleepNativeShield.reconcile()
+    }
+
+    @MainThread
+    fun updateShield(calls: Boolean? = null, zen: Boolean? = null, freeze: Boolean? = null): Boolean {
+        while (true) {
+            val current = sleepModeFlow.value
+            if (pending != null || (freeze == true && !SleepNativeShield.state.value.isShizukuReady)) return false
+            val next = SleepNativeZenPolicy.edit(current, System.currentTimeMillis(), calls, zen, freeze)
+                ?: return false
+            if (sleepModeFlow.compareAndSet(current, next)) return true
+        }
+    }
+
+    fun endUnlockedSession(expectedEnd: Long) {
+        appScope.launch(Dispatchers.IO) { finishSession(expectedEnd) }
     }
 
     fun updateSchedule(
@@ -317,23 +349,35 @@ object SleepModeEngine {
     }
 
     private suspend fun finishExpiredSessionIfNeeded() {
+        if (SleepModePolicy.hasExpiredSession(sleepModeFlow.value, System.currentTimeMillis())) finishSession(null)
+    }
+
+    private suspend fun finishSession(manualEnd: Long?) = finishing.withLock {
+        // Wake time still requires independent screen signals.
         val nowMs = System.currentTimeMillis()
-        // The deadline only releases the overlay. Wake time requires independent screen signals.
         val completed: SleepModeConfig
         while (true) {
             val current = sleepModeFlow.value
-            if (!SleepModePolicy.hasExpiredSession(current, nowMs)) return
-            if (sleepModeFlow.compareAndSet(current, SleepModePolicy.clearSession(current))) {
-                completed = current
+            val ending = if (manualEnd != null) {
+                if (!SleepModePolicy.canEndManually(current, manualEnd, nowMs)) return@withLock
+                current.copy(activeEndEpochMs = nowMs)
+            } else {
+                if (!SleepModePolicy.hasExpiredSession(current, nowMs)) return@withLock
+                current
+            }
+            if (sleepModeFlow.compareAndSet(current, SleepModePolicy.clearSession(ending))) {
+                completed = ending
                 break
             }
         }
+        SleepNativeShield.reconcile()
         suspendedForCall = false
         stopOverlay()
         sdpRuntimeFeatureCoordinator.reconcileSchedule { true }
         lastCompletion.value = completed.activeEndEpochMs
         withContext(Dispatchers.Main) { MorningWakeCoordinator.checkMorning() }
         WidgetRefreshCoordinator.requestRefresh(RefreshScope.SLEEP, RefreshScope.TILES)
+        if (manualEnd != null) return@withLock
         runCatching {
             val count = completed.sessionCount.takeIf { it > 0 && storeFlow.value.enablePositiveReinforcement }
             sleepCompleteNotif(count).notifySelf()

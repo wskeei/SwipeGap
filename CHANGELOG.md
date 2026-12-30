@@ -5,6 +5,14 @@ All notable SwipeGap changes are documented here. The format follows
 
 ## [Unreleased]
 
+### 中文
+
+- 睡眠守护支持授权后启用系统勿扰、Android 15 就寝效果和可选 Shizuku 应用暂停。新增重启恢复、手动解冻、未锁定时确认退出及通话设置实时更新。
+
+### English
+
+- Sleep Guard adds authorized Do Not Disturb, Android 15 bedtime effects, optional Shizuku suspension, reboot recovery, manual unfreezing, confirmed exit when unlocked and live call preferences.
+
 ## [26.1230.2] - 2026-12-30
 
 ### 中文

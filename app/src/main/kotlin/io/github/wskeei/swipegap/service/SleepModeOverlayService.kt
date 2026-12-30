@@ -18,6 +18,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -39,13 +40,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import io.github.wskeei.swipegap.store.storeFlow
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,14 +59,18 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.wskeei.swipegap.store.storeFlow
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.SavedStateRegistryController
@@ -91,7 +98,7 @@ import kotlin.math.sin
 
 /**
  * Full-screen sleep mode overlay that blocks interaction until the scheduled auto-exit time.
- * Deliberately provides no dismiss/exit action while the sleep session is active.
+ * Only unlocked sessions offer a confirmed early exit. The engine rechecks the lock.
  */
 class SleepModeOverlayService : LifecycleService(), SavedStateRegistryOwner {
 
@@ -131,7 +138,7 @@ class SleepModeOverlayService : LifecycleService(), SavedStateRegistryOwner {
             return START_NOT_STICKY
         }
 
-        showOverlay(session.activeEndEpochMs, session.allowPhoneCalls)
+        showOverlay(session.activeEndEpochMs)
         if (rootContainer == null || !SleepModeEngine.commitMount(session)) {
             if (!SleepModeEngine.isActiveNow()) toast(getString(R.string.sleep_mode_toast_launch_failed))
             stopSelf(startId)
@@ -141,7 +148,6 @@ class SleepModeOverlayService : LifecycleService(), SavedStateRegistryOwner {
 
     private fun showOverlay(
         endEpochMs: Long,
-        allowPhoneCalls: Boolean,
     ) {
         if (!Settings.canDrawOverlays(this)) {
             LogUtils.d("SleepModeOverlayService skipped: overlay permission missing")
@@ -153,10 +159,8 @@ class SleepModeOverlayService : LifecycleService(), SavedStateRegistryOwner {
                 AppTheme {
                     SleepModeOverlayScreen(
                         endEpochMs = endEpochMs,
-                        allowPhoneCalls = allowPhoneCalls,
                         onExpired = {
                             SleepModeEngine.checkAndFinishIfExpired()
-                            stopSelf()
                         },
                     )
                 }
@@ -270,7 +274,6 @@ private val NIGHT_STARS = listOf(
 @Composable
 internal fun SleepModeOverlayScreen(
     endEpochMs: Long,
-    allowPhoneCalls: Boolean,
     onExpired: () -> Unit,
 ) {
     val session by SleepModeEngine.configFlow.collectAsState()
@@ -549,7 +552,7 @@ internal fun SleepModeOverlayScreen(
                                 )
                                 Text(
                                     text = resources.getString(
-                                        if (allowPhoneCalls) {
+                                        if (session.allowPhoneCalls) {
                                             R.string.sleep_overlay_calls_allowed_hint
                                         } else {
                                             R.string.sleep_overlay_full_lock_hint
@@ -558,6 +561,187 @@ internal fun SleepModeOverlayScreen(
                                     style = MaterialTheme.typography.labelSmall,
                                     color = moonlightMuted,
                                 )
+                            }
+                        }
+                        if (session.allowPhoneCalls) {
+                            val context = LocalContext.current
+                            val dialAccent = Color(0xFF7DD3FC)
+                            Surface(
+                                onClick = {
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                    }.onFailure { toast(resources.getString(R.string.sleep_shield_dial_failed)) }
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                color = dialAccent.copy(alpha = 0.13f),
+                                border = BorderStroke(0.75.dp, dialAccent.copy(alpha = 0.30f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 4.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                                ) {
+                                    PerfIcon(
+                                        imageVector = PerfIcon.OpenInNew,
+                                        contentDescription = null,
+                                        tint = dialAccent,
+                                        modifier = Modifier.size(15.dp),
+                                    )
+                                    Text(
+                                        text = resources.getString(R.string.sleep_shield_dial),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = dialAccent,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                        if (session.lockEndTime <= nowMs && session.activeEndEpochMs == endEpochMs) {
+                            val callsLabel = resources.getString(R.string.sleep_mode_config_allow_calls_switch)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 2.dp)
+                                    .height(1.dp)
+                                    .background(moonlight.copy(alpha = 0.10f)),
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable(role = Role.Switch) {
+                                        SleepModeEngine.updateShield(calls = !session.allowPhoneCalls)
+                                    }
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Text(
+                                    text = callsLabel,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = moonlight.copy(alpha = 0.90f),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Switch(
+                                    checked = session.allowPhoneCalls,
+                                    onCheckedChange = { SleepModeEngine.updateShield(calls = it) },
+                                    colors = SwitchDefaults.colors(
+                                        checkedThumbColor = Color(0xFFF3F6FF),
+                                        checkedTrackColor = indigoGlow.copy(alpha = 0.65f),
+                                        checkedBorderColor = Color(0xFFA5B4FC).copy(alpha = 0.45f),
+                                        uncheckedThumbColor = moonlightMuted.copy(alpha = 0.85f),
+                                        uncheckedTrackColor = moonlight.copy(alpha = 0.10f),
+                                        uncheckedBorderColor = moonlight.copy(alpha = 0.22f),
+                                    ),
+                                    modifier = Modifier.semantics {
+                                        contentDescription = callsLabel
+                                    },
+                                )
+                            }
+
+                            var confirm by remember(endEpochMs) { mutableStateOf(false) }
+                            val warmNightAmber = Color(0xFFFCD34D)
+                            if (!confirm) {
+                                Surface(
+                                    onClick = { confirm = true },
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = moonlight.copy(alpha = 0.07f),
+                                    border = BorderStroke(0.75.dp, moonlight.copy(alpha = 0.16f)),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = resources.getString(R.string.sleep_shield_exit),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Medium,
+                                            color = moonlightMuted,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            } else {
+                                val cancelBtn: @Composable (Modifier) -> Unit = { mod ->
+                                    Surface(
+                                        onClick = { confirm = false },
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = moonlight.copy(alpha = 0.08f),
+                                        border = BorderStroke(0.75.dp, moonlight.copy(alpha = 0.18f)),
+                                        modifier = mod,
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                text = resources.getString(R.string.i18n_home_cancel),
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Medium,
+                                                color = moonlightMuted,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                }
+                                val confirmBtn: @Composable (Modifier) -> Unit = { mod ->
+                                    Surface(
+                                        onClick = { SleepModeEngine.endUnlockedSession(endEpochMs) },
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = warmNightAmber.copy(alpha = 0.16f),
+                                        border = BorderStroke(0.8.dp, warmNightAmber.copy(alpha = 0.40f)),
+                                        modifier = mod,
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                text = resources.getString(R.string.sleep_shield_confirm_exit),
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = warmNightAmber,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                }
+                                if (stackInfoRows) {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        confirmBtn(Modifier.fillMaxWidth())
+                                        cancelBtn(Modifier.fillMaxWidth())
+                                    }
+                                } else {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        cancelBtn(Modifier.weight(1f))
+                                        confirmBtn(Modifier.weight(1f))
+                                    }
+                                }
                             }
                         }
                     }

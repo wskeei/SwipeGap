@@ -13,6 +13,8 @@ data class SleepModeConfig(
     val reminderMinuteOfDay: Int = 22 * 60 + 30,
     val autoExitMinuteOfDay: Int = 5 * 60,
     val allowPhoneCalls: Boolean = true,
+    val nativeZenEnabled: Boolean = true,
+    val shizukuFreezeEnabled: Boolean = false,
     val lockEndTime: Long = 0L,
     val lastReminderDate: String? = null,
     val activeStartEpochMs: Long = 0L,
@@ -36,6 +38,7 @@ object SleepModePolicy {
         "com.google.android.dialer",
         "com.android.server.telecom",
         "com.android.phone",
+        "com.android.emergency",
         "com.samsung.android.incallui",
         "com.samsung.android.dialer",
         "com.miui.phone",
@@ -57,6 +60,9 @@ object SleepModePolicy {
         config.activeStartEpochMs > 0L &&
             config.activeEndEpochMs > config.activeStartEpochMs &&
             nowEpochMs < config.activeEndEpochMs
+
+    fun canEndManually(config: SleepModeConfig, expectedEnd: Long, now: Long): Boolean =
+        config.activeEndEpochMs == expectedEnd && !isLockedAt(config, now) && isSessionActiveAt(config, now)
 
     fun hasExpiredSession(config: SleepModeConfig, nowEpochMs: Long): Boolean =
         config.activeStartEpochMs > 0L &&
