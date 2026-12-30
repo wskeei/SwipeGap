@@ -1,61 +1,75 @@
 package io.github.wskeei.swipegap.ui
 
-import io.github.wskeei.swipegap.R
-
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Card
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
-import kotlinx.serialization.Serializable
+import io.github.wskeei.swipegap.R
 import io.github.wskeei.swipegap.data.UrlBlockRule
 import io.github.wskeei.swipegap.data.UrlRuleGroup
 import io.github.wskeei.swipegap.data.UrlTimeRule
 import io.github.wskeei.swipegap.ui.component.LiquidGlassActionCluster
+import io.github.wskeei.swipegap.ui.component.LiquidGlassGroupedCard
+import io.github.wskeei.swipegap.ui.component.LiquidGlassLargeTitle
+import io.github.wskeei.swipegap.ui.component.LiquidGlassLayoutPolicy
 import io.github.wskeei.swipegap.ui.component.LiquidGlassScaffold
+import io.github.wskeei.swipegap.ui.component.LiquidGlassSectionHeader
+import io.github.wskeei.swipegap.ui.component.LiquidGlassTonalButton
 import io.github.wskeei.swipegap.ui.component.PerfIcon
 import io.github.wskeei.swipegap.ui.component.PerfIconButton
 import io.github.wskeei.swipegap.ui.component.PerfTopAppBar
+import io.github.wskeei.swipegap.ui.component.liquidGlassContentWidth
 import io.github.wskeei.swipegap.ui.share.LocalMainViewModel
-import io.github.wskeei.swipegap.ui.style.itemPadding
-import io.github.wskeei.swipegap.ui.style.scaffoldPadding
-import io.github.wskeei.swipegap.ui.style.surfaceCardColors
+import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassAccessibility
+import io.github.wskeei.swipegap.ui.style.itemHorizontalPadding
+import kotlinx.serialization.Serializable
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Serializable
 data object UrlBlockRoute : NavKey
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UrlBlockPage() {
-    val pageResources = androidx.compose.ui.platform.LocalResources.current
+    val pageResources = LocalResources.current
     val mainVm = LocalMainViewModel.current
     val vm = viewModel<UrlBlockVm>()
-    
+    val tones = rememberUrlRulesTonePalette()
+
     val allGroups by vm.allGroupsFlow.collectAsState()
     val allUrlRules by vm.allUrlRulesFlow.collectAsState()
     val allTimeRules by vm.allTimeRulesFlow.collectAsState()
@@ -67,18 +81,53 @@ fun UrlBlockPage() {
         UrlEditPolicy(isGloballyLocked, allGroups, allUrlRules, allTimeRules, nowEpochMs)
     }
 
+    var expandedGroupIds by rememberSaveable(
+        stateSaver = listSaver<Set<Long>, Long>(
+            save = { it.toList() },
+            restore = { it.toSet() },
+        ),
+    ) {
+        mutableStateOf(emptySet())
+    }
+
     var showGlobalLockSheet by remember { mutableStateOf(false) }
     var showGroupLockSheet by remember { mutableStateOf(false) }
     var showTimeRuleLockSheet by remember { mutableStateOf(false) }
     var showUrlRuleLockSheet by remember { mutableStateOf(false) }
-    
+
     var lockTargetGroup by remember { mutableStateOf<UrlRuleGroup?>(null) }
     var lockTargetTimeRule by remember { mutableStateOf<UrlTimeRule?>(null) }
     var lockTargetUrlRule by remember { mutableStateOf<UrlBlockRule?>(null) }
 
+    val listState = rememberLazyListState()
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val density = LocalDensity.current
+    val collapseRangePx = remember(density) { with(density) { 44.dp.toPx() } }
+    val reduceMotion = LocalLiquidGlassAccessibility.current.reduceMotion
+    val largeTitleCollapse by remember(listState, collapseRangePx, reduceMotion) {
+        derivedStateOf {
+            val offset = if (listState.firstVisibleItemIndex == 0) {
+                listState.firstVisibleItemScrollOffset.toFloat()
+            } else {
+                collapseRangePx
+            }
+            LiquidGlassLayoutPolicy.resolveLargeTitleCollapseFraction(
+                scrollOffsetPx = offset,
+                collapseRangePx = collapseRangePx,
+                reduceMotion = reduceMotion,
+            )
+        }
+    }
+
+    val standaloneRules = access.children(0L)
+    val isCompletelyEmpty = allGroups.isEmpty() && standaloneRules.isEmpty()
+
     LiquidGlassScaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             PerfTopAppBar(
+                scrollBehavior = scrollBehavior,
+                inlineTitleAlpha = { largeTitleCollapse },
                 navigationIcon = {
                     PerfIconButton(
                         imageVector = PerfIcon.ArrowBack,
@@ -88,249 +137,230 @@ fun UrlBlockPage() {
                 title = { Text(text = pageResources.getString(R.string.i18n_pages_url_blocking)) },
                 actions = {
                     LiquidGlassActionCluster {
-                        // 浏览器适配按钮
-                        IconButton(onClick = { vm.showBrowserList = true }) {
-                            Icon(
-                                PerfIcon.Settings,
-                                contentDescription = pageResources.getString(R.string.i18n_pages_browser_compatibility),
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                        // 全局锁定按钮
-                        IconButton(onClick = { showGlobalLockSheet = true }) {
-                            Icon(
-                                PerfIcon.Lock,
-                                contentDescription = pageResources.getString(R.string.i18n_pages_global_lock),
-                                tint = if (isGloballyLocked) {
-                                    MaterialTheme.colorScheme.error
+                        PerfIconButton(
+                            imageVector = PerfIcon.Apps,
+                            contentDescription = pageResources.getString(R.string.i18n_pages_browser_compatibility),
+                            onClick = { vm.showBrowserList = true },
+                        )
+                        PerfIconButton(
+                            imageVector = PerfIcon.Lock,
+                            contentDescription = pageResources.getString(
+                                if (isGloballyLocked) R.string.i18n_pages_extend_global_lock
+                                else R.string.i18n_pages_global_lock,
+                            ),
+                            colors = IconButtonDefaults.iconButtonColors(
+                                contentColor = if (isGloballyLocked) {
+                                    tones.redInk
                                 } else {
                                     MaterialTheme.colorScheme.onSurface
-                                }
-                            )
-                        }
+                                },
+                            ),
+                            onClick = { showGlobalLockSheet = true },
+                        )
                     }
-                }
+                },
             )
-        }
+        },
     ) { padding ->
-        LazyColumn(modifier = Modifier.scaffoldPadding(padding)) {
-            item(key = "auto_reenable_notice") {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .itemPadding(),
-                    colors = surfaceCardColors
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            text = pageResources.getString(R.string.i18n_pages_automatic_re_enabling_is_always_on),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = pageResources.getString(R.string.i18n_pages_interval_0_240_minutes_you_can),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+        LazyColumn(
+            state = listState,
+            contentPadding = PaddingValues(
+                top = padding.calculateTopPadding() + 4.dp,
+                bottom = padding.calculateBottomPadding() + 40.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item(key = "large_title") {
+                BlockerCenteredSlot {
+                    LiquidGlassLargeTitle(
+                        title = pageResources.getString(R.string.i18n_pages_url_blocking),
+                        collapseFraction = { largeTitleCollapse },
+                    )
                 }
-                Spacer(modifier = Modifier.height(12.dp))
             }
 
-            // 全局锁定状态提示
-            if (isGloballyLocked) {
-                item(key = "global_lock_status") {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .itemPadding(),
-                        colors = surfaceCardColors
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(PerfIcon.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.error)
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
+            item(key = "hero_summary") {
+                BlockerCenteredSlot {
+                    UrlBlockerHeroCard(
+                        enabledGroupCount = allGroups.count { it.enabled },
+                        totalGroupCount = allGroups.size,
+                        enabledUrlCount = allUrlRules.count { it.enabled },
+                        totalUrlCount = allUrlRules.size,
+                        enabledBrowserCount = browsers.count { it.enabled },
+                        totalBrowserCount = browsers.size,
+                        globalLock = globalLock,
+                        nowEpochMs = nowEpochMs,
+                        onOpenBrowsers = { vm.showBrowserList = true },
+                        onOpenGlobalLock = { showGlobalLockSheet = true },
+                    )
+                }
+            }
+
+            if (isCompletelyEmpty) {
+                item(key = "empty_state") {
+                    BlockerCenteredSlot {
+                        UrlBlockerEmptyCard(
+                            onAddUrl = {
+                                vm.resetUrlForm()
+                                vm.showUrlEditor = true
+                            },
+                            onCreateGroup = {
+                                vm.resetGroupForm()
+                                vm.showGroupEditor = true
+                            },
+                        )
+                    }
+                }
+            } else {
+                // ================== 规则组 ==================
+                item(key = "groups_header") {
+                    UrlSectionHeaderRow(
+                        title = pageResources.getString(R.string.i18n_pages_rule_groups, allGroups.size.toString()),
+                        actionLabel = pageResources.getString(R.string.url_rules_new_group),
+                        onAction = {
+                            vm.resetGroupForm()
+                            vm.showGroupEditor = true
+                        },
+                    )
+                }
+
+                if (allGroups.isEmpty()) {
+                    item(key = "no_groups") {
+                        BlockerCenteredSlot {
+                            LiquidGlassGroupedCard {
                                 Text(
-                                    text = pageResources.getString(R.string.i18n_pages_global_lock_active),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                val remainingMinutes = ((globalLock!!.lockEndTime - nowEpochMs) / 60_000L).coerceAtLeast(0L)
-                                Text(
-                                    text = pageResources.getString(R.string.i18n_pages_remaining, if (remainingMinutes >= 60) pageResources.getString(R.string.i18n_pages_h_min, (remainingMinutes / 60).toString(), (remainingMinutes % 60).toString()) else pageResources.getString(R.string.i18n_pages_min, remainingMinutes.toString())),
+                                    text = pageResources.getString(R.string.url_rules_no_groups_inline),
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.error
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(16.dp),
                                 )
                             }
                         }
                     }
-                    Spacer(modifier = Modifier.height(12.dp))
-                }
-            }
-
-            // ================== 规则组 ==================
-            item(key = "groups_header") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .itemPadding(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = pageResources.getString(R.string.i18n_pages_rule_groups, allGroups.size.toString()),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    TextButton(onClick = {
-                        vm.resetGroupForm()
-                        vm.showGroupEditor = true
-                    }) {
-                        Icon(PerfIcon.Add, contentDescription = null)
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(pageResources.getString(R.string.i18n_pages_add))
+                } else {
+                    items(allGroups, key = { "group_${it.id}" }) { group ->
+                        val isExpanded = group.id in expandedGroupIds
+                        BlockerCenteredSlot {
+                            UrlGroupCard(
+                                group = group,
+                                rules = access.timesFor(UrlTimeRule.TARGET_TYPE_GROUP, group.id),
+                                urlRules = access.children(group.id),
+                                expanded = isExpanded,
+                                nowEpochMs = nowEpochMs,
+                                onToggleExpanded = {
+                                    expandedGroupIds = if (isExpanded) {
+                                        expandedGroupIds - group.id
+                                    } else {
+                                        expandedGroupIds + group.id
+                                    }
+                                },
+                                onAddOwnTime = vm::addOwnTime,
+                                access = access,
+                                onToggleEnabled = { vm.toggleGroupEnabled(group) },
+                                onEdit = {
+                                    vm.loadGroupForEdit(group)
+                                    vm.showGroupEditor = true
+                                },
+                                onDelete = { vm.deleteGroup(group) },
+                                onLock = {
+                                    lockTargetGroup = group
+                                    showGroupLockSheet = true
+                                },
+                                onAddTimeRule = {
+                                    vm.resetTimeRuleForm()
+                                    vm.timeRuleTargetType = UrlTimeRule.TARGET_TYPE_GROUP
+                                    vm.timeRuleTargetId = group.id
+                                    vm.showTimeRuleEditor = true
+                                },
+                                onTimeRuleEdit = { tr ->
+                                    vm.loadTimeRuleForEdit(tr)
+                                    vm.showTimeRuleEditor = true
+                                },
+                                onTimeRuleDelete = { vm.deleteTimeRule(it) },
+                                onTimeRuleLock = { tr ->
+                                    lockTargetTimeRule = tr
+                                    showTimeRuleLockSheet = true
+                                },
+                                onAddUrlRule = {
+                                    vm.resetUrlForm()
+                                    vm.urlGroupId = group.id
+                                    vm.showUrlEditor = true
+                                },
+                                onEditUrlRule = { rule ->
+                                    vm.loadUrlForEdit(rule)
+                                },
+                                onDeleteUrlRule = { rule ->
+                                    vm.deleteUrlRule(rule)
+                                },
+                                onLockUrlRule = { rule ->
+                                    lockTargetUrlRule = rule
+                                    showUrlRuleLockSheet = true
+                                },
+                            )
+                        }
                     }
                 }
-            }
 
-            if (allGroups.isEmpty()) {
-                item(key = "no_groups") {
-                    Text(
-                        text = pageResources.getString(R.string.i18n_pages_no_rule_groups),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                        modifier = Modifier.itemPadding()
-                    )
-                }
-            } else {
-                items(allGroups, key = { "group_${it.id}" }) { group ->
-                    UrlGroupCard(
-                        group = group,
-                        rules = access.timesFor(UrlTimeRule.TARGET_TYPE_GROUP, group.id),
-                        urlRules = access.children(group.id),
-                        onAddOwnTime = vm::addOwnTime,
-                        access = access,
-                        onToggleEnabled = { vm.toggleGroupEnabled(group) },
-                        onEdit = {
-                            vm.loadGroupForEdit(group)
-                            vm.showGroupEditor = true
-                        },
-                        onDelete = { vm.deleteGroup(group) },
-                        onLock = {
-                            lockTargetGroup = group
-                            showGroupLockSheet = true
-                        },
-                        onAddTimeRule = {
-                            vm.resetTimeRuleForm()
-                            vm.timeRuleTargetType = UrlTimeRule.TARGET_TYPE_GROUP
-                            vm.timeRuleTargetId = group.id
-                            vm.showTimeRuleEditor = true
-                        },
-                        onTimeRuleEdit = { tr ->
-                            vm.loadTimeRuleForEdit(tr)
-                            vm.showTimeRuleEditor = true
-                        },
-                        onTimeRuleDelete = { vm.deleteTimeRule(it) },
-                        onTimeRuleLock = { tr ->
-                            lockTargetTimeRule = tr
-                            showTimeRuleLockSheet = true
-                        },
-                        onAddUrlRule = {
+                // ================== 单独网址规则 ==================
+                item(key = "rules_header") {
+                    UrlSectionHeaderRow(
+                        title = pageResources.getString(R.string.url_rules_standalone_section, standaloneRules.size),
+                        actionLabel = pageResources.getString(R.string.url_rules_empty_add_url),
+                        onAction = {
                             vm.resetUrlForm()
-                            vm.urlGroupId = group.id
                             vm.showUrlEditor = true
                         },
-                        onEditUrlRule = { rule ->
-                            vm.loadUrlForEdit(rule)
-                        },
-                        onDeleteUrlRule = { rule ->
-                            vm.deleteUrlRule(rule)
-                        }
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
                 }
-            }
 
-            item(key = "spacer_groups") {
-                Spacer(modifier = Modifier.height(16.dp))
-            }
-
-            // ================== 独立规则 ==================
-            item(key = "rules_header") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .itemPadding(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = pageResources.getString(R.string.i18n_pages_standalone_rules),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    TextButton(onClick = {
-                        vm.resetUrlForm()
-                        vm.showUrlEditor = true
-                    }) {
-                        Icon(PerfIcon.Add, contentDescription = null)
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(pageResources.getString(R.string.i18n_pages_add))
+                if (standaloneRules.isEmpty()) {
+                    item(key = "no_rules") {
+                        BlockerCenteredSlot {
+                            LiquidGlassGroupedCard {
+                                Text(
+                                    text = pageResources.getString(R.string.url_rules_no_standalone_inline),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(16.dp),
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    items(standaloneRules, key = { "rule_${it.id}" }) { rule ->
+                        BlockerCenteredSlot {
+                            UrlItemCard(
+                                rule = rule,
+                                timeRules = access.timesFor(UrlTimeRule.TARGET_TYPE_RULE, rule.id),
+                                nowEpochMs = nowEpochMs,
+                                access = access,
+                                onToggleEnabled = { vm.toggleUrlRuleEnabled(rule) },
+                                onEdit = {
+                                    vm.loadUrlForEdit(rule)
+                                },
+                                onDelete = { vm.deleteUrlRule(rule) },
+                                onAddTimeRule = { vm.addOwnTime(rule) },
+                                onTimeRuleEdit = { tr ->
+                                    vm.loadTimeRuleForEdit(tr)
+                                    vm.showTimeRuleEditor = true
+                                },
+                                onTimeRuleDelete = { vm.deleteTimeRule(it) },
+                                onTimeRuleLock = { tr ->
+                                    lockTargetTimeRule = tr
+                                    showTimeRuleLockSheet = true
+                                },
+                                onLock = {
+                                    lockTargetUrlRule = rule
+                                    showUrlRuleLockSheet = true
+                                },
+                            )
+                        }
                     }
                 }
             }
 
-            // 过滤出未分组的规则 (groupId = 0)
-            val standaloneRules = access.children(0L)
-            
-            if (standaloneRules.isEmpty()) {
-                item(key = "no_rules") {
-                    Text(
-                        text = pageResources.getString(R.string.i18n_pages_no_standalone_rules),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                        modifier = Modifier.itemPadding()
-                    )
-                }
-            } else {
-                items(standaloneRules, key = { "rule_${it.id}" }) { rule ->
-                    UrlItemCard(
-                        rule = rule,
-                        timeRules = access.timesFor(UrlTimeRule.TARGET_TYPE_RULE, rule.id),
-                        access = access,
-                        onToggleEnabled = { vm.toggleUrlRuleEnabled(rule) },
-                        onEdit = {
-                            vm.loadUrlForEdit(rule)
-                        },
-                        onDelete = { vm.deleteUrlRule(rule) },
-                        onAddTimeRule = { vm.addOwnTime(rule) },
-                        onTimeRuleEdit = { tr ->
-                            vm.loadTimeRuleForEdit(tr)
-                            vm.showTimeRuleEditor = true
-                        },
-                        onTimeRuleDelete = { vm.deleteTimeRule(it) },
-                        onTimeRuleLock = { tr ->
-                            lockTargetTimeRule = tr
-                            showTimeRuleLockSheet = true
-                        },
-                        onLock = {
-                            lockTargetUrlRule = rule
-                            showUrlRuleLockSheet = true
-                        }
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                }
-            }
-            
             item(key = "bottom_spacer") {
-                Spacer(modifier = Modifier.height(80.dp))
+                Spacer(modifier = Modifier.height(24.dp))
             }
         }
     }
@@ -343,7 +373,7 @@ fun UrlBlockPage() {
             vm = vm,
             sourceError = sourceError,
             onDismiss = { if (!vm.saving) vm.showGroupEditor = false },
-            onSave = { vm.saveGroup() }
+            onSave = { vm.saveGroup() },
         )
     }
 
@@ -356,10 +386,10 @@ fun UrlBlockPage() {
             access = access,
             sourceError = sourceError,
             onDismiss = { if (!vm.saving) vm.showUrlEditor = false },
-            onSave = { vm.saveUrlRule() }
+            onSave = { vm.saveUrlRule() },
         )
     }
-    
+
     if (vm.showTimeRuleEditor) {
         val editingTimeRule = vm.editingTimeRule
         val sourceError = access.timeError(editingTimeRule, vm.timeRuleTargetType, vm.timeRuleTargetId)
@@ -367,7 +397,7 @@ fun UrlBlockPage() {
             vm = vm,
             sourceError = sourceError,
             onDismiss = { if (!vm.saving) vm.showTimeRuleEditor = false },
-            onSave = { vm.saveTimeRule() }
+            onSave = { vm.saveTimeRule() },
         )
     }
 
@@ -385,7 +415,7 @@ fun UrlBlockPage() {
                 vm.showBrowserEditor = true
             },
             onDelete = { vm.deleteBrowser(it) },
-            onToggle = { vm.toggleBrowserEnabled(it) }
+            onToggle = { vm.toggleBrowserEnabled(it) },
         )
     }
 
@@ -393,16 +423,19 @@ fun UrlBlockPage() {
         BrowserEditSheet(
             vm = vm,
             onDismiss = { if (!vm.saving) vm.showBrowserEditor = false },
-            onSave = { vm.saveBrowser() }
+            onSave = { vm.saveBrowser() },
         )
     }
 
     // ================== Locking Sheets ==================
 
-    // 全局锁定 Sheet
     if (showGlobalLockSheet) {
         BlockerLockSheet(
-            title = if (isGloballyLocked) pageResources.getString(R.string.i18n_pages_extend_global_lock) else pageResources.getString(R.string.i18n_pages_global_lock),
+            title = if (isGloballyLocked) {
+                pageResources.getString(R.string.i18n_pages_extend_global_lock)
+            } else {
+                pageResources.getString(R.string.i18n_pages_global_lock)
+            },
             description = pageResources.getString(R.string.i18n_pages_while_locked_you_can_add_rules),
             currentLockEndTime = if (isGloballyLocked) globalLock?.lockEndTime else null,
             state = vm.lockState,
@@ -410,14 +443,17 @@ fun UrlBlockPage() {
             onLock = {
                 vm.lockGlobal()
                 showGlobalLockSheet = false
-            }
+            },
         )
     }
 
-    // 规则组锁定 Sheet
     if (showGroupLockSheet && lockTargetGroup != null) {
         BlockerLockSheet(
-            title = if (lockTargetGroup!!.isCurrentlyLocked) pageResources.getString(R.string.i18n_pages_extend_lock) else pageResources.getString(R.string.i18n_pages_lock_rule_group),
+            title = if (lockTargetGroup!!.isCurrentlyLocked) {
+                pageResources.getString(R.string.i18n_pages_extend_lock)
+            } else {
+                pageResources.getString(R.string.i18n_pages_lock_rule_group)
+            },
             description = pageResources.getString(R.string.i18n_pages_while_locked_this_rule_group_cannot),
             currentLockEndTime = if (lockTargetGroup!!.isCurrentlyLocked) lockTargetGroup!!.lockEndTime else null,
             state = vm.lockState,
@@ -429,14 +465,17 @@ fun UrlBlockPage() {
                 vm.lockGroup(lockTargetGroup!!)
                 showGroupLockSheet = false
                 lockTargetGroup = null
-            }
+            },
         )
     }
 
-    // 时间规则锁定 Sheet
     if (showTimeRuleLockSheet && lockTargetTimeRule != null) {
         BlockerLockSheet(
-            title = if (lockTargetTimeRule!!.isCurrentlyLocked) pageResources.getString(R.string.i18n_pages_extend_lock) else pageResources.getString(R.string.i18n_pages_lock_time_rule),
+            title = if (lockTargetTimeRule!!.isCurrentlyLocked) {
+                pageResources.getString(R.string.i18n_pages_extend_lock)
+            } else {
+                pageResources.getString(R.string.i18n_pages_lock_time_rule)
+            },
             description = pageResources.getString(R.string.i18n_pages_while_locked_this_time_rule_cannot),
             currentLockEndTime = if (lockTargetTimeRule!!.isCurrentlyLocked) lockTargetTimeRule!!.lockEndTime else null,
             state = vm.lockState,
@@ -445,21 +484,20 @@ fun UrlBlockPage() {
                 lockTargetTimeRule = null
             },
             onLock = {
-                // UrlBlockVm needs a lockTimeRule method that accepts just the rule
-                // Wait, UrlBlockVm.lockTimeRule in Task 2 was defined but needs to check its signature.
-                // In Task 2 result: `lockTimeRule(rule: UrlTimeRule)` uses internal `calculateLockEndTime()`.
-                // So it just takes the rule.
                 vm.lockTimeRule(lockTargetTimeRule!!)
                 showTimeRuleLockSheet = false
                 lockTargetTimeRule = null
-            }
+            },
         )
     }
 
-    // 网址规则锁定 Sheet
     if (showUrlRuleLockSheet && lockTargetUrlRule != null) {
         BlockerLockSheet(
-            title = if (lockTargetUrlRule!!.isCurrentlyLocked) pageResources.getString(R.string.i18n_pages_extend_lock) else pageResources.getString(R.string.i18n_pages_lock_rule),
+            title = if (lockTargetUrlRule!!.isCurrentlyLocked) {
+                pageResources.getString(R.string.i18n_pages_extend_lock)
+            } else {
+                pageResources.getString(R.string.i18n_pages_lock_rule)
+            },
             description = pageResources.getString(R.string.i18n_pages_while_locked_this_rule_cannot_be_c9a939),
             currentLockEndTime = if (lockTargetUrlRule!!.isCurrentlyLocked) lockTargetUrlRule!!.lockEndTime else null,
             state = vm.lockState,
@@ -471,7 +509,73 @@ fun UrlBlockPage() {
                 vm.lockUrlRule(lockTargetUrlRule!!)
                 showUrlRuleLockSheet = false
                 lockTargetUrlRule = null
-            }
+            },
         )
+    }
+}
+
+@Composable
+private fun UrlSectionHeaderRow(
+    title: String,
+    actionLabel: String,
+    onAction: () -> Unit,
+) {
+    val density = LocalDensity.current
+    Box(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        if (density.fontScale > 1.55f) {
+            Column(
+                modifier = Modifier.liquidGlassContentWidth(),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                LiquidGlassSectionHeader(
+                    title = title,
+                    modifier = Modifier.semantics { heading() },
+                )
+                LiquidGlassTonalButton(
+                    onClick = onAction,
+                    modifier = Modifier
+                        .padding(horizontal = itemHorizontalPadding)
+                        .defaultMinSize(minHeight = 44.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                ) {
+                    PerfIcon(
+                        imageVector = PerfIcon.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(actionLabel)
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.liquidGlassContentWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                LiquidGlassSectionHeader(
+                    title = title,
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { heading() },
+                )
+                LiquidGlassTonalButton(
+                    onClick = onAction,
+                    modifier = Modifier
+                        .padding(end = itemHorizontalPadding, top = 6.dp)
+                        .defaultMinSize(minHeight = 44.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                ) {
+                    PerfIcon(
+                        imageVector = PerfIcon.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(actionLabel)
+                }
+            }
+        }
     }
 }

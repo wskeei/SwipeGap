@@ -19,4 +19,61 @@
     <string name="url_rules_missing_group">This group was removed. Select another group or no group.</string>
     <string name="url_rules_own_list">Separate schedules</string>
     <string name="url_rules_group_list">Group schedules</string>
+
+    <string name="url_rules_hero_enabled_groups">Enabled groups</string>
+    <string name="url_rules_hero_enabled_urls">Enabled URLs</string>
+    <string name="url_rules_hero_count_of_total">%1$d / %2$d</string>
+    <string name="url_rules_hero_schedule_note">Blocking follows each rule\'s enabled schedules. Rules without an enabled schedule block all day.</string>
+    <string name="url_rules_hero_browsers_entry">Monitored browsers</string>
+    <string name="url_rules_hero_browsers_count">%1$d/%2$d enabled</string>
+    <string name="url_rules_hero_global_lock_deadline">Until %1$s · %2$s left</string>
+    <string name="url_rules_hero_global_lock_tap_extend">Tap to extend</string>
+    <string name="url_rules_hero_global_lock_unlocked">Not locked</string>
+
+    <string name="url_rules_empty_title">No URL rules yet</string>
+    <string name="url_rules_empty_desc">Block distracting domains or URL prefixes in monitored browsers, with optional groups and time schedules.</string>
+    <string name="url_rules_empty_add_url">Add URL</string>
+    <string name="url_rules_empty_bulk_group">Batch create group</string>
+    <string name="url_rules_new_group">New group</string>
+    <string name="url_rules_standalone_section">Standalone rules (%1$d)</string>
+    <string name="url_rules_no_groups_inline">No rule groups yet. Create a group to organize multiple URLs with shared schedules.</string>
+    <string name="url_rules_no_standalone_inline">No standalone rules yet. Add a URL directly when it does not belong to a group.</string>
+
+    <string name="url_rules_expand_group">Expand group</string>
+    <string name="url_rules_collapse_group">Collapse group</string>
+    <string name="url_rules_state_expanded">Expanded</string>
+    <string name="url_rules_state_collapsed">Collapsed</string>
+    <string name="url_rules_group_url_count">%1$d URL(s)</string>
+    <string name="url_rules_group_url_enabled_count">%1$d/%2$d URLs enabled</string>
+    <string name="url_rules_group_schedule_default_all_day">Group schedule: All day</string>
+    <string name="url_rules_group_schedule_all_disabled">Group schedule: %1$d disabled (all day)</string>
+    <string name="url_rules_group_schedule_single_allow">Allow %1$s</string>
+    <string name="url_rules_group_schedule_single_block">Block %1$s</string>
+    <string name="url_rules_group_schedule_multi">%1$d enabled group schedules</string>
+    <string name="url_rules_group_schedule_extra_disabled">%1$s (+%2$d disabled)</string>
+    <string name="url_rules_group_own_active_only">%1$d URL(s) with separate schedules</string>
+    <string name="url_rules_group_own_disabled_only">%1$d URL(s) with disabled separate schedules</string>
+    <string name="url_rules_group_own_mixed">%1$d with active · %2$d with disabled separate schedules</string>
+    <string name="url_rules_group_all_follow">All URLs follow group</string>
+    <string name="url_rules_group_disabled_banner">Group is disabled. Rules inside this group are inactive.</string>
+    <string name="url_rules_group_no_schedule">No group schedules yet. URLs without an enabled separate schedule block all day.</string>
+    <string name="url_rules_group_no_urls">No URLs in this group yet.</string>
+    <string name="url_rules_protected_badge">Locked</string>
+    <string name="url_rules_read_only">Read-only</string>
+    <string name="url_rules_enabled_group_off">Enabled (group off)</string>
+    <string name="url_rules_own_all_disabled">Separate schedules are disabled — follows the group.</string>
+    <string name="url_rules_all_day_badge">All day</string>
+    <string name="url_rules_schedules_disabled_badge">%1$d disabled · All day</string>
+    <string name="url_rules_schedules_enabled_badge">%1$d enabled schedule(s)</string>
+    <string name="url_rules_all_disabled_fallback">All separate schedules are disabled. Blocking applies all day until one is enabled.</string>
+
+    <string name="url_rules_saving">Saving…</string>
+    <string name="url_rules_switch_to_prefix">Switch to Prefix match</string>
+    <string name="url_rules_batch_error_summary">%1$d line(s) need attention before saving</string>
+    <string name="url_rules_own_standalone_hint">Blocking follows this separate schedule instead of all day.</string>
+    <string name="url_rules_mode_block_hint">Blocks matching URLs during the selected time window.</string>
+    <string name="url_rules_mode_allow_hint">Allows matching URLs during this window and blocks outside it.</string>
+    <string name="url_rules_browsers_locked_notice">Global lock is active. You can still add browsers, but existing browsers cannot be edited or disabled.</string>
+    <string name="url_rules_browser_empty">No browsers configured yet.</string>
+    <string name="url_rules_view_details">View</string>
 </resources>
