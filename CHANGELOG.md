@@ -5,6 +5,8 @@ All notable SwipeGap changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [26.1231.1] - 2026-12-31
+
 ### 中文
 
 - 设置按用途分组，新增系统应用语言入口。首次同意前可离线阅读约定和隐私，在关于页可查看本版本更新、许可和反馈渠道。
@@ -13,6 +15,8 @@ All notable SwipeGap changes are documented here. The format follows
 - 专注模式校验定时规则，防止快速启动覆盖进行中的会话。修复自定义锁定时长溢出。
 - 安装监测忽略应用更新，补录可识别的重装，按本地时区统一明细和 CSV 时间。移除的预置目标不会在重进页面后恢复。
 - 应用组锁定或开启全局锁后仍可添加应用，原有成员和启用状态保持锁定。
+- 优化网址规则草稿、批量编辑与时段设置。域名规则现在能识别带 #片段 的地址，批量新建规则的拦截提示跟随应用语言。
+- 修正历史安装时长和同日重装计数；恢复配置时保留本机安装监测状态，导出失败会清理临时文件。
 
 ### English
 
@@ -22,6 +26,8 @@ All notable SwipeGap changes are documented here. The format follows
 - Focus validates schedules and prevents quick starts from replacing active sessions. Fixed overflow in custom lock durations.
 - Install monitoring ignores package updates, reconciles reinstalls, and uses local time for details and CSV. Removed default targets stay removed.
 - You can add apps to a locked group, including under global lock. Existing members and the enabled state stay locked.
+- Refined URL rule drafts, bulk editing and schedules. Domain rules now match addresses with #fragments, and default messages for rules created in bulk follow the app language.
+- Corrected historical install durations and same-day reinstall counts. Restoring settings preserves local install-monitor initialization, and failed exports clean up temporary files.
 
 ## [26.1230.3] - 2026-12-30
 
