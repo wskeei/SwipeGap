@@ -5,6 +5,7 @@ import io.github.wskeei.swipegap.R
 import io.github.wskeei.swipegap.data.SleepModePolicy
 import io.github.wskeei.swipegap.data.SleepRecoverySchedule
 import io.github.wskeei.swipegap.data.SleepNativeEndedSession
+import io.github.wskeei.swipegap.data.SleepNativeSessionAuthorization
 import io.github.wskeei.swipegap.data.SleepModeConfig
 import io.github.wskeei.swipegap.store.SleepRecoveryFile
 import io.github.wskeei.swipegap.receiver.SleepRecoveryReceiver
@@ -34,6 +35,18 @@ internal object SleepNativeShield {
     private val mutable = MutableStateFlow(SleepNativeShieldState())
     val state = mutable.asStateFlow()
     private val endedSession by lazy { SleepRecoveryFile("sleep-native-ended.json", SleepNativeEndedSession.serializer()) }
+    private val authorization by lazy { SleepRecoveryFile("sleep-native-authorization.json", SleepNativeSessionAuthorization.serializer()) }
+
+    // Configuration/active timestamps can be restored by Android backup or a device
+    // migration. Only a first successful mount on this device authorizes persistent
+    // native restrictions. A missing/corrupt record still permits normal recovery.
+    suspend fun authorizeFirstMount(config: SleepModeConfig) = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            val grant = SleepNativeSessionAuthorization(config.activeStartEpochMs, config.activeEndEpochMs)
+            if (grant.matches(sleepModeFlow.value, System.currentTimeMillis())) authorization.save(grant)
+        }
+        reconcile()
+    }
 
     // Store completion before removing the overlay or restoring durable OS restrictions.
     // The ordinary settings flow writes asynchronously, so it may still contain the old
@@ -47,8 +60,10 @@ internal object SleepNativeShield {
         mutex.withLock {
             val config = sleepModeFlow.value
             val now = System.currentTimeMillis()
-            val active = SleepModePolicy.isSessionActiveAt(config, now) &&
-                runCatching { recordedEnd(config) == null }.getOrDefault(false)
+            val sessionActive = SleepModePolicy.isSessionActiveAt(config, now)
+            val active = sessionActive && runCatching {
+                recordedEnd(config) == null && authorization.read()?.matches(config, now) == true
+            }.getOrDefault(false)
             val end = if (active) config.activeEndEpochMs else 0L
             val priorFreeze = runCatching { SleepAppSuspendController.ledger() }.getOrNull()
             val priorZen = runCatching { SleepNativeZenController.hasRecovery() }.getOrDefault(true)
@@ -58,6 +73,7 @@ internal object SleepNativeShield {
                 priorFreeze.outstanding.isNotEmpty())
             val alarmOk = runCatching { SleepRecoveryReceiver.schedule(preflight) }.isSuccess
             fun stillActive() = active && SleepModeEngine.isActiveNow() &&
+                sleepModeFlow.value.activeStartEpochMs == config.activeStartEpochMs &&
                 sleepModeFlow.value.activeEndEpochMs == end
             val zen = stillActive() && alarmOk && config.nativeZenEnabled
             val freeze = stillActive() && alarmOk && config.shizukuFreezeEnabled
@@ -95,6 +111,8 @@ internal object SleepNativeShield {
                     !zenOk && !freezeOk -> R.string.sleep_shield_both_error
                     !zenOk -> R.string.sleep_shield_zen_error
                     !freezeOk || ledger == null -> R.string.sleep_shield_freeze_error
+                    sessionActive && !active && (config.nativeZenEnabled || config.shizukuFreezeEnabled) ->
+                        R.string.sleep_shield_session_unverified
                     else -> null
                 },
             )

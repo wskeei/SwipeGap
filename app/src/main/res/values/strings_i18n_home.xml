@@ -733,6 +733,7 @@
     <string name="sleep_shield_both_error">Check system Do Not Disturb and reconnect Shizuku. Changes may be incomplete.</string>
     <string name="sleep_shield_zen_error">Check system Do Not Disturb and its access. An existing or changed system setting was left intact, or restoration could not be verified.</string>
     <string name="sleep_shield_freeze_error">App suspension or recovery was incomplete. Reconnect the same Shizuku mode, retry and verify system app status.</string>
+    <string name="sleep_shield_session_unverified">This restored session has no local native-shield authorization. The basic Sleep Guard still works; end and start a new session to enable native protection.</string>
     <string name="sleep_shield_dial">Open dialer</string>
     <string name="sleep_shield_dial_failed">Could not open the dialer</string>
     <string name="sleep_shield_exit">End sleep mode</string>

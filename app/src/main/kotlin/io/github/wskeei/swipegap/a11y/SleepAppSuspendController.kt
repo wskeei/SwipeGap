@@ -116,8 +116,9 @@ internal object SleepAppSuspendController {
             DbSet.blockTimeRuleDao.queryEnabled().first(), DbSet.appGroupDao.queryEnabled().first(),
         ) else emptySet()
         fun persist(updated: SleepFreezeLedger) {
+            if (state == updated) return
+            if (updated.outstanding.isEmpty()) file.clear() else file.save(updated)
             state = updated
-            if (state.outstanding.isEmpty()) file.clear() else file.save(state)
         }
 
         // Re-read installation identity and ownership immediately before release.

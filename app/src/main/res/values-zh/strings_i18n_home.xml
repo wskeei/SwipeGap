@@ -733,6 +733,7 @@
     <string name="sleep_shield_both_error">请检查系统勿扰并重新连接 Shizuku，部分操作可能未完成。</string>
     <string name="sleep_shield_zen_error">请检查系统勿扰及权限。可能已有系统勿扰或设置已变更并保持原样，也可能尚未确认恢复。</string>
     <string name="sleep_shield_freeze_error">应用暂停或恢复未完成，请以相同模式重连 Shizuku 并重试，核实系统应用状态。</string>
+    <string name="sleep_shield_session_unverified">当前恢复的会话没有本机原生防护授权，基础睡眠守护仍可用；结束后重新开启即可启用原生防护。</string>
     <string name="sleep_shield_dial">打开拨号器</string>
     <string name="sleep_shield_dial_failed">无法打开拨号器</string>
     <string name="sleep_shield_exit">结束睡眠模式</string>

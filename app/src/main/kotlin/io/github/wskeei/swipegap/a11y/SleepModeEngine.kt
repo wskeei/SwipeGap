@@ -199,6 +199,15 @@ object SleepModeEngine {
             }
             val updated = SleepModePolicy.commitFirstMount(current, session)
             if (sleepModeFlow.compareAndSet(current, updated)) {
+                // Record native authorization only after the view actually mounted. Disk
+                // I/O stays off Main; imported or restored sessions never gain new native
+                // authority merely because their overlay is restored.
+                if (updated.nativeZenEnabled || updated.shizukuFreezeEnabled) {
+                    appScope.launch(Dispatchers.IO) {
+                        runCatching { SleepNativeShield.authorizeFirstMount(updated) }
+                            .onFailure { LogUtils.d("sleep native authorization failed", it::class.java.simpleName) }
+                    }
+                }
                 WidgetRefreshCoordinator.requestRefresh(RefreshScope.SLEEP, RefreshScope.TILES)
                 // Reward only the first successful mount; restoring after a call returns above.
                 PositiveReinforcementDispatcher.dispatch(

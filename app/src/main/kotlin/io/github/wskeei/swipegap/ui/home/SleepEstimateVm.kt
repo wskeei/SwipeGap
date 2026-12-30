@@ -28,7 +28,9 @@ internal class SleepEstimateVm(private val repository: SleepEstimateRepository) 
     fun setShizukuFreeze(enabled: Boolean) = SleepModeEngine.updateShield(freeze = enabled)
     fun setAllowCalls(enabled: Boolean) = SleepModeEngine.updateShield(calls = enabled)
     fun recoverFrozenApps() {
-        if (!SleepModeEngine.isActiveNow()) SleepModeEngine.refreshNativeShield()
+        // Reconciliation rechecks authorization and the current session lock; this
+        // also recovers a prior device's stale native journal without ending sleep mode.
+        SleepModeEngine.refreshNativeShield()
     }
 
     private val mutableState = MutableStateFlow(SleepEstimateUiState())

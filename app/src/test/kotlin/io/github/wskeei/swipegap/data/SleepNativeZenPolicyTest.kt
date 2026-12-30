@@ -90,4 +90,13 @@ class SleepNativeZenPolicyTest {
         assertTrue(closed.matches(session))
         assertFalse(closed.matches(session.copy(activeStartEpochMs = 11)))
     }
+    @Test
+    fun onlyExactMountedLocalSessionCanAuthorizeNativeRestrictions() {
+        val session = SleepModeConfig(activeStartEpochMs = 10, activeEndEpochMs = 100)
+        val authorization = SleepNativeSessionAuthorization(10, 100)
+        assertTrue(authorization.matches(session, 50))
+        assertFalse(authorization.matches(session.copy(activeStartEpochMs = 20), 50))
+        assertFalse(authorization.matches(session.copy(activeEndEpochMs = 120), 50))
+        assertFalse(authorization.matches(session, 100))
+    }
 }

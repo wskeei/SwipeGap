@@ -111,3 +111,9 @@ internal data class SleepNativeEndedSession(val start: Long, val expectedEnd: Lo
     fun matches(config: SleepModeConfig) =
         config.activeStartEpochMs == start && config.activeEndEpochMs == expectedEnd
 }
+
+/** No-backup proof that this particular device mounted the session successfully. */
+@Serializable
+internal data class SleepNativeSessionAuthorization(val start: Long, val end: Long) {
+    fun matches(config: SleepModeConfig, now: Long) = SleepModePolicy.matchesLaunch(config, start, end, now)
+}
