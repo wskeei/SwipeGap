@@ -25,6 +25,11 @@ import java.time.ZoneId
 private val historyRevision = MutableStateFlow(0L)
 internal val sleepHistoryChanges = historyRevision.asStateFlow()
 
+internal data class MorningWakePrompt(
+    val check: MorningCheckIn,
+    val autoEstimateEnabled: Boolean,
+)
+
 class SleepEstimateRepository(context: Context) {
 
     private val appContext = context.applicationContext
@@ -37,13 +42,67 @@ class SleepEstimateRepository(context: Context) {
     val supportsAutomatic: Boolean
         get() = appContext.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true
 
+    internal suspend fun morningEnabled() = access { read().morningEnabled }
+
+    internal suspend fun enableMorning(enabled: Boolean) = access {
+        val current = read()
+        val next = MorningWakeCheckInPolicy.setEnabled(current, enabled)
+        if (next != current) save(next)
+    }
+
+    private fun settleMorning(): SleepEstimateHistory {
+        val current = read()
+        val settled = MorningWakeCheckInPolicy.settle(current, Instant.now())
+        if (settled != current) save(settled)
+        return read()
+    }
+
+    internal suspend fun pendingMorning() = access { settleMorning().morning }
+
+    internal suspend fun morningPrompt(completedBed: Instant?, unlocked: Boolean) = access {
+        ensureObservation()
+        val at = now()
+        val history = settleMorning()
+        val bed = if (history.trackingEnabled && canObserveUnlock()) detector.morningBedtime(at) else null
+        val check = MorningWakeCheckInPolicy.prompt(history, at.time, at.zone, bed, completedBed, unlocked)
+            ?: return@access null
+        if (check != history.morning) save(history.copy(morning = check))
+        if (bed != null && detector.exportCheckpoint()?.userPresent == null) {
+            updateDetector { detector.observe(SleepScreenSignal.USER_PRESENT, at) }
+        }
+        MorningWakePrompt(check, history.trackingEnabled)
+    }
+
+    internal suspend fun morningScreenOff() = access {
+        val history = settleMorning()
+        val check = history.morning ?: return@access
+        if (check.awaitingScreenOff) save(history.copy(morning = check.copy(awaitingScreenOff = false)))
+    }
+
+    internal suspend fun answerMorning(check: MorningCheckIn, status: MorningStatus, wake: Instant?) = access {
+        val at = now()
+        if (at.zone != check.zone) return@access false
+        val next = MorningWakeCheckInPolicy.answer(read(), check, at.time, status, wake)
+            ?: return@access false
+        save(next)
+        if (status == MorningStatus.SNOOZED) {
+            val before = detector.exportCheckpoint()
+            detector.snoozeMorning()
+            persistCheckpoint(before)
+        }
+        true
+    }
+
     suspend fun isTrackingEnabled(): Boolean = access { read().trackingEnabled }
 
     suspend fun setTrackingEnabled(enabled: Boolean) = access {
         require(!enabled || supportsAutomatic)
         val current = read()
         if (enabled != current.trackingEnabled) {
-            save(current.copy(trackingEnabled = enabled))
+            val retained = current.morning?.takeIf {
+                it.status == MorningStatus.CONFIRMED || it.status == MorningStatus.SKIPPED
+            }
+            save(current.copy(trackingEnabled = enabled, morning = retained))
             detector.reset(enabledFromUi = enabled && canObserveUnlock())
             stateFile.delete()
             generation++
@@ -64,7 +123,7 @@ class SleepEstimateRepository(context: Context) {
                 updateDetector { detector.evaluateActive(now()) }
             }
         }
-        val current = read()
+        val current = settleMorning()
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
         List(days) { index ->
@@ -79,7 +138,7 @@ class SleepEstimateRepository(context: Context) {
      * trigger additional tracking.
      */
     suspend fun loadYear(year: Int): List<SleepEstimateDay> = access {
-        val current = read()
+        val current = MorningWakeCheckInPolicy.settle(read(), Instant.now())
         val zone = ZoneId.systemDefault()
         val start = LocalDate.of(year, 1, 1)
         val end = LocalDate.of(year, 12, 31)

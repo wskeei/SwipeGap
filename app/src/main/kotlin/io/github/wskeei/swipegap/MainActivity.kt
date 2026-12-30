@@ -1,5 +1,8 @@
 package io.github.wskeei.swipegap
 
+import io.github.wskeei.swipegap.a11y.MorningWakeCoordinator
+import io.github.wskeei.swipegap.ui.home.MorningWakeDialog
+
 import io.github.wskeei.swipegap.util.localizedCoreText
 
 import android.app.Activity
@@ -309,6 +312,7 @@ class MainActivity : ComponentActivity() {
                 LocalMainViewModel provides mainVm
             ) {
                 AppTheme {
+                    MorningWakeDialog()
                     val reduceMotion = LocalLiquidGlassAccessibility.current.reduceMotion
                     val pageOffsetSpec = LiquidGlassMotion.pageTransitionOffsetSpec(reduceMotion)
                     val pageFadeSpec = LiquidGlassMotion.pageFadeSpec(reduceMotion)
@@ -459,12 +463,18 @@ class MainActivity : ComponentActivity() {
     var isFirstResume = true
     override fun onResume() {
         super.onResume()
+        MorningWakeCoordinator.setForeground(true)
         LogUtils.d()
         if (isFirstResume && startTime - app.startTime < 2000) {
             isFirstResume = false
         } else {
             syncFixState()
         }
+    }
+
+    override fun onPause() {
+        MorningWakeCoordinator.setForeground(false)
+        super.onPause()
     }
 
     override fun onStop() {

@@ -49,6 +49,7 @@ data class Notif(
     val chronometerCountDown: Boolean = false,
     val onlyAlertOnce: Boolean = false,
     val silent: Boolean = false,
+    val timeoutMs: Long? = null,
     val stopService: KClass<out Service>? = null,
 ) {
     private fun toNotification(): Notification {
@@ -73,6 +74,7 @@ data class Notif(
             .setOnlyAlertOnce(onlyAlertOnce)
             .apply {
                 if (silent) setSilent(true)
+                timeoutMs?.let { setTimeoutAfter(it) }
                 if (category != null) setCategory(category)
                 if (whenEpochMs != null) {
                     setWhen(whenEpochMs)
@@ -280,3 +282,17 @@ fun postAccessibilityGuardStatusNotification(
 ) {
     accessibilityGuardStatusNotif(status).notifySelf()
 }
+
+internal const val MORNING_NOTIFICATION = 119
+
+internal fun morningNotification(deadline: java.time.Instant) = Notif(
+    channel = NotifChannel.SleepMode,
+    id = MORNING_NOTIFICATION,
+    title = localizedCoreText(R.string.morning_notif_title),
+    text = localizedCoreText(R.string.morning_notif_text),
+    ongoing = false,
+    autoCancel = true,
+    silent = true,
+    onlyAlertOnce = true,
+    timeoutMs = java.time.Duration.between(java.time.Instant.now(), deadline).toMillis().coerceAtLeast(1),
+)

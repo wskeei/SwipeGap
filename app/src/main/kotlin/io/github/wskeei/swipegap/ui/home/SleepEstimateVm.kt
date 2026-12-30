@@ -3,6 +3,7 @@ package io.github.wskeei.swipegap.ui.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.wskeei.swipegap.R
+import io.github.wskeei.swipegap.a11y.MorningWakeCoordinator
 import io.github.wskeei.swipegap.data.SleepEstimateDay
 import io.github.wskeei.swipegap.data.SleepEstimateRange
 import io.github.wskeei.swipegap.data.SleepEstimateRepository
@@ -38,7 +39,7 @@ internal class SleepEstimateVm(private val repository: SleepEstimateRepository) 
                 val tracking = repository.isTrackingEnabled()
                 val goal = repository.getGoalConfig()
                 val rawDays = repository.loadRecent(days = MAX_LOADED_DAYS)
-                LoadedSleepBundle(supported, tracking, goal, rawDays)
+                LoadedSleepBundle(supported, tracking, goal, rawDays, repository.morningEnabled())
             }
             mutableState.update { current ->
                 current.copy(
@@ -157,6 +158,11 @@ internal class SleepEstimateVm(private val repository: SleepEstimateRepository) 
         repository.deleteRecord(date)
     }
 
+    fun setMorning(enabled: Boolean) = persist(PersistKind.TRACKING) {
+        repository.enableMorning(enabled)
+        if (!enabled) MorningWakeCoordinator.disable()
+    }
+
     fun setTracking(enabled: Boolean) = persist(PersistKind.TRACKING) {
         repository.setTrackingEnabled(enabled)
     }
@@ -271,6 +277,7 @@ internal data class LoadedSleepBundle(
     val trackingEnabled: Boolean,
     val goal: SleepGoalConfig,
     val allDaysNewestFirst: List<SleepEstimateDay>,
+    val morningEnabled: Boolean = true,
 )
 
 internal data class SleepEstimateUiState(

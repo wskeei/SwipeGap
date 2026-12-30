@@ -235,6 +235,10 @@
             android:exported="false" />
 
         <service
+            android:name=".service.MorningWakeOverlayService"
+            android:exported="false" />
+
+        <service
             android:name=".service.SleepModeOverlayService"
             android:exported="false" />
 

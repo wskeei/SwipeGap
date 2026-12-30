@@ -229,6 +229,10 @@ private val screenStateReceiver = object : BroadcastReceiver() {
         val action = intent?.action ?: return
         LogUtils.d("screenStateReceiver->${action}")
         sleepEstimates.observeScreenBroadcast(action)
+        when (action) {
+            Intent.ACTION_SCREEN_OFF -> MorningWakeCoordinator.screenOff()
+            Intent.ACTION_USER_PRESENT -> MorningWakeCoordinator.checkMorning(newUnlock = true)
+        }
         isInteractive = when (action) {
             Intent.ACTION_SCREEN_ON -> true
             Intent.ACTION_SCREEN_OFF -> false
@@ -268,4 +272,5 @@ fun initA11yFeat() {
     initScreenStateReceiver()
     initScheduleClock()
     SleepModeEngine.init()
+    MorningWakeCoordinator.init()
 }

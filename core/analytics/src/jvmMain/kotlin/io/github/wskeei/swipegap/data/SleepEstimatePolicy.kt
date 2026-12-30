@@ -52,6 +52,8 @@ data class SleepEstimateHistory(
     val manual: Map<LocalDate, SleepEstimateDay>,
     val dismissed: Set<LocalDate> = emptySet(),
     val goal: SleepGoalConfig = SleepGoalConfig(),
+    val morningEnabled: Boolean = true,
+    val morning: MorningCheckIn? = null,
 ) {
     fun day(date: LocalDate, zone: ZoneId): SleepEstimateDay {
         manual[date]?.let { return it.copy(hasAutomaticBackup = date in automatic) }
@@ -275,6 +277,15 @@ class SleepEstimateDetector {
         val off = lastOff ?: return null
         if (!at.follows(use) || !eligible(off, use)) return null
         return confirmMorning(MorningCandidate(use, at), finished = false)
+    }
+
+    fun morningBedtime(at: SleepSignalTime): Instant? = lastOff?.takeIf {
+        at.follows(it) && eligible(it, at) && lastSignal?.let(at::follows) != false
+    }?.time
+
+    fun snoozeMorning() {
+        userPresent = null
+        candidates = emptyList()
     }
 
     private fun eligible(off: SleepSignalTime, use: SleepSignalTime): Boolean {
