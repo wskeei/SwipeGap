@@ -1223,4 +1223,25 @@
     <string name="offline_version">SwipeGap %1$s</string>
     <string name="offline_loading">Loading local document…</string>
     <string name="offline_disclaimer">Automation may behave unexpectedly. Test rules on non-sensitive screens. See the GPL warranty disclaimer in Licenses.</string>
+    <string name="about_version_badge">v%1$s (%2$d)</string>
+    <string name="about_logo_action">Show SwipeGap motto</string>
+    <string name="about_diagnostics_short">Diagnostic summary</string>
+    <string name="about_section_legal">Offline reading &amp; compliance</string>
+    <string name="about_section_project">Open source &amp; guides</string>
+    <string name="about_section_distribution">Distribution &amp; updates</string>
+    <string name="advanced_section_shizuku">Runtime &amp; Shizuku</string>
+    <string name="advanced_section_http">HTTP local debugging</string>
+    <string name="advanced_section_logs">Activity logs &amp; decision recording</string>
+    <string name="advanced_http_running">Running on port %1$d</string>
+    <string name="advanced_shizuku_status_ok">Authorized</string>
+    <string name="advanced_shizuku_status_off">Status</string>
+    <string name="settings_overlay_status">Overlay · %1$s</string>
+    <string name="settings_notifications_status">Notifications · %1$s</string>
+    <string name="settings_required_tag">Required</string>
+    <string name="settings_permission_hint_optional">Optional permissions are only needed when using overlays or persistent notifications.</string>
+    <string name="diagnostic_recommended">Recommended · Safe to share</string>
+    <string name="diagnostic_summary_label">Sanitized summary</string>
+    <string name="diagnostic_full_section_hint">Only export the full ZIP when troubleshooting privately. You will confirm before any file is created.</string>
+    <string name="decision_recording_title">Decision recording</string>
+    <string name="decision_recording_subtitle">Record sanitized policy decisions for troubleshooting</string>
 </resources>

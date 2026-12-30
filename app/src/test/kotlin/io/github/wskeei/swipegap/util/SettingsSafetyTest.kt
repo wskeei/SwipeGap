@@ -26,6 +26,22 @@ class SettingsSafetyTest {
         assertEquals(1, calls)
     }
 
+    @Test fun summarySeparatesSelectedModeFromRunningService() {
+        for (mode in listOf(true, false)) {
+            for ((running, state) in listOf(true to "on", false to "off", null to "unknown")) {
+                val lines = DiagnosticSummaryPolicy.render(
+                    "26.1230.3", 127, "0123456789abcdef", 35, "zh",
+                    accessibilityMode = mode, serviceRunning = running,
+                    overlay = null, notifications = null, shizuku = null,
+                ).lines()
+                assertEquals("SwipeGap 26.1230.3 (127)", lines.first())
+                assertEquals("Commit: 0123456789ab", lines[1])
+                assertTrue((if (mode) "Mode: Accessibility" else "Mode: Automation") in lines)
+                assertTrue("Accessibility service: $state" in lines)
+            }
+        }
+    }
+
     @Test fun screenshotAndChannel() {
         for (enabled in listOf(false, true)) for (app in listOf("", "app")) {
             for (selector in listOf("", "selector")) {

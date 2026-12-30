@@ -33,6 +33,7 @@ fun TextSwitch(
     suffixUnderline: Boolean = false,
     onSuffixClick: (() -> Unit)? = null,
     suffixIcon: (@Composable () -> Unit)? = null,
+    leadingContent: (@Composable () -> Unit)? = null,
     checked: Boolean = true,
     enabled: Boolean = true,
     onCheckedChange: ((Boolean) -> Unit)? = null,
@@ -50,6 +51,9 @@ fun TextSwitch(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        if (leadingContent != null) {
+            leadingContent()
+        }
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,

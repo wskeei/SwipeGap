@@ -29,6 +29,8 @@ fun SettingItem(
     imageVector: ImageVector? = PerfIcon.KeyboardArrowRight,
     onClick: (() -> Unit)? = null,
     onClickLabel: String? = null,
+    leadingContent: (@Composable () -> Unit)? = null,
+    trailingContent: (@Composable () -> Unit)? = null,
 ) {
     val pageResources = androidx.compose.ui.platform.LocalResources.current
     Row(
@@ -47,7 +49,11 @@ fun SettingItem(
             .itemPadding(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = if (imageVector != null) Modifier.weight(1f) else Modifier.fillMaxWidth()) {
+        if (leadingContent != null) {
+            leadingContent()
+            Spacer(modifier = Modifier.width(12.dp))
+        }
+        Column(modifier = if (imageVector != null || trailingContent != null || leadingContent != null) Modifier.weight(1f) else Modifier.fillMaxWidth()) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyLarge,
@@ -85,7 +91,12 @@ fun SettingItem(
                 }
             }
         }
+        if (trailingContent != null) {
+            Spacer(modifier = Modifier.width(8.dp))
+            trailingContent()
+        }
         if (imageVector != null) {
+            Spacer(modifier = Modifier.width(4.dp))
             PerfIcon(
                 imageVector = imageVector,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
