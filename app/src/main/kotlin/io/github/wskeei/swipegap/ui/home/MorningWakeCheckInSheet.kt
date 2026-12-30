@@ -3,7 +3,17 @@ package io.github.wskeei.swipegap.ui.home
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -27,13 +37,17 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,14 +57,21 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -59,6 +80,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -71,10 +93,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.window.SecureFlagPolicy
 import io.github.wskeei.swipegap.R
 import io.github.wskeei.swipegap.a11y.MorningWakeCoordinator
@@ -87,11 +111,12 @@ import io.github.wskeei.swipegap.ui.component.LiquidGlassButton
 import io.github.wskeei.swipegap.ui.component.LiquidGlassButtonHaptic
 import io.github.wskeei.swipegap.ui.component.PerfIcon
 import io.github.wskeei.swipegap.ui.share.LocalDarkTheme
-import io.github.wskeei.swipegap.ui.style.LiquidGlassHaptics
 import io.github.wskeei.swipegap.ui.style.LiquidGlassMotion
 import io.github.wskeei.swipegap.ui.style.LiquidGlassPolicy
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassAccessibility
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassPalette
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -101,6 +126,27 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.sin
+
+private val DawnOdometerEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+private val DawnArcSweepEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+private val DawnExitEasing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
+
+internal enum class MorningWakeExitAction(val visualDurationMs: Long) {
+    NONE(0), CONFIRM_AWAKE(260), SNOOZE(220), SKIP(170), DISMISS(170),
+}
+
+/** Claim once at the tap, not after a cancellable visual transition. */
+internal class MorningWakeExitLatch {
+    var action by mutableStateOf(MorningWakeExitAction.NONE)
+        private set
+
+    fun submit(next: MorningWakeExitAction, reduceMotion: Boolean, answer: (Long) -> Unit): Boolean {
+        if (action != MorningWakeExitAction.NONE || next == MorningWakeExitAction.NONE) return false
+        action = next
+        answer(if (reduceMotion) 0L else next.visualDurationMs)
+        return true
+    }
+}
 
 @Immutable
 internal data class MorningWakeCheckInUiState(
@@ -124,6 +170,8 @@ internal data class MorningWakeCheckInUiState(
 @Immutable
 private data class DawnSanctuaryPalette(
     val isDark: Boolean,
+    val scrimColor: Color,
+    val sleepyVeilColor: Color,
     val cardBase: Color,
     val cardTopTint: Color,
     val cardMidTint: Color,
@@ -166,6 +214,8 @@ private fun rememberDawnPalette(): DawnSanctuaryPalette {
         if (isDark) {
             DawnSanctuaryPalette(
                 isDark = true,
+                scrimColor = Color(0xFF070812).copy(alpha = if (reduceTransparency) 0.72f else 0.56f),
+                sleepyVeilColor = Color(0xFF0C1232),
                 cardBase = if (reduceTransparency) Color(0xFF1A1B24) else Color(0xF5151722),
                 cardTopTint = Color(0xFF2B222E),
                 cardMidTint = Color(0xFF1A1D2B),
@@ -200,6 +250,8 @@ private fun rememberDawnPalette(): DawnSanctuaryPalette {
         } else {
             DawnSanctuaryPalette(
                 isDark = false,
+                scrimColor = Color(0xFF1C140C).copy(alpha = if (reduceTransparency) 0.46f else 0.34f),
+                sleepyVeilColor = Color(0xFF1C234A),
                 cardBase = if (reduceTransparency) Color(0xFFFFFDFB) else Color(0xFAFFFDFB),
                 cardTopTint = Color(0xFFFFF2E4),
                 cardMidTint = Color(0xFFFFFAF4),
@@ -242,16 +294,36 @@ private fun morningGreetingResId(hour: Int): Int = when {
 }
 
 @Composable
+private fun ClearDialogDefaultDim() {
+    val view = LocalView.current
+    SideEffect {
+        runCatching {
+            (view.parent as? DialogWindowProvider)?.window?.setDimAmount(0f)
+        }
+    }
+}
+
+@Composable
 internal fun MorningWakeDialog() {
     val current by MorningWakeCoordinator.foregroundPrompt.collectAsState()
     val prompt = current ?: return
+    var dismissTrigger by remember(prompt) { mutableIntStateOf(0) }
     Dialog(
-        onDismissRequest = { MorningWakeCoordinator.answer(prompt.check, MorningStatus.PENDING) },
+        onDismissRequest = { dismissTrigger++ },
         properties = DialogProperties(
             securePolicy = SecureFlagPolicy.SecureOn,
             usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
         ),
-    ) { MorningWakeContent(prompt) }
+    ) {
+        ClearDialogDefaultDim()
+        key(prompt) {
+            MorningWakeContent(
+                prompt = prompt,
+                externalDismissTrigger = dismissTrigger,
+            )
+        }
+    }
 }
 
 @Composable
@@ -262,19 +334,38 @@ internal fun MorningWakePreview(onDismiss: () -> Unit) {
         val morning = date.atTime(7, 30).atZone(zone).toInstant()
         MorningCheckIn(date, zone, morning.minusSeconds(8 * 3600), morning)
     }
+    var dismissTrigger by remember { mutableIntStateOf(0) }
     Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        onDismissRequest = { dismissTrigger++ },
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
     ) {
-        MorningWakeContent(MorningWakePrompt(sample, autoEstimateEnabled = true), onDismiss)
+        ClearDialogDefaultDim()
+        MorningWakeContent(
+            prompt = MorningWakePrompt(sample, autoEstimateEnabled = true),
+            previewDismiss = onDismiss,
+            externalDismissTrigger = dismissTrigger,
+        )
     }
 }
 
 @Composable
-internal fun MorningWakeContent(prompt: MorningWakePrompt, previewDismiss: (() -> Unit)? = null) {
+internal fun MorningWakeContent(
+    prompt: MorningWakePrompt,
+    previewDismiss: (() -> Unit)? = null,
+    externalDismissTrigger: Int = 0,
+    isWindowBlurActive: Boolean = false,
+) {
     val check = prompt.check
-    fun answer(status: MorningStatus, wake: Instant? = null) {
-        if (previewDismiss != null) previewDismiss() else MorningWakeCoordinator.answer(check, status, wake)
+    val previewScope = rememberCoroutineScope()
+    fun answer(status: MorningStatus, keepVisibleMs: Long, wake: Instant? = null) {
+        if (previewDismiss != null) {
+            previewScope.launch { delay(keepVisibleMs); previewDismiss() }
+        } else {
+            MorningWakeCoordinator.answer(prompt, status, wake, keepVisibleMs)
+        }
     }
     val now = if (previewDismiss != null) check.observedAt else Instant.now()
     var offset by remember(check) { mutableStateOf(WakeOffset.JustNow) }
@@ -302,13 +393,20 @@ internal fun MorningWakeContent(prompt: MorningWakePrompt, previewDismiss: (() -
         },
         onSelectCustomTime = { custom = check.date.atTime(it).atZone(check.zone).toInstant() },
         onConfirmAwake = {
-            answer(MorningStatus.CONFIRMED, wake)
+            answer(MorningStatus.CONFIRMED, it, wake)
         },
-        onSnooze = { answer(MorningStatus.SNOOZED) },
-        onSkip = { answer(MorningStatus.SKIPPED) },
-        onDismissWithoutAction = { answer(MorningStatus.PENDING) },
+        onSnooze = { answer(MorningStatus.SNOOZED, it) },
+        onSkip = { answer(MorningStatus.SKIPPED, it) },
+        onDismissWithoutAction = { answer(MorningStatus.PENDING, it) },
+        externalDismissTrigger = externalDismissTrigger,
+        isWindowBlurActive = isWindowBlurActive,
     )
 }
+
+private class WakeTimeRollTracker(
+    var lastWake: Instant,
+    var direction: Int = 1,
+)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -316,15 +414,22 @@ internal fun MorningWakeCheckInSheet(
     state: MorningWakeCheckInUiState,
     onSelectOffset: (WakeOffset) -> Unit,
     onSelectCustomTime: (LocalTime) -> Unit,
-    onConfirmAwake: () -> Unit,
-    onSnooze: () -> Unit,
-    onSkip: () -> Unit,
-    onDismissWithoutAction: () -> Unit,
+    onConfirmAwake: (Long) -> Unit,
+    onSnooze: (Long) -> Unit,
+    onSkip: (Long) -> Unit,
+    onDismissWithoutAction: (Long) -> Unit,
+    externalDismissTrigger: Int = 0,
+    isWindowBlurActive: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
     val view = LocalView.current
+    val density = LocalDensity.current
     val a11y = LocalLiquidGlassAccessibility.current
+    val reduceMotion = a11y.reduceMotion
     val dawn = rememberDawnPalette()
+    val scope = rememberCoroutineScope()
+
     val clockFormatter = remember(state.zone) {
         DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT).withZone(state.zone)
     }
@@ -349,6 +454,172 @@ internal fun MorningWakeCheckInSheet(
         else -> stringResource(R.string.morning_ready_hint)
     }
 
+    // Track wake time roll direction: earlier -> roll downward (-1), later -> roll upward (+1)
+    val wakeRollTracker = remember { WakeTimeRollTracker(state.selectedWakeTimeAt) }
+    if (wakeRollTracker.lastWake != state.selectedWakeTimeAt) {
+        wakeRollTracker.direction = if (state.selectedWakeTimeAt.isBefore(wakeRollTracker.lastWake)) -1 else 1
+        wakeRollTracker.lastWake = state.selectedWakeTimeAt
+    }
+    val wakeRollDirection = wakeRollTracker.direction
+
+    // ---- Entrance & Exit Choreography State ----
+    val latch = remember { MorningWakeExitLatch() }
+    val exitAction = latch.action
+    val isExiting = exitAction != MorningWakeExitAction.NONE
+
+    val scrimAlpha = remember { Animatable(if (reduceMotion) 1f else 0f) }
+    val cardEnter = remember { Animatable(if (reduceMotion) 1f else 0f) }
+    val band0 = remember { Animatable(if (reduceMotion) 1f else 0f) }
+    val band1 = remember { Animatable(if (reduceMotion) 1f else 0f) }
+    val band2 = remember { Animatable(if (reduceMotion) 1f else 0f) }
+    val band3 = remember { Animatable(if (reduceMotion) 1f else 0f) }
+    val arcSweep = remember { Animatable(if (reduceMotion) 1f else 0f) }
+
+    // Exit choreography animatables
+    val exitProgress = remember { Animatable(0f) }
+    val confirmBloom = remember { Animatable(0f) }
+    val confirmCheckScale = remember { Animatable(1f) }
+    val sleepyVeil = remember { Animatable(0f) }
+
+    // Velvet Dawn Entrance + subtle palm-landing entrance haptic
+    LaunchedEffect(Unit) {
+        if (reduceMotion) {
+            scrimAlpha.snapTo(1f)
+            cardEnter.snapTo(1f)
+            band0.snapTo(1f)
+            band1.snapTo(1f)
+            band2.snapTo(1f)
+            band3.snapTo(1f)
+            arcSweep.snapTo(1f)
+            MorningWakeHaptics.play(context, view, MorningWakeHapticPolicy.Cue.DAWN_ENTRANCE)
+            return@LaunchedEffect
+        }
+
+        launch {
+            scrimAlpha.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+            )
+        }
+        launch {
+            cardEnter.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(dampingRatio = 0.82f, stiffness = 380f),
+            )
+        }
+        // Subtle velvet entrance haptic right as card begins settling into palm
+        launch {
+            delay(55L)
+            if (exitAction == MorningWakeExitAction.NONE) {
+                MorningWakeHaptics.play(context, view, MorningWakeHapticPolicy.Cue.DAWN_ENTRANCE)
+            }
+        }
+        // Compact 38ms staggered bands: Greeting -> Arc & Clock -> Offset Chips -> Action CTAs
+        launch {
+            band0.animateTo(1f, tween(durationMillis = 220, easing = DawnOdometerEasing))
+        }
+        launch {
+            delay(38L)
+            band1.animateTo(1f, tween(durationMillis = 240, easing = DawnOdometerEasing))
+        }
+        launch {
+            delay(50L)
+            arcSweep.animateTo(1f, tween(durationMillis = 560, easing = DawnArcSweepEasing))
+        }
+        launch {
+            delay(76L)
+            band2.animateTo(1f, tween(durationMillis = 230, easing = DawnOdometerEasing))
+        }
+        launch {
+            delay(114L)
+            band3.animateTo(1f, tween(durationMillis = 240, easing = DawnOdometerEasing))
+        }
+    }
+
+    fun triggerExit(action: MorningWakeExitAction, callback: (Long) -> Unit) {
+        if (!latch.submit(action, reduceMotion, callback)) return
+        val cue = when (action) {
+            MorningWakeExitAction.CONFIRM_AWAKE -> MorningWakeHapticPolicy.Cue.SUNRISE_CONFIRM
+            MorningWakeExitAction.SNOOZE -> MorningWakeHapticPolicy.Cue.SLEEPY_LULLABY
+            MorningWakeExitAction.SKIP,
+            MorningWakeExitAction.DISMISS,
+            MorningWakeExitAction.NONE,
+            -> MorningWakeHapticPolicy.Cue.DISMISS_SOFT
+        }
+        MorningWakeHaptics.play(context, view, cue)
+
+        if (reduceMotion) return
+
+        scope.launch {
+            when (action) {
+                MorningWakeExitAction.CONFIRM_AWAKE -> {
+                    // Phase-locked to SUNRISE_CONFIRM rising double-beat (0ms tap -> 65ms full beat)
+                    launch {
+                        confirmBloom.animateTo(
+                            targetValue = 1f,
+                            animationSpec = tween(durationMillis = 240, easing = DawnArcSweepEasing),
+                        )
+                    }
+                    launch {
+                        confirmCheckScale.animateTo(1.28f, spring(dampingRatio = 0.56f, stiffness = 620f))
+                        confirmCheckScale.animateTo(1.06f, tween(durationMillis = 90))
+                    }
+                    delay(105L)
+                    launch {
+                        scrimAlpha.animateTo(0f, tween(durationMillis = 155, easing = DawnExitEasing))
+                    }
+                    exitProgress.animateTo(1f, tween(durationMillis = 155, easing = DawnExitEasing))
+                }
+
+                MorningWakeExitAction.SNOOZE -> {
+                    // Phase-locked to SLEEPY_LULLABY descending double-breath (0ms -> 88ms)
+                    launch {
+                        sleepyVeil.animateTo(1f, tween(durationMillis = 160, easing = FastOutSlowInEasing))
+                    }
+                    launch {
+                        scrimAlpha.animateTo(0f, tween(durationMillis = 220, easing = DawnExitEasing))
+                    }
+                    exitProgress.animateTo(1f, tween(durationMillis = 220, easing = DawnExitEasing))
+                }
+
+                MorningWakeExitAction.SKIP,
+                MorningWakeExitAction.DISMISS,
+                MorningWakeExitAction.NONE,
+                -> {
+                    launch {
+                        scrimAlpha.animateTo(0f, tween(durationMillis = 170, easing = DawnExitEasing))
+                    }
+                    exitProgress.animateTo(1f, tween(durationMillis = 170, easing = DawnExitEasing))
+                }
+            }
+        }
+    }
+
+    // Handle external dismiss requests (hardware Back in Overlay Service or Dialog onDismissRequest)
+    var lastHandledDismissTrigger by remember { mutableIntStateOf(externalDismissTrigger) }
+    LaunchedEffect(externalDismissTrigger) {
+        if (externalDismissTrigger != lastHandledDismissTrigger) {
+            lastHandledDismissTrigger = externalDismissTrigger
+            triggerExit(MorningWakeExitAction.DISMISS, onDismissWithoutAction)
+        }
+    }
+
+    // Subtle calm dawn ambient breathing (strictly disabled when reduceMotion == true)
+    val ambientBreath = if (reduceMotion) {
+        null
+    } else {
+        val infiniteTransition = rememberInfiniteTransition(label = "dawn_ambient_breath")
+        infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 3400, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "dawn_breath_phase",
+        )
+    }
+
     val cardShape = RoundedCornerShape(28.dp)
     val cardGradient = Brush.verticalGradient(
         colors = listOf(dawn.cardTopTint, dawn.cardMidTint, dawn.cardBottomTint),
@@ -359,10 +630,32 @@ internal fun MorningWakeCheckInSheet(
             colors = listOf(dawn.borderTop, dawn.borderMid, dawn.borderBottom),
         ),
     )
+    val effectiveScrimColor = if (isWindowBlurActive && !a11y.reduceTransparency) {
+        dawn.scrimColor.copy(alpha = dawn.scrimColor.alpha * 0.72f)
+    } else {
+        dawn.scrimColor
+    }
+
+    val enterRisePx = with(density) { 36.dp.toPx() }
+    val confirmLiftPx = with(density) { 22.dp.toPx() }
+    val snoozeSinkPx = with(density) { 26.dp.toPx() }
+    val dismissDriftPx = with(density) { 12.dp.toPx() }
+    val bandRisePx = with(density) { 11.dp.toPx() }
+
+    val backdropInteraction = remember { MutableInteractionSource() }
+    val cardTapSwallow = remember { MutableInteractionSource() }
 
     Box(
         modifier = Modifier
-            .fillMaxWidth()
+            .fillMaxSize()
+            .drawBehind { drawRect(effectiveScrimColor.copy(alpha = effectiveScrimColor.alpha * scrimAlpha.value)) }
+            .clickable(
+                interactionSource = backdropInteraction,
+                indication = null,
+                enabled = !isExiting,
+                onClick = { triggerExit(MorningWakeExitAction.DISMISS, onDismissWithoutAction) },
+            )
+            .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -370,6 +663,32 @@ internal fun MorningWakeCheckInSheet(
             modifier = Modifier
                 .widthIn(max = 404.dp)
                 .fillMaxWidth()
+                .graphicsLayer {
+                    val enterP = cardEnter.value
+                    val exitP = exitProgress.value
+                    val enterScale = 0.94f + 0.06f * enterP
+                    val exitScale = when (exitAction) {
+                        MorningWakeExitAction.CONFIRM_AWAKE -> 1f + 0.024f * exitP
+                        MorningWakeExitAction.SNOOZE -> 1f - 0.042f * exitP
+                        MorningWakeExitAction.SKIP,
+                        MorningWakeExitAction.DISMISS,
+                        -> 1f - 0.032f * exitP
+                        MorningWakeExitAction.NONE -> 1f
+                    }
+                    val exitTranslateY = when (exitAction) {
+                        MorningWakeExitAction.CONFIRM_AWAKE -> -confirmLiftPx * exitP
+                        MorningWakeExitAction.SNOOZE -> snoozeSinkPx * exitP
+                        MorningWakeExitAction.SKIP,
+                        MorningWakeExitAction.DISMISS,
+                        -> dismissDriftPx * exitP
+                        MorningWakeExitAction.NONE -> 0f
+                    }
+                    val enterAlpha = (enterP * 1.45f).coerceIn(0f, 1f)
+                    scaleX = enterScale * exitScale
+                    scaleY = enterScale * exitScale
+                    translationY = enterRisePx * (1f - enterP) + exitTranslateY
+                    alpha = (enterAlpha * (1f - exitP)).coerceIn(0f, 1f)
+                }
                 .shadow(
                     elevation = if (dawn.isDark) 22.dp else 16.dp,
                     shape = cardShape,
@@ -380,22 +699,35 @@ internal fun MorningWakeCheckInSheet(
                 .clip(cardShape)
                 .background(dawn.cardBase)
                 .then(if (a11y.reduceTransparency) Modifier else Modifier.background(cardGradient))
-                .border(cardBorder, cardShape),
+                .border(cardBorder, cardShape)
+                .clickable(
+                    interactionSource = cardTapSwallow,
+                    indication = null,
+                    onClick = {},
+                ),
         ) {
             if (!a11y.reduceTransparency) {
                 Canvas(modifier = Modifier.matchParentSize()) {
-                    // Warm dawn horizon glow in upper center
+                    val bloomBoost = confirmBloom.value
+                    val glowBreath = (ambientBreath?.value ?: 0f) * 0.035f
+                    // Warm dawn horizon glow in upper center (gently breathes & blooms on confirm)
                     drawCircle(
                         brush = Brush.radialGradient(
                             colors = listOf(
-                                dawn.sunGlow.copy(alpha = if (dawn.isDark) 0.16f else 0.15f),
-                                dawn.sunGlow.copy(alpha = if (dawn.isDark) 0.05f else 0.04f),
+                                dawn.sunGlow.copy(
+                                    alpha = ((if (dawn.isDark) 0.16f else 0.15f) + glowBreath + bloomBoost * 0.20f)
+                                        .coerceIn(0f, 0.42f),
+                                ),
+                                dawn.sunGlow.copy(
+                                    alpha = ((if (dawn.isDark) 0.05f else 0.04f) + bloomBoost * 0.08f)
+                                        .coerceIn(0f, 0.20f),
+                                ),
                                 Color.Transparent,
                             ),
                             center = Offset(size.width * 0.5f, size.height * 0.15f),
-                            radius = size.width * 0.72f,
+                            radius = size.width * (0.72f + bloomBoost * 0.18f),
                         ),
-                        radius = size.width * 0.72f,
+                        radius = size.width * (0.72f + bloomBoost * 0.18f),
                         center = Offset(size.width * 0.5f, size.height * 0.15f),
                     )
                     // Whisper of nocturnal twilight at top-left to mirror SleepGuardPage
@@ -417,12 +749,25 @@ internal fun MorningWakeCheckInSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .animateContentSize(
+                        animationSpec = if (reduceMotion) {
+                            LiquidGlassMotion.gentleSpring(reduceMotion = true)
+                        } else {
+                            spring<IntSize>(dampingRatio = 0.84f, stiffness = 360f)
+                        },
+                    )
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = 18.dp),
             ) {
-                // Header: preview badge (if preview), warm time-of-day greeting, and discreet close pill
+                // Band 0: Header — preview badge, warm time-of-day greeting, and tactile close pill
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer {
+                            val p = band0.value
+                            alpha = p
+                            translationY = bandRisePx * (1f - p)
+                        },
                     verticalAlignment = Alignment.Top,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -478,15 +823,33 @@ internal fun MorningWakeCheckInSheet(
                     }
 
                     val closeDesc = stringResource(R.string.morning_close)
+                    val closeInteraction = remember { MutableInteractionSource() }
+                    val closePressed by closeInteraction.collectIsPressedAsState()
+                    val closeScale by animateFloatAsState(
+                        targetValue = LiquidGlassPolicy.pressScaleTarget(
+                            pressed = closePressed && !isExiting,
+                            reduceMotion = reduceMotion,
+                        ),
+                        animationSpec = LiquidGlassMotion.snappySpring(reduceMotion),
+                        label = "dawn_close_scale",
+                    )
                     Box(
                         modifier = Modifier
                             .size(34.dp)
+                            .graphicsLayer {
+                                scaleX = closeScale
+                                scaleY = closeScale
+                            }
                             .clip(CircleShape)
                             .background(dawn.closeBtnBg)
                             .border(0.6.dp, dawn.chipUnselectedBorder, CircleShape)
-                            .clickable(role = Role.Button) {
-                                LiquidGlassHaptics.softTap(view)
-                                onDismissWithoutAction()
+                            .clickable(
+                                interactionSource = closeInteraction,
+                                indication = null,
+                                enabled = !isExiting,
+                                role = Role.Button,
+                            ) {
+                                triggerExit(MorningWakeExitAction.DISMISS, onDismissWithoutAction)
                             },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -501,135 +864,223 @@ internal fun MorningWakeCheckInSheet(
 
                 Spacer(Modifier.height(8.dp))
 
-                // Centerpiece: Warm Dawn Horizon Sunrise Arc Stage (day mirror of NocturnalWindowArcHero)
-                DawnSunriseArcHero(
-                    wakeText = wakeText,
-                    summaryText = summaryText,
-                    valid = state.valid,
-                    hasBedtimeSummary = state.valid && hasBedtime && durationMinutes > 0L,
-                    sleepDurationMinutes = durationMinutes,
-                    dawn = dawn,
-                    reduceMotion = a11y.reduceMotion,
-                )
+                // Band 1: Centerpiece Sunrise Arc Stage + Mechanical Odometer Clock + Sleep Summary Pill
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer {
+                            val p = band1.value
+                            alpha = p
+                            translationY = bandRisePx * (1f - p)
+                        },
+                ) {
+                    DawnSunriseArcHero(
+                        wakeText = wakeText,
+                        rollDirection = wakeRollDirection,
+                        summaryText = summaryText,
+                        valid = state.valid,
+                        hasBedtimeSummary = state.valid && hasBedtime && durationMinutes > 0L,
+                        sleepDurationMinutes = durationMinutes,
+                        readArcEntrance = { arcSweep.value },
+                        readAmbientBreath = { ambientBreath?.value ?: 0f },
+                        readConfirmBloom = { confirmBloom.value },
+                        dawn = dawn,
+                        reduceMotion = reduceMotion,
+                    )
+                }
 
                 Spacer(Modifier.height(14.dp))
 
-                // Zero-friction 4-chip quick wake offset row
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
-                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                // Band 2: Zero-friction 4-chip quick wake offset row + smooth inline custom time adjuster
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer {
+                            val p = band2.value
+                            alpha = p
+                            translationY = bandRisePx * (1f - p)
+                        },
                 ) {
-                    WakeOffset.entries.forEach { option ->
-                        val labelRes = when (option) {
-                            WakeOffset.JustNow -> R.string.morning_now
-                            WakeOffset.Minus15m -> R.string.morning_15
-                            WakeOffset.Minus30m -> R.string.morning_30
-                            WakeOffset.Custom -> R.string.morning_custom
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        WakeOffset.entries.forEach { option ->
+                            val labelRes = when (option) {
+                                WakeOffset.JustNow -> R.string.morning_now
+                                WakeOffset.Minus15m -> R.string.morning_15
+                                WakeOffset.Minus30m -> R.string.morning_30
+                                WakeOffset.Custom -> R.string.morning_custom
+                            }
+                            DawnOffsetChip(
+                                label = stringResource(labelRes),
+                                selected = state.selectedOffset == option,
+                                showClockIcon = option == WakeOffset.Custom,
+                                enabled = !isExiting,
+                                dawn = dawn,
+                                reduceMotion = reduceMotion,
+                                onClick = {
+                                    MorningWakeHaptics.play(
+                                        context = context,
+                                        view = view,
+                                        cue = MorningWakeHapticPolicy.Cue.OFFSET_CHIP,
+                                    )
+                                    onSelectOffset(option)
+                                },
+                            )
                         }
-                        DawnOffsetChip(
-                            label = stringResource(labelRes),
-                            selected = state.selectedOffset == option,
-                            showClockIcon = option == WakeOffset.Custom,
+                    }
+
+                    // Pure inline custom wake time adjuster (safe inside Overlay Service & Dialog)
+                    AnimatedVisibility(
+                        visible = state.selectedOffset == WakeOffset.Custom,
+                        enter = if (reduceMotion) {
+                            fadeIn()
+                        } else {
+                            expandVertically(
+                                animationSpec = spring(dampingRatio = 0.84f, stiffness = 360f),
+                            ) + fadeIn(tween(durationMillis = 200))
+                        },
+                        exit = if (reduceMotion) {
+                            fadeOut()
+                        } else {
+                            shrinkVertically(
+                                animationSpec = spring(dampingRatio = 0.88f, stiffness = 420f),
+                            ) + fadeOut(tween(durationMillis = 150))
+                        },
+                    ) {
+                        DawnInlineTimeAdjuster(
+                            currentTime = wakeZoned.toLocalTime(),
+                            enabled = !isExiting,
                             dawn = dawn,
-                            reduceMotion = a11y.reduceMotion,
-                            onClick = {
-                                LiquidGlassHaptics.selectionChip(view)
-                                onSelectOffset(option)
-                            },
+                            reduceMotion = reduceMotion,
+                            onSelectTime = onSelectCustomTime,
+                            modifier = Modifier.padding(top = 12.dp),
                         )
                     }
                 }
 
-                // Pure inline custom wake time adjuster (safe inside Overlay Service & Dialog)
-                AnimatedVisibility(
-                    visible = state.selectedOffset == WakeOffset.Custom,
-                    enter = if (a11y.reduceMotion) fadeIn() else expandVertically(
-                        animationSpec = LiquidGlassMotion.gentleSpring(false),
-                    ) + fadeIn(),
-                    exit = if (a11y.reduceMotion) fadeOut() else shrinkVertically(
-                        animationSpec = LiquidGlassMotion.gentleSpring(false),
-                    ) + fadeOut(),
-                ) {
-                    DawnInlineTimeAdjuster(
-                        currentTime = wakeZoned.toLocalTime(),
-                        dawn = dawn,
-                        onSelectTime = onSelectCustomTime,
-                        modifier = Modifier.padding(top = 12.dp),
-                    )
-                }
-
                 Spacer(Modifier.height(18.dp))
 
-                // Tier 1: Primary warm tactile CTA
-                LiquidGlassButton(
-                    onClick = onConfirmAwake,
-                    enabled = state.valid,
-                    containerColor = dawn.primaryBtnBg,
-                    contentColor = dawn.primaryBtnFg,
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 13.dp),
-                    modifier = Modifier.fillMaxWidth(),
+                // Band 3: Action buttons — Sunrise Confirm, Sleepy Lullaby, Quiet Skip
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer {
+                            val p = band3.value
+                            alpha = p
+                            translationY = bandRisePx * (1f - p)
+                        },
                 ) {
-                    PerfIcon(
-                        imageVector = PerfIcon.Check,
-                        modifier = Modifier.size(18.dp),
-                        contentDescription = null,
+                    // Tier 1: Primary warm tactile CTA (custom SUNRISE_CONFIRM haptic & bloom choreography)
+                    LiquidGlassButton(
+                        onClick = {
+                            triggerExit(MorningWakeExitAction.CONFIRM_AWAKE, onConfirmAwake)
+                        },
+                        enabled = state.valid && !isExiting,
+                        containerColor = dawn.primaryBtnBg,
+                        contentColor = dawn.primaryBtnFg,
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 13.dp),
+                        hapticStyle = LiquidGlassButtonHaptic.NONE,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        PerfIcon(
+                            imageVector = PerfIcon.Check,
+                            modifier = Modifier
+                                .size(18.dp)
+                                .graphicsLayer {
+                                    scaleX = confirmCheckScale.value
+                                    scaleY = confirmCheckScale.value
+                                },
+                            contentDescription = null,
+                        )
+                        Text(
+                            text = stringResource(R.string.morning_confirm),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
+                    Spacer(Modifier.height(9.dp))
+
+                    // Tier 2: Gentle snooze glass CTA (custom SLEEPY_LULLABY haptic & twilight sink)
+                    LiquidGlassButton(
+                        onClick = {
+                            triggerExit(MorningWakeExitAction.SNOOZE, onSnooze)
+                        },
+                        enabled = !isExiting,
+                        containerColor = dawn.secondaryBtnBg,
+                        contentColor = cs.onSurface,
+                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+                        hapticStyle = LiquidGlassButtonHaptic.NONE,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        PerfIcon(
+                            imageVector = PerfIcon.DarkMode,
+                            modifier = Modifier.size(16.dp),
+                            tint = dawn.bedtimeAccent,
+                            contentDescription = null,
+                        )
+                        Text(
+                            text = stringResource(R.string.morning_snooze),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
+                    Spacer(Modifier.height(4.dp))
+
+                    // Tier 3: Quiet text escape to automatic estimation
+                    val skipInteraction = remember { MutableInteractionSource() }
+                    val skipPressed by skipInteraction.collectIsPressedAsState()
+                    val skipScale by animateFloatAsState(
+                        targetValue = LiquidGlassPolicy.pressScaleTarget(
+                            pressed = skipPressed && !isExiting,
+                            reduceMotion = reduceMotion,
+                        ),
+                        animationSpec = LiquidGlassMotion.snappySpring(reduceMotion),
+                        label = "dawn_skip_scale",
                     )
-                    Text(
-                        text = stringResource(R.string.morning_confirm),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .defaultMinSize(minHeight = 40.dp)
+                            .graphicsLayer {
+                                scaleX = skipScale
+                                scaleY = skipScale
+                            }
+                            .clip(CircleShape)
+                            .clickable(
+                                interactionSource = skipInteraction,
+                                indication = null,
+                                enabled = !isExiting,
+                                role = Role.Button,
+                            ) {
+                                triggerExit(MorningWakeExitAction.SKIP, onSkip)
+                            }
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(state.skipLabelRes),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cs.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
+            }
 
-                Spacer(Modifier.height(9.dp))
-
-                // Tier 2: Gentle snooze glass CTA
-                LiquidGlassButton(
-                    onClick = onSnooze,
-                    containerColor = dawn.secondaryBtnBg,
-                    contentColor = cs.onSurface,
-                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
-                    hapticStyle = LiquidGlassButtonHaptic.SOFT_TAP,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    PerfIcon(
-                        imageVector = PerfIcon.DarkMode,
-                        modifier = Modifier.size(16.dp),
-                        tint = dawn.bedtimeAccent,
-                        contentDescription = null,
-                    )
-                    Text(
-                        text = stringResource(R.string.morning_snooze),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                Spacer(Modifier.height(4.dp))
-
-                // Tier 3: Quiet text escape to automatic estimation
+            // Whisper-soft nocturnal indigo veil that gently settles on "Sleep a bit more" exit
+            if (sleepyVeil.value > 0.001f) {
                 Box(
                     modifier = Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .defaultMinSize(minHeight = 40.dp)
-                        .clip(CircleShape)
-                        .clickable(role = Role.Button) {
-                            LiquidGlassHaptics.softTap(view)
-                            onSkip()
-                        }
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = stringResource(state.skipLabelRes),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                        .matchParentSize()
+                        .background(dawn.sleepyVeilColor.copy(alpha = sleepyVeil.value * 0.24f)),
+                )
             }
         }
     }
@@ -638,10 +1089,14 @@ internal fun MorningWakeCheckInSheet(
 @Composable
 private fun DawnSunriseArcHero(
     wakeText: String,
+    rollDirection: Int,
     summaryText: String,
     valid: Boolean,
     hasBedtimeSummary: Boolean,
     sleepDurationMinutes: Long,
+    readArcEntrance: () -> Float,
+    readAmbientBreath: () -> Float,
+    readConfirmBloom: () -> Float,
     dawn: DawnSanctuaryPalette,
     reduceMotion: Boolean,
 ) {
@@ -656,9 +1111,13 @@ private fun DawnSunriseArcHero(
         hasBedtimeSummary -> (sleepDurationMinutes / 540f).coerceIn(0.30f, 0.94f)
         else -> 0.62f
     }
-    val animatedProgress by animateFloatAsState(
+    val animatedTargetProgress by animateFloatAsState(
         targetValue = targetProgress,
-        animationSpec = LiquidGlassMotion.fluidSpring(reduceMotion),
+        animationSpec = if (reduceMotion) {
+            LiquidGlassMotion.fluidSpring(reduceMotion = true)
+        } else {
+            spring(dampingRatio = 0.78f, stiffness = 360f)
+        },
         label = "dawn_arc_progress",
     )
     val heroA11y = stringResource(R.string.morning_hero_a11y, wakeText, summaryText)
@@ -680,6 +1139,10 @@ private fun DawnSunriseArcHero(
                     .fillMaxWidth()
                     .height(148.dp),
             ) {
+                val arcEntranceProgress = readArcEntrance()
+                val ambientBreath = readAmbientBreath()
+                val confirmBloom = readConfirmBloom()
+                val drawnProgress = (animatedTargetProgress * arcEntranceProgress).coerceIn(0f, 1f)
                 val strokePx = 9.dp.toPx()
                 val horizonY = size.height - 6.dp.toPx()
                 val radius = minOf(
@@ -740,8 +1203,8 @@ private fun DawnSunriseArcHero(
                     style = Stroke(width = strokePx, cap = StrokeCap.Round),
                 )
 
-                // Rising dawn arc sweep
-                val activeSweep = (totalSweep * animatedProgress).coerceIn(28f, totalSweep)
+                // Rising dawn arc sweep (smoothly paints from bedtime anchor on entrance)
+                val activeSweep = (totalSweep * drawnProgress).coerceIn(0f, totalSweep)
                 val arcBrush = if (valid) {
                     Brush.horizontalGradient(
                         colors = listOf(dawn.arcStart, dawn.arcMid, dawn.arcEnd),
@@ -756,28 +1219,31 @@ private fun DawnSunriseArcHero(
                     )
                 }
 
-                // Soft luminous halo behind rising arc
-                drawArc(
-                    brush = arcBrush,
-                    startAngle = startAngle,
-                    sweepAngle = activeSweep,
-                    useCenter = false,
-                    topLeft = arcTopLeft,
-                    size = arcSize,
-                    alpha = if (dawn.isDark) 0.25f else 0.17f,
-                    style = Stroke(width = strokePx * 2.15f, cap = StrokeCap.Round),
-                )
+                if (activeSweep > 1f) {
+                    // Soft luminous halo behind rising arc
+                    drawArc(
+                        brush = arcBrush,
+                        startAngle = startAngle,
+                        sweepAngle = activeSweep,
+                        useCenter = false,
+                        topLeft = arcTopLeft,
+                        size = arcSize,
+                        alpha = ((if (dawn.isDark) 0.25f else 0.17f) + confirmBloom * 0.22f)
+                            .coerceIn(0f, 0.55f),
+                        style = Stroke(width = strokePx * (2.15f + confirmBloom * 0.45f), cap = StrokeCap.Round),
+                    )
 
-                // Main dawn arc
-                drawArc(
-                    brush = arcBrush,
-                    startAngle = startAngle,
-                    sweepAngle = activeSweep,
-                    useCenter = false,
-                    topLeft = arcTopLeft,
-                    size = arcSize,
-                    style = Stroke(width = strokePx, cap = StrokeCap.Round),
-                )
+                    // Main dawn arc
+                    drawArc(
+                        brush = arcBrush,
+                        startAngle = startAngle,
+                        sweepAngle = activeSweep,
+                        useCenter = false,
+                        topLeft = arcTopLeft,
+                        size = arcSize,
+                        style = Stroke(width = strokePx, cap = StrokeCap.Round),
+                    )
+                }
 
                 fun pointOnArc(angleDeg: Float): Offset {
                     val rad = Math.toRadians(angleDeg.toDouble())
@@ -796,26 +1262,36 @@ private fun DawnSunriseArcHero(
                     center = startPt,
                 )
 
-                // Right luminous sun beacon at wake endpoint
+                // Right luminous sun beacon at wake endpoint with calm breathing glow & sunrise confirm bloom
                 val sunPt = pointOnArc(startAngle + activeSweep)
                 val sunColor = if (valid) dawn.arcEnd else errorAccent
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            sunColor.copy(alpha = if (dawn.isDark) 0.55f else 0.42f),
-                            Color.Transparent,
+                val beaconPresence = (arcEntranceProgress * 1.4f).coerceIn(0f, 1f)
+                val haloRadius = (14.dp.toPx() + 4.5.dp.toPx() * ambientBreath + 16.dp.toPx() * confirmBloom) *
+                    (0.75f + 0.25f * beaconPresence)
+                val haloAlpha = (((if (dawn.isDark) 0.48f else 0.36f) + 0.14f * ambientBreath + 0.32f * confirmBloom) *
+                    beaconPresence).coerceIn(0f, 0.88f)
+                if (haloRadius > 1f) {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                sunColor.copy(alpha = haloAlpha),
+                                sunColor.copy(alpha = haloAlpha * 0.30f),
+                                Color.Transparent,
+                            ),
+                            center = sunPt,
+                            radius = haloRadius,
                         ),
+                        radius = haloRadius,
                         center = sunPt,
-                        radius = 14.dp.toPx(),
-                    ),
-                    radius = 14.dp.toPx(),
-                    center = sunPt,
-                )
-                drawCircle(color = Color.White, radius = 5.5.dp.toPx(), center = sunPt)
-                drawCircle(color = sunColor, radius = 3.4.dp.toPx(), center = sunPt)
+                    )
+                }
+                val outerSunR = (5.5.dp.toPx() + 1.4.dp.toPx() * confirmBloom) * (0.65f + 0.35f * beaconPresence)
+                val innerSunR = (3.4.dp.toPx() + 0.9.dp.toPx() * confirmBloom) * (0.65f + 0.35f * beaconPresence)
+                drawCircle(color = Color.White, radius = outerSunR, center = sunPt)
+                drawCircle(color = sunColor, radius = innerSunR, center = sunPt)
             }
 
-            // Centered tabular wake clock nestled above the dawn horizon
+            // Centered directional mechanical odometer wake clock (echoes HomeFilm)
             Column(
                 modifier = Modifier.padding(bottom = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -840,37 +1316,59 @@ private fun DawnSunriseArcHero(
                     )
                 }
 
-                AnimatedContent(
-                    targetState = wakeText,
-                    transitionSpec = {
-                        if (reduceMotion) {
-                            fadeIn() togetherWith fadeOut()
+                val clockStyle = MaterialTheme.typography.displaySmall.copy(
+                    fontSize = 38.sp,
+                    lineHeight = 42.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFeatureSettings = "tnum",
+                    letterSpacing = (-1.1).sp,
+                )
+                val clockColor = if (valid) cs.onSurface else cs.error
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    wakeText.forEach { ch ->
+                        if (ch == ':') {
+                            Text(
+                                text = ":",
+                                style = clockStyle,
+                                color = clockColor.copy(alpha = 0.62f),
+                                maxLines = 1,
+                            )
+                        } else if (reduceMotion) {
+                            Text(
+                                text = ch.toString(),
+                                style = clockStyle,
+                                color = clockColor,
+                                maxLines = 1,
+                            )
                         } else {
-                            (slideInVertically { it / 4 } + fadeIn()) togetherWith
-                                (slideOutVertically { -it / 4 } + fadeOut())
+                            AnimatedContent(
+                                targetState = ch,
+                                modifier = Modifier.clipToBounds(),
+                                transitionSpec = {
+                                    val dir = rollDirection
+                                    (slideInVertically(tween(190, easing = DawnOdometerEasing)) { it * dir } +
+                                        fadeIn(tween(140))) togetherWith
+                                        (slideOutVertically(tween(155, easing = DawnOdometerEasing)) { -it * dir } +
+                                            fadeOut(tween(115)))
+                                },
+                                label = "morning_wake_digit",
+                            ) { digit ->
+                                Text(
+                                    text = digit.toString(),
+                                    style = clockStyle,
+                                    color = clockColor,
+                                    maxLines = 1,
+                                )
+                            }
                         }
-                    },
-                    label = "morning_wake_clock",
-                ) { clock ->
-                    Text(
-                        text = clock,
-                        style = MaterialTheme.typography.displaySmall.copy(
-                            fontSize = 38.sp,
-                            lineHeight = 42.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFeatureSettings = "tnum",
-                            letterSpacing = (-1.1).sp,
-                        ),
-                        color = if (valid) cs.onSurface else cs.error,
-                        maxLines = 1,
-                    )
+                    }
                 }
             }
         }
 
         Spacer(Modifier.height(4.dp))
 
-        // Warm linked sleep summary pill right below the sunrise horizon
+        // Warm linked sleep summary pill with smooth transition on wake-time adjustments
         val pillBg by animateColorAsState(
             targetValue = if (valid) dawn.summaryPillBg else cs.errorContainer.copy(alpha = 0.78f),
             animationSpec = LiquidGlassMotion.colorTween(reduceMotion, 180),
@@ -885,6 +1383,9 @@ private fun DawnSunriseArcHero(
             shape = CircleShape,
             color = pillBg,
             border = BorderStroke(0.65.dp, pillBorder),
+            modifier = Modifier.animateContentSize(
+                animationSpec = LiquidGlassMotion.gentleSpring(reduceMotion),
+            ),
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.5.dp),
@@ -905,17 +1406,30 @@ private fun DawnSunriseArcHero(
                     },
                     contentDescription = null,
                 )
-                Text(
-                    text = summaryText,
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontFeatureSettings = "tnum",
-                        fontWeight = FontWeight.Medium,
-                    ),
-                    color = if (valid) dawn.summaryPillText else cs.onErrorContainer,
-                    textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                AnimatedContent(
+                    targetState = summaryText,
+                    transitionSpec = {
+                        if (reduceMotion) {
+                            fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                        } else {
+                            (fadeIn(tween(180)) + slideInVertically(tween(180, easing = DawnOdometerEasing)) { it / 5 }) togetherWith
+                                (fadeOut(tween(130)) + slideOutVertically(tween(130)) { -it / 5 })
+                        }
+                    },
+                    label = "morning_summary_text",
+                ) { text ->
+                    Text(
+                        text = text,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontFeatureSettings = "tnum",
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        color = if (valid) dawn.summaryPillText else cs.onErrorContainer,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
@@ -926,6 +1440,7 @@ private fun DawnOffsetChip(
     label: String,
     selected: Boolean,
     showClockIcon: Boolean,
+    enabled: Boolean,
     dawn: DawnSanctuaryPalette,
     reduceMotion: Boolean,
     onClick: () -> Unit,
@@ -934,7 +1449,10 @@ private fun DawnOffsetChip(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = LiquidGlassPolicy.pressScaleTarget(pressed = pressed, reduceMotion = reduceMotion),
+        targetValue = LiquidGlassPolicy.pressScaleTarget(
+            pressed = pressed && enabled,
+            reduceMotion = reduceMotion,
+        ),
         animationSpec = LiquidGlassMotion.snappySpring(reduceMotion),
         label = "dawn_chip_scale",
     )
@@ -965,6 +1483,7 @@ private fun DawnOffsetChip(
             )
             .semantics { this.selected = selected }
             .clickable(
+                enabled = enabled,
                 interactionSource = interactionSource,
                 indication = null,
                 role = Role.RadioButton,
@@ -993,13 +1512,21 @@ private fun DawnOffsetChip(
     }
 }
 
+private class IntRollTracker(
+    var lastValue: Int,
+    var direction: Int = 1,
+)
+
 @Composable
 private fun DawnInlineTimeAdjuster(
     currentTime: LocalTime,
+    enabled: Boolean,
     dawn: DawnSanctuaryPalette,
+    reduceMotion: Boolean,
     onSelectTime: (LocalTime) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val view = LocalView.current
     val cs = MaterialTheme.colorScheme
     val fontScale = LocalDensity.current.fontScale
@@ -1007,13 +1534,21 @@ private fun DawnInlineTimeAdjuster(
     fun shiftMinutes(delta: Int) {
         val currentMin = currentTime.hour * 60 + currentTime.minute
         val nextMin = (currentMin + delta).coerceIn(0, 1439)
-        LiquidGlassHaptics.segmentTick(view)
+        if (nextMin == currentMin) {
+            MorningWakeHaptics.play(context, view, MorningWakeHapticPolicy.Cue.TIME_BOUNDARY)
+            return
+        }
+        MorningWakeHaptics.play(context, view, MorningWakeHapticPolicy.Cue.TIME_STEP)
         onSelectTime(LocalTime.of(nextMin / 60, nextMin % 60))
     }
 
     fun shiftHour(delta: Int) {
         val nextHour = (currentTime.hour + delta).coerceIn(0, 23)
-        LiquidGlassHaptics.segmentTick(view)
+        if (nextHour == currentTime.hour) {
+            MorningWakeHaptics.play(context, view, MorningWakeHapticPolicy.Cue.TIME_BOUNDARY)
+            return
+        }
+        MorningWakeHaptics.play(context, view, MorningWakeHapticPolicy.Cue.TIME_STEP)
         onSelectTime(LocalTime.of(nextHour, currentTime.minute))
     }
 
@@ -1030,28 +1565,38 @@ private fun DawnInlineTimeAdjuster(
         val hourPod: @Composable (Modifier) -> Unit = { mod ->
             DawnUnitStepperPod(
                 label = stringResource(R.string.morning_custom_hour),
-                valueText = String.format(Locale.ROOT, "%02d", currentTime.hour),
+                value = currentTime.hour,
                 decDesc = stringResource(R.string.morning_custom_hour_dec_desc),
                 incDesc = stringResource(R.string.morning_custom_hour_inc_desc),
                 canDecrease = currentTime.hour > 0,
                 canIncrease = currentTime.hour < 23,
+                interactive = enabled,
                 dawn = dawn,
+                reduceMotion = reduceMotion,
                 onDecrease = { shiftHour(-1) },
                 onIncrease = { shiftHour(1) },
+                onBoundaryHit = {
+                    MorningWakeHaptics.play(context, view, MorningWakeHapticPolicy.Cue.TIME_BOUNDARY)
+                },
                 modifier = mod,
             )
         }
         val minutePod: @Composable (Modifier) -> Unit = { mod ->
             DawnUnitStepperPod(
                 label = stringResource(R.string.morning_custom_minute),
-                valueText = String.format(Locale.ROOT, "%02d", currentTime.minute),
+                value = currentTime.minute,
                 decDesc = stringResource(R.string.morning_custom_minute_dec_desc),
                 incDesc = stringResource(R.string.morning_custom_minute_inc_desc),
                 canDecrease = currentTime.hour > 0 || currentTime.minute > 0,
                 canIncrease = currentTime.hour < 23 || currentTime.minute < 59,
+                interactive = enabled,
                 dawn = dawn,
+                reduceMotion = reduceMotion,
                 onDecrease = { shiftMinutes(-1) },
                 onIncrease = { shiftMinutes(1) },
+                onBoundaryHit = {
+                    MorningWakeHaptics.play(context, view, MorningWakeHapticPolicy.Cue.TIME_BOUNDARY)
+                },
                 modifier = mod,
             )
         }
@@ -1080,32 +1625,40 @@ private fun DawnInlineTimeAdjuster(
             }
         }
 
-        // Quick ±15m / ±5m nudge bar for half-awake effortless adjustments
+        // Quick +/-15m / +/-5m nudge bar for half-awake effortless adjustments
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             DawnQuickNudgePill(
                 label = stringResource(R.string.morning_custom_minus_15m),
+                enabled = enabled,
                 dawn = dawn,
+                reduceMotion = reduceMotion,
                 onClick = { shiftMinutes(-15) },
                 modifier = Modifier.weight(1f),
             )
             DawnQuickNudgePill(
                 label = stringResource(R.string.morning_custom_minus_5m),
+                enabled = enabled,
                 dawn = dawn,
+                reduceMotion = reduceMotion,
                 onClick = { shiftMinutes(-5) },
                 modifier = Modifier.weight(1f),
             )
             DawnQuickNudgePill(
                 label = stringResource(R.string.morning_custom_plus_5m),
+                enabled = enabled,
                 dawn = dawn,
+                reduceMotion = reduceMotion,
                 onClick = { shiftMinutes(5) },
                 modifier = Modifier.weight(1f),
             )
             DawnQuickNudgePill(
                 label = stringResource(R.string.morning_custom_plus_15m),
+                enabled = enabled,
                 dawn = dawn,
+                reduceMotion = reduceMotion,
                 onClick = { shiftMinutes(15) },
                 modifier = Modifier.weight(1f),
             )
@@ -1116,17 +1669,31 @@ private fun DawnInlineTimeAdjuster(
 @Composable
 private fun DawnUnitStepperPod(
     label: String,
-    valueText: String,
+    value: Int,
     decDesc: String,
     incDesc: String,
     canDecrease: Boolean,
     canIncrease: Boolean,
+    interactive: Boolean,
     dawn: DawnSanctuaryPalette,
+    reduceMotion: Boolean,
     onDecrease: () -> Unit,
     onIncrease: () -> Unit,
+    onBoundaryHit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val tracker = remember { IntRollTracker(value) }
+    if (tracker.lastValue != value) {
+        tracker.direction = if (value < tracker.lastValue) -1 else 1
+        tracker.lastValue = value
+    }
+    val valueText = String.format(Locale.ROOT, "%02d", value)
+    val numeralStyle = MaterialTheme.typography.titleLarge.copy(
+        fontFeatureSettings = "tnum",
+        fontWeight = FontWeight.Bold,
+    )
+
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
@@ -1150,26 +1717,49 @@ private fun DawnUnitStepperPod(
         ) {
             DawnStepCircleButton(
                 isPlus = false,
-                enabled = canDecrease,
+                visuallyEnabled = canDecrease,
+                interactive = interactive,
                 contentDesc = decDesc,
                 dawn = dawn,
-                onClick = onDecrease,
+                reduceMotion = reduceMotion,
+                onClick = { if (canDecrease) onDecrease() else onBoundaryHit() },
             )
-            Text(
-                text = valueText,
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontFeatureSettings = "tnum",
-                    fontWeight = FontWeight.Bold,
-                ),
-                color = cs.onSurface,
-                maxLines = 1,
-            )
+            if (reduceMotion) {
+                Text(
+                    text = valueText,
+                    style = numeralStyle,
+                    color = cs.onSurface,
+                    maxLines = 1,
+                )
+            } else {
+                AnimatedContent(
+                    targetState = valueText,
+                    modifier = Modifier.clipToBounds(),
+                    transitionSpec = {
+                        val dir = tracker.direction
+                        (slideInVertically(tween(160, easing = DawnOdometerEasing)) { it * dir } +
+                            fadeIn(tween(120))) togetherWith
+                            (slideOutVertically(tween(130, easing = DawnOdometerEasing)) { -it * dir } +
+                                fadeOut(tween(100)))
+                    },
+                    label = "dawn_stepper_value",
+                ) { text ->
+                    Text(
+                        text = text,
+                        style = numeralStyle,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                    )
+                }
+            }
             DawnStepCircleButton(
                 isPlus = true,
-                enabled = canIncrease,
+                visuallyEnabled = canIncrease,
+                interactive = interactive,
                 contentDesc = incDesc,
                 dawn = dawn,
-                onClick = onIncrease,
+                reduceMotion = reduceMotion,
+                onClick = { if (canIncrease) onIncrease() else onBoundaryHit() },
             )
         }
     }
@@ -1178,20 +1768,41 @@ private fun DawnUnitStepperPod(
 @Composable
 private fun DawnStepCircleButton(
     isPlus: Boolean,
-    enabled: Boolean,
+    visuallyEnabled: Boolean,
+    interactive: Boolean,
     contentDesc: String,
     dawn: DawnSanctuaryPalette,
+    reduceMotion: Boolean,
     onClick: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val strokeColor = if (enabled) cs.onSurface else cs.onSurface.copy(alpha = 0.30f)
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && interactive && !reduceMotion) 0.90f else 1f,
+        animationSpec = LiquidGlassMotion.snappySpring(reduceMotion),
+        label = "dawn_step_btn_scale",
+    )
+    val strokeColor = if (visuallyEnabled) cs.onSurface else cs.onSurface.copy(alpha = 0.30f)
     Box(
         modifier = Modifier
             .size(30.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(CircleShape)
-            .background(dawn.stepperBtnBg.copy(alpha = if (enabled) dawn.stepperBtnBg.alpha else 0.06f))
+            .background(
+                dawn.stepperBtnBg.copy(alpha = if (visuallyEnabled) dawn.stepperBtnBg.alpha else 0.06f),
+            )
             .semantics { contentDescription = contentDesc }
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+            .clickable(
+                enabled = interactive,
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Canvas(modifier = Modifier.size(11.dp)) {
@@ -1221,18 +1832,40 @@ private fun DawnStepCircleButton(
 @Composable
 private fun DawnQuickNudgePill(
     label: String,
+    enabled: Boolean,
     dawn: DawnSanctuaryPalette,
+    reduceMotion: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = LiquidGlassPolicy.pressScaleTarget(
+            pressed = pressed && enabled,
+            reduceMotion = reduceMotion,
+        ),
+        animationSpec = LiquidGlassMotion.snappySpring(reduceMotion),
+        label = "dawn_nudge_scale",
+    )
     Box(
         modifier = modifier
             .heightIn(min = 32.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(CircleShape)
             .background(dawn.stepperPodBg)
             .border(0.55.dp, dawn.chipUnselectedBorder, CircleShape)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(
+                enabled = enabled,
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
             .padding(horizontal = 4.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {

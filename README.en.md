@@ -113,7 +113,7 @@ The bottom tabs are **Home**, **Pause**, **Analytics**, and **Settings**, from l
 <details>
 <summary><strong>Automatic Recovery & Accessibility Guard</strong></summary>
 
-- **Automatic recovery:** Restore temporarily disabled request or rule/block protections. Choose a 15-second check or an interval from one to 240 minutes. Changes reschedule the check; a further interval change has a 72-hour cooldown. Background scheduling can be delayed.
+- **Automatic recovery:** Restore temporarily disabled request or rule/block protections. Choose a 15-second check or an interval from one to 240 minutes. The custom field starts at 30 minutes when switching from a preset and retains saved custom intervals. Changes reschedule the check; a further interval change has a 72-hour cooldown. Background scheduling can be delayed.
 - **Accessibility guard:** In accessibility mode in the direct-download edition, an enabled guard schedules reminders 15, 25, 30, 33, 35, and 36 minutes after the service turns off. After a delay it emits only the latest due reminder. After minute 36 it rechecks the persistent reminder and full-screen prompt each minute while awake and unlocked, and stops once access is restored. It relies on the status service, notification, and overlay permissions. It cannot run after Android force-stops the app; manufacturers may freeze background work. The Home service control enables or repairs; Android Settings remains available for manual management.
 
 </details>
