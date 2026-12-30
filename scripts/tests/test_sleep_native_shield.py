@@ -19,6 +19,8 @@ class SleepNativeShieldContract(unittest.TestCase):
         self.assertEqual("false", receiver.get(ANDROID + "exported"))
         self.assertEqual("android.intent.action.BOOT_COMPLETED",
                          receiver.find("intent-filter/action").get(ANDROID + "name"))
+        actions = {a.get(ANDROID + "name") for a in receiver.findall("intent-filter/action")}
+        self.assertIn("android.intent.action.MY_PACKAGE_REPLACED", actions)
         self.assertNotIn("android.permission.SUSPEND_APPS", names)
         self.assertNotIn("android.permission.SCHEDULE_EXACT_ALARM", names)
 

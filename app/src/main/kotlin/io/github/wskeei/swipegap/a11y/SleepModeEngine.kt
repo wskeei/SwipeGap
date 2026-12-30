@@ -6,6 +6,7 @@ import io.github.wskeei.swipegap.policy.DecisionSource
 import io.github.wskeei.swipegap.policy.InterventionVerdict
 import io.github.wskeei.swipegap.policy.RuntimeSnapshot
 import io.github.wskeei.swipegap.data.SleepNativeZenPolicy
+import io.github.wskeei.swipegap.db.DbSet
 import io.github.wskeei.swipegap.shizuku.shizukuContextFlow
 import io.github.wskeei.swipegap.shizuku.shizukuUsedFlow
 import kotlinx.coroutines.flow.combine
@@ -70,9 +71,19 @@ object SleepModeEngine {
 
     fun init() {
         if (!initialized.compareAndSet(false, true)) return
+        val saved = sleepModeFlow.value
+        if (saved.activeEndEpochMs > 0L) {
+            runCatching { SleepNativeShield.recordedEnd(saved) }.getOrNull()?.let { endedAt ->
+                // A completed session must not be re-mounted if the settings writer
+                // was interrupted before the original active record was cleared.
+                sleepModeFlow.compareAndSet(saved, SleepModePolicy.clearSession(saved.copy(activeEndEpochMs = endedAt)))
+            }
+        }
 
         appScope.launch(Dispatchers.IO) {
-            combine(sleepModeFlow, shizukuContextFlow, shizukuUsedFlow) { _, _, _ -> Unit }
+            combine(sleepModeFlow, shizukuContextFlow, shizukuUsedFlow,
+                DbSet.blockTimeRuleDao.queryEnabled(), DbSet.appGroupDao.queryEnabled(),
+            ) { _, _, _, _, _ -> Unit }
                 .collect { SleepNativeShield.reconcile() }
         }
         appScope.launch(Dispatchers.Default) {
@@ -206,9 +217,12 @@ object SleepModeEngine {
     }
 
     @MainThread
-    fun updateShield(calls: Boolean? = null, zen: Boolean? = null, freeze: Boolean? = null): Boolean {
+    fun updateShield(calls: Boolean? = null, zen: Boolean? = null, freeze: Boolean? = null,
+        expectedSession: Pair<Long, Long>? = null): Boolean {
         while (true) {
             val current = sleepModeFlow.value
+            if (expectedSession != null && (current.activeStartEpochMs != expectedSession.first ||
+                    current.activeEndEpochMs != expectedSession.second)) return false
             if (pending != null || (freeze == true && !SleepNativeShield.state.value.isShizukuReady)) return false
             val next = SleepNativeZenPolicy.edit(current, System.currentTimeMillis(), calls, zen, freeze)
                 ?: return false
@@ -216,8 +230,8 @@ object SleepModeEngine {
         }
     }
 
-    fun endUnlockedSession(expectedEnd: Long) {
-        appScope.launch(Dispatchers.IO) { finishSession(expectedEnd) }
+    fun endUnlockedSession(expectedStart: Long, expectedEnd: Long) {
+        appScope.launch(Dispatchers.IO) { finishSession(expectedStart to expectedEnd) }
     }
 
     fun updateSchedule(
@@ -352,14 +366,15 @@ object SleepModeEngine {
         if (SleepModePolicy.hasExpiredSession(sleepModeFlow.value, System.currentTimeMillis())) finishSession(null)
     }
 
-    private suspend fun finishSession(manualEnd: Long?) = finishing.withLock {
+    private suspend fun finishSession(manualEnd: Pair<Long, Long>?) = finishing.withLock {
         // Wake time still requires independent screen signals.
         val nowMs = System.currentTimeMillis()
         val completed: SleepModeConfig
+        val originalEnd: Long
         while (true) {
             val current = sleepModeFlow.value
             val ending = if (manualEnd != null) {
-                if (!SleepModePolicy.canEndManually(current, manualEnd, nowMs)) return@withLock
+                if (!SleepModePolicy.canEndManually(current, manualEnd.first, manualEnd.second, nowMs)) return@withLock
                 current.copy(activeEndEpochMs = nowMs)
             } else {
                 if (!SleepModePolicy.hasExpiredSession(current, nowMs)) return@withLock
@@ -367,12 +382,19 @@ object SleepModeEngine {
             }
             if (sleepModeFlow.compareAndSet(current, SleepModePolicy.clearSession(ending))) {
                 completed = ending
+                originalEnd = current.activeEndEpochMs
                 break
             }
         }
-        SleepNativeShield.reconcile()
+        withContext(Dispatchers.IO) {
+            runCatching {
+                SleepNativeShield.recordEnd(completed.activeStartEpochMs, originalEnd, completed.activeEndEpochMs)
+            }.onFailure { LogUtils.d("sleep shield completion journal failed", it::class.java.simpleName) }
+        }
         suspendedForCall = false
+        // The overlay must not trap the user while native recovery is retrying.
         stopOverlay()
+        SleepNativeShield.reconcile()
         sdpRuntimeFeatureCoordinator.reconcileSchedule { true }
         lastCompletion.value = completed.activeEndEpochMs
         withContext(Dispatchers.Main) { MorningWakeCoordinator.checkMorning() }

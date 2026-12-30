@@ -138,7 +138,7 @@ class SleepModeOverlayService : LifecycleService(), SavedStateRegistryOwner {
             return START_NOT_STICKY
         }
 
-        showOverlay(session.activeEndEpochMs)
+        showOverlay(session.activeStartEpochMs, session.activeEndEpochMs)
         if (rootContainer == null || !SleepModeEngine.commitMount(session)) {
             if (!SleepModeEngine.isActiveNow()) toast(getString(R.string.sleep_mode_toast_launch_failed))
             stopSelf(startId)
@@ -147,6 +147,7 @@ class SleepModeOverlayService : LifecycleService(), SavedStateRegistryOwner {
     }
 
     private fun showOverlay(
+        startEpochMs: Long,
         endEpochMs: Long,
     ) {
         if (!Settings.canDrawOverlays(this)) {
@@ -158,6 +159,7 @@ class SleepModeOverlayService : LifecycleService(), SavedStateRegistryOwner {
             setContent {
                 AppTheme {
                     SleepModeOverlayScreen(
+                        startEpochMs = startEpochMs,
                         endEpochMs = endEpochMs,
                         onExpired = {
                             SleepModeEngine.checkAndFinishIfExpired()
@@ -273,6 +275,7 @@ private val NIGHT_STARS = listOf(
 
 @Composable
 internal fun SleepModeOverlayScreen(
+    startEpochMs: Long,
     endEpochMs: Long,
     onExpired: () -> Unit,
 ) {
@@ -603,7 +606,7 @@ internal fun SleepModeOverlayScreen(
                                 }
                             }
                         }
-                        if (session.lockEndTime <= nowMs && session.activeEndEpochMs == endEpochMs) {
+                        if (session.lockEndTime <= nowMs && session.activeStartEpochMs == startEpochMs && session.activeEndEpochMs == endEpochMs) {
                             val callsLabel = resources.getString(R.string.sleep_mode_config_allow_calls_switch)
                             Box(
                                 modifier = Modifier
@@ -617,7 +620,7 @@ internal fun SleepModeOverlayScreen(
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
                                     .clickable(role = Role.Switch) {
-                                        SleepModeEngine.updateShield(calls = !session.allowPhoneCalls)
+                                        SleepModeEngine.updateShield(calls = !session.allowPhoneCalls, expectedSession = startEpochMs to endEpochMs)
                                     }
                                     .padding(vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -633,7 +636,7 @@ internal fun SleepModeOverlayScreen(
                                 )
                                 Switch(
                                     checked = session.allowPhoneCalls,
-                                    onCheckedChange = { SleepModeEngine.updateShield(calls = it) },
+                                    onCheckedChange = { SleepModeEngine.updateShield(calls = it, expectedSession = startEpochMs to endEpochMs) },
                                     colors = SwitchDefaults.colors(
                                         checkedThumbColor = Color(0xFFF3F6FF),
                                         checkedTrackColor = indigoGlow.copy(alpha = 0.65f),
@@ -702,7 +705,7 @@ internal fun SleepModeOverlayScreen(
                                 }
                                 val confirmBtn: @Composable (Modifier) -> Unit = { mod ->
                                     Surface(
-                                        onClick = { SleepModeEngine.endUnlockedSession(endEpochMs) },
+                                        onClick = { SleepModeEngine.endUnlockedSession(startEpochMs, endEpochMs) },
                                         shape = RoundedCornerShape(14.dp),
                                         color = warmNightAmber.copy(alpha = 0.16f),
                                         border = BorderStroke(0.8.dp, warmNightAmber.copy(alpha = 0.40f)),

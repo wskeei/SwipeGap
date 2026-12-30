@@ -7,11 +7,19 @@ All notable SwipeGap changes are documented here. The format follows
 
 ### 中文
 
-- 睡眠守护支持授权后启用系统勿扰、Android 15 就寝效果和可选 Shizuku 应用暂停。新增重启恢复、手动解冻、未锁定时确认退出及通话设置实时更新。
+- 睡眠守护新增授权后启用的系统勿扰、Android 15 就寝效果和可选 Shizuku 原生应用暂停（仅限已配置启用整应用拦截规则的符合条件应用），支持未锁定时确认退出及通话设置实时更新。
+- 恢复记录保留安装身份、暂停标记和恢复状态，避免误解冻其他限制；完善重启、升级、异常退出和断联恢复，保留原勿扰与独立变更。系统不保证准点恢复，请按页面提示核实。
+
+- 晨起确认新增日出弧线、滚动时钟和分场景触觉反馈，支持在弹窗内调整起床时间。
+- 自律运行状态卡用本地化文字展示最近判定。自动重开与限额面板可直接选择巡检间隔和每日关闭次数，从预设切换到自定义时预填 30 分钟。
 
 ### English
 
-- Sleep Guard adds authorized Do Not Disturb, Android 15 bedtime effects, optional Shizuku suspension, reboot recovery, manual unfreezing, confirmed exit when unlocked and live call preferences.
+- Sleep Guard adds authorized system DND, Android 15 bedtime visuals and optional native Shizuku suspension for eligible apps covered by enabled whole-app blocking rules, with confirmed unlocked exit and live call preferences.
+- Recovery journals retain installation identity, suspension markers and recovery state, protecting unrelated suspensions and existing or independently changed DND settings. Reboot, update, interrupted exit and connection recovery were improved; Android cannot guarantee timely recovery, so verify status as prompted.
+
+- Morning check-in now shows a sunrise arc and rolling clock, with inline time adjustments and haptic feedback for each action.
+- The runtime card describes recent decisions in your language. The automatic recovery sheet groups interval presets and daily limits, and starts custom intervals at 30 minutes when switching from a preset.
 
 ## [26.1230.2] - 2026-12-30
 

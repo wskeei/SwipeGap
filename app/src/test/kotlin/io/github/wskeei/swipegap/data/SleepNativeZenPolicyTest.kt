@@ -53,12 +53,39 @@ class SleepNativeZenPolicyTest {
         assertNull(SleepNativeZenPolicy.edit(locked, 19, calls = false))
         assertFalse(SleepNativeZenPolicy.edit(locked, 20, freeze = false)!!.shizukuFreezeEnabled)
         val active = locked.copy(activeStartEpochMs = 10, activeEndEpochMs = 100)
-        assertFalse(SleepModePolicy.canEndManually(active, 100, 19))
-        assertFalse(SleepModePolicy.canEndManually(active, 101, 21))
-        assertFalse(SleepModePolicy.canEndManually(active, 100, 100))
-        assertTrue(SleepModePolicy.canEndManually(active, 100, 20))
+        assertFalse(SleepModePolicy.canEndManually(active, 10, 100, 19))
+        assertFalse(SleepModePolicy.canEndManually(active, 10, 101, 21))
+        assertFalse(SleepModePolicy.canEndManually(active, 10, 100, 100))
+        assertTrue(SleepModePolicy.canEndManually(active, 10, 100, 20))
+        assertFalse(SleepModePolicy.canEndManually(active, 11, 100, 21))
         assertNull(SleepNativeZenPolicy.edit(active, 25, zen = false))
         assertNull(SleepNativeZenPolicy.edit(active, 25, freeze = false))
         assertEquals(active.copy(allowPhoneCalls = false), SleepNativeZenPolicy.edit(active, 25, calls = false))
+    }
+    @Test
+    fun rollbackPreservesExternallyChangedSettingsAndHandlesPartialWrites() {
+        val start = original.copy(filter = 1)
+        val first = start.forSleep(SleepNativeZenPolicy(34, true))
+        val next = start.forSleep(SleepNativeZenPolicy(34, false))
+        val transaction = SleepZenRecovery(start, next, first)
+        assertEquals(start, transaction.restoreTarget(next))
+        assertEquals(start, transaction.restoreTarget(first))
+        assertEquals(start, transaction.restoreTarget(next.copy(filter = start.filter)))
+        assertEquals(start, transaction.restoreTarget(start.copy(filter = next.filter)))
+        assertEquals(start.copy(filter = 3), transaction.restoreTarget(next.copy(filter = 3)))
+        assertNull(transaction.restoreTarget(next.copy(visual = 999)))
+        assertFalse(transaction.canUpdate(first))
+        assertTrue(transaction.canUpdate(next))
+    }
+
+    @Test
+    fun failedRecoveryKeepsRetryEvenAfterSessionEndsAndClosedSessionCannotRemount() {
+        assertEquals(0L, SleepRecoverySchedule.next(0, 100, false))
+        assertEquals(900100L, SleepRecoverySchedule.next(0, 100, true))
+        assertEquals(200L, SleepRecoverySchedule.next(200, 100, true))
+        val session = SleepModeConfig(activeStartEpochMs = 10, activeEndEpochMs = 200)
+        val closed = SleepNativeEndedSession(10, 200, 50)
+        assertTrue(closed.matches(session))
+        assertFalse(closed.matches(session.copy(activeStartEpochMs = 11)))
     }
 }

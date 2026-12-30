@@ -1057,7 +1057,8 @@ internal fun SleepShieldControls(
     }
 
     val isShieldActive = state.activeNativeZen || state.activeFrozenCount > 0
-    val isShieldReady = state.hasNotificationPolicyAccess &&
+    val isShieldReady = state.lastNativeShieldNotice == null && !state.pendingZenRecovery &&
+        (!state.nativeZenEnabled || state.hasNotificationPolicyAccess) &&
         (!state.shizukuFreezeEnabled || state.isShizukuReady) &&
         state.pendingRecoveryFrozenCount == 0
     val sectionTagText = when {

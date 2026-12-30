@@ -61,8 +61,8 @@ object SleepModePolicy {
             config.activeEndEpochMs > config.activeStartEpochMs &&
             nowEpochMs < config.activeEndEpochMs
 
-    fun canEndManually(config: SleepModeConfig, expectedEnd: Long, now: Long): Boolean =
-        config.activeEndEpochMs == expectedEnd && !isLockedAt(config, now) && isSessionActiveAt(config, now)
+    fun canEndManually(config: SleepModeConfig, expectedStart: Long, expectedEnd: Long, now: Long): Boolean =
+        config.activeStartEpochMs == expectedStart && config.activeEndEpochMs == expectedEnd && !isLockedAt(config, now) && isSessionActiveAt(config, now)
 
     fun hasExpiredSession(config: SleepModeConfig, nowEpochMs: Long): Boolean =
         config.activeStartEpochMs > 0L &&
