@@ -5,6 +5,14 @@ All notable SwipeGap changes are documented here. The format follows
 
 ## [Unreleased]
 
+### 中文
+
+- 应用组锁定或开启全局锁后仍可添加应用，原有成员和启用状态保持锁定。
+
+### English
+
+- You can add apps to a locked group, including under global lock. Existing members and the enabled state stay locked.
+
 ## [26.1230.3] - 2026-12-30
 
 ### 中文

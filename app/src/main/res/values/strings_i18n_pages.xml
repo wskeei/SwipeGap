@@ -179,7 +179,7 @@
     <string name="i18n_pages_delete_rule">Delete rule</string>
     <string name="i18n_pages_delete_this_time_rule">Delete this time rule?</string>
     <string name="i18n_pages_add_app_group">Add app group</string>
-    <string name="i18n_pages_view_app_group_locked">View app group (locked)</string>
+    <string name="i18n_pages_view_app_group_locked">Add apps (locked group)</string>
     <string name="i18n_pages_edit_app_group">Edit app group</string>
     <string name="i18n_pages_app_group_name">App group name</string>
     <string name="i18n_pages_for_example_entertainment">For example: Entertainment</string>
@@ -220,7 +220,7 @@
     <string name="i18n_pages_enter_an_app_group_name">Enter an app group name</string>
     <string name="i18n_pages_add_at_least_one_app">Add at least one app</string>
     <string name="i18n_pages_cannot_edit_while_the_global_lock">Cannot edit while the global lock is active</string>
-    <string name="i18n_pages_this_group_is_locked_and_cannot">This group is locked and cannot be edited</string>
+    <string name="i18n_pages_this_group_is_locked_and_cannot">Group changed or locked. Reopen it to add apps.</string>
     <string name="i18n_pages_app_group_updated">App group updated</string>
     <string name="i18n_pages_app_group_added">App group added</string>
     <string name="i18n_pages_cannot_delete_while_the_global_lock">Cannot delete while the global lock is active</string>
@@ -1101,4 +1101,5 @@
     <string name="i18n_pages_auto_reenable_quota_used_summary">Used %1$d/%2$d today · Resets at 00:00</string>
     <string name="i18n_pages_auto_reenable_next_check_label">Next check</string>
     <string name="i18n_pages_auto_reenable_next_reset_label">Next reset</string>
+    <string name="app_blocker_locked_add_only">Locked: you can add apps, but cannot remove existing ones</string>
 </resources>

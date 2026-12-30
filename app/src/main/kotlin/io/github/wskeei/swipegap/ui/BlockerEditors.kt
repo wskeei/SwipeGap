@@ -70,7 +70,7 @@ internal fun GroupEditorSheet(
     val isAppendMode = vm.groupEditorMode == AppBlockerVm.GroupEditorMode.AppendApps
     val isExistingGroup = vm.editingGroup != null
     val appsReadOnly = isExistingGroup
-    val canOpenAppPicker = !isLocked && (!isExistingGroup || isAppendMode)
+    val canOpenAppPicker = isLocked || !isExistingGroup || isAppendMode
     val scrollState = rememberScrollState()
     val blockTopEdgeUpwardSwipe = remember(scrollState) {
         object : NestedScrollConnection {
@@ -128,7 +128,10 @@ internal fun GroupEditorSheet(
             if (isExistingGroup) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = pageResources.getString(R.string.i18n_pages_existing_apps_cannot_be_removed_individually),
+                    text = pageResources.getString(
+                        if (isLocked) R.string.app_blocker_locked_add_only
+                        else R.string.i18n_pages_existing_apps_cannot_be_removed_individually,
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -148,7 +151,7 @@ internal fun GroupEditorSheet(
                 if (canOpenAppPicker) {
                     TextButton(onClick = { showAppPicker = true }) {
                         Text(
-                            if (isAppendMode) pageResources.getString(R.string.i18n_pages_add_app)
+                            if (isAppendMode || isLocked) pageResources.getString(R.string.i18n_pages_add_app)
                             else pageResources.getString(R.string.i18n_pages_select),
                         )
                     }
@@ -179,24 +182,11 @@ internal fun GroupEditorSheet(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            if (!isLocked) {
-                LiquidGlassButton(
-                    onClick = onSave,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(pageResources.getString(R.string.i18n_pages_save))
-                }
-            } else {
-                Button(
-                    onClick = onDismiss,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    ),
-                ) {
-                    Text(pageResources.getString(R.string.i18n_pages_ok))
-                }
+            LiquidGlassButton(
+                onClick = onSave,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(pageResources.getString(R.string.i18n_pages_save))
             }
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -205,13 +195,14 @@ internal fun GroupEditorSheet(
 
     if (showAppPicker) {
         AppPickerDialog(
-            currentApps = pickerConfig.initialSelection,
-            excludedApps = pickerConfig.excludedApps,
+            currentApps = if (isLocked) vm.groupApps else pickerConfig.initialSelection,
+            excludedApps = if (isLocked) emptySet() else pickerConfig.excludedApps,
+            lockedApps = if (isLocked) vm.editingGroup?.getAppList().orEmpty().toSet() else emptySet(),
             titleText = if (isAppendMode) pageResources.getString(R.string.i18n_pages_add_app) else pageResources.getString(R.string.i18n_pages_choose_apps),
             emptyText = if (isAppendMode) pageResources.getString(R.string.i18n_pages_no_more_apps_to_add) else pageResources.getString(R.string.i18n_pages_no_matching_apps),
             onDismiss = { showAppPicker = false },
             onConfirm = { selected ->
-                vm.applyPickedApps(selected)
+                if (isLocked) vm.groupApps = selected else vm.applyPickedApps(selected)
                 showAppPicker = false
             },
         )

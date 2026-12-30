@@ -19,7 +19,6 @@ import io.github.wskeei.swipegap.ui.share.BaseViewModel
 import io.github.wskeei.swipegap.util.AppBlockerDecisionPolicy
 import io.github.wskeei.swipegap.util.AutoReenableDisableGuard
 import io.github.wskeei.swipegap.util.DigitalSelfDisciplineReviewPolicy.Range
-import io.github.wskeei.swipegap.util.json
 import io.github.wskeei.swipegap.util.appInfoMapFlow
 import io.github.wskeei.swipegap.util.toast
 import kotlinx.coroutines.Dispatchers
@@ -103,40 +102,30 @@ class AppBlockerVm : BaseViewModel() {
 
     fun saveGroup() = viewModelScope.launch(Dispatchers.IO) {
         val edited = editingGroup
-        if (groupName.isBlank()) {
+        val name = groupName
+        val packages = groupApps
+        if (name.isBlank()) {
             toast(pagesText(R.string.i18n_pages_enter_an_app_group_name))
             return@launch
         }
-        if (groupApps.isEmpty()) {
+        if (packages.isEmpty()) {
             toast(pagesText(R.string.i18n_pages_add_at_least_one_app))
             return@launch
         }
 
-        val globalLock = globalLockFlow.value
-        if (edited != null && globalLock?.isCurrentlyLocked == true) {
-            toast(pagesText(R.string.i18n_pages_cannot_edit_while_the_global_lock))
-            return@launch
-        }
-        if (edited?.let { groupProtected(it.id) } == true) {
-            toast(pagesText(R.string.i18n_pages_this_group_is_locked_and_cannot))
-            return@launch
-        }
-
-        val group = AppGroup(
-            id = edited?.id ?: 0,
-            name = groupName.trim(),
-            appIds = json.encodeToString(groupApps),
-            enabled = edited?.enabled ?: true,
-            isLocked = edited?.isLocked ?: false,
-            lockEndTime = edited?.lockEndTime ?: 0,
-            orderIndex = edited?.orderIndex ?: 0
-        )
-
         val saved = DbSet.withTransaction {
-            if (group.id != 0L && (groupProtected(group.id) ||
-                    DbSet.appGroupDao.getById(group.id) != edited)
-            ) return@withTransaction false
-            DbSet.appGroupDao.insert(group)
+            if (edited == null) {
+                DbSet.appGroupDao.insert(AppGroup(name = name.trim()).withAppList(packages.distinct()))
+            } else {
+                val current = DbSet.appGroupDao.getById(edited.id) ?: return@withTransaction false
+                if (current != edited) return@withTransaction false
+                val updated = AppBlockerEditorPolicy.editedGroup(
+                    current, name, packages,
+                    globalLocked = DbSet.appBlockerLockDao.getLockNow()?.isCurrentlyLocked == true,
+                    ruleLocked = DbSet.blockTimeRuleDao.hasLockedGroupRule(current.id.toString(), System.currentTimeMillis()),
+                ) ?: return@withTransaction false
+                DbSet.appGroupDao.update(updated)
+            }
             true
         }
         if (!saved) {
@@ -158,7 +147,7 @@ class AppBlockerVm : BaseViewModel() {
             return@launch
         }
         val deleted = DbSet.withTransaction {
-            if (DbSet.appGroupDao.getById(group.id) != group || groupProtected(group.id)) return@withTransaction false
+            if (DbSet.appGroupDao.getById(group.id) != group || groupProtected(group)) return@withTransaction false
             DbSet.appGroupDao.delete(group)
             DbSet.blockTimeRuleDao.deleteByTarget(BlockTimeRule.TARGET_TYPE_GROUP, group.id.toString())
             DbSet.appBlockerWindowOverrideDao.deleteByTarget(BlockTimeRule.TARGET_TYPE_GROUP, group.id.toString())
@@ -175,7 +164,7 @@ class AppBlockerVm : BaseViewModel() {
         DbSet.withTransaction {
             val current = DbSet.appGroupDao.getById(group.id) ?: return@withTransaction
             if (current.enabled != group.enabled) return@withTransaction
-            if (groupProtected(group.id)) {
+            if (groupProtected(current)) {
                 toast(pagesText(R.string.i18n_pages_this_app_group_is_locked_and_19c7b9))
                 return@withTransaction
             }
@@ -207,7 +196,7 @@ class AppBlockerVm : BaseViewModel() {
     }
 
     fun removeAppFromGroup(packageName: String) {
-        groupApps = groupApps - packageName
+        if (editingGroup == null) groupApps = groupApps - packageName
     }
 
     fun resetRuleForm() {
@@ -376,10 +365,12 @@ class AppBlockerVm : BaseViewModel() {
         return DbSet.appGroupDao.getById(id)?.isCurrentlyLocked != false
     }
 
-    private suspend fun groupProtected(id: Long) =
-        DbSet.appBlockerLockDao.getLockNow()?.isCurrentlyLocked == true ||
-            DbSet.appGroupDao.getById(id)?.isCurrentlyLocked == true ||
-            DbSet.blockTimeRuleDao.hasLockedGroupRule(id.toString(), System.currentTimeMillis())
+    private suspend fun groupProtected(group: AppGroup) =
+        !AppBlockerEditorPolicy.canToggleGroup(
+            group,
+            globalLocked = DbSet.appBlockerLockDao.getLockNow()?.isCurrentlyLocked == true,
+            ruleLocked = DbSet.blockTimeRuleDao.hasLockedGroupRule(group.id.toString(), System.currentTimeMillis()),
+        )
 
     fun toggleGroupRuleEnabled(rule: BlockTimeRule) = toggleRuleEnabled(rule)
 
@@ -444,7 +435,11 @@ class AppBlockerVm : BaseViewModel() {
             val now = System.currentTimeMillis()
             val until = if (latest.isCurrentlyLocked) latest.lockEndTime else now
             DbSet.appGroupDao.update(
-                latest.copy(isLocked = true, lockEndTime = until + durationMillis, enabled = true),
+                latest.copy(
+                    isLocked = true,
+                    lockEndTime = until + durationMillis,
+                    enabled = latest.enabled || !groupProtected(latest),
+                ),
             )
             true
         }

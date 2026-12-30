@@ -179,7 +179,7 @@
     <string name="i18n_pages_delete_rule">删除规则</string>
     <string name="i18n_pages_delete_this_time_rule">确定要删除这条时间规则吗？</string>
     <string name="i18n_pages_add_app_group">添加应用组</string>
-    <string name="i18n_pages_view_app_group_locked">查看应用组 (已锁定)</string>
+    <string name="i18n_pages_view_app_group_locked">添加应用（已锁定）</string>
     <string name="i18n_pages_edit_app_group">编辑应用组</string>
     <string name="i18n_pages_app_group_name">应用组名称</string>
     <string name="i18n_pages_for_example_entertainment">如：娱乐应用</string>
@@ -220,7 +220,7 @@
     <string name="i18n_pages_enter_an_app_group_name">请输入应用组名称</string>
     <string name="i18n_pages_add_at_least_one_app">请至少添加一个应用</string>
     <string name="i18n_pages_cannot_edit_while_the_global_lock">全局锁定中，无法修改</string>
-    <string name="i18n_pages_this_group_is_locked_and_cannot">该组已锁定，无法修改</string>
+    <string name="i18n_pages_this_group_is_locked_and_cannot">应用组已变化或已锁定，请重新打开后添加应用</string>
     <string name="i18n_pages_app_group_updated">应用组已更新</string>
     <string name="i18n_pages_app_group_added">应用组已添加</string>
     <string name="i18n_pages_cannot_delete_while_the_global_lock">全局锁定中，无法删除</string>
@@ -1098,4 +1098,5 @@
     <string name="i18n_pages_auto_reenable_quota_used_summary">今日已用 %1$d/%2$d · 每日 00:00 重置</string>
     <string name="i18n_pages_auto_reenable_next_check_label">下次巡检</string>
     <string name="i18n_pages_auto_reenable_next_reset_label">下次重置</string>
+    <string name="app_blocker_locked_add_only">已锁定：可新增应用，不可移除已有应用</string>
 </resources>
