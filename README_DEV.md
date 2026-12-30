@@ -54,6 +54,16 @@ plus CodeQL where applicable:
   and look for `Configuration cache entry reused` on the second invocation.
   Gradle build cache and configuration cache are separate. CI does not upload
   project configuration state or signing material.
+- R8 task outputs are restored into a disposable build cache. After Gradle,
+  CI stages a separate 256 MiB snapshot (including its usage manifest):
+  current-build reads/new outputs first, then frequency across the last eight
+  trusted snapshots, then recency. A deliberately reset, probed file-access
+  marker detects reads; archive timestamps are not evidence of use. Compare
+  the candidate job’s read/new keys, retained bytes, task outcomes and save/
+  restore timings on subsequent comparable builds. PRs never write this cache.
+  A missing cache or unsupported access tracker cannot skip a build or gate.
+  中文：R8 缓存按本轮实际使用和最近八次快照的使用频率滚动保留，上限仍为
+  256 MiB。PR 只试算，只有通过检查的 main 构建任务可以保存；缓存失效不影响验证。
 
 ## Repository Shape
 
