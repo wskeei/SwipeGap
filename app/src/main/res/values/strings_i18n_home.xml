@@ -43,7 +43,7 @@
     <string name="i18n_home_average_interval_to_use_ratio">"Average interval-to-use ratio"</string>
     <string name="i18n_home_average_time_without_use">"Average time without use"</string>
     <string name="i18n_home_back">"Back"</string>
-    <string name="i18n_home_backup_and_restore">"Backup and restore"</string>
+    <string name="i18n_home_backup_and_restore">Configuration backup and restore</string>
     <string name="i18n_home_battery_warning">"Battery warning"</string>
     <string name="i18n_home_bedtime">"Bedtime"</string>
     <string name="i18n_home_bedtime_alt">"Bedtime: %1$s"</string>
@@ -289,7 +289,7 @@
     <string name="i18n_home_use_variables_in_the_notification_text_n_alt">"Use variables in the notification text:\n${i} Global rule count\n${k} App count\n${u} App rule count\n${n} Trigger count\n\nTemplate\nGlobal: ${i} / Apps: ${k} / Rules: ${u} / Triggers: ${n}\n\nExample result\nGlobal: 0 / Apps: 1 / Rules: 2 / Triggers: 3"</string>
     <string name="i18n_home_valid_intervals">"Valid intervals: %1$s"</string>
     <string name="i18n_home_valid_samples">"Valid samples: %1$s"</string>
-    <string name="i18n_home_view_app_rules_and_manage_the_allowlist">"View app rules and manage the allowlist"</string>
+    <string name="i18n_home_view_app_rules_and_manage_the_allowlist">"App rules and rule matching allowlist"</string>
     <string name="i18n_home_view_installs_and_removals_from_the_last">"View installs and removals from the last 90 days"</string>
     <string name="i18n_home_view_limitations">"View limitations"</string>
     <string name="i18n_home_view_list">"View list"</string>

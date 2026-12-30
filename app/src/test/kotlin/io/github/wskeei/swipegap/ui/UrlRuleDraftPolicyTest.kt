@@ -43,11 +43,12 @@ class UrlRuleDraftPolicyTest {
             assertEquals(UrlEditError.INVALID_PATTERN, urlPatternError(input, UrlBlockRule.MATCH_TYPE_DOMAIN))
         }
         assertEquals(UrlEditError.INVALID_PATTERN, urlPatternError(rule.pattern, 7))
+        assertEquals("Test message", UrlBatchDraft("a.invalid").rules(5, "Test message").single().rule.interceptMessage)
         val batch = UrlBatchDraft("a.invalid\n\n$path\r\nbad host\nc.invalid?q")
         assertEquals(listOf(3 to UrlEditError.DOMAIN_PATH, 4 to UrlEditError.INVALID_PATTERN,
             5 to UrlEditError.DOMAIN_PATH), batch.errors)
-        assertTrue(runCatching { batch.rules(5) }.isFailure)
-        assertTrue(UrlBatchDraft(" \n").rules(5).isEmpty())
+        assertTrue(runCatching { batch.rules(5, "Test message") }.isFailure)
+        assertTrue(UrlBatchDraft(" \n").rules(5, "Test message").isEmpty())
     }
 
     @Test

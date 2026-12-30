@@ -13,6 +13,24 @@ body:
         请避免在功能描述中写入真实申请理由、账号、URL 或其他个人信息。
 
         Discuss exploratory ideas in Discussions first. Do not include personal information in a feature request.
+
+        **切勿公开上传完整诊断包 ZIP、真实规则 URL 或个人记录。** 安全漏洞请按 [Security](https://github.com/wskeei/SwipeGap/security/advisories/new) 私密报告。
+        **Never post a full diagnostic ZIP, real rule URLs or personal records.** Report vulnerabilities privately.
+  - type: input
+    id: version
+    attributes:
+      label: 相关版本和来源（如适用） / Relevant version and source (if applicable)
+      description: YY.MMDD.R + versionCode + 来源 / Release, Nightly or local build
+      placeholder: 26.1230.3 (versionCode 127, Release)
+  - type: dropdown
+    id: area
+    attributes:
+      label: 改进区域 / Area
+      options:
+        - 设置 / 导入导出 / 更新 / Settings, import/export, updates
+        - 数字自律 / Digital self-control
+        - 订阅与规则 / Subscriptions and rules
+        - 其他 / Other
   - type: textarea
     id: problem
     attributes:
@@ -45,6 +63,12 @@ body:
       description: 用具体结果描述什么时候算完成 / What observable outcome would count as complete?
     validations:
       required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: 粘贴预览后的诊断摘要（可选） / Paste a reviewed diagnostic summary (optional)
+      description: 只保留相关版本、运行模式和权限状态，删除个人信息。请勿附原始日志或 ZIP。 / Include only relevant version, mode and permission states. Remove personal details. No raw logs or ZIP files.
+      render: text
   - type: checkboxes
     id: checks
     attributes:

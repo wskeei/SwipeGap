@@ -1,11 +1,16 @@
 package io.github.wskeei.swipegap.util
 
+import io.github.wskeei.swipegap.MainViewModel
+import io.github.wskeei.swipegap.app
+import io.github.wskeei.swipegap.store.SettingsStore
+import io.github.wskeei.swipegap.store.forRestoreOn
+import io.github.wskeei.swipegap.ui.component.waitResult
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.jsonObject
 import io.github.wskeei.swipegap.R
 
 import android.net.Uri
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import io.github.wskeei.swipegap.data.AppConfig
 import io.github.wskeei.swipegap.data.CategoryConfig
@@ -22,10 +27,10 @@ import java.io.File
 
 @Serializable
 private data class DbData(
-    val subsItems: List<SubsItem>?,
-    val subsConfigs: List<SubsConfig>?,
-    val categoryConfigs: List<CategoryConfig>?,
-    val appConfigs: List<AppConfig>?,
+    val subsItems: List<SubsItem>? = null,
+    val subsConfigs: List<SubsConfig>? = null,
+    val categoryConfigs: List<CategoryConfig>? = null,
+    val appConfigs: List<AppConfig>? = null,
 )
 
 object BackupUtils {
@@ -39,97 +44,133 @@ object BackupUtils {
         )
 
     suspend fun exportBackUpData(): File {
-        val tempDir = createGkdTempDir()
-        tempDir.resolve("store").run {
-            mkdir()
-            backupStoreFlowList.forEach { storeFlow ->
-                resolve(storeFlow.filename).writeText(storeFlow.encodeSelf())
+        val tempDir = java.nio.file.Files.createTempDirectory(app.cacheDir.toPath(), "backup-").toFile()
+        val file = sharedDir.resolve("swipegap-${tempDir.name}.zip")
+        try {
+            tempDir.resolve("store").run {
+                mkdir()
+                backupStoreFlowList.forEach { storeFlow ->
+                    resolve(storeFlow.filename).writeText(storeFlow.encodeSelf())
+                }
             }
-        }
-        tempDir.resolve("db.json").writeText(
-            json.encodeToString(
-                DbData(
-                    subsItems = DbSet.subsItemDao.queryAll(),
-                    subsConfigs = DbSet.subsConfigDao.queryAll(),
-                    categoryConfigs = DbSet.categoryConfigDao.queryAll(),
-                    appConfigs = DbSet.appConfigDao.queryAll(),
+            tempDir.resolve("db.json").writeText(
+                json.encodeToString(
+                    DbData(
+                        subsItems = DbSet.subsItemDao.queryAll(),
+                        subsConfigs = DbSet.subsConfigDao.queryAll(),
+                        categoryConfigs = DbSet.categoryConfigDao.queryAll(),
+                        appConfigs = DbSet.appConfigDao.queryAll(),
+                    )
                 )
             )
-        )
-        tempDir.resolve("subscription").run {
-            mkdir()
-            subsMapFlow.value.values.forEach { subs ->
-                resolve("${subs.id}.json").writeText(json.encodeToString(subs))
+            tempDir.resolve("subscription").run {
+                mkdir()
+                subsMapFlow.value.values.forEach { subs ->
+                    resolve("${subs.id}.json").writeText(json.encodeToString(subs))
+                }
             }
+            check(ZipUtils.zipFiles(tempDir.listFiles()!!.filterNotNull(), file))
+            file.inputStream().use { BackupPreflight.read(it, app.cacheDir) }
+        } catch (e: Exception) {
+            file.delete()
+            throw e
+        } finally {
+            tempDir.deleteRecursively()
         }
-        val file = sharedDir.resolve("swipegap-backup-${System.currentTimeMillis()}.zip")
-        ZipUtils.zipFiles(tempDir.listFiles()!!.filterNotNull(), file)
-        tempDir.deleteRecursively()
         return file
     }
 
-    suspend fun importBackUpData(uri: Uri) {
-        toast(localizedCoreText(R.string.i18n_core_importing_backup))
-        val tempDir = createGkdTempDir()
-        val zipFile = tempDir.resolve("file.zip").apply {
-            writeBytes(UriUtils.uri2Bytes(uri))
-        }
-        val unzipDir = tempDir.resolve("unzip")
-        try {
-            ZipUtils.unzipFile(zipFile, unzipDir)
-            zipFile.delete()
-        } catch (e: Exception) {
-            LogUtils.d("importBackUpData.unzipFile", e)
-            toast(localizedCoreText(R.string.i18n_core_could_not_extract_the_backup_the_file_is_not_valid))
-            tempDir.deleteRecursively()
-            return
-        }
-        backupStoreFlowList.forEach { storeFlow ->
-            val file = unzipDir.resolve("store/${storeFlow.filename}")
-            if (file.exists() && file.isFile) {
-                try {
-                    storeFlow.updateByDecode(file.readText())
-                } catch (e: Exception) {
-                    LogUtils.d("importBackUpData.updateByDecode", storeFlow.filename, e)
+    private val restoreMutex = Mutex()
+
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    internal fun hasKnownSetting(fields: Set<String>): Boolean {
+        val descriptor = SettingsStore.serializer().descriptor
+        return fields.any { descriptor.getElementIndex(it) >= 0 }
+    }
+
+    internal fun prepare(files: Map<String, String>) = RestorePlan().apply {
+        for ((path, text) in files) validate {
+            when {
+                path == "db.json" -> {
+                    require(json.parseToJsonElement(text).jsonObject.keys.any {
+                        it in setOf("subsItems", "subsConfigs", "categoryConfigs", "appConfigs")
+                    })
+                    val data = json.decodeFromString<DbData>(text)
+                    data.subsItems?.forEach { add { DbSet.subsItemDao.insertOrIgnore(it).single() != -1L } }
+                    data.subsConfigs?.forEach { add { DbSet.subsConfigDao.insertOrIgnore(it).single() != -1L } }
+                    data.categoryConfigs?.forEach { add { DbSet.categoryConfigDao.insertOrIgnore(it).single() != -1L } }
+                    data.appConfigs?.forEach { add { DbSet.appConfigDao.insertOrIgnore(it).single() != -1L } }
                 }
-            }
-        }
-        val dbFile = unzipDir.resolve("db.json")
-        if (dbFile.exists() && dbFile.isFile) {
-            val dbData = withContext(Dispatchers.Default) {
-                json.decodeFromString<DbData>(dbFile.readText())
-            }
-            if (!dbData.subsItems.isNullOrEmpty()) {
-                DbSet.subsItemDao.insertOrIgnore(*dbData.subsItems.toTypedArray())
-            }
-            if (!dbData.subsConfigs.isNullOrEmpty()) {
-                DbSet.subsConfigDao.insertOrIgnore(*dbData.subsConfigs.toTypedArray())
-            }
-            if (!dbData.categoryConfigs.isNullOrEmpty()) {
-                DbSet.categoryConfigDao.insertOrIgnore(*dbData.categoryConfigs.toTypedArray())
-            }
-            if (!dbData.appConfigs.isNullOrEmpty()) {
-                DbSet.appConfigDao.insertOrIgnore(*dbData.appConfigs.toTypedArray())
-            }
-        }
-        val subsDir = unzipDir.resolve("subscription")
-        if (subsDir.exists() && subsDir.isDirectory) {
-            (subsDir.listFiles {
-                it.isFile && it.name.endsWith(".json")
-            } ?: emptyArray()).filterNotNull().forEach { file ->
-                try {
-                    val subs = withContext(Dispatchers.Default) {
-                        json.decodeFromString<RawSubscription>(file.readText())
+                path == "store/store.json" -> {
+                    val fields = json.parseToJsonElement(text).jsonObject
+                    require(hasKnownSetting(fields.keys))
+                    val settings = json.decodeFromString<SettingsStore>(text)
+                    require(settings.httpServerPort in 1000..65535 && (settings.useA11y || settings.useAutomation))
+                    replace { storeFlow.restore(settings.forRestoreOn(storeFlow.value)) }
+                }
+                path == "store/action_count.txt" -> {
+                    val value = text.trim().toLong()
+                    require(value >= 0)
+                    replace { actionCountFlow.restore(value) }
+                }
+                path.startsWith("store/") -> {
+                    val target = listOf(blockA11yAppListFlow, blockMatchAppListFlow, a11yScopeAppListFlow)
+                        .find { path == "store/${it.filename}" }
+                    if (target == null) skipped++ else {
+                        val apps = AppListString.decode(text)
+                        require(text.lines().all { it.isBlank() || it in apps })
+                        replace { target.restore(apps) }
                     }
-                    updateSubscription(subs)
-                } catch (e: Exception) {
-                    LogUtils.d("importBackUpData.saveSubs", file.name, e)
                 }
+                path.startsWith("subscription/") && path.endsWith(".json") -> {
+                    val subscription = json.decodeFromString<RawSubscription>(text)
+                    require(path == "subscription/${subscription.id}.json")
+                    replace(exists = { subscription.id in subsMapFlow.value }) {
+                        persistSubscription { subscription }
+                    }
+                }
+                else -> skipped++
             }
         }
-        toast(localizedCoreText(R.string.i18n_core_import_complete))
-        tempDir.deleteRecursively()
-        delay(1000)
-        checkSubsUpdate(false)
+    }
+
+    suspend fun importBackUpData(uri: Uri, vm: MainViewModel) = restoreMutex.withLock {
+        val title = localizedCoreText(R.string.i18n_home_backup_and_restore)
+        if (!vm.termsAcceptedFlow.value) return@withLock
+        suspend fun show(message: String) = vm.dialogFlow.waitResult(
+            title = title, text = message, dismissRequest = true,
+        )
+        val plan = try {
+            app.contentResolver.openInputStream(uri)!!.use {
+                prepare(BackupPreflight.read(it, app.cacheDir))
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        if (plan == null || plan.count == 0) {
+            val counts = if (plan == null) "" else "\n" + localizedCoreText(
+                R.string.backup_result, 0, 0, 0, plan.skipped, plan.failed,
+            )
+            show(localizedCoreText(R.string.backup_invalid) + counts)
+            return@withLock
+        }
+        show(localizedCoreText(R.string.backup_scope) + "\n\n" +
+            localizedCoreText(R.string.backup_review, plan.count, plan.skipped, plan.failed))
+        val now = System.currentTimeMillis()
+        if (storeFlow.value.accessibilityGuardLockEndTime > now ||
+            io.github.wskeei.swipegap.a11y.SleepModeEngine.isLockedNow(now) ||
+            DbSet.digitalSelfDisciplineLockDao.hasAnyActiveLock(now)
+        ) {
+            show(localizedCoreText(R.string.backup_locked))
+            return@withLock
+        }
+        plan.applyAll()
+        if (plan.applied > 0 && plan.failed == 0) checkSubsUpdate(false)
+        show(localizedCoreText(
+            R.string.backup_result, plan.applied - plan.replaced, plan.replaced,
+            plan.kept, plan.skipped, plan.failed,
+        ))
     }
 }

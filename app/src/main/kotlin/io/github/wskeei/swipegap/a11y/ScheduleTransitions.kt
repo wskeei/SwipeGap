@@ -165,7 +165,7 @@ internal class BrowserRuleIndex(private val rules: List<UrlBlockRule>, private v
         val candidates = cached?.takeIf { it.start == minute } ?: Minute(minute).also { cached = it }
         if (candidates.empty) return null
         val address = UrlBlockRule.normalize(readAddress() ?: return null)
-        val host = address.substringBefore("/").substringBefore("?")
+        val host = UrlBlockRule.authorityOf(address)
         val domainRank = domains.first(host, candidates.active, rules.size)
         val rank = prefixes.first(address, candidates.active, domainRank)
         return rules.getOrNull(rank)

@@ -200,6 +200,7 @@ class UrlBlockVm : BaseViewModel() {
     fun saveGroup() {
         val original = editingGroup
         val batch = UrlBatchDraft(groupQuickUrls)
+        val batchMessage = pagesText(R.string.i18n_pages_does_this_really_matter)
         if (groupName.isBlank()) {
             saveError = UrlEditError.MISSING_GROUP_NAME
             return
@@ -215,7 +216,7 @@ class UrlBlockVm : BaseViewModel() {
                 DbSet.urlRuleGroupDao.update(group)
                 group.id
             }
-            batch.rules(id).forEach { insertDraft(it) }
+            batch.rules(id, batchMessage).forEach { insertDraft(it) }
             null
         }
     }

@@ -54,6 +54,21 @@ Installation monitoring records install and uninstall events locally for monitor
 
 SwipeGap no longer uploads logs or snapshots to generate short links. You can save a local file or send it via the system share sheet. Exported backup or log archives can exist in shared cache; file managers, other apps or system backup can retain copies elsewhere. Clearing SwipeGap data will not erase those copies. Before sharing, remove request reasons, accounts, credentials and private URL parameters, screen text and other identifying data.
 
+The diagnostic summary shows only the version, short commit, Android API, language, mode and permission states. Copying puts it on the system clipboard. A full archive requires separate confirmation. Restore temporarily stages the ZIP in private cache for validation and removes it after reading.
+
+<a name="exports"></a>
+
+## Backups, diagnostics and snapshots
+
+| Type | What it can contain | Risk and controls |
+| --- | --- | --- |
+| Configuration backup | General settings, action count, matching and pause allowlists, accessibility scope, subscription entries, loaded rules and per-subscription, category and app settings | The unencrypted ZIP can reveal app choices and subscription URLs. It excludes the full database, request history and private sleep settings. [Restore](docs/guide.en.md#restore) only trusted copies. |
+| Full diagnostic archive | Databases, settings, subscriptions, logs, crashes, app list, permission states and build details | May expose request reasons and personal records. Never post the ZIP publicly. Share only the necessary details after review. |
+| Snapshot | Screenshots, node text, app and screen details | Replacing an image can leave readable text in nodes. Reproduce with test data and review both separately. |
+| Android system backup | The manifest permits backups (`android:allowBackup="true"`). Coverage depends on Android, the manufacturer and your settings. Excluded private sleep data stays outside these backups. | Eligible data may reach cloud storage or another device during migration. Manage and delete backups through Android or your backup provider. |
+
+Clearing app data cannot recall external copies. Delete downloads in your file manager, remove copies from cloud storage and receiving apps, and empty their trash. Ask recipients to delete any copies they hold.
+
 ## Permissions
 
 - **Accessibility:** Read the events and nodes Android provides and act on enabled rules.

@@ -31,7 +31,7 @@ export const edition = {
         apps: ["淘宝视频", "多多视频", "京东逛", "支付宝盘友圈", "X 沉浸视频"],
       },
       rhythm: {
-        chips: ["间用比 8.0×", "数据仅留本机", "7 天趋势"],
+        chips: ["间用比 8.0×", "本机分析", "7 天趋势"],
         metric: "今日申请 3 次 · 累计 25 分钟",
       },
       guard: {
@@ -56,7 +56,7 @@ export const edition = {
         ["保留 App，仅退出内嵌短视频流", "不支持", "极少支持", "原生规则一键开启"],
         ["打开前「使用申请 + 间用比」", "仅总时长上限", "多为简单倒计时", "标签 + 理由 + 间用比"],
         ["硬核防绕过与权限守护", "一键即可延长", "多为付费高级功能", "时段锁定 + 权限守护 + 自动重开"],
-        ["价格与隐私", "免费", "常见年费数百元", "GPL-3.0 免费开源 · 100% 本机"],
+        ["价格与隐私", "免费", "常见年费数百元", "GPL-3.0 免费开源 · 本机处理"],
       ],
     },
     resources: {
@@ -72,7 +72,7 @@ export const edition = {
     footerMeta: "SwipeGap · 基于 GPL-3.0 协议开源 · Android 专注与反沉迷工具",
     source: "查看源码",
     releases: "版本记录",
-    report: "报告问题",
+    report: "帮助与反馈",
   },
   en: {
     skip: "Skip to content",
@@ -105,7 +105,7 @@ export const edition = {
         apps: ["Taobao Video", "PDD Video", "JD Feed", "Alipay Feeds", "X Immersive Video"],
       },
       rhythm: {
-        chips: ["Ratio 8.0×", "On-device only", "7-day trend"],
+        chips: ["Ratio 8.0×", "Local analysis", "7-day trend"],
         metric: "3 requests today · 25 min total",
       },
       guard: {
@@ -130,7 +130,7 @@ export const edition = {
         ["Auto-exit in-app short-video feeds", "Not supported", "Rarely supported", "Built-in selector rules"],
         ["Purpose prompt + gap-to-usage ratio", "Daily timer only", "Basic pause screen", "Tag + reason + live ratio"],
         ["Anti-bypass & permission guardrails", "One tap to extend", "Often paywalled", "Lock window + guard + auto-reopen"],
-        ["Price & privacy", "Free", "Subscription paywall", "GPL-3.0 free · 100% on-device"],
+        ["Price & privacy", "Free", "Subscription paywall", "GPL-3.0 free · local processing"],
       ],
     },
     resources: {
@@ -146,6 +146,6 @@ export const edition = {
     footerMeta: "SwipeGap · Open-source under GPL-3.0 · Android focus & anti-doomscroll tool",
     source: "View source",
     releases: "Release history",
-    report: "Report an issue",
+    report: "Get support",
   },
 };

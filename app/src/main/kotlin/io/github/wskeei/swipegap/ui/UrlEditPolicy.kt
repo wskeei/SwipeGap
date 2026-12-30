@@ -148,7 +148,7 @@ private val hostLabel = Regex("""[\p{L}\p{N}](?:[\p{L}\p{N}-]{0,61}[\p{L}\p{N}])
 internal fun urlPatternError(input: String, type: Int): UrlEditError? {
     val raw = input.trim()
     val pattern = UrlBlockRule.normalize(raw)
-    val authority = pattern.takeWhile { it !in "/?#" }
+    val authority = UrlBlockRule.authorityOf(pattern)
     val host = authority.substringBefore(':')
     if (':' in authority) {
         val port = authority.substringAfter(':')
@@ -171,10 +171,10 @@ internal class UrlBatchDraft(input: String) {
         if (line.isBlank()) null else urlPatternError(line, UrlBlockRule.MATCH_TYPE_DOMAIN)?.let { index + 1 to it }
     }
 
-    fun rules(groupId: Long): List<UrlRuleDraft> {
+    fun rules(groupId: Long, interceptMessage: String): List<UrlRuleDraft> {
         require(errors.isEmpty())
         return lines.filter { it.isNotBlank() }.map {
-            UrlRuleDraft(UrlBlockRule(pattern = it, name = it, groupId = groupId))
+            UrlRuleDraft(UrlBlockRule(pattern = it, name = it, groupId = groupId, interceptMessage = interceptMessage))
         }
     }
 }

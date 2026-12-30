@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -52,6 +53,19 @@ class ScheduleTransitionTest {
         assertEquals(session, index.resolve(session, rules, monday, 8).session)
         assertFalse(index.resolve(null, rules, midnight, 11).active)
         assertEquals(rule, index.resolve(null, rules, monday, 12).rule)
+    }
+
+    @Test
+    fun domainDraftMatchesFragmentOnlyUrlsInBothEngines() {
+        val rule = UrlBlockRule(id = 1, pattern = "example.org")
+        val schedule = UrlSchedule(emptyList(), emptyList())
+        val index = BrowserRuleIndex(listOf(rule), schedule)
+        for (address in listOf("https://example.org#today", "https://sub.example.org#details")) {
+            assertTrue(rule.matches(address))
+            assertEquals(rule, index.match(monday) { address })
+        }
+        assertFalse(rule.matches("https://other.org#example.org"))
+        assertNull(index.match(monday) { "https://other.org#example.org" })
     }
 
     @Test
@@ -223,7 +237,7 @@ class ScheduleTransitionTest {
             targetType = UrlTimeRule.TARGET_TYPE_GROUP, targetId = group.id, createdAt = 100,
             startTime = "22:00", endTime = "08:00", daysOfWeek = "1,2,3,4,5,6,7",
         )
-        val batch = UrlBatchDraft("a.example.invalid").rules(group.id).single()
+        val batch = UrlBatchDraft("a.example.invalid").rules(group.id, "Test message").single()
         val single = UrlRuleDraft(UrlBlockRule(pattern = "b.example.invalid", groupId = group.id))
         val explicit = single.copy(schedule = UrlScheduleDraft("00:00", "23:59", (1..7).toList(), false))
         val noon = monday.withHour(12).withMinute(0)

@@ -43,7 +43,7 @@
     <string name="i18n_home_average_interval_to_use_ratio">"平均间用比"</string>
     <string name="i18n_home_average_time_without_use">"平均未使用间隔"</string>
     <string name="i18n_home_back">"返回"</string>
-    <string name="i18n_home_backup_and_restore">"备份恢复"</string>
+    <string name="i18n_home_backup_and_restore">配置备份与恢复</string>
     <string name="i18n_home_battery_warning">"耗电警告"</string>
     <string name="i18n_home_bedtime">"入睡"</string>
     <string name="i18n_home_bedtime_alt">"入睡时间 %1$s"</string>
@@ -289,7 +289,7 @@
     <string name="i18n_home_use_variables_in_the_notification_text_n_alt">"通知文案支持变量替换，规则如下\n${i} 全局规则数\n${k} 应用数\n${u} 应用规则数\n${n} 触发次数\n\n示例模板\n${i}全局/${k}应用/${u}规则/${n}触发\n\n替换结果\n0全局/1应用/2规则/3触发"</string>
     <string name="i18n_home_valid_intervals">"有效间隔 %1$s 条"</string>
     <string name="i18n_home_valid_samples">"有效样本 %1$s 条"</string>
-    <string name="i18n_home_view_app_rules_and_manage_the_allowlist">"查看应用规则，管理白名单"</string>
+    <string name="i18n_home_view_app_rules_and_manage_the_allowlist">"查看应用规则，管理规则匹配白名单"</string>
     <string name="i18n_home_view_installs_and_removals_from_the_last">"查看近 90 天安装与卸载记录"</string>
     <string name="i18n_home_view_limitations">"查看限制"</string>
     <string name="i18n_home_view_list">"查看列表"</string>

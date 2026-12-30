@@ -31,7 +31,6 @@ import kotlinx.coroutines.launch
 import io.github.wskeei.swipegap.META
 import io.github.wskeei.swipegap.app
 import io.github.wskeei.swipegap.store.createAnyFlow
-import io.github.wskeei.swipegap.store.storeFlow
 import java.io.File
 import java.security.MessageDigest
 import kotlin.time.Duration.Companion.days
@@ -64,8 +63,7 @@ class UpdateStatus(val scope: CoroutineScope) {
             if (!NetworkUtils.isAvailable()) {
                 error(localizedCoreText(R.string.i18n_core_network_unavailable))
             }
-            val beta = storeFlow.value.updateChannel == UpdateChannelOption.Beta.value
-            val newVersion = GitHubReleaseUpdateSource.fetchLatest(client, beta)
+            val newVersion = GitHubReleaseUpdateSource.fetchLatest(client, false)
             if (newVersion == null || !GitHubReleaseUpdateSource.isNewer(newVersion, META.versionCode)) {
                 if (manual) toast(localizedCoreText(R.string.i18n_core_no_updates))
                 return@launchTry

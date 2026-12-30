@@ -25,6 +25,12 @@
 ./gradlew :app:assembleDebug :app:assembleRelease
 ```
 
+### 本地验证与界面检查
+
+- 运行 `bash scripts/verify-local.sh --doctor` 检查 JDK 21 和 Android SDK。用 `--fast` 检查差异、单元测试和 debug 编译，或用 `--gradlew :app:testDebugUnitTest` 定向验证。需要复现完整 CI 基线时用 `--full`。
+- 修改文案时同步更新 `values` 和 `values-zh` 的资源、占位符与相关双语文档，运行 `python3 scripts/check_i18n.py`。新增或修改随仓库分发的 Material 图标时核对来源和许可，运行 `python3 scripts/audit-material-icons.py`。
+- 用中英文和 200% 字号检查长标题、换行、弹窗滚动及按钮可达性。用 TalkBack 检查焦点顺序、图标操作说明、开关状态和图表文字替代。确保颜色之外也能识别状态，倒计时不会每秒打断朗读。PR 中列出实测环境和未验证项。
+
 如果修改无障碍、悬浮窗、通知、后台服务、Shizuku、数据库迁移或数字自律规则，请在 PR 中写明真实设备验证情况；JVM 测试不能替代这些验证。
 
 ## 分支、提交和 PR
