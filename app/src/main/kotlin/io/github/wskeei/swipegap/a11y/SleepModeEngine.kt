@@ -81,10 +81,16 @@ object SleepModeEngine {
         }
 
         appScope.launch(Dispatchers.IO) {
-            combine(sleepModeFlow, shizukuContextFlow, shizukuUsedFlow,
-                DbSet.blockTimeRuleDao.queryEnabled(), DbSet.appGroupDao.queryEnabled(),
-            ) { _, _, _, _, _ -> Unit }
+            combine(sleepModeFlow, shizukuContextFlow, shizukuUsedFlow) { _, _, _ -> Unit }
                 .collect { SleepNativeShield.reconcile() }
+        }
+        appScope.launch(Dispatchers.IO) {
+            // A failed rules database must not stop ordinary DND/deadline recovery.
+            // Room changes are a separate trigger strictly for an active opt-in freeze.
+            combine(DbSet.blockTimeRuleDao.queryEnabled(), DbSet.appGroupDao.queryEnabled()) { _, _ -> Unit }
+                .collect {
+                    if (sleepModeFlow.value.shizukuFreezeEnabled && isActiveNow()) SleepNativeShield.reconcile()
+                }
         }
         appScope.launch(Dispatchers.Default) {
             checkReminderAndExpiry()

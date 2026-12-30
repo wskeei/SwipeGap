@@ -8,6 +8,7 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
 import androidx.core.net.toUri
+import androidx.annotation.RequiresApi
 import android.os.Build
 import android.os.Process
 import android.provider.AlarmClock
@@ -82,6 +83,7 @@ internal object SleepAppSuspendController {
     // Reading launcher extras is a public API (28+). Reading our unique token back
     // distinguishes our shell suspension from another shell command or administrator.
     // A failed read is not equivalent to "uninstalled" or "unsuspended".
+    @RequiresApi(28)
     private fun observe(name: String): Observation? {
         check(canQueryPkgState.check())
         val info = try {
@@ -99,7 +101,7 @@ internal object SleepAppSuspendController {
     suspend fun sync(end: Long, now: () -> Long = System::currentTimeMillis): Boolean {
         var state = ledger()
         if (end == 0L && state.outstanding.isEmpty()) return true
-        if (!ready) return false
+        if (Build.VERSION.SDK_INT < 29 || !ready) return false
         val bridge = checkNotNull(wrapper)
         val uid = bridge.userService.execCommand("id -u").let {
             check(it.ok)

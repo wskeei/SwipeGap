@@ -74,6 +74,8 @@ class SleepNativeZenPolicyTest {
         assertEquals(start, transaction.restoreTarget(start.copy(filter = next.filter)))
         assertEquals(start.copy(filter = 3), transaction.restoreTarget(next.copy(filter = 3)))
         assertNull(transaction.restoreTarget(next.copy(visual = 999)))
+        val editedAndOff = next.copy(filter = start.filter, visual = 999)
+        assertEquals(editedAndOff, transaction.restoreTarget(editedAndOff))
         assertFalse(transaction.canUpdate(first))
         assertTrue(transaction.canUpdate(next))
     }

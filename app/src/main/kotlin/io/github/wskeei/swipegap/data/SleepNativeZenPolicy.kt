@@ -80,7 +80,11 @@ internal data class SleepZenRecovery(
     // value. If settings changed independently, do not overwrite the user's policy.
     fun restoreTarget(current: SleepZenBackup): SleepZenBackup? {
         val known = listOfNotNull(original, intended, priorIntended)
-        if (known.none { current.samePolicy(it) }) return null
+        if (known.none { current.samePolicy(it) }) {
+            // The user has already restored the original (off) filter, but edited
+            // the priority policy. Leave those settings exactly as they are.
+            return current.takeIf { it.filter == original.filter }
+        }
         val filter = if (known.any { current.filter == it.filter }) original.filter else current.filter
         return original.copy(filter = filter)
     }
