@@ -32,6 +32,7 @@ object AttentionTimelinePolicy {
     enum class TimelineKind {
         WAKE_UP,
         BEDTIME,
+        NAP,
         FOCUS,
         USAGE_SESSION,
         INTERCEPTION,
@@ -134,6 +135,10 @@ object AttentionTimelinePolicy {
         val usageIntervals = mutableListOf<Pair<Long, Long>>()
         val interruptionPoints = mutableListOf<Pair<Long, String>>()
         val resistPoints = mutableListOf<Long>()
+
+        sleepDay?.nap?.takeIf { it.date == date && !it.isDeleted && it.valid() }?.let { nap ->
+            entries.add(TimelineEntry("nap_$date", TimelineKind.NAP, nap.startAtEpochMs, nap.endAtEpochMs, ""))
+        }
 
         // 1. Sleep & Wake markers
         var wakeTimeAt: Long? = null
@@ -697,5 +702,6 @@ object AttentionTimelinePolicy {
         TimelineKind.VOLUNTARY_RESIST -> 4
         TimelineKind.EARLY_EXIT -> 5
         TimelineKind.BEDTIME -> 6
+        TimelineKind.NAP -> 7
     }
 }

@@ -394,6 +394,7 @@ private fun FilmPlayer(
     val apps = if (LocalInspectionMode.current) emptyMap() else appInfoMapFlow.collectAsState().value
     val ruleSummary = if (LocalInspectionMode.current) null else ruleSummaryFlow.collectAsState().value
     val unknown = stringResource(R.string.film_unknown)
+    val nap = stringResource(R.string.nap_label)
     val wake = stringResource(R.string.analytics_timeline_wake_up)
     val bed = stringResource(R.string.analytics_timeline_bedtime)
     val web = stringResource(R.string.film_web)
@@ -417,13 +418,14 @@ private fun FilmPlayer(
             }
         }
     }
-    val resolvedRows = remember(rows, appNames, badgeNames, ruleGroupNames, web, unknown, ruleTarget, wake, bed) {
+    val resolvedRows = remember(rows, appNames, badgeNames, ruleGroupNames, web, unknown, ruleTarget, wake, bed, nap) {
         rows.map { record ->
             FilmRecordPresentation.resolve(
                 record = record,
                 appNames = appNames,
                 badgeNames = badgeNames,
                 ruleGroupNames = ruleGroupNames,
+                napTitle = nap,
                 wakeTitle = wake,
                 bedTitle = bed,
                 webTitle = web,
@@ -874,7 +876,9 @@ private fun eventLabel(description: FilmEventDescription, record: FilmRecord): S
 
 @Composable
 private fun eventName(description: FilmEventDescription, record: FilmRecord): String = when (description) {
-    FilmEventDescription.Sleep -> if (record.durationMs > 0L) {
+    FilmEventDescription.Sleep -> if (record.kind == FilmRecord.NAP) {
+        stringResource(R.string.nap_duration, formatCompactDuration(record.durationMs))
+    } else if (record.durationMs > 0L) {
         stringResource(R.string.analytics_timeline_sleep_duration, formatCompactDuration(record.durationMs))
     } else {
         stringResource(R.string.viz2_river_kind_sleep)

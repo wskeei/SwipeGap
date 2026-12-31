@@ -5,6 +5,7 @@ import io.github.wskeei.swipegap.util.AttentionTimelinePolicy.TimelineKind
 
 internal fun TimelineEntry.toFilmRecord(): FilmRecord {
     val filmKind = when (kind) {
+        TimelineKind.NAP -> FilmRecord.NAP
         TimelineKind.WAKE_UP -> FilmRecord.WAKE
         TimelineKind.BEDTIME -> FilmRecord.BED
         TimelineKind.FOCUS -> FilmRecord.FOCUS

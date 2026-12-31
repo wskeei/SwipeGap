@@ -78,8 +78,10 @@ internal object FilmRecordPresentation {
         ruleFallbackTitle: String,
         wakeTitle: String,
         bedTitle: String,
+        napTitle: String = bedTitle,
     ): ResolvedFilmRecord {
         when (record.kind) {
+            FilmRecord.NAP -> return ResolvedFilmRecord(FilmIconMode.Wake, "", napTitle, FilmEventDescription.Sleep)
             FilmRecord.WAKE -> return ResolvedFilmRecord(FilmIconMode.Wake, "", wakeTitle, FilmEventDescription.Sleep)
             FilmRecord.BED -> return ResolvedFilmRecord(FilmIconMode.Bed, "", bedTitle, FilmEventDescription.Sleep)
             FilmRecord.FOCUS -> return ResolvedFilmRecord(FilmIconMode.Focus, "", record.label, FilmEventDescription.Focus)

@@ -20,6 +20,7 @@ import java.io.FileNotFoundException
 import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 
 private val historyRevision = MutableStateFlow(0L)
@@ -43,6 +44,67 @@ class SleepEstimateRepository(context: Context) {
     val supportsAutomatic: Boolean
         get() = appContext.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true
 
+    suspend fun napSettings() = access { read().napSettings }
+
+    suspend fun setNapSettings(settings: NapSettings) = access {
+        require(settings.valid() && (!settings.napTrackingEnabled || supportsAutomatic))
+        val current = read()
+        val guard = current.napCheck?.let { current.naps[it.date]?.source == NapSource.GUARD } == true
+        save(current.copy(
+            napSettings = settings,
+            napOff = null,
+            napCheck = current.napCheck?.takeIf { settings.napTrackingEnabled || guard },
+        ))
+    }
+
+    suspend fun nap(date: LocalDate) = access { settleMorning().day(date, ZoneId.systemDefault()).nap }
+
+    suspend fun saveManualNap(date: LocalDate, startTime: LocalTime, endTime: LocalTime) = access {
+        val current = read()
+        val zone = current.naps[date]?.zone ?: ZoneId.systemDefault()
+        fun instant(time: LocalTime) = date.atTime(time).atZone(zone).also {
+            require(it.toLocalTime() == time)
+        }.toInstant().toEpochMilli()
+        val row = NapRecord(date, instant(startTime), instant(endTime), NapSource.MANUAL, zone)
+        require(row.valid() && row.durationMinutes in 1..180 && row.endAtEpochMs <= System.currentTimeMillis())
+        replaceNap(current, row)
+    }
+
+    suspend fun deleteNap(date: LocalDate) = access {
+        replaceNap(read(), NapRecord(date, 0, 0, NapSource.MANUAL, ZoneId.systemDefault(), isDeleted = true))
+    }
+
+    private fun replaceNap(current: SleepEstimateHistory, row: NapRecord) {
+        save(current.copy(
+            naps = current.naps + (row.date to row),
+            napCheck = current.napCheck?.takeUnless { it.date == row.date },
+        ))
+    }
+
+    internal suspend fun pendingNap() = access { settleMorning().napCheck }
+
+    internal suspend fun observeNap(at: SleepSignalTime, guard: NapRecord? = null) = access {
+        val current = read()
+        val next = if (guard == null && !supportsAutomatic && current.napOff != null) {
+            current.copy(napOff = null)
+        } else NapWakeCheckInPolicy.observe(current, at, guard)
+        if (current != next) save(next)
+        next.napCheck
+    }
+
+    internal suspend fun napPrompt() = access {
+        val current = settleMorning()
+        val check = current.napCheck ?: return@access null
+        val row = current.naps[check.date] ?: return@access null
+        if (row.protectedRecord || row.source == NapSource.AUTOMATIC &&
+            (!current.napSettings.napTrackingEnabled || NapEstimatePolicy.overlapsNight(current, row))
+        ) return@access null
+        if (check.status != MorningStatus.PENDING || check.awaitingScreenOff ||
+            check.zone != ZoneId.systemDefault() || check.date != LocalDate.now() || check.observedAt > Instant.now()
+        ) return@access null
+        MorningWakePrompt(check, current.napSettings.napTrackingEnabled)
+    }
+
     internal suspend fun morningEnabled() = access { read().morningEnabled }
 
     internal suspend fun enableMorning(enabled: Boolean) = access {
@@ -53,7 +115,8 @@ class SleepEstimateRepository(context: Context) {
 
     private fun settleMorning(): SleepEstimateHistory {
         val current = read()
-        val settled = MorningWakeCheckInPolicy.settle(current, Instant.now())
+        val now = Instant.now()
+        val settled = NapWakeCheckInPolicy.settle(MorningWakeCheckInPolicy.settle(current, now), now)
         if (settled != current) save(settled)
         return read()
     }
@@ -74,10 +137,12 @@ class SleepEstimateRepository(context: Context) {
         MorningWakePrompt(check, history.trackingEnabled)
     }
 
-    internal suspend fun morningScreenOff() = access {
+    internal suspend fun morningScreenOff(at: SleepSignalTime, secure: Boolean) = access {
         val history = settleMorning()
-        val check = history.morning ?: return@access
-        if (check.awaitingScreenOff) save(history.copy(morning = check.copy(awaitingScreenOff = false)))
+        val next = NapWakeCheckInPolicy.screenOff(history, at, secure && supportsAutomatic).copy(
+            morning = history.morning?.copy(awaitingScreenOff = false),
+        )
+        if (history != next) save(next)
     }
 
     internal suspend fun answerMorning(check: MorningCheckIn, status: MorningStatus, wake: Instant?) = access {
@@ -86,7 +151,7 @@ class SleepEstimateRepository(context: Context) {
         val next = MorningWakeCheckInPolicy.answer(read(), check, at.time, status, wake)
             ?: return@access false
         save(next)
-        if (status == MorningStatus.SNOOZED) {
+        if (check.kind == CheckInKind.NIGHT_WAKE && status == MorningStatus.SNOOZED) {
             val before = detector.exportCheckpoint()
             detector.snoozeMorning()
             persistCheckpoint(before)
@@ -271,21 +336,21 @@ class SleepEstimateRepository(context: Context) {
         }
     }
 
-    internal fun observeScreenBroadcast(action: String) {
-        val stamp = trackingGeneration ?: return
+    internal fun observeScreenBroadcast(action: String): SleepScreenSignal? {
+        val stamp = trackingGeneration
         if (action != Intent.ACTION_SCREEN_OFF && action != Intent.ACTION_USER_PRESENT &&
             action != Intent.ACTION_SCREEN_ON
-        ) return
+        ) return null
         val signal = when {
             !supportsAutomatic -> SleepScreenSignal.LOST_LOCK
             action == Intent.ACTION_SCREEN_OFF &&
                 appContext.getSystemService(PowerManager::class.java)?.isInteractive == false ->
                 SleepScreenSignal.SCREEN_OFF
             action != Intent.ACTION_SCREEN_OFF && canObserveUnlock() -> SleepScreenSignal.USER_PRESENT
-            else -> return
+            else -> return null
         }
-        val at = now()
-        screenEvents.trySend(ScreenEvent(signal, at, stamp))
+        if (stamp != null) screenEvents.trySend(ScreenEvent(signal, now(), stamp))
+        return signal
     }
 
     private fun canObserveUnlock(): Boolean {
@@ -311,6 +376,7 @@ class SleepEstimateRepository(context: Context) {
     private fun save(history: SleepEstimateHistory) {
         val threshold = LocalDate.now().minusDays(MAX_RECENT_DAYS - 1L)
         val retained = history.copy(
+            naps = history.naps.filter { (date, row) -> date >= threshold || row.isManual && !row.isDeleted },
             automatic = history.automatic.filterKeys { it >= threshold },
             dismissed = history.dismissed.filterTo(mutableSetOf()) { it >= threshold },
         )

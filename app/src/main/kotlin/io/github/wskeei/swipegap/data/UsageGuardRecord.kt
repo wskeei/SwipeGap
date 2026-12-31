@@ -33,6 +33,7 @@ data class FilmRecord(
         const val FOCUS = -3
         const val MANAGED_USE = -4
         const val EARLY_EXIT = -5
+        const val NAP = -6
     }
 }
 

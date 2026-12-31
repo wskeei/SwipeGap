@@ -135,6 +135,7 @@ fun SleepEstimatePage() {
         SleepMethodologyDialog(onDismiss = { showMethodologyDialog = false })
     }
 
+    NapCorrectionBottomSheet(state, vm)
     state.draft?.let { draft ->
         SleepCorrectionBottomSheet(
             draft = draft,
@@ -226,6 +227,7 @@ fun SleepEstimatePage() {
                         enabled = !state.saving,
                         onClick = { vm.edit(row) },
                     )
+                    NapReviewRow(row.day, !state.saving) { vm.editNap(row.day.wakeDate) }
                 }
                 if (hiddenCount > 0) {
                     LiquidGlassInsetDivider()

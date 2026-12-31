@@ -79,6 +79,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import io.github.wskeei.swipegap.R
 import io.github.wskeei.swipegap.data.BlockTimeRule
+import io.github.wskeei.swipegap.data.NapRecord
 import io.github.wskeei.swipegap.data.SleepEstimateDay
 import io.github.wskeei.swipegap.data.SleepEstimateRepository
 import io.github.wskeei.swipegap.data.SleepEstimateSource
@@ -196,6 +197,7 @@ internal data class DayHourlyRhythmModel(
     val peakHour: Int?,
     val totalInterceptions: Int,
     val totalRestraints: Int,
+    val napSpan: DaySleepSpan? = null,
 ) {
     val sleepCaptionRes: Int
         get() = if (bedtimePreviousNight) {
@@ -204,7 +206,7 @@ internal data class DayHourlyRhythmModel(
             R.string.analytics_day_sleep_band_span
         }
     val hasAnyNonSleepActivity: Boolean get() = hours.any { it.hasAnyActivity }
-    val hasAnyData: Boolean get() = sleepSpans.isNotEmpty() || hasAnyNonSleepActivity
+    val hasAnyData: Boolean get() = napSpan != null || sleepSpans.isNotEmpty() || hasAnyNonSleepActivity
 }
 
 internal object DayHourlyRhythmPolicy {
@@ -222,12 +224,23 @@ internal object DayHourlyRhythmPolicy {
     fun build(
         snapshot: AttentionRiverPolicy.AttentionRiverSnapshot,
         sleepEstimate: SleepEstimateDay? = null,
+        nap: NapRecord? = sleepEstimate?.nap,
     ): DayHourlyRhythmModel {
         val date = snapshot.date
         val zone = snapshot.zoneId
         val dayStart = snapshot.dayStartAt
         val dayEnd = snapshot.dayEndAt
 
+        val napSpan = nap?.takeIf { it.date == date && !it.isDeleted && it.valid() }?.let {
+            val length = (dayEnd - dayStart).coerceAtLeast(1L).toFloat()
+            DaySleepSpan(
+                "nap_$date", ((it.startAtEpochMs - dayStart) / length).coerceIn(0f, 1f),
+                ((it.endAtEpochMs - dayStart) / length).coerceIn(0f, 1f),
+                AttentionRiverPolicy.formatClockLabel(it.startAtEpochMs, it.zone),
+                AttentionRiverPolicy.formatClockLabel(it.endAtEpochMs, it.zone),
+                it.endAtEpochMs - it.startAtEpochMs,
+            )
+        }
         val sleepSpans = snapshot.segments
             .filter { it.kind == RiverKind.SLEEP && it.durationMs > 0L }
             .sortedBy { it.startAt }
@@ -278,7 +291,7 @@ internal object DayHourlyRhythmPolicy {
         val sleepIntervals = mergeIntervals(
             snapshot.segments
                 .filter { it.kind == RiverKind.SLEEP && it.durationMs > 0L }
-                .map { it.startAt to it.endAt },
+                .map { it.startAt to it.endAt } + listOfNotNull(napSpan?.let { nap.startAtEpochMs to nap.endAtEpochMs }),
         )
 
         // Follow elapsed time, not 24 imagined wall-clock hours. The sleep band
@@ -371,6 +384,7 @@ internal object DayHourlyRhythmPolicy {
             date = date,
             zoneId = zone,
             sleepSpans = sleepSpans,
+            napSpan = napSpan,
             totalSleepMs = night?.let { Duration.between(it.bedtime, it.wakeTime).toMillis() }
                 ?: snapshot.totalSleepMs,
             bedtimePreviousNight = night?.bedtime?.atZone(night.zoneId)?.toLocalDate()?.isBefore(date) == true,
@@ -663,6 +677,7 @@ internal fun AnalyticsDaySection(
     val formattedDate = dateFormat.format(selectedDate)
 
     // Sleep correction bottom sheet directly triggered by tapping the sleep horizon track
+    NapCorrectionBottomSheet(sleepState, sleepVm)
     sleepState.draft?.let { draft ->
         SleepCorrectionBottomSheet(
             draft = draft,
@@ -785,8 +800,9 @@ internal fun AnalyticsDaySection(
             val overview = remember(river) { AnalyticsDaySummaryPolicy.summarizeOverview(river) }
             val topDistractions = remember(river) { AnalyticsDaySummaryPolicy.topDistractions(river, limit = 3) }
             val sleepEstimate = riverState.bundle.sleepEstimate
-            val rhythmModel = remember(river, sleepEstimate) {
-                DayHourlyRhythmPolicy.build(river, sleepEstimate)
+            val nap = riverState.bundle.nap
+            val rhythmModel = remember(river, sleepEstimate, nap) {
+                DayHourlyRhythmPolicy.build(river, sleepEstimate, nap)
             }
 
             // Flagship Dual-Layer Structured 24-Hour Circadian Rhythm Stage
@@ -800,6 +816,7 @@ internal fun AnalyticsDaySection(
                 onSelectHour = { hour ->
                     selectedHour = hour
                 },
+                onEditNap = { sleepVm.editNap(activeDate) },
                 onEditSleep = {
                     LiquidGlassHaptics.softTap(view)
                     sleepVm.editDate(activeDate)
@@ -1039,6 +1056,7 @@ private fun CircadianDayStageCard(
     palette: AnalyticsPalette,
     isDark: Boolean,
     onSelectHour: (Int?) -> Unit,
+    onEditNap: () -> Unit,
     onEditSleep: () -> Unit,
     onInspectSegment: (RiverSegment) -> Unit,
 ) {
@@ -1120,6 +1138,7 @@ private fun CircadianDayStageCard(
                 model = model,
                 palette = palette,
                 isDark = isDark,
+                onEditNap = onEditNap,
                 onClick = onEditSleep,
             )
 
@@ -1196,6 +1215,7 @@ private fun AmbientSleepHorizonTrack(
     palette: AnalyticsPalette,
     isDark: Boolean,
     onClick: () -> Unit,
+    onEditNap: () -> Unit,
 ) {
     val resources = LocalResources.current
     val cs = MaterialTheme.colorScheme
@@ -1245,7 +1265,12 @@ private fun AmbientSleepHorizonTrack(
                     contentDescription = null,
                 )
                 Text(
-                    text = if (hasSleep) {
+                    text = if (model.napSpan != null && hasSleep) {
+                        resources.getString(R.string.nap_summary, resources.dayDuration(model.totalSleepMs),
+                            resources.dayDuration(model.napSpan.durationMs))
+                    } else if (model.napSpan != null) {
+                        resources.getString(R.string.nap_duration, resources.dayDuration(model.napSpan.durationMs))
+                    } else if (hasSleep) {
                         resources.getString(
                             R.string.analytics_day_sleep_band_label,
                             resources.dayDuration(model.totalSleepMs),
@@ -1267,7 +1292,7 @@ private fun AmbientSleepHorizonTrack(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                if (hasSleep && model.bedtimeClockLabel != null && model.wakeClockLabel != null) {
+                if (model.napSpan == null && hasSleep && model.bedtimeClockLabel != null && model.wakeClockLabel != null) {
                     Text(
                         text = resources.getString(
                             model.sleepCaptionRes,
@@ -1288,11 +1313,25 @@ private fun AmbientSleepHorizonTrack(
             }
         }
 
+        model.napSpan?.let {
+            Text(
+                resources.getString(R.string.nap_edit) + " · " + it.startClock + "–" + it.endClock,
+                modifier = Modifier.clickable(role = Role.Button, onClick = onEditNap).padding(vertical = 6.dp),
+                style = MaterialTheme.typography.labelMedium, color = cs.primary,
+            )
+        }
         // Smooth circadian horizon band
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(26.dp)
+                .pointerInput(model.napSpan, onClick, onEditNap) {
+                    detectTapGestures { point ->
+                        val nap = model.napSpan
+                        val fraction = point.x / size.width.coerceAtLeast(1)
+                        if (nap != null && fraction in nap.startFraction..nap.endFraction) onEditNap() else onClick()
+                    }
+                }
                 .clip(trackShape)
                 .background(Brush.horizontalGradient(skyColors))
                 .border(
@@ -1319,6 +1358,14 @@ private fun AmbientSleepHorizonTrack(
                 val bandH = (h - bandTop * 2f).coerceAtLeast(8.dp.toPx())
                 val radius = CornerRadius(bandH / 2f, bandH / 2f)
 
+                model.napSpan?.let {
+                    drawRoundRect(
+                        color = if (isDark) Color(0xFFFFBD73) else Color(0xFFAD5210),
+                        topLeft = Offset(it.startFraction * w, bandTop),
+                        size = Size((it.endFraction - it.startFraction) * w, bandH),
+                        cornerRadius = radius,
+                    )
+                }
                 model.sleepSpans.forEach { span ->
                     val x1 = (span.startFraction * w).coerceIn(0f, w)
                     val x2 = (span.endFraction * w).coerceIn(x1, w)

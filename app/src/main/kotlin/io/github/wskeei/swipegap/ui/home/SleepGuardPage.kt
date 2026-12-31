@@ -254,6 +254,11 @@ fun SleepGuardPage() {
             }
         },
     ) { data ->
+        item("nap-guard") {
+            NapGuardCard(state, data, vm, SleepModePolicy.isSessionActiveAt(sleepModeConfig, nowEpochMs)) {
+                showOverlayPermissionDialog = true
+            }
+        }
         item("tracking-heading") {
             SleepGroupTitle(
                 title = homeResources.getString(R.string.sleep_tracking_section_title),

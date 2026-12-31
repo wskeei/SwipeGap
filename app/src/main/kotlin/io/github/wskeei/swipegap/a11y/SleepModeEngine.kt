@@ -23,6 +23,7 @@ import io.github.wskeei.swipegap.data.PositiveReinforcementEvent
 import io.github.wskeei.swipegap.store.storeFlow
 import io.github.wskeei.swipegap.ui.style.PositiveHaptics
 import io.github.wskeei.swipegap.util.PositiveReinforcementPolicy
+import io.github.wskeei.swipegap.data.SessionKind
 import io.github.wskeei.swipegap.data.SleepModeConfig
 import io.github.wskeei.swipegap.data.SleepModePolicy
 import io.github.wskeei.swipegap.notif.sleepCompleteNotif
@@ -76,10 +77,12 @@ object SleepModeEngine {
             runCatching { SleepNativeShield.recordedEnd(saved) }.getOrNull()?.let { endedAt ->
                 // A completed session must not be re-mounted if the settings writer
                 // was interrupted before the original active record was cleared.
-                sleepModeFlow.compareAndSet(saved, SleepModePolicy.clearSession(saved.copy(activeEndEpochMs = endedAt)))
+                val completed = saved.copy(activeEndEpochMs = endedAt)
+                sleepModeFlow.compareAndSet(saved, SleepModePolicy.clearSession(completed))
             }
         }
 
+        sleepModeFlow.value.pendingNap?.let(MorningWakeCoordinator::napEnded)
         appScope.launch(Dispatchers.IO) {
             combine(sleepModeFlow, shizukuContextFlow, shizukuUsedFlow) { _, _, _ -> Unit }
                 .collect { SleepNativeShield.reconcile() }
@@ -135,9 +138,23 @@ object SleepModeEngine {
     }
 
     @MainThread
+    fun startNap(minutes: Int, now: ZonedDateTime = ZonedDateTime.now()): StartSleepResult {
+        if (minutes !in 15..180 || now.plusMinutes(minutes.toLong()).toLocalDate() != now.toLocalDate()) {
+            return StartSleepResult.DEADLINE_CHANGED
+        }
+        return launchSession(now.toInstant().toEpochMilli() + minutes * 60_000L, now, minutes)
+    }
+
+    @MainThread
     fun startSleepMode(
         confirmedEndMs: Long,
         now: ZonedDateTime = ZonedDateTime.now(),
+    ): StartSleepResult = launchSession(confirmedEndMs, now, null)
+
+    private fun launchSession(
+        confirmedEndMs: Long,
+        now: ZonedDateTime,
+        napMinutes: Int?,
     ): StartSleepResult {
         if (finishing.isLocked) return StartSleepResult.LAUNCH_FAILED
         if (!Settings.canDrawOverlays(app)) return StartSleepResult.MISSING_OVERLAY_PERMISSION
@@ -150,7 +167,8 @@ object SleepModeEngine {
             checkAndFinishIfExpired()
             return StartSleepResult.LAUNCH_FAILED
         }
-        val started = SleepModePolicy.startSession(current, now)
+        val started = if (napMinutes == null) SleepModePolicy.startSession(current, now)
+            else SleepModePolicy.startNap(current, now, napMinutes)
         if (started.activeEndEpochMs != confirmedEndMs) return StartSleepResult.DEADLINE_CHANGED
         pending = started
         val snapshot = RuntimeSnapshot(
@@ -209,6 +227,7 @@ object SleepModeEngine {
                     }
                 }
                 WidgetRefreshCoordinator.requestRefresh(RefreshScope.SLEEP, RefreshScope.TILES)
+                if (updated.sessionKind == SessionKind.NAP) return true
                 // Reward only the first successful mount; restoring after a call returns above.
                 PositiveReinforcementDispatcher.dispatch(
                     eventType = PositiveReinforcementEvent.TYPE_SLEEP_MODE_ENTERED,
@@ -407,10 +426,26 @@ object SleepModeEngine {
             }.onFailure { LogUtils.d("sleep shield completion journal failed", it::class.java.simpleName) }
         }
         suspendedForCall = false
-        // The overlay must not trap the user while native recovery is retrying.
-        stopOverlay()
-        SleepNativeShield.reconcile()
+        val nap = completed.sessionKind == SessionKind.NAP
+        if (nap) {
+            // The recovery journal owns retries. Never hold the overlay for a failed retry.
+            try {
+                SleepNativeShield.reconcile()
+            } finally {
+                stopOverlay()
+            }
+        } else {
+            stopOverlay()
+            SleepNativeShield.reconcile()
+        }
         sdpRuntimeFeatureCoordinator.reconcileSchedule { true }
+        if (nap) {
+            withContext(Dispatchers.Main) {
+                sleepModeFlow.value.pendingNap?.let(MorningWakeCoordinator::napEnded)
+            }
+            WidgetRefreshCoordinator.requestRefresh(RefreshScope.SLEEP, RefreshScope.TILES)
+            return@withLock
+        }
         lastCompletion.value = completed.activeEndEpochMs
         withContext(Dispatchers.Main) { MorningWakeCoordinator.checkMorning() }
         WidgetRefreshCoordinator.requestRefresh(RefreshScope.SLEEP, RefreshScope.TILES)

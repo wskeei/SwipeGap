@@ -5,6 +5,14 @@ All notable SwipeGap changes are documented here. The format follows
 
 ## [Unreleased]
 
+### 中文
+
+- 睡眠守护新增定时午休、可选的午觉自动估计和醒来确认。睡眠复盘可补记、修改或删除午觉，日分析和首页胶片同步展示，夜间统计保持独立。
+
+### English
+
+- Added timed nap guard, optional nap estimates and wake check-ins. Add, edit or delete naps in Sleep Review. Daily analytics and the home film show naps separately from overnight statistics.
+
 ## [26.1231.1] - 2026-12-31
 
 ### 中文

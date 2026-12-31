@@ -78,6 +78,8 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import io.github.wskeei.swipegap.R
 import io.github.wskeei.swipegap.a11y.InterventionExecutor
+import io.github.wskeei.swipegap.data.SessionKind
+import io.github.wskeei.swipegap.data.SleepModePolicy
 import io.github.wskeei.swipegap.a11y.SleepModeEngine
 import io.github.wskeei.swipegap.policy.InterventionVerdict
 import io.github.wskeei.swipegap.util.toast
@@ -138,7 +140,7 @@ class SleepModeOverlayService : LifecycleService(), SavedStateRegistryOwner {
             return START_NOT_STICKY
         }
 
-        showOverlay(session.activeStartEpochMs, session.activeEndEpochMs)
+        showOverlay(session.activeStartEpochMs, session.activeEndEpochMs, session.sessionKind)
         if (rootContainer == null || !SleepModeEngine.commitMount(session)) {
             if (!SleepModeEngine.isActiveNow()) toast(getString(R.string.sleep_mode_toast_launch_failed))
             stopSelf(startId)
@@ -149,6 +151,7 @@ class SleepModeOverlayService : LifecycleService(), SavedStateRegistryOwner {
     private fun showOverlay(
         startEpochMs: Long,
         endEpochMs: Long,
+        kind: SessionKind,
     ) {
         if (!Settings.canDrawOverlays(this)) {
             LogUtils.d("SleepModeOverlayService skipped: overlay permission missing")
@@ -199,7 +202,8 @@ class SleepModeOverlayService : LifecycleService(), SavedStateRegistryOwner {
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                (if (kind == SessionKind.NAP) WindowManager.LayoutParams.FLAG_SECURE else 0),
             PixelFormat.OPAQUE,
         ).apply {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -337,7 +341,7 @@ internal fun SleepModeOverlayScreen(
     val tealGlow = Color(0xFF4CC3D9)
 
     val skyDescription = resources.getString(
-        R.string.sleep_overlay_accessibility_summary,
+        if (session.sessionKind == SessionKind.NAP) R.string.nap_accessibility else R.string.sleep_overlay_accessibility_summary,
         autoExitClockText,
         remainingText,
     )
@@ -481,7 +485,9 @@ internal fun SleepModeOverlayScreen(
 
                 // Primary prompt message
                 Text(
-                    text = if (encouragement && session.activeEndEpochMs == endEpochMs && session.sessionCount > 0) {
+                    text = if (session.sessionKind == SessionKind.NAP) {
+                        resources.getString(R.string.nap_active, autoExitClockText)
+                    } else if (encouragement && session.activeEndEpochMs == endEpochMs && session.sessionCount > 0) {
                         resources.getString(R.string.sleep_mode_encouragement_start, session.sessionCount)
                     } else {
                         resources.getString(R.string.sleep_overlay_prompt)
@@ -555,7 +561,9 @@ internal fun SleepModeOverlayScreen(
                                 )
                                 Text(
                                     text = resources.getString(
-                                        if (session.allowPhoneCalls) {
+                                        if (session.sessionKind == SessionKind.NAP) {
+                                            R.string.nap_exit_hint
+                                        } else if (session.allowPhoneCalls) {
                                             R.string.sleep_overlay_calls_allowed_hint
                                         } else {
                                             R.string.sleep_overlay_full_lock_hint
@@ -651,6 +659,8 @@ internal fun SleepModeOverlayScreen(
                                 )
                             }
 
+                        }
+                        if (SleepModePolicy.canEndManually(session, startEpochMs, endEpochMs, nowMs)) {
                             var confirm by remember(endEpochMs) { mutableStateOf(false) }
                             val warmNightAmber = Color(0xFFFCD34D)
                             if (!confirm) {
@@ -668,7 +678,10 @@ internal fun SleepModeOverlayScreen(
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Text(
-                                            text = resources.getString(R.string.sleep_shield_exit),
+                                            text = resources.getString(
+                                                if (session.sessionKind == SessionKind.NAP) R.string.nap_exit
+                                                else R.string.sleep_shield_exit,
+                                            ),
                                             style = MaterialTheme.typography.labelLarge,
                                             fontWeight = FontWeight.Medium,
                                             color = moonlightMuted,

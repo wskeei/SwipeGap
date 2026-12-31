@@ -105,6 +105,7 @@ import io.github.wskeei.swipegap.a11y.MorningWakeCoordinator
 import io.github.wskeei.swipegap.data.MorningCheckIn
 import io.github.wskeei.swipegap.data.MorningStatus
 import io.github.wskeei.swipegap.data.MorningWakePrompt
+import io.github.wskeei.swipegap.data.CheckInKind
 import io.github.wskeei.swipegap.data.WakeOffset
 import io.github.wskeei.swipegap.data.isValidManualSleep
 import io.github.wskeei.swipegap.ui.component.LiquidGlassButton
@@ -158,6 +159,7 @@ internal data class MorningWakeCheckInUiState(
     val valid: Boolean,
     val autoEstimateEnabled: Boolean,
     val isPreview: Boolean = false,
+    val nap: Boolean = false,
 ) {
     val skipLabelRes get() = if (isPreview || autoEstimateEnabled) {
         R.string.morning_skip
@@ -327,10 +329,15 @@ internal fun MorningWakeDialog() {
 }
 
 @Composable
-internal fun MorningWakePreview(onDismiss: () -> Unit) {
-    val sample = remember {
+internal fun MorningWakePreview(nap: Boolean = false, onDismiss: () -> Unit) {
+    val sample = remember(nap) {
         val zone = ZoneId.systemDefault()
         val date = LocalDate.now(zone)
+        if (nap) return@remember MorningCheckIn(
+            date, zone, date.atTime(13, 0).atZone(zone).toInstant(),
+            date.atTime(13, 40).atZone(zone).toInstant(), kind = CheckInKind.NAP_WAKE,
+            napDeadline = date.atTime(16, 0).atZone(zone).toInstant(),
+        )
         val morning = date.atTime(7, 30).atZone(zone).toInstant()
         MorningCheckIn(date, zone, morning.minusSeconds(8 * 3600), morning)
     }
@@ -370,13 +377,15 @@ internal fun MorningWakeContent(
     val now = if (previewDismiss != null) check.observedAt else Instant.now()
     var offset by remember(check) { mutableStateOf(WakeOffset.JustNow) }
     var custom by remember(check) { mutableStateOf(now) }
-    val wake = offset.resolve(now, custom) ?: now
+    val wake = offset.resolve(now, custom, check.kind) ?: now
     val greetingHour = remember(check, previewDismiss) {
         now.atZone(check.zone).toLocalTime().hour
     }
     MorningWakeCheckInSheet(
         state = MorningWakeCheckInUiState(
-            greeting = stringResource(morningGreetingResId(greetingHour)),
+            nap = check.kind == CheckInKind.NAP_WAKE,
+            greeting = stringResource(if (check.kind == CheckInKind.NAP_WAKE) R.string.nap_greeting
+                else morningGreetingResId(greetingHour)),
             estimatedBedtimeAt = check.bedtimeAt,
             selectedWakeTimeAt = wake,
             zone = check.zone,
@@ -427,7 +436,15 @@ internal fun MorningWakeCheckInSheet(
     val density = LocalDensity.current
     val a11y = LocalLiquidGlassAccessibility.current
     val reduceMotion = a11y.reduceMotion
-    val dawn = rememberDawnPalette()
+    val base = rememberDawnPalette()
+    val dawn = if (!state.nap) base else base.copy(
+        cardTopTint = if (base.isDark) Color(0xFF422C22) else Color(0xFFFFE6BD),
+        twilightGlow = Color(0xFFE89159),
+        arcStart = Color(0xFFE68150),
+        bedtimeAccent = if (base.isDark) Color(0xFFFFBB84) else Color(0xFF9F4717),
+        primaryBtnBg = if (base.isDark) Color(0xFFFFB567) else Color(0xFF9A430F),
+        primaryBtnFg = if (base.isDark) Color(0xFF281505) else Color.White,
+    )
     val scope = rememberCoroutineScope()
 
     val clockFormatter = remember(state.zone) {
@@ -814,7 +831,7 @@ internal fun MorningWakeCheckInSheet(
                             modifier = Modifier.semantics { heading() },
                         )
                         Text(
-                            text = stringResource(R.string.morning_subtitle),
+                            text = stringResource(if (state.nap) R.string.nap_subtitle else R.string.morning_subtitle),
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant,
                             maxLines = 2,
@@ -909,8 +926,8 @@ internal fun MorningWakeCheckInSheet(
                         WakeOffset.entries.forEach { option ->
                             val labelRes = when (option) {
                                 WakeOffset.JustNow -> R.string.morning_now
-                                WakeOffset.Minus15m -> R.string.morning_15
-                                WakeOffset.Minus30m -> R.string.morning_30
+                                WakeOffset.Minus15m -> if (state.nap) R.string.nap_10 else R.string.morning_15
+                                WakeOffset.Minus30m -> if (state.nap) R.string.nap_20 else R.string.morning_30
                                 WakeOffset.Custom -> R.string.morning_custom
                             }
                             DawnOffsetChip(
@@ -1023,7 +1040,7 @@ internal fun MorningWakeCheckInSheet(
                             contentDescription = null,
                         )
                         Text(
-                            text = stringResource(R.string.morning_snooze),
+                            text = stringResource(if (state.nap) R.string.nap_snooze else R.string.morning_snooze),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )

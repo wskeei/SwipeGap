@@ -95,7 +95,7 @@ internal fun timelineReview(date: LocalDate, today: LocalDate, kind: TimelineKin
     val ago = (today.toEpochDay() - date.toEpochDay()).coerceIn(0L, 6L).toInt()
     val range = if (ago == 0) ReviewRange.Today else ReviewRange.SevenDays
     when (kind) {
-        TimelineKind.BEDTIME, TimelineKind.WAKE_UP -> return SleepEstimateRoute
+        TimelineKind.NAP, TimelineKind.BEDTIME, TimelineKind.WAKE_UP -> return SleepEstimateRoute
         TimelineKind.FOCUS, TimelineKind.EARLY_EXIT -> return WeeklyReportRoute(ReviewRange.Today, ago)
         TimelineKind.USAGE_SESSION -> if (blockerUsage) return AppBlockerAnalyticsRoute(range)
         else -> Unit

@@ -6,6 +6,7 @@ import io.github.wskeei.swipegap.data.SleepModePolicy
 import io.github.wskeei.swipegap.data.SleepRecoverySchedule
 import io.github.wskeei.swipegap.data.SleepNativeEndedSession
 import io.github.wskeei.swipegap.data.SleepNativeSessionAuthorization
+import io.github.wskeei.swipegap.data.SessionKind
 import io.github.wskeei.swipegap.data.SleepModeConfig
 import io.github.wskeei.swipegap.store.SleepRecoveryFile
 import io.github.wskeei.swipegap.receiver.SleepRecoveryReceiver
@@ -77,12 +78,15 @@ internal object SleepNativeShield {
                 sleepModeFlow.value.activeEndEpochMs == end
             val zen = stillActive() && alarmOk && config.nativeZenEnabled
             val freeze = stillActive() && alarmOk && config.shizukuFreezeEnabled
-            val zenOk = runCatching {
+            fun syncZen() = runCatching {
                 SleepNativeZenController.sync(zen, config.allowPhoneCalls)
             }.getOrDefault(false)
+            val recoveringNap = !sessionActive && (config.pendingNap != null || config.sessionKind == SessionKind.NAP)
+            val appliedZen = if (recoveringNap) null else syncZen()
             val freezeOk = runCatching {
                 SleepAppSuspendController.sync(if (freeze && stillActive()) end else 0L)
             }.getOrDefault(false)
+            val zenOk = appliedZen ?: syncZen()
             val ledger = runCatching { SleepAppSuspendController.ledger() }.getOrNull()
             val zenPending = runCatching { SleepNativeZenController.hasRecovery() }.getOrDefault(true)
             val count = ledger?.suspendedPackages?.size ?: 0

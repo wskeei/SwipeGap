@@ -133,6 +133,8 @@ internal fun SleepModeControlCard(
     val lockRemainingLabel = if (isLocked) formatSleepLockRemaining(config.lockEndTime - nowEpochMs) else null
 
     val statusText = when {
+        isActive && config.sessionKind == io.github.wskeei.swipegap.data.SessionKind.NAP ->
+            homeResources.getString(R.string.nap_active, activeEndLabel)
         isActive -> homeResources.getString(R.string.sleep_guard_hero_active, activeEndLabel)
         isLocked && lockRemainingLabel != null -> homeResources.getString(R.string.sleep_guard_hero_locked, lockRemainingLabel)
         config.reminderEnabled -> homeResources.getString(R.string.sleep_guard_hero_scheduled, sleepTimeLabel(reminderTime))

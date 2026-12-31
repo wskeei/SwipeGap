@@ -6,13 +6,21 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 
+enum class CheckInKind { NIGHT_WAKE, NAP_WAKE }
+
 enum class MorningStatus { PENDING, CONFIRMED, SNOOZED, SKIPPED }
 
 enum class WakeOffset(val minutes: Long?) {
     JustNow(0), Minus15m(15), Minus30m(30), Custom(null);
 
-    fun resolve(now: Instant, custom: Instant? = null): Instant? =
-        minutes?.let { now.minusSeconds(it * 60) } ?: custom
+    fun resolve(now: Instant, custom: Instant? = null, kind: CheckInKind = CheckInKind.NIGHT_WAKE): Instant? {
+        val delta = if (kind == CheckInKind.NAP_WAKE) when (this) {
+            Minus15m -> 10L
+            Minus30m -> 20L
+            else -> minutes
+        } else minutes
+        return delta?.let { now.minusSeconds(it * 60) } ?: custom
+    }
 }
 
 data class MorningCheckIn(
@@ -23,14 +31,16 @@ data class MorningCheckIn(
     val status: MorningStatus = MorningStatus.PENDING,
     val actionAt: Instant? = null,
     val awaitingScreenOff: Boolean = false,
+    val kind: CheckInKind = CheckInKind.NIGHT_WAKE,
+    val napDeadline: Instant? = null,
 ) {
     val wakeTimeAt get() = actionAt.takeIf { status == MorningStatus.CONFIRMED }
     val snoozedAt get() = actionAt.takeIf { status == MorningStatus.SNOOZED }
     val skippedAt get() = actionAt.takeIf { status == MorningStatus.SKIPPED }
     val snoozeUntil: Instant?
-        get() = snoozedAt?.plusSeconds(15 * 60)
+        get() = snoozedAt?.plusSeconds(if (kind == CheckInKind.NAP_WAKE) 600 else 900)
 
-    val deadline: Instant get() = date.atTime(12, 30).atZone(zone).toInstant()
+    val deadline: Instant get() = napDeadline ?: date.atTime(12, 30).atZone(zone).toInstant()
 }
 
 object MorningWakeCheckInPolicy {
@@ -77,6 +87,7 @@ object MorningWakeCheckInPolicy {
         status: MorningStatus,
         wake: Instant? = null,
     ): SleepEstimateHistory? {
+        if (prompt.kind == CheckInKind.NAP_WAKE) return NapWakeCheckInPolicy.answer(history, prompt, now, status, wake)
         val date = prompt.date
         if (history.morning != prompt || prompt.status != MorningStatus.PENDING ||
             prompt.awaitingScreenOff || !history.morningEnabled || date in history.manual ||
