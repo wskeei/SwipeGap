@@ -65,6 +65,14 @@ object NapEstimatePolicy {
     }
 }
 
+/** The editor and the wake-confirmation UI use the same same-day duration limits. */
+fun isValidNapCheckIn(check: MorningCheckIn, wake: Instant, now: Instant): Boolean {
+    if (check.kind != CheckInKind.NAP_WAKE || wake > now) return false
+    val row = NapRecord(check.date, check.bedtimeAt.toEpochMilli(), wake.toEpochMilli(),
+        NapSource.CONFIRMED, check.zone)
+    return row.valid() && wake.toEpochMilli() - row.startAtEpochMs in 60_000L..10_800_000L
+}
+
 object NapWakeCheckInPolicy {
     fun screenOff(history: SleepEstimateHistory, at: SleepSignalTime, secure: Boolean): SleepEstimateHistory {
         val settings = history.napSettings
@@ -111,7 +119,7 @@ object NapWakeCheckInPolicy {
             )
             val row = existing?.copy(endAtEpochMs = at.time.toEpochMilli())
             return if (previous.status == MorningStatus.SNOOZED && row != null &&
-                row.durationMinutes <= 180 && !NapEstimatePolicy.overlapsNight(next, row)
+                row.valid() && row.endAtEpochMs - row.startAtEpochMs <= 10_800_000L && !NapEstimatePolicy.overlapsNight(next, row)
             ) next.copy(napCheck = extended, naps = next.naps + (date to row))
             else next.copy(napCheck = extended)
         }
@@ -146,10 +154,9 @@ object NapWakeCheckInPolicy {
             awaitingScreenOff = status == MorningStatus.SNOOZED || status == MorningStatus.PENDING,
         )
         if (status != MorningStatus.CONFIRMED) return history.copy(napCheck = updated)
-        if (wake == null || wake > now) return null
+        if (wake == null || !isValidNapCheckIn(check, wake, now)) return null
         val confirmed = NapRecord(check.date, check.bedtimeAt.toEpochMilli(), wake.toEpochMilli(),
             NapSource.CONFIRMED, check.zone)
-        if (!confirmed.valid()) return null
         return history.copy(napCheck = updated, naps = history.naps + (check.date to confirmed))
     }
 }

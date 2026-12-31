@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -251,7 +252,7 @@ internal fun NapGuardCard(
             .format(DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT))
     }
     val remainingMinutes = if (isNapActive) {
-        ((sleepConfig.activeEndEpochMs - nowMs).coerceAtLeast(0L) / 60_000L).coerceAtLeast(1L)
+        ((sleepConfig.activeEndEpochMs - nowMs).coerceAtLeast(0L) + 59_999L) / 60_000L
     } else {
         0L
     }
@@ -266,9 +267,9 @@ internal fun NapGuardCard(
                 repeatMode = RepeatMode.Reverse,
             ),
             label = "nap_dot_alpha",
-        ).value
+        )
     } else {
-        1f
+        null
     }
 
     Column(
@@ -439,7 +440,7 @@ internal fun NapGuardCard(
                                     Box(
                                         modifier = Modifier
                                             .size(6.dp)
-                                            .graphicsLayer { alpha = breathingAlpha }
+                                            .graphicsLayer { alpha = breathingAlpha?.value ?: 1f }
                                             .clip(CircleShape)
                                             .background(siesta.accent),
                                     )
@@ -594,8 +595,7 @@ internal fun NapGuardCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(enabled = canToggleTracking, role = Role.Switch) {
-                        val next = !settings.napTrackingEnabled
+                    .toggleable(value = settings.napTrackingEnabled, enabled = canToggleTracking, role = Role.Switch) { next ->
                         LiquidGlassHaptics.toggle(view, next)
                         vm.setNapSettings(settings.copy(napTrackingEnabled = next))
                     }
@@ -646,10 +646,7 @@ internal fun NapGuardCard(
                 Switch(
                     checked = settings.napTrackingEnabled,
                     enabled = canToggleTracking,
-                    onCheckedChange = { next ->
-                        LiquidGlassHaptics.toggle(view, next)
-                        vm.setNapSettings(settings.copy(napTrackingEnabled = next))
-                    },
+                    onCheckedChange = null,
                 )
             }
 

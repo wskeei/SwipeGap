@@ -57,7 +57,7 @@
     <string name="nap_wake_label">Wake time</string>
     <string name="nap_confirm">Confirm awake</string>
     <string name="nap_check_summary">%1$s → %2$s · %3$s</string>
-    <string name="nap_check_invalid">Pick a time after nap start and no later than now</string>
+    <string name="nap_check_invalid">Choose a wake time on this date, no later than now, for a nap of 1–180 minutes.</string>
     <string name="nap_check_ready_hint">Pick the time closest to when you woke up</string>
     <string name="nap_hero_a11y">Nap wake time %1$s, %2$s</string>
     <string name="nap_editor_duration_preview">Nap duration · %1$s</string>

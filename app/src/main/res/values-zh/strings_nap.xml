@@ -57,7 +57,7 @@
     <string name="nap_wake_label">醒来时刻</string>
     <string name="nap_confirm">确认已醒</string>
     <string name="nap_check_summary">%1$s → %2$s · %3$s</string>
-    <string name="nap_check_invalid">醒来时间需晚于午休开始，且不能晚于现在</string>
+    <string name="nap_check_invalid">请选择当天的起床时间：不能晚于现在，午觉时长须为 1–180 分钟。</string>
     <string name="nap_check_ready_hint">选一个最接近的醒来时刻</string>
     <string name="nap_hero_a11y">午休醒来时刻 %1$s，%2$s</string>
     <string name="nap_editor_duration_preview">本次午休 · %1$s</string>

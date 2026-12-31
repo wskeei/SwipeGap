@@ -62,6 +62,22 @@ class NapWakeCheckInPolicyTest {
         assertEquals(state, policy.observe(state, signalAt(821)))
     }
 
+    @Test fun lateGuardConfirmationRespectsManualNapDurationLimits() {
+        val guard = NapRecord(napDate, signalAt(720).time.toEpochMilli(), signalAt(900).time.toEpochMilli(),
+            NapSource.GUARD, napZone)
+        val guarded = policy.observe(tracking.copy(napSettings = NapSettings()), signalAt(900), guard)
+        val prompt = guarded.napCheck!!
+        val now = signalAt(960).time
+        assertFalse(isValidNapCheckIn(prompt, now, now))
+        assertNull(policy.answer(guarded, prompt, now, MorningStatus.CONFIRMED, now))
+        assertFalse(isValidNapCheckIn(prompt, prompt.bedtimeAt.plusSeconds(59), now))
+        assertNull(policy.answer(guarded, prompt, now, MorningStatus.CONFIRMED, prompt.bedtimeAt.plusSeconds(59)))
+        val saved = policy.answer(guarded, prompt, now, MorningStatus.CONFIRMED, signalAt(900).time)!!
+        assertEquals(180, saved.naps.getValue(napDate).durationMinutes)
+        assertEquals(guarded.automatic, saved.automatic)
+        assertEquals(guarded.manual, saved.manual)
+    }
+
     @Test fun guardCanPromptWithBothTrackersOff() {
         val guard = state.naps.getValue(napDate).copy(source = NapSource.GUARD)
         val disabled = tracking.copy(napSettings = NapSettings(), morningEnabled = false)

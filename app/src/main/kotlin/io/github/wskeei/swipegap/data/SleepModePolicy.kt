@@ -182,6 +182,7 @@ object SleepModePolicy {
     )
 
     fun startNap(config: SleepModeConfig, now: ZonedDateTime, minutes: Int): SleepModeConfig {
+        require(config.pendingNap == null) { "Previous nap completion is not acknowledged" }
         require(minutes in 15..180 && now.plusMinutes(minutes.toLong()).toLocalDate() == now.toLocalDate())
         val start = now.toInstant().toEpochMilli()
         return config.copy(

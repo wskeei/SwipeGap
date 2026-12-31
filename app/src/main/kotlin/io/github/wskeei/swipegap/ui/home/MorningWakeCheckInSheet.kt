@@ -108,6 +108,7 @@ import io.github.wskeei.swipegap.data.MorningWakePrompt
 import io.github.wskeei.swipegap.data.CheckInKind
 import io.github.wskeei.swipegap.data.WakeOffset
 import io.github.wskeei.swipegap.data.isValidManualSleep
+import io.github.wskeei.swipegap.data.isValidNapCheckIn
 import io.github.wskeei.swipegap.ui.component.LiquidGlassButton
 import io.github.wskeei.swipegap.ui.component.LiquidGlassButtonHaptic
 import io.github.wskeei.swipegap.ui.component.PerfIcon
@@ -390,7 +391,8 @@ internal fun MorningWakeContent(
             selectedWakeTimeAt = wake,
             zone = check.zone,
             selectedOffset = offset,
-            valid = isValidManualSleep(check.date, check.bedtimeAt, wake, check.zone, now),
+            valid = if (check.kind == CheckInKind.NAP_WAKE) isValidNapCheckIn(check, wake, now)
+                else isValidManualSleep(check.date, check.bedtimeAt, wake, check.zone, now),
             autoEstimateEnabled = prompt.autoEstimateEnabled,
             isPreview = previewDismiss != null,
         ),

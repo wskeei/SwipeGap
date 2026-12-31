@@ -52,6 +52,21 @@ class SleepModeNapTest {
         assertTrue(runCatching { SleepModePolicy.startNap(config, now, 181) }.isFailure)
     }
 
+    @Test fun unresolvedNapCompletionCannotBeOverwrittenByAnotherNap() {
+        val cleared = SleepModePolicy.clearSession(session)
+        val nextStart = now.plusMinutes(45)
+        val pending = Json.decodeFromString<SleepModeConfig>(Json.encodeToString(cleared))
+        assertEquals(NapCompletion(start, end, now.zone.id), pending.pendingNap)
+        assertTrue(runCatching { SleepModePolicy.startNap(pending, nextStart, 30) }.isFailure)
+
+        // A night session does not consume the pending nap and remains usable.
+        val night = SleepModePolicy.startSession(pending, nextStart)
+        assertEquals(pending.pendingNap, SleepModePolicy.clearSession(night).pendingNap)
+        val acknowledged = pending.copy(pendingNap = null)
+        assertEquals(SessionKind.NAP, SleepModePolicy.startNap(acknowledged, nextStart, 30).sessionKind)
+        assertTrue(SleepModePolicy.isLockedAt(acknowledged, nextStart.toInstant().toEpochMilli()))
+    }
+
     @Test fun napOnlyTimelineAndFilmHaveIdenticalSpanAndNoNightMetrics() {
         val date = now.toLocalDate()
         val nap = NapRecord(date, start, end, NapSource.GUARD, now.zone)

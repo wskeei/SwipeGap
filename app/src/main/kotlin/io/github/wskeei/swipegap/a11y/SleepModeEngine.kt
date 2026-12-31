@@ -167,6 +167,12 @@ object SleepModeEngine {
             checkAndFinishIfExpired()
             return StartSleepResult.LAUNCH_FAILED
         }
+        // The durable completion slot cannot be overwritten while the preceding
+        // nap is still waiting for its history write. A new attempt also retries it.
+        if (napMinutes != null) current.pendingNap?.let {
+            MorningWakeCoordinator.napEnded(it)
+            return StartSleepResult.LAUNCH_FAILED
+        }
         val started = if (napMinutes == null) SleepModePolicy.startSession(current, now)
             else SleepModePolicy.startNap(current, now, napMinutes)
         if (started.activeEndEpochMs != confirmedEndMs) return StartSleepResult.DEADLINE_CHANGED
@@ -427,25 +433,25 @@ object SleepModeEngine {
         }
         suspendedForCall = false
         val nap = completed.sessionKind == SessionKind.NAP
-        if (nap) {
-            // The recovery journal owns retries. Never hold the overlay for a failed retry.
-            try {
-                SleepNativeShield.reconcile()
-            } finally {
-                stopOverlay()
+        // A confirmed exit must not wait for Shizuku/Binder recovery. Release the
+        // overlay immediately; durable native recovery retains its own retry alarm.
+        stopOverlay()
+        try {
+            runCatching { SleepNativeShield.reconcile() }.onFailure {
+                LogUtils.d("sleep shield recovery failed", it::class.java.simpleName)
             }
-        } else {
-            stopOverlay()
-            SleepNativeShield.reconcile()
-        }
-        sdpRuntimeFeatureCoordinator.reconcileSchedule { true }
-        if (nap) {
-            withContext(Dispatchers.Main) {
-                sleepModeFlow.value.pendingNap?.let(MorningWakeCoordinator::napEnded)
+            sdpRuntimeFeatureCoordinator.reconcileSchedule { true }
+        } finally {
+            // Record the completed nap even if native recovery or other scheduler
+            // reconciliation fails. A failed history write retains pendingNap.
+            if (nap) {
+                withContext(Dispatchers.Main) {
+                    sleepModeFlow.value.pendingNap?.let(MorningWakeCoordinator::napEnded)
+                }
+                WidgetRefreshCoordinator.requestRefresh(RefreshScope.SLEEP, RefreshScope.TILES)
             }
-            WidgetRefreshCoordinator.requestRefresh(RefreshScope.SLEEP, RefreshScope.TILES)
-            return@withLock
         }
+        if (nap) return@withLock
         lastCompletion.value = completed.activeEndEpochMs
         withContext(Dispatchers.Main) { MorningWakeCoordinator.checkMorning() }
         WidgetRefreshCoordinator.requestRefresh(RefreshScope.SLEEP, RefreshScope.TILES)
