@@ -8,6 +8,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LiquidGlassDesignSystemTest {
+    @Test
+    fun reducedMotionSnapsMicroInteractionsAndWheel() {
+        assertTrue(LiquidGlassMotion.pressSpring<Float>(true) is androidx.compose.animation.core.SnapSpec)
+        assertTrue(LiquidGlassMotion.wheelSpring<Float>(true) is androidx.compose.animation.core.SnapSpec)
+        assertTrue(LiquidGlassMotion.floatSpring(reduceMotion = true) is androidx.compose.animation.core.SnapSpec)
+        assertEquals(1f to 1f, LiquidGlassMotion.withGelStretch(80f, 0f) { x, y -> x to y })
+        assertEquals(
+            LiquidGlassMotion.resolveGelStretchScale(28f, true, false),
+            LiquidGlassMotion.withGelStretch(-80f, 1f) { x, y -> x to y },
+        )
+    }
+
 
     @Test
     fun concentricRadiusMatchesOuterMinusInsetAndClampsToMinimum() {

@@ -3,15 +3,14 @@ package io.github.wskeei.swipegap.ui.component
 import io.github.wskeei.swipegap.R
 import io.github.wskeei.swipegap.ui.pagesText
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
@@ -22,6 +21,7 @@ import androidx.compose.material3.SwitchColors
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -31,23 +31,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.github.wskeei.swipegap.ui.style.LiquidGlassHaptics
 import io.github.wskeei.swipegap.ui.style.LiquidGlassMotion
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassAccessibility
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassPalette
+import io.github.wskeei.swipegap.ui.style.glassMotionFrameRate
 import io.github.wskeei.swipegap.util.throttle
-import kotlin.math.roundToInt
 
 private val SwitchTrackWidth = 54.dp
 private val SwitchTrackHeight = 30.dp
@@ -98,41 +101,28 @@ fun PerfSwitch(
         else -> colors.disabledUncheckedThumbColor
     }
 
-    val animatedTrackColor by animateColorAsState(
-        targetValue = if (checked) activeTrackColor else inactiveTrackColor,
-        animationSpec = LiquidGlassMotion.colorTween(a11y.reduceMotion, durationMillis = 200),
-        label = "liquid_switch_track",
+    val stretch by animateFloatAsState(
+        targetValue = if ((pressed || isDragging) && enabled && !a11y.reduceMotion) 1f else 0f,
+        animationSpec = LiquidGlassMotion.pressSpring(a11y.reduceMotion),
+        label = "liquid_switch_stretch",
     )
-    val trackColor = if (isDragging) {
-        lerp(inactiveTrackColor, activeTrackColor, dragProgress.coerceIn(0f, 1f))
-    } else {
-        animatedTrackColor
-    }
-
-    val thumbWidth by animateDpAsState(
-        targetValue = if ((pressed || isDragging) && enabled && !a11y.reduceMotion) {
-            SwitchThumbPressedWidth
-        } else {
-            SwitchThumbRestWidth
-        },
-        animationSpec = LiquidGlassMotion.snappySpring(a11y.reduceMotion),
-        label = "liquid_switch_thumb_width",
-    )
-
-    val maxTravelDp = SwitchTrackWidth - SwitchTrackPadding * 2 - thumbWidth
-    val maxTravelPx = with(density) { maxTravelDp.toPx().coerceAtLeast(1f) }
+    val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
     val dragTravelPx = with(density) {
         (SwitchTrackWidth - SwitchTrackPadding * 2 - SwitchThumbPressedWidth).toPx().coerceAtLeast(1f)
     }
-    val animatedOffsetDp by animateDpAsState(
-        targetValue = if (checked) maxTravelDp else 0.dp,
-        animationSpec = LiquidGlassMotion.snappySpring(a11y.reduceMotion),
-        label = "liquid_switch_thumb_offset",
-    )
-    val effectiveOffsetPx = if (isDragging) {
-        (dragProgress.coerceIn(0f, 1f) * maxTravelPx).roundToInt()
-    } else {
-        with(density) { animatedOffsetDp.roundToPx() }
+    val progress = remember { Animatable(if (checked) 1f else 0f) }
+    var releasing by remember { mutableStateOf(false) }
+    LaunchedEffect(checked, isDragging, releasing, a11y.reduceMotion) {
+        if (isDragging) return@LaunchedEffect
+        if (releasing) {
+            // Keep the last finger position until the spring takes ownership of the layer.
+            progress.snapTo(dragProgress)
+            releasing = false
+            return@LaunchedEffect
+        }
+        val target = if (checked) 1f else 0f
+        if (a11y.reduceMotion) progress.snapTo(target)
+        else if (progress.value != target) progress.animateTo(target, LiquidGlassMotion.snappySpring())
     }
 
     val thumbRimBrush = remember(palette) {
@@ -151,15 +141,15 @@ fun PerfSwitch(
             .then(
                 if (enabled) {
                     Modifier.directionLockedHorizontalDrag(
-                        dragTravelPx,
+                        dragTravelPx, direction,
                         onDragStart = { _, _ ->
                             val current = latestChecked
                             isDragging = true
-                            dragProgress = if (current) 1f else 0f
+                            dragProgress = progress.value.coerceIn(0f, 1f)
                             lastHalfState = current
                         },
                         onHorizontalDrag = { _, dragAmount, _ ->
-                            val nextProgress = (dragProgress + dragAmount / dragTravelPx).coerceIn(0f, 1f)
+                            val nextProgress = (dragProgress + direction * dragAmount / dragTravelPx).coerceIn(0f, 1f)
                             dragProgress = nextProgress
                             val crossedHalf = nextProgress >= 0.5f
                             if (crossedHalf != lastHalfState) {
@@ -171,9 +161,10 @@ fun PerfSwitch(
                             val current = latestChecked
                             val nextChecked = LiquidGlassMotion.resolveSwitchDragChecked(
                                 progress = dragProgress,
-                                velocityX = velocityX,
+                                velocityX = direction * velocityX,
                                 currentChecked = current,
                             )
+                            releasing = true
                             isDragging = false
                             if (nextChecked != current) {
                                 LiquidGlassHaptics.toggle(view, nextChecked)
@@ -181,6 +172,7 @@ fun PerfSwitch(
                             }
                         },
                         onDragCancel = {
+                            releasing = true
                             isDragging = false
                         },
                     )
@@ -203,7 +195,7 @@ fun PerfSwitch(
         modifier
     }
 
-    val effectiveCheckedForVisuals = if (isDragging) dragProgress >= 0.5f else checked
+    val effectiveCheckedForVisuals = if (isDragging) lastHalfState else checked
 
     Box(
         modifier = interactiveModifier
@@ -212,7 +204,10 @@ fun PerfSwitch(
             }
             .size(width = SwitchTrackWidth, height = SwitchTrackHeight)
             .clip(CircleShape)
-            .background(trackColor)
+            .drawBehind {
+                val fraction = if (isDragging || releasing) dragProgress else progress.value
+                drawRect(lerp(inactiveTrackColor, activeTrackColor, fraction.coerceIn(0f, 1f)))
+            }
             .border(
                 width = 0.5.dp,
                 color = if (effectiveCheckedForVisuals) {
@@ -227,8 +222,15 @@ fun PerfSwitch(
     ) {
         Box(
             modifier = Modifier
-                .offset { IntOffset(effectiveOffsetPx, 0) }
-                .size(width = thumbWidth, height = SwitchThumbHeight)
+                .glassMotionFrameRate()
+                .size(width = SwitchThumbRestWidth, height = SwitchThumbHeight)
+                .graphicsLayer {
+                    val extra = (SwitchThumbPressedWidth - SwitchThumbRestWidth).toPx() * stretch
+                    val travel = (SwitchTrackWidth - SwitchTrackPadding * 2 - SwitchThumbRestWidth).toPx() - extra
+                    val fraction = if (isDragging || releasing) dragProgress else progress.value
+                    scaleX = 1f + extra / SwitchThumbRestWidth.toPx()
+                    translationX = direction * (extra / 2f + fraction * travel)
+                }
                 .shadow(
                     elevation = if (enabled) (if (isDragging) 5.dp else 3.dp) else 0.dp,
                     shape = CircleShape,

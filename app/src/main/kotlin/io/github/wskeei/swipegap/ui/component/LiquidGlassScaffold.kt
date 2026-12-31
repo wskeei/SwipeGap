@@ -14,6 +14,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassBackdrop
+import io.github.wskeei.swipegap.ui.style.glassMotionFrameRate
 import io.github.wskeei.swipegap.ui.style.liquidGlassBackdropSource
 import io.github.wskeei.swipegap.ui.style.rememberLiquidGlassBackdropState
 
@@ -51,6 +52,7 @@ fun LiquidGlassScaffold(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        .glassMotionFrameRate()
                         .liquidGlassBackdropSource(backdropState),
                 ) {
                     // Prevent any glass surface inside the captured content subtree from

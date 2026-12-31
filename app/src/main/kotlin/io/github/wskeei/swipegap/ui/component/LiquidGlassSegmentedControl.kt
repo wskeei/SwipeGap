@@ -57,6 +57,7 @@ import io.github.wskeei.swipegap.ui.style.LiquidGlassHaptics
 import io.github.wskeei.swipegap.ui.style.LiquidGlassMotion
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassAccessibility
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassPalette
+import io.github.wskeei.swipegap.ui.style.glassMotionFrameRate
 
 /**
  * One scrub previews positions continuously but commits at most one selection, on release.
@@ -182,16 +183,18 @@ internal fun Modifier.glassScrubLens(state: GlassScrubState, slotWidthPx: Float)
         label = "scrub_lens_engagement",
     )
     // Read per-pointer positions and per-frame animation values only in the layer phase.
-    return graphicsLayer {
+    return glassMotionFrameRate().graphicsLayer {
         val position = when {
             state.dragging -> state.position
             !state.settlingFrom.isNaN() -> state.settlingFrom
             else -> state.settled.value
         }
         translationX = position * slotWidthPx * (if (rtl) -1f else 1f)
-        val (sx, sy) = LiquidGlassMotion.resolveGelStretchScale(state.deltaPx, engagement != 0f, reduceMotion)
-        scaleX = 1f + (sx - 1f) * engagement
-        scaleY = 1f + (sy - 1f) * engagement
+        val amount = if (reduceMotion) 0f else engagement
+        LiquidGlassMotion.withGelStretch(state.deltaPx, amount) { x, y ->
+            scaleX = x
+            scaleY = y
+        }
     }
 }
 

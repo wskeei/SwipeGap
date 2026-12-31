@@ -33,6 +33,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.wskeei.swipegap.data.RuleUsageRequestConfig
 import io.github.wskeei.swipegap.ui.component.LiquidGlassButton
+import io.github.wskeei.swipegap.ui.component.LiquidGlassButtonHaptic
 import io.github.wskeei.swipegap.ui.component.LiquidGlassSegmentedControl
 import io.github.wskeei.swipegap.ui.component.LiquidGlassTextField
 import io.github.wskeei.swipegap.ui.component.OverlayStatusPill
@@ -378,6 +379,7 @@ internal fun LockDurationSheet(
         Spacer(modifier = Modifier.height(32.dp))
         LiquidGlassButton(
             onClick = onConfirm,
+            hapticStyle = LiquidGlassButtonHaptic.LOCK_ENGAGE,
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(if (isLocked) pageResources.getString(R.string.i18n_pages_confirm_extension) else pageResources.getString(R.string.i18n_pages_confirm_lock_3718c6))

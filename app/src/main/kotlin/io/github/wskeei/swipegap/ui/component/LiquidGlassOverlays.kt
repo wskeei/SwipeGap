@@ -3,6 +3,7 @@ package io.github.wskeei.swipegap.ui.component
 import android.content.Context
 import android.os.Build
 import android.view.WindowManager
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,15 +30,18 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -48,11 +52,14 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.window.PopupProperties
 import io.github.wskeei.swipegap.ui.style.LiquidGlassContainer
+import io.github.wskeei.swipegap.ui.style.LiquidGlassHaptics
+import io.github.wskeei.swipegap.ui.style.LiquidGlassMotion
 import io.github.wskeei.swipegap.ui.style.LiquidGlassPolicy
 import io.github.wskeei.swipegap.ui.style.LiquidGlassShapes
 import io.github.wskeei.swipegap.ui.style.LocalInsideLiquidGlass
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassAccessibility
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassPalette
+import kotlinx.coroutines.flow.first
 
 /**
  * Applies Android 12+ gentle backdrop blur behind in-app dialogs and bottom sheets when supported
@@ -138,6 +145,11 @@ fun LiquidGlassAlertDialog(
         palette.regularTopFill
     }
 
+    val entrance = remember { Animatable(if (a11y.reduceMotion) 1f else 0.965f) }
+    LaunchedEffect(a11y.reduceMotion) {
+        if (a11y.reduceMotion) entrance.snapTo(1f)
+        else entrance.animateTo(1f, LiquidGlassMotion.gentleSpring())
+    }
     AlertDialog(
         onDismissRequest = onDismissRequest,
         confirmButton = {
@@ -147,7 +159,10 @@ fun LiquidGlassAlertDialog(
             )
             confirmButton()
         },
-        modifier = modifier.border(
+        modifier = modifier.graphicsLayer {
+            scaleX = entrance.value
+            scaleY = entrance.value
+        }.border(
             border = BorderStroke(
                 width = 0.75.dp,
                 brush = Brush.verticalGradient(
@@ -206,6 +221,11 @@ fun LiquidGlassModalBottomSheet(
         tonalElevation = 0.dp,
         scrimColor = Color.Black.copy(alpha = if (palette.isDark) 0.56f else 0.34f),
         dragHandle = {
+            val sheetView = LocalView.current
+            LaunchedEffect(sheetState, sheetView) {
+                snapshotFlow { sheetState.isVisible }.first { it }
+                LiquidGlassHaptics.sheetSettle(sheetView)
+            }
             ModalWindowBlurBehindEffect(
                 blurRadiusDp = 10.dp,
                 onBlurActiveChanged = { windowBlurActive = it },

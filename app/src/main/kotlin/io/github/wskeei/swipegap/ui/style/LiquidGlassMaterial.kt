@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -276,13 +277,12 @@ private const val LIQUID_GLASS_BACKDROP_REFRACTION_AGSL = """
 
         // Restrained RGB chromatic dispersion strictly on outer meniscus (<= 1.2px)
         float2 disp = nrm * bend * uDispersionPx;
-        float2 rCoord = clamp(sampleCoord + disp, float2(0.5), max(uSize - float2(0.5), float2(0.5)));
-        float2 bCoord = clamp(sampleCoord - disp, float2(0.5), max(uSize - float2(0.5), float2(0.5)));
-
         half4 sG = uBackdrop.eval(sampleCoord + float2(uGutter));
         float3 bgRgb = float3(sG.rgb) / max(float(sG.a), 0.001);
         // Interior rays coincide. Only the curved rim needs separate red/blue taps.
         if (bend > 0.0) {
+            float2 rCoord = clamp(sampleCoord + disp, float2(0.5), max(uSize - float2(0.5), float2(0.5)));
+            float2 bCoord = clamp(sampleCoord - disp, float2(0.5), max(uSize - float2(0.5), float2(0.5)));
             half4 sR = uBackdrop.eval(rCoord + float2(uGutter));
             half4 sB = uBackdrop.eval(bCoord + float2(uGutter));
             bgRgb.r = float(sR.r) / max(float(sR.a), 0.001);
@@ -314,7 +314,9 @@ private const val LIQUID_GLASS_BACKDROP_REFRACTION_AGSL = """
             meniscus * (1.0 - ny) * mix(0.14, 0.08, uIsDark)
         );
 
-        float3 finalRgb = clamp(composited + specular, 0.0, 1.0);
+        // Reuse the two existing rim terms for a narrow inner shadow opposite the light.
+        float innerShade = max(meniscus - outerRim, 0.0) * bottomRightBounce * mix(0.09, 0.15, uIsDark);
+        float3 finalRgb = clamp(composited * (1.0 - innerShade) + specular, 0.0, 1.0);
         return half4(finalRgb, 1.0);
     }
 """
@@ -898,6 +900,7 @@ fun LiquidGlassPillButton(
 
     LiquidGlassContainer(
         modifier = modifier
+            .minimumInteractiveComponentSize()
             .size(size)
             .graphicsLayer {
                 scaleX = scale
@@ -1084,7 +1087,7 @@ fun LiquidGlassScrollEdge(
  * Clean Apple HIG Content Layer card border (subtle crisp hairline, never double-glass).
  */
 @Composable
-fun liquidGlassContentBorder(): BorderStroke = BorderStroke(
-    width = 0.5.dp,
-    color = LocalLiquidGlassPalette.current.cardHairlineBorder,
-)
+fun liquidGlassContentBorder(): BorderStroke {
+    val color = LocalLiquidGlassPalette.current.cardHairlineBorder
+    return remember(color) { BorderStroke(0.5.dp, color) }
+}

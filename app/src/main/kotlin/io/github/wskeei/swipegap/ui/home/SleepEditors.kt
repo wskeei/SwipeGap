@@ -28,6 +28,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,6 +62,7 @@ import io.github.wskeei.swipegap.ui.component.LiquidGlassModalBottomSheet
 import io.github.wskeei.swipegap.ui.component.LiquidGlassSegmentedControl
 import io.github.wskeei.swipegap.ui.component.LiquidGlassTonalButton
 import io.github.wskeei.swipegap.ui.component.PerfIcon
+import io.github.wskeei.swipegap.ui.component.PerfSwitch
 import io.github.wskeei.swipegap.ui.component.TextSwitch
 import io.github.wskeei.swipegap.ui.style.LiquidGlassHaptics
 import java.time.Instant
@@ -160,6 +162,7 @@ internal fun SleepTrackingAndGoalCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(enabled = canToggle, role = Role.Switch) {
+                    LiquidGlassHaptics.toggle(view, !data.trackingEnabled)
                     onToggleTracking(!data.trackingEnabled)
                 }
                 .padding(horizontal = 15.dp, vertical = 12.dp),
@@ -206,7 +209,7 @@ internal fun SleepTrackingAndGoalCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            androidx.compose.material3.Switch(
+            PerfSwitch(
                 checked = data.trackingEnabled,
                 onCheckedChange = onToggleTracking,
                 enabled = canToggle,
@@ -313,12 +316,9 @@ internal fun SleepTrackingAndGoalCard(
                     }
                 }
             }
-            androidx.compose.material3.Switch(
+            PerfSwitch(
                 checked = morningEnabled,
-                onCheckedChange = { next ->
-                    LiquidGlassHaptics.toggle(view, next)
-                    onToggleMorning(next)
-                },
+                onCheckedChange = onToggleMorning,
                 enabled = canToggleMorning,
             )
         }
@@ -998,6 +998,7 @@ private fun TimeStepperPill(
 ) {
     Box(
         modifier = modifier
+            .minimumInteractiveComponentSize()
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .border(

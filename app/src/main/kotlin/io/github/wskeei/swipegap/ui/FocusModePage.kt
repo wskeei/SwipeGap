@@ -8,7 +8,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -53,6 +52,7 @@ import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -101,6 +101,7 @@ import io.github.wskeei.swipegap.ui.home.SleepGuardRoute
 import io.github.wskeei.swipegap.ui.share.LocalDarkTheme
 import io.github.wskeei.swipegap.ui.share.LocalMainViewModel
 import io.github.wskeei.swipegap.ui.style.LiquidGlassHaptics
+import io.github.wskeei.swipegap.ui.style.LiquidGlassMotion
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassAccessibility
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassPalette
 import io.github.wskeei.swipegap.ui.style.itemHorizontalPadding
@@ -341,7 +342,7 @@ fun FocusModePage() {
                         )
                     }
                 } else if (isLargeFont || quickStartRules.size == 1) {
-                    items(quickStartRules, key = { "quick_${it.id}" }) { rule ->
+                    items(quickStartRules, contentType = { "quickStartRules" }, key = { "quick_${it.id}" }) { rule ->
                         FocusQuickTemplateCard(
                             rule = rule,
                             canStart = !isActive && rule.enabled,
@@ -353,7 +354,7 @@ fun FocusModePage() {
                     }
                 } else {
                     val pairs = quickStartRules.chunked(2)
-                    items(pairs, key = { row -> "quick_row_${row.joinToString("_") { it.id.toString() }}" }) { rowRules ->
+                    items(pairs, contentType = { "pairs" }, key = { row -> "quick_row_${row.joinToString("_") { it.id.toString() }}" }) { rowRules ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -404,7 +405,7 @@ fun FocusModePage() {
                         )
                     }
                 } else {
-                    items(scheduledRules, key = { "sched_${it.id}" }) { rule ->
+                    items(scheduledRules, contentType = { "scheduledRules" }, key = { "sched_${it.id}" }) { rule ->
                         FocusScheduledRuleCard(
                             rule = rule,
                             nowEpochMs = pageNowMs,
@@ -627,23 +628,17 @@ private fun ActiveFocusHeroCard(
             .background(surfaceCardColors.containerColor)
             .background(heroGradient)
             .border(heroBorder, heroShape)
-            .animateContentSize(),
+            .animateContentSize(LiquidGlassMotion.gentleSpring(a11y.reduceMotion)),
     ) {
         if (!a11y.reduceTransparency) {
-            Canvas(modifier = Modifier.matchParentSize()) {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            palette.teal.copy(alpha = (if (palette.isDark) 0.18f else 0.11f) + (breathPhase?.value ?: 0.5f) * 0.06f),
-                            Color.Transparent,
-                        ),
-                        center = Offset(size.width * 0.5f, size.height * 0.24f),
-                        radius = size.width * 0.64f,
-                    ),
-                    radius = size.width * 0.64f,
-                    center = Offset(size.width * 0.5f, size.height * 0.24f),
-                )
-            }
+            Spacer(Modifier.matchParentSize().drawWithCache {
+                val center = Offset(size.width * 0.5f, size.height * 0.24f)
+                val radius = size.width * 0.64f
+                val glow = Brush.radialGradient(listOf(palette.teal, Color.Transparent), center, radius)
+                onDrawBehind {
+                    drawCircle(glow, radius, center, alpha = (if (palette.isDark) 0.18f else 0.11f) + (breathPhase?.value ?: 0.5f) * 0.06f)
+                }
+            })
         }
 
         Column(
@@ -948,20 +943,14 @@ private fun IdleFocusHeroCard(
             .border(heroBorder, heroShape),
     ) {
         if (!a11y.reduceTransparency) {
-            Canvas(modifier = Modifier.matchParentSize()) {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            palette.teal.copy(alpha = if (palette.isDark) 0.16f else 0.10f),
-                            Color.Transparent,
-                        ),
-                        center = Offset(size.width * 0.5f, size.height * 0.22f),
-                        radius = size.width * 0.58f,
-                    ),
-                    radius = size.width * 0.58f,
-                    center = Offset(size.width * 0.5f, size.height * 0.22f),
-                )
-            }
+            Spacer(Modifier.matchParentSize().drawWithCache {
+                val center = Offset(size.width * 0.5f, size.height * 0.22f)
+                val radius = size.width * 0.58f
+                val glow = Brush.radialGradient(listOf(palette.teal, Color.Transparent), center, radius)
+                onDrawBehind {
+                    drawCircle(glow, radius, center, alpha = if (palette.isDark) 0.16f else 0.10f)
+                }
+            })
         }
 
         Column(
@@ -1152,11 +1141,7 @@ private fun FocusSanctuaryArcHero(
             .height(148.dp),
         contentAlignment = Alignment.BottomCenter,
     ) {
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(148.dp),
-        ) {
+        Spacer(Modifier.matchParentSize().drawWithCache {
             val strokePx = 10.dp.toPx()
             val maxDiameter = minOf(size.width - 28.dp.toPx(), size.height * 1.62f)
             val radius = (maxDiameter / 2f).coerceAtLeast(62.dp.toPx())
@@ -1166,106 +1151,110 @@ private fun FocusSanctuaryArcHero(
 
             val totalStartAngle = 175f
             val totalSweepAngle = 190f
-
-            // Precision dial ticks around the sanctuary arch
-            val tickCount = 12
-            for (i in 0..tickCount) {
-                val deg = totalStartAngle + (totalSweepAngle * i / tickCount.toFloat())
-                val rad = Math.toRadians(deg.toDouble())
-                val innerR = radius + strokePx * 0.72f
-                val outerR = innerR + if (i % 3 == 0) 5.dp.toPx() else 2.5.dp.toPx()
-                drawLine(
-                    color = tickColor,
-                    start = Offset(center.x + (innerR * cos(rad)).toFloat(), center.y + (innerR * sin(rad)).toFloat()),
-                    end = Offset(center.x + (outerR * cos(rad)).toFloat(), center.y + (outerR * sin(rad)).toFloat()),
-                    strokeWidth = if (i % 3 == 0) 1.4.dp.toPx() else 1.dp.toPx(),
-                    cap = StrokeCap.Round,
-                )
-            }
-
-            // Full sanctuary track
-            drawArc(
-                color = trackColor,
-                startAngle = totalStartAngle,
-                sweepAngle = totalSweepAngle,
-                useCenter = false,
-                topLeft = arcTopLeft,
-                size = arcSize,
-                style = Stroke(width = strokePx, cap = StrokeCap.Round),
-            )
-
             val arcBrush = Brush.horizontalGradient(
                 colors = listOf(startAccent, midAccent, endAccent),
                 startX = center.x - radius,
                 endX = center.x + radius,
             )
+            val arcStroke = Stroke(width = strokePx, cap = StrokeCap.Round)
+            val glowStroke2 = Stroke(width = strokePx * 2.2f, cap = StrokeCap.Round)
+            val glowStroke0 = Stroke(width = strokePx * 2.0f, cap = StrokeCap.Round)
+            onDrawBehind {
 
-            fun pointOnArc(angleDeg: Float): Offset {
-                val rad = Math.toRadians(angleDeg.toDouble())
-                return Offset(
-                    center.x + (radius * cos(rad)).toFloat(),
-                    center.y + (radius * sin(rad)).toFloat(),
-                )
-            }
+                // Precision dial ticks around the sanctuary arch
+                val tickCount = 12
+                for (i in 0..tickCount) {
+                    val deg = totalStartAngle + (totalSweepAngle * i / tickCount.toFloat())
+                    val rad = Math.toRadians(deg.toDouble())
+                    val innerR = radius + strokePx * 0.72f
+                    val outerR = innerR + if (i % 3 == 0) 5.dp.toPx() else 2.5.dp.toPx()
+                    drawLine(
+                        color = tickColor,
+                        start = Offset(center.x + (innerR * cos(rad)).toFloat(), center.y + (innerR * sin(rad)).toFloat()),
+                        end = Offset(center.x + (outerR * cos(rad)).toFloat(), center.y + (outerR * sin(rad)).toFloat()),
+                        strokeWidth = if (i % 3 == 0) 1.4.dp.toPx() else 1.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
+                }
 
-            if (isActive) {
-                val activeSweep = (totalSweepAngle * progress.coerceIn(0.04f, 1f))
-                // Breathing halo behind active progress arc
+                // Full sanctuary track
                 drawArc(
-                    brush = arcBrush,
+                    color = trackColor,
                     startAngle = totalStartAngle,
-                    sweepAngle = activeSweep,
+                    sweepAngle = totalSweepAngle,
                     useCenter = false,
                     topLeft = arcTopLeft,
                     size = arcSize,
-                    alpha = (if (palette.isDark) 0.22f else 0.14f) + (breathPhase?.value ?: 0.5f) * 0.10f,
-                    style = Stroke(width = strokePx * 2.2f, cap = StrokeCap.Round),
+                    style = arcStroke,
                 )
-                // Active luminous progress arc
-                drawArc(
-                    brush = arcBrush,
-                    startAngle = totalStartAngle,
-                    sweepAngle = activeSweep,
-                    useCenter = false,
-                    topLeft = arcTopLeft,
-                    size = arcSize,
-                    style = Stroke(width = strokePx, cap = StrokeCap.Round),
-                )
-                val tip = pointOnArc(totalStartAngle + activeSweep)
-                drawCircle(color = Color.White, radius = 4.2.dp.toPx(), center = tip)
-                drawCircle(color = startAccent, radius = 2.4.dp.toPx(), center = tip)
-            } else {
-                // Serene symmetric standby arc centered on the sanctuary arch
-                val standbySweep = totalSweepAngle * 0.68f
-                val standbyStart = totalStartAngle + (totalSweepAngle - standbySweep) / 2f
-                drawArc(
-                    brush = arcBrush,
-                    startAngle = standbyStart,
-                    sweepAngle = standbySweep,
-                    useCenter = false,
-                    topLeft = arcTopLeft,
-                    size = arcSize,
-                    alpha = if (palette.isDark) 0.18f else 0.12f,
-                    style = Stroke(width = strokePx * 2.0f, cap = StrokeCap.Round),
-                )
-                drawArc(
-                    brush = arcBrush,
-                    startAngle = standbyStart,
-                    sweepAngle = standbySweep,
-                    useCenter = false,
-                    topLeft = arcTopLeft,
-                    size = arcSize,
-                    alpha = 0.88f,
-                    style = Stroke(width = strokePx, cap = StrokeCap.Round),
-                )
-                val startPt = pointOnArc(standbyStart)
-                val endPt = pointOnArc(standbyStart + standbySweep)
-                drawCircle(color = Color.White, radius = 3.5.dp.toPx(), center = startPt)
-                drawCircle(color = startAccent, radius = 2.dp.toPx(), center = startPt)
-                drawCircle(color = Color.White, radius = 3.5.dp.toPx(), center = endPt)
-                drawCircle(color = endAccent, radius = 2.dp.toPx(), center = endPt)
+
+                fun pointOnArc(angleDeg: Float): Offset {
+                    val rad = Math.toRadians(angleDeg.toDouble())
+                    return Offset(
+                        center.x + (radius * cos(rad)).toFloat(),
+                        center.y + (radius * sin(rad)).toFloat(),
+                    )
+                }
+
+                if (isActive) {
+                    val activeSweep = (totalSweepAngle * progress.coerceIn(0.04f, 1f))
+                    // Breathing halo behind active progress arc
+                    drawArc(
+                        brush = arcBrush,
+                        startAngle = totalStartAngle,
+                        sweepAngle = activeSweep,
+                        useCenter = false,
+                        topLeft = arcTopLeft,
+                        size = arcSize,
+                        alpha = (if (palette.isDark) 0.22f else 0.14f) + (breathPhase?.value ?: 0.5f) * 0.10f,
+                        style = glowStroke2,
+                    )
+                    // Active luminous progress arc
+                    drawArc(
+                        brush = arcBrush,
+                        startAngle = totalStartAngle,
+                        sweepAngle = activeSweep,
+                        useCenter = false,
+                        topLeft = arcTopLeft,
+                        size = arcSize,
+                        style = arcStroke,
+                    )
+                    val tip = pointOnArc(totalStartAngle + activeSweep)
+                    drawCircle(color = Color.White, radius = 4.2.dp.toPx(), center = tip)
+                    drawCircle(color = startAccent, radius = 2.4.dp.toPx(), center = tip)
+                } else {
+                    // Serene symmetric standby arc centered on the sanctuary arch
+                    val standbySweep = totalSweepAngle * 0.68f
+                    val standbyStart = totalStartAngle + (totalSweepAngle - standbySweep) / 2f
+                    drawArc(
+                        brush = arcBrush,
+                        startAngle = standbyStart,
+                        sweepAngle = standbySweep,
+                        useCenter = false,
+                        topLeft = arcTopLeft,
+                        size = arcSize,
+                        alpha = if (palette.isDark) 0.18f else 0.12f,
+                        style = glowStroke0,
+                    )
+                    drawArc(
+                        brush = arcBrush,
+                        startAngle = standbyStart,
+                        sweepAngle = standbySweep,
+                        useCenter = false,
+                        topLeft = arcTopLeft,
+                        size = arcSize,
+                        alpha = 0.88f,
+                        style = arcStroke,
+                    )
+                    val startPt = pointOnArc(standbyStart)
+                    val endPt = pointOnArc(standbyStart + standbySweep)
+                    drawCircle(color = Color.White, radius = 3.5.dp.toPx(), center = startPt)
+                    drawCircle(color = startAccent, radius = 2.dp.toPx(), center = startPt)
+                    drawCircle(color = Color.White, radius = 3.5.dp.toPx(), center = endPt)
+                    drawCircle(color = endAccent, radius = 2.dp.toPx(), center = endPt)
+                }
             }
-        }
+        })
 
         Column(
             modifier = Modifier.padding(bottom = 6.dp, start = 20.dp, end = 20.dp),
@@ -1605,7 +1594,7 @@ private fun FocusQuickTemplateCard(
                         .size(34.dp)
                         .clip(CircleShape)
                         .clickable(role = Role.Button) {
-                            LiquidGlassHaptics.softTap(view)
+                            LiquidGlassHaptics.destructiveWarn(view)
                             showDeleteConfirm = true
                         },
                     contentAlignment = Alignment.Center,
@@ -1875,7 +1864,7 @@ private fun FocusScheduledRuleCard(
                             modifier = Modifier
                                 .clip(CircleShape)
                                 .clickable(role = Role.Button) {
-                                    LiquidGlassHaptics.softTap(view)
+                                    LiquidGlassHaptics.destructiveWarn(view)
                                     showDeleteConfirm = true
                                 },
                         ) {

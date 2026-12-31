@@ -16,10 +16,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import io.github.wskeei.swipegap.ui.style.LiquidGlassHaptics
 import io.github.wskeei.swipegap.ui.style.itemPadding
 import io.github.wskeei.swipegap.util.throttle
 
@@ -42,7 +44,14 @@ fun TextSwitch(
 ) {
     val pageResources = androidx.compose.ui.platform.LocalResources.current
     val topModifier = if (onClick != null) {
-        modifier.clickable(onClick = onClick, onClickLabel = onClickLabel)
+        val view = LocalView.current
+        modifier.clickable(
+            onClick = {
+                if (enabled && onCheckedChange != null) LiquidGlassHaptics.toggle(view, !checked)
+                onClick()
+            },
+            onClickLabel = onClickLabel,
+        )
     } else {
         modifier
     }

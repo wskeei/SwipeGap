@@ -476,6 +476,7 @@ fun AppInstallMonitorPage() {
                         }
                         itemsIndexed(
                             items = monitorDay.events,
+                            contentType = { _, _ -> "event" },
                             key = { _, event -> "event_${event.id}" },
                         ) { index, event ->
                             InstallTimelineEventRow(
@@ -586,6 +587,7 @@ fun AppInstallMonitorPage() {
                     } else {
                         itemsIndexed(
                             items = targetInfos,
+                            contentType = { _, _ -> "target" },
                             key = { _, info -> "target_${info.packageName}" },
                         ) { index, info ->
                             val target = info.target ?: return@itemsIndexed
@@ -1021,7 +1023,7 @@ private fun InstallHeatmapCard(
                         color = palette.tealInk.copy(alpha = if (palette.isDark) 0.18f else 0.11f),
                     ) {
                         Text(
-                            text = selectedDate.format(DateTimeFormatter.ofPattern("MM/dd")),
+                            text = selectedDate.format(remember { DateTimeFormatter.ofPattern("MM/dd") }),
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFeatureSettings = "tnum",
                                 fontWeight = FontWeight.SemiBold,
@@ -2264,7 +2266,7 @@ private fun AddMonitoredAppDialog(
                             modifier = Modifier.weight(1f, fill = false),
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
-                            items(installedApps, key = { it.id }) { app ->
+                            items(installedApps, contentType = { "app" }, key = { it.id }) { app ->
                                 val isAdded = monitoredPackageSet.contains(app.id)
                                 Row(
                                     modifier = Modifier
@@ -2367,13 +2369,16 @@ private fun AddMonitoredAppDialog(
     )
 }
 
+@Composable
 private fun formatReadableDayTitle(
     day: LocalDate,
     today: LocalDate,
     resources: android.content.res.Resources,
 ): String {
     val locale = Locale.getDefault()
-    val dateLabel = day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale))
+    val dateLabel = remember(day, locale) {
+        day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale))
+    }
     return when (day) {
         today -> resources.getString(R.string.install_monitor_day_today, dateLabel)
         today.minusDays(1) -> resources.getString(R.string.install_monitor_day_yesterday, dateLabel)

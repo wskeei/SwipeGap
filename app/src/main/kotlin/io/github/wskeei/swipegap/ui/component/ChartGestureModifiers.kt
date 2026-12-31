@@ -1,5 +1,6 @@
 package io.github.wskeei.swipegap.ui.component
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -15,12 +16,16 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import io.github.wskeei.swipegap.ui.style.LiquidGlassHaptics
+import io.github.wskeei.swipegap.ui.style.LiquidGlassMotion
+import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassAccessibility
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -215,12 +220,24 @@ internal fun ScrollSafeDiscreteSlider(
     val thumbHaloColor = activeColor.copy(alpha = 0.18f)
     val density = androidx.compose.ui.platform.LocalDensity.current
     val horizontalPadPx = with(density) { 12.dp.toPx() }
-    val latestOnValueChange by rememberUpdatedState(onValueChange)
+    val view = LocalView.current
+    val latestOnValueChange by rememberUpdatedState<(Int) -> Unit> { next ->
+        if (next != clamped) {
+            if (next == minStep || next == maxStep) LiquidGlassHaptics.boundary(view)
+            else LiquidGlassHaptics.scrubTick(view)
+        }
+        onValueChange(next)
+    }
+    val position by animateFloatAsState(
+        targetValue = clamped.toFloat(),
+        animationSpec = LiquidGlassMotion.wheelSpring(LocalLiquidGlassAccessibility.current.reduceMotion),
+        label = "discrete_slider",
+    )
 
     Canvas(
         modifier = modifier
             .fillMaxWidth()
-            .height(40.dp)
+            .height(48.dp)
             .semantics {
                 progressBarRangeInfo = ProgressBarRangeInfo(
                     current = clamped.toFloat(),
@@ -247,7 +264,7 @@ internal fun ScrollSafeDiscreteSlider(
         val centerY = size.height / 2f
         val startX = horizontalPadPx
         val endX = (size.width - horizontalPadPx).coerceAtLeast(startX + 1f)
-        val fraction = ((clamped - minStep).toFloat() / steps.toFloat()).coerceIn(0f, 1f)
+        val fraction = ((position - minStep) / steps.toFloat()).coerceIn(0f, 1f)
         val thumbX = startX + (endX - startX) * fraction
         val trackStroke = 4.dp.toPx()
 

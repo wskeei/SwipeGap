@@ -1,17 +1,13 @@
 package io.github.wskeei.swipegap.ui.home
 
 import android.content.Context
-import android.media.AudioAttributes
 import android.os.Build
-import android.os.VibrationAttributes
 import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
-import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.annotation.RequiresApi
 import io.github.wskeei.swipegap.ui.style.SwipeGapHapticPolicy
+import io.github.wskeei.swipegap.ui.style.SwipeGapHaptics
 
 /**
  * Pure Kotlin tactile choreography policy for the Morning Wake Check-In experience.
@@ -302,11 +298,7 @@ object MorningWakeHapticPolicy {
         sdkInt: Int,
         masterVibrateOn: Int?,
         legacyTouchHapticsEnabled: Int?,
-    ): Boolean = if (sdkInt >= Build.VERSION_CODES.TIRAMISU) {
-        (masterVibrateOn ?: 1) != 0
-    } else {
-        (legacyTouchHapticsEnabled ?: 1) != 0
-    }
+    ): Boolean = SwipeGapHapticPolicy.touchEnabled(sdkInt, masterVibrateOn, legacyTouchHapticsEnabled)
 }
 
 /**
@@ -315,7 +307,7 @@ object MorningWakeHapticPolicy {
  * Works identically inside in-app Dialogs (`Activity` context) and `MorningWakeOverlayService`
  * (`Service` context):
  * 1. API 31+: `VibratorManager` (API 31+) / `Vibrator` `VibrationEffect.Composition` with
- *    `areAllPrimitivesSupported` probing and graceful per-primitive substitution.
+ *    `arePrimitivesSupported` probing and graceful per-primitive substitution.
  * 2. API 26–30 (or non-primitive motors): Calibrated `createWaveform` with amplitude control,
  *    or `createOneShot` / fallback waveform on basic motors.
  * 3. `View.performHapticFeedback` fallback (`CONFIRM` / `SEGMENT_TICK` / `CLOCK_TICK` / `REJECT`)
@@ -323,130 +315,37 @@ object MorningWakeHapticPolicy {
  */
 object MorningWakeHaptics {
 
-    private data class CachedMotorCaps(
-        val vibratorId: Int,
-        val hasVibrator: Boolean,
-        val hasAmplitudeControl: Boolean,
-        val supportedPrimitives: Set<MorningWakeHapticPolicy.Primitive>,
-    )
-
-    @Volatile
-    private var cachedCaps: CachedMotorCaps? = null
-
     fun play(
         context: Context,
         view: View?,
         cue: MorningWakeHapticPolicy.Cue,
     ): Boolean {
-        if (view?.isHapticFeedbackEnabled == false || !isHapticsAllowed(context)) return false
+        if (view?.isHapticFeedbackEnabled == false || !SwipeGapHaptics.isSystemTouchHapticsEnabled(context)) return false
         val hardwarePlayed = playHardware(context, cue)
         if (hardwarePlayed) return true
         return playViewFallback(view, cue)
-    }
-
-    private fun isHapticsAllowed(context: Context): Boolean {
-        val resolver = context.contentResolver
-        val masterVibrateOn = runCatching {
-            Settings.System.getInt(resolver, "vibrate_on", 1)
-        }.getOrNull()
-        @Suppress("DEPRECATION")
-        val legacyTouchEnabled = runCatching {
-            Settings.System.getInt(resolver, Settings.System.HAPTIC_FEEDBACK_ENABLED, 1)
-        }.getOrNull()
-        return MorningWakeHapticPolicy.shouldAllowHaptics(
-            sdkInt = Build.VERSION.SDK_INT,
-            masterVibrateOn = masterVibrateOn,
-            legacyTouchHapticsEnabled = legacyTouchEnabled,
-        )
     }
 
     private fun playHardware(
         context: Context,
         cue: MorningWakeHapticPolicy.Cue,
     ): Boolean = runCatching {
-        val vibrator = resolveVibrator(context) ?: return@runCatching false
-        val caps = resolveCaps(vibrator)
+        val caps = SwipeGapHaptics.capabilities(context) ?: return@runCatching false
         if (!caps.hasVibrator) return@runCatching false
         val effect = buildVibrationEffect(caps, cue) ?: return@runCatching false
-        vibrate(vibrator, effect)
+        SwipeGapHaptics.vibrateWithAttributes(caps.vibrator, effect)
         true
     }.getOrDefault(false)
 
-    @Suppress("DEPRECATION")
-    private fun resolveVibrator(context: Context): Vibrator? =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            context.getSystemService(VibratorManager::class.java)?.defaultVibrator
-        } else {
-            context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-        }
-
-    private fun resolveCaps(vibrator: Vibrator): CachedMotorCaps {
-        val id = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            runCatching { vibrator.id }.getOrDefault(-1)
-        } else {
-            -1
-        }
-        cachedCaps?.let { existing ->
-            if (existing.vibratorId == id) return existing
-        }
-
-        val hasVibrator = runCatching { vibrator.hasVibrator() }.getOrDefault(false)
-        val hasAmplitude = if (hasVibrator) {
-            runCatching { vibrator.hasAmplitudeControl() }.getOrDefault(false)
-        } else {
-            false
-        }
-        val primitives = if (hasVibrator && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            SwipeGapHapticPolicy.supportsReliablePrimitiveQuery(Build.VERSION.SDK_INT)
-        ) {
-            querySupportedPrimitives(vibrator)
-        } else {
-            emptySet()
-        }
-
-        return CachedMotorCaps(
-            vibratorId = id,
-            hasVibrator = hasVibrator,
-            hasAmplitudeControl = hasAmplitude,
-            supportedPrimitives = primitives,
-        ).also { cachedCaps = it }
-    }
-
-    @RequiresApi(Build.VERSION_CODES.R)
-    private fun querySupportedPrimitives(
-        vibrator: Vibrator,
-    ): Set<MorningWakeHapticPolicy.Primitive> = buildSet {
-        fun check(id: Int): Boolean =
-            runCatching { vibrator.areAllPrimitivesSupported(id) }.getOrDefault(false)
-
-        if (check(VibrationEffect.Composition.PRIMITIVE_CLICK)) {
-            add(MorningWakeHapticPolicy.Primitive.CLICK)
-        }
-        if (check(VibrationEffect.Composition.PRIMITIVE_TICK)) {
-            add(MorningWakeHapticPolicy.Primitive.TICK)
-        }
-        if (check(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE)) {
-            add(MorningWakeHapticPolicy.Primitive.QUICK_RISE)
-        }
-        if (check(VibrationEffect.Composition.PRIMITIVE_QUICK_FALL)) {
-            add(MorningWakeHapticPolicy.Primitive.QUICK_FALL)
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            if (check(VibrationEffect.Composition.PRIMITIVE_LOW_TICK)) {
-                add(MorningWakeHapticPolicy.Primitive.LOW_TICK)
-            }
-            if (check(VibrationEffect.Composition.PRIMITIVE_THUD)) {
-                add(MorningWakeHapticPolicy.Primitive.THUD)
-            }
-        }
-    }
-
     private fun buildVibrationEffect(
-        caps: CachedMotorCaps,
+        caps: SwipeGapHaptics.VibratorCapabilities,
         cue: MorningWakeHapticPolicy.Cue,
     ): VibrationEffect? {
         if (caps.supportedPrimitives.isNotEmpty() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            buildComposition(caps.supportedPrimitives, cue)?.let { return it }
+            val supported = MorningWakeHapticPolicy.Primitive.entries.filterTo(mutableSetOf()) {
+                SwipeGapHapticPolicy.HapticPrimitive.valueOf(it.name) in caps.supportedPrimitives
+            }
+            buildComposition(supported, cue)?.let { return it }
         }
         val spec = MorningWakeHapticPolicy.waveformSpec(cue)
         if (caps.hasAmplitudeControl) {
@@ -498,20 +397,6 @@ object MorningWakeHaptics {
             }
             composition.compose()
         }.getOrNull()
-    }
-
-    @Suppress("DEPRECATION")
-    private fun vibrate(vibrator: Vibrator, effect: VibrationEffect) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val attrs = VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH)
-            vibrator.vibrate(effect, attrs)
-        } else {
-            val attrs = AudioAttributes.Builder()
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-                .build()
-            vibrator.vibrate(effect, attrs)
-        }
     }
 
     private fun playViewFallback(

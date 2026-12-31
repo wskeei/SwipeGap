@@ -53,15 +53,25 @@ object FilmPhysics {
         isSelected: Boolean,
         velocityDpPerSec: Float,
         reduced: Boolean,
-    ): StickerPose {
+    ): StickerPose = withStickerPose(index, offsetDp, isSelected, velocityDpPerSec, reduced, ::StickerPose)
+
+    /** Inline into graphicsLayer so each visible sticker needs no temporary pose per frame. */
+    inline fun <T> withStickerPose(
+        index: Int,
+        offsetDp: Float,
+        isSelected: Boolean,
+        velocityDpPerSec: Float,
+        reduced: Boolean,
+        apply: (focus: Float, scale: Float, rotationZ: Float, rotationY: Float, liftDp: Float, elevationDp: Float) -> T,
+    ): T {
         if (reduced) {
-            return StickerPose(
-                focus = if (isSelected) 1f else 0f,
-                scale = if (isSelected) 1f else 0.84f,
-                rotationZ = 0f,
-                rotationY = 0f,
-                liftDp = if (isSelected) 2f else 0f,
-                elevationDp = if (isSelected) 8f else 2f,
+            return apply(
+                if (isSelected) 1f else 0f,
+                if (isSelected) 1f else 0.84f,
+                0f,
+                0f,
+                if (isSelected) 2f else 0f,
+                if (isSelected) 8f else 2f,
             )
         }
         val focus = exp(-(offsetDp * offsetDp) / 3600f)
@@ -69,14 +79,7 @@ object FilmPhysics {
         val inertialLean = (-velocityDpPerSec / 600f).coerceIn(-3.2f, 3.2f) * (0.35f + 0.65f * focus)
         val rotationZ = baseAngle * (1f - focus) + inertialLean
         val rotationY = (-offsetDp / 24f).coerceIn(-13f, 13f) * (1f - 0.55f * focus)
-        return StickerPose(
-            focus = focus,
-            scale = 0.78f + 0.25f * focus,
-            rotationZ = rotationZ,
-            rotationY = rotationY,
-            liftDp = 3.5f * focus,
-            elevationDp = 3f + 9f * focus,
-        )
+        return apply(focus, 0.78f + 0.25f * focus, rotationZ, rotationY, 3.5f * focus, 3f + 9f * focus)
     }
 
     /** Returns +1 when advancing chronologically (digits roll up), -1 when going backward. */

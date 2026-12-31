@@ -47,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -817,7 +818,7 @@ internal fun AnalyticsDaySection(
                 model = rhythmModel,
                 formattedDate = formattedDate,
                 totalSegments = river.segments.size,
-                selectedHour = selectedHour,
+                readSelectedHour = { selectedHour },
                 palette = palette,
                 isDark = isDark,
                 onSelectHour = { hour ->
@@ -1009,7 +1010,7 @@ internal fun AnalyticsDaySection(
                         .semantics { heading() },
                 )
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    items(MAX_DAY_HISTORY_OFFSET + 1) { offset ->
+                    items(MAX_DAY_HISTORY_OFFSET + 1, key = { it }, contentType = { "day" }) { offset ->
                         val date = today.minusDays(offset.toLong())
                         val isCurrent = date == selectedDate
                         val label = dateFormat.format(date)
@@ -1059,7 +1060,7 @@ private fun CircadianDayStageCard(
     model: DayHourlyRhythmModel,
     formattedDate: String,
     totalSegments: Int,
-    selectedHour: Int?,
+    readSelectedHour: () -> Int?,
     palette: AnalyticsPalette,
     isDark: Boolean,
     onSelectHour: (Int?) -> Unit,
@@ -1067,6 +1068,8 @@ private fun CircadianDayStageCard(
     onEditSleep: () -> Unit,
     onInspectSegment: (RiverSegment) -> Unit,
 ) {
+    // Subscribe here so crossing an hour does not recompose the date picker and day overview.
+    val selectedHour = readSelectedHour()
     val resources = LocalResources.current
     val cs = MaterialTheme.colorScheme
     val view = LocalView.current
@@ -1162,7 +1165,7 @@ private fun CircadianDayStageCard(
                 ),
                 onSelectHour = { hour ->
                     if (hour != selectedHour) {
-                        LiquidGlassHaptics.selectionChip(view)
+                        LiquidGlassHaptics.scrubTick(view)
                     }
                     onSelectHour(hour)
                 },
@@ -1470,101 +1473,103 @@ private fun AmbientSleepHorizonTrack(
                     shape = trackShape,
                 ),
         ) {
-            Canvas(modifier = Modifier.matchParentSize()) {
-                val w = size.width
-                val h = size.height
-                val tickColor = cs.onSurfaceVariant.copy(alpha = if (isDark) 0.22f else 0.16f)
-                for (quarter in 1..3) {
-                    val x = w * (quarter / 4f)
-                    drawLine(
-                        color = tickColor,
-                        start = Offset(x, 4.dp.toPx()),
-                        end = Offset(x, h - 4.dp.toPx()),
-                        strokeWidth = 0.75.dp.toPx(),
+            Spacer(Modifier.matchParentSize().drawWithCache {
+                val nightBrushes = model.sleepSpans.map { span ->
+                    Brush.horizontalGradient(
+                        listOf(palette.sleep.copy(alpha = 0.88f), palette.sleep, palette.sleep.copy(alpha = 0.85f)),
+                        startX = span.startFraction * size.width,
+                        endX = span.endFraction * size.width,
                     )
                 }
-
-                val bandTop = 5.dp.toPx()
-                val bandH = (h - bandTop * 2f).coerceAtLeast(9.dp.toPx())
-                val radius = CornerRadius(bandH / 2f, bandH / 2f)
-
-                // Night sleep ribbons (deep indigo sanctuary)
-                model.sleepSpans.forEach { span ->
-                    val x1 = (span.startFraction * w).coerceIn(0f, w)
-                    val x2 = (span.endFraction * w).coerceIn(x1, w)
-                    val segW = (x2 - x1).coerceAtLeast(bandH)
-                    val clampedW = segW.coerceAtMost((w - x1).coerceAtLeast(0f))
-                    if (clampedW > 0f) {
-                        // Subtle indigo ambient glow
-                        drawRoundRect(
-                            color = palette.sleep.copy(alpha = if (isDark) 0.28f else 0.20f),
-                            topLeft = Offset((x1 - 1.dp.toPx()).coerceAtLeast(0f), bandTop - 1.5.dp.toPx()),
-                            size = Size((clampedW + 2.dp.toPx()).coerceAtMost(w - x1), bandH + 3.dp.toPx()),
-                            cornerRadius = CornerRadius((bandH + 3.dp.toPx()) / 2f),
-                        )
-                        // Main luminous sleep ribbon
-                        drawRoundRect(
-                            brush = Brush.horizontalGradient(
-                                colors = listOf(
-                                    palette.sleep.copy(alpha = 0.88f),
-                                    palette.sleep,
-                                    palette.sleep.copy(alpha = 0.85f),
-                                ),
-                                startX = x1,
-                                endX = x1 + clampedW,
-                            ),
-                            topLeft = Offset(x1, bandTop),
-                            size = Size(clampedW, bandH),
-                            cornerRadius = radius,
-                        )
-                        // Soft top inner highlight
-                        drawRoundRect(
-                            color = Color.White.copy(alpha = if (isDark) 0.22f else 0.30f),
-                            topLeft = Offset(x1 + 2.dp.toPx(), bandTop + 1.5.dp.toPx()),
-                            size = Size((clampedW - 4.dp.toPx()).coerceAtLeast(0f), 2.5.dp.toPx()),
-                            cornerRadius = CornerRadius(1.5.dp.toPx()),
+                val napBrush = Brush.horizontalGradient(
+                    listOf(napStartColor, napEndColor),
+                    startX = (model.napSpan?.startFraction ?: 0f) * size.width,
+                    endX = (model.napSpan?.endFraction ?: 1f) * size.width,
+                )
+                onDrawBehind {
+                    val w = size.width
+                    val h = size.height
+                    val tickColor = cs.onSurfaceVariant.copy(alpha = if (isDark) 0.22f else 0.16f)
+                    for (quarter in 1..3) {
+                        val x = w * (quarter / 4f)
+                        drawLine(
+                            color = tickColor,
+                            start = Offset(x, 4.dp.toPx()),
+                            end = Offset(x, h - 4.dp.toPx()),
+                            strokeWidth = 0.75.dp.toPx(),
                         )
                     }
-                }
 
-                // Afternoon nap capsule (translucent sunlit amber-gold, distinct & unobstructed)
-                model.napSpan?.let { span ->
-                    val rawX1 = (span.startFraction * w).coerceIn(0f, w)
-                    val rawX2 = (span.endFraction * w).coerceIn(rawX1, w)
-                    val segW = (rawX2 - rawX1).coerceAtLeast(bandH)
-                    val x1 = rawX1.coerceAtMost((w - segW).coerceAtLeast(0f))
-                    val clampedW = segW.coerceAtMost((w - x1).coerceAtLeast(0f))
-                    if (clampedW > 0f) {
-                        // Warm sunlit outer aura
-                        drawRoundRect(
-                            color = napAccent.copy(alpha = if (isDark) 0.32f else 0.24f),
-                            topLeft = Offset((x1 - 1.5.dp.toPx()).coerceAtLeast(0f), bandTop - 1.5.dp.toPx()),
-                            size = Size((clampedW + 3.dp.toPx()).coerceAtMost(w - x1), bandH + 3.dp.toPx()),
-                            cornerRadius = CornerRadius((bandH + 3.dp.toPx()) / 2f),
-                        )
-                        // Main translucent sunlit amber capsule
-                        drawRoundRect(
-                            brush = Brush.horizontalGradient(
-                                colors = listOf(napStartColor, napEndColor),
-                                startX = x1,
-                                endX = x1 + clampedW,
-                            ),
-                            topLeft = Offset(x1, bandTop),
-                            size = Size(clampedW, bandH),
-                            cornerRadius = radius,
-                        )
-                        // Crisp specular top catchlight
-                        if (clampedW > 6.dp.toPx()) {
+                    val bandTop = 5.dp.toPx()
+                    val bandH = (h - bandTop * 2f).coerceAtLeast(9.dp.toPx())
+                    val radius = CornerRadius(bandH / 2f, bandH / 2f)
+
+                    // Night sleep ribbons (deep indigo sanctuary)
+                    model.sleepSpans.forEachIndexed { index, span ->
+                        val x1 = (span.startFraction * w).coerceIn(0f, w)
+                        val x2 = (span.endFraction * w).coerceIn(x1, w)
+                        val segW = (x2 - x1).coerceAtLeast(bandH)
+                        val clampedW = segW.coerceAtMost((w - x1).coerceAtLeast(0f))
+                        if (clampedW > 0f) {
+                            // Subtle indigo ambient glow
                             drawRoundRect(
-                                color = Color.White.copy(alpha = if (isDark) 0.34f else 0.42f),
+                                color = palette.sleep.copy(alpha = if (isDark) 0.28f else 0.20f),
+                                topLeft = Offset((x1 - 1.dp.toPx()).coerceAtLeast(0f), bandTop - 1.5.dp.toPx()),
+                                size = Size((clampedW + 2.dp.toPx()).coerceAtMost(w - x1), bandH + 3.dp.toPx()),
+                                cornerRadius = CornerRadius((bandH + 3.dp.toPx()) / 2f),
+                            )
+                            // Main luminous sleep ribbon
+                            drawRoundRect(
+                                brush = nightBrushes[index],
+                                topLeft = Offset(x1, bandTop),
+                                size = Size(clampedW, bandH),
+                                cornerRadius = radius,
+                            )
+                            // Soft top inner highlight
+                            drawRoundRect(
+                                color = Color.White.copy(alpha = if (isDark) 0.22f else 0.30f),
                                 topLeft = Offset(x1 + 2.dp.toPx(), bandTop + 1.5.dp.toPx()),
-                                size = Size((clampedW - 4.dp.toPx()).coerceAtLeast(0f), 2.2.dp.toPx()),
-                                cornerRadius = CornerRadius(1.2.dp.toPx()),
+                                size = Size((clampedW - 4.dp.toPx()).coerceAtLeast(0f), 2.5.dp.toPx()),
+                                cornerRadius = CornerRadius(1.5.dp.toPx()),
                             )
                         }
                     }
+
+                    // Afternoon nap capsule (translucent sunlit amber-gold, distinct & unobstructed)
+                    model.napSpan?.let { span ->
+                        val rawX1 = (span.startFraction * w).coerceIn(0f, w)
+                        val rawX2 = (span.endFraction * w).coerceIn(rawX1, w)
+                        val segW = (rawX2 - rawX1).coerceAtLeast(bandH)
+                        val x1 = rawX1.coerceAtMost((w - segW).coerceAtLeast(0f))
+                        val clampedW = segW.coerceAtMost((w - x1).coerceAtLeast(0f))
+                        if (clampedW > 0f) {
+                            // Warm sunlit outer aura
+                            drawRoundRect(
+                                color = napAccent.copy(alpha = if (isDark) 0.32f else 0.24f),
+                                topLeft = Offset((x1 - 1.5.dp.toPx()).coerceAtLeast(0f), bandTop - 1.5.dp.toPx()),
+                                size = Size((clampedW + 3.dp.toPx()).coerceAtMost(w - x1), bandH + 3.dp.toPx()),
+                                cornerRadius = CornerRadius((bandH + 3.dp.toPx()) / 2f),
+                            )
+                            // Main translucent sunlit amber capsule
+                            drawRoundRect(
+                                brush = napBrush,
+                                topLeft = Offset(x1, bandTop),
+                                size = Size(clampedW, bandH),
+                                cornerRadius = radius,
+                            )
+                            // Crisp specular top catchlight
+                            if (clampedW > 6.dp.toPx()) {
+                                drawRoundRect(
+                                    color = Color.White.copy(alpha = if (isDark) 0.34f else 0.42f),
+                                    topLeft = Offset(x1 + 2.dp.toPx(), bandTop + 1.5.dp.toPx()),
+                                    size = Size((clampedW - 4.dp.toPx()).coerceAtLeast(0f), 2.2.dp.toPx()),
+                                    cornerRadius = CornerRadius(1.2.dp.toPx()),
+                                )
+                            }
+                        }
+                    }
                 }
-            }
+            })
         }
     }
 }
@@ -1596,6 +1601,19 @@ private fun HourlyRhythmCapsulesCanvas(
         fontFeatureSettings = "tnum",
         color = cs.onSurfaceVariant,
     )
+    val label60 = remember(textMeasurer, refLabelStyle) { textMeasurer.measure("60m", style = refLabelStyle) }
+    val label30 = remember(textMeasurer, refLabelStyle) { textMeasurer.measure("30m", style = refLabelStyle) }
+    val ticks = remember(model, textMeasurer, axisLabelStyle) {
+        model.hours.mapNotNull { bucket ->
+            val local = Instant.ofEpochMilli(bucket.startAt).atZone(model.zoneId)
+            if (local.minute == 0 && local.hour % 3 == 0) {
+                val measured = if (local.hour % 6 == 0) {
+                    textMeasurer.measure(bucket.startClock.substringBefore(':'), style = axisLabelStyle)
+                } else null
+                bucket.startFraction to measured
+            } else null
+        } + (1f to textMeasurer.measure("24", style = axisLabelStyle))
+    }
     val activeHours = remember(model) { model.hours.filter { it.hasAnyActivity }.map { it.hour } }
     val dashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f) }
 
@@ -1637,16 +1655,22 @@ private fun HourlyRhythmCapsulesCanvas(
                 }
             }
             .pointerInput(model) {
+                // Pointer samples can outpace composition. Compare with the previous
+                // sample so crossing A → B → A within one frame still ends at A.
+                var lastHour: Int? = null
+                fun selectAt(x: Float) {
+                    val hour = DayHourlyRhythmPolicy.hourAtX(x, size.width.toFloat(), model.hours)
+                    if (hour != lastHour) {
+                        lastHour = hour
+                        latestOnSelect(hour)
+                    }
+                }
                 detectHorizontalDragGestures(
                     onDragStart = { offset ->
-                        latestOnSelect(DayHourlyRhythmPolicy.hourAtX(offset.x, size.width.toFloat(), model.hours))
+                        lastHour = latestSelected
+                        selectAt(offset.x)
                     },
-                    onHorizontalDrag = { change, _ ->
-                        val h = DayHourlyRhythmPolicy.hourAtX(change.position.x, size.width.toFloat(), model.hours)
-                        if (h != latestSelected) {
-                            latestOnSelect(h)
-                        }
-                    },
+                    onHorizontalDrag = { change, _ -> selectAt(change.position.x) },
                 )
             },
     ) {
@@ -1700,12 +1724,10 @@ private fun HourlyRhythmCapsulesCanvas(
         )
 
         // Subtle reference micro-labels (60m / 30m) tucked cleanly above the dashed guides
-        val label60 = textMeasurer.measure("60m", style = refLabelStyle)
         drawText(
             textLayoutResult = label60,
             topLeft = Offset(2.dp.toPx(), (plotTop - label60.size.height - 1.dp.toPx()).coerceAtLeast(eventRailBottom)),
         )
-        val label30 = textMeasurer.measure("30m", style = refLabelStyle)
         drawText(
             textLayoutResult = label30,
             topLeft = Offset(2.dp.toPx(), midY - label30.size.height - 1.dp.toPx()),
@@ -1849,13 +1871,8 @@ private fun HourlyRhythmCapsulesCanvas(
         }
 
         // Label real local-clock boundaries on the same elapsed-time axis.
-        val ticks = model.hours.mapNotNull { bucket ->
-            val local = Instant.ofEpochMilli(bucket.startAt).atZone(model.zoneId)
-            if (local.minute == 0 && local.hour % 3 == 0) {
-                Triple(bucket.startFraction, bucket.startClock.substringBefore(':'), local.hour % 6 == 0)
-            } else null
-        } + Triple(1f, "24", true)
-        for ((fraction, label, major) in ticks) {
+        for ((fraction, measured) in ticks) {
+            val major = measured != null
             val tx = fraction * w
             drawLine(
                 color = guideColor.copy(alpha = if (major) 0.75f else 0.38f),
@@ -1863,8 +1880,7 @@ private fun HourlyRhythmCapsulesCanvas(
                 end = Offset(tx, plotBottom + if (major) 4.dp.toPx() else 2.5.dp.toPx()),
                 strokeWidth = if (major) 1.dp.toPx() else 0.75.dp.toPx(),
             )
-            if (major) {
-                val measured = textMeasurer.measure(label, style = axisLabelStyle)
+            if (measured != null) {
                 val leftX = (tx - measured.size.width / 2f).coerceIn(0f, (w - measured.size.width).coerceAtLeast(0f))
                 drawText(
                     textLayoutResult = measured,

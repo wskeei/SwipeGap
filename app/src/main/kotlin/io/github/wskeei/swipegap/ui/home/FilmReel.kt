@@ -41,8 +41,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalDensity
@@ -64,6 +64,7 @@ import io.github.wskeei.swipegap.ui.component.directionLockedHorizontalDrag
 import io.github.wskeei.swipegap.ui.share.LocalDarkTheme
 import io.github.wskeei.swipegap.ui.style.LiquidGlassHaptics
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassAccessibility
+import io.github.wskeei.swipegap.ui.style.glassMotionFrameRate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.drop
@@ -320,7 +321,7 @@ internal fun FilmReel(
     LaunchedEffect(transport) {
         snapshotFlow { transport.selected }
             .drop(1)
-            .collect { LiquidGlassHaptics.segmentTick(view) }
+            .collect { LiquidGlassHaptics.wheelDetent(view) }
     }
 
     val details = stringResource(R.string.film_details)
@@ -331,6 +332,7 @@ internal fun FilmReel(
         modifier = Modifier
             .fillMaxWidth()
             .height(208.dp)
+            .glassMotionFrameRate()
             .graphicsLayer {
                 val remaining = 1f - feed.value
                 rotationX = -18f * remaining
@@ -371,7 +373,7 @@ internal fun FilmReel(
                 onDragStart = { _, _ -> transport.beginDrag() },
                 onHorizontalDrag = { _, deltaX, _ ->
                     if (transport.drag(-deltaX / density)) {
-                        LiquidGlassHaptics.softTap(view)
+                        LiquidGlassHaptics.boundary(view)
                     }
                 },
                 onDragEnd = { velocityX -> transport.settle(-velocityX / density) },
@@ -390,21 +392,22 @@ internal fun FilmReel(
                         .size(68.dp)
                         .graphicsLayer {
                             val x = strip[index] - transport.position
-                            val pose = FilmPhysics.stickerPose(
+                            FilmPhysics.withStickerPose(
                                 index = index,
                                 offsetDp = x,
                                 isSelected = index == transport.selected,
                                 velocityDpPerSec = transport.velocity,
                                 reduced = reduced,
-                            )
-                            translationX = x * density
-                            translationY = (-7f - pose.liftDp) * density
-                            scaleX = pose.scale
-                            scaleY = pose.scale
-                            rotationZ = pose.rotationZ
-                            rotationY = pose.rotationY
-                            cameraDistance = 14f * density
-                            shadowElevation = pose.elevationDp.dp.toPx()
+                            ) { _, zoom, tilt, perspective, lift, elevation ->
+                                translationX = x * density
+                                translationY = (-7f - lift) * density
+                                scaleX = zoom
+                                scaleY = zoom
+                                rotationZ = tilt
+                                rotationY = perspective
+                                cameraDistance = 14f * density
+                                shadowElevation = elevation * density
+                            }
                             shape = stickerShape
                             clip = true
                         }
@@ -555,7 +558,22 @@ private fun Modifier.emulsion(
         strokeWidth = 0.65f * d
     }
 
-    val filmClipPath = Path()
+    // Repeat a cached perforation mask by one pitch. Its extra margins cover either
+    // direction of travel, including negative rubber-band offsets at the leader.
+    val pitch = SPROCKET_PITCH_DP * d
+    val filmClipPath = Path().apply {
+        fillType = PathFillType.EvenOdd
+        addRect(Rect(-2f * pitch, 0f, w + 2f * pitch, filmH))
+        for (n in -2..(w / pitch).toInt() + 3) {
+            val x = n * pitch
+            for (row in 0..1) {
+                val y = (5.5f + 126f * row) * d
+                addRoundRect(RoundRect(x - 6 * d, y, x + 6 * d, y + 9 * d, CornerRadius(2.2f * d)))
+            }
+        }
+    }
+    val labels = arrayOfNulls<String>(32)
+    val labelIndices = IntArray(labels.size) { -1 }
     val pointer = Path().apply {
         moveTo(mid - 6.5f * d, -8 * d)
         lineTo(mid, 4.5f * d)
@@ -599,21 +617,12 @@ private fun Modifier.emulsion(
             drawRect(ambientShadow, Offset(0f, filmH), Size(w, 20 * d))
             drawRect(contactShadow, Offset(0f, filmH), Size(w, 5 * d))
 
-            // Build EvenOdd silhouette with double-row sprocket perforations.
-            filmClipPath.rewind()
-            filmClipPath.fillType = PathFillType.EvenOdd
-            filmClipPath.addRect(Rect(0f, 0f, w, filmH))
-            for (n in first..last) {
-                val x = mid + (n * SPROCKET_PITCH_DP - pos) * d
-                for (row in 0..1) {
-                    val y = (5.5f + 126f * row) * d
-                    filmClipPath.addRoundRect(
-                        RoundRect(x - 6 * d, y, x + 6 * d, y + 9 * d, CornerRadius(2.2f * d)),
-                    )
-                }
-            }
-
-            clipPath(filmClipPath) {
+            val phase = (mid - pos * d) % pitch
+            withTransform({
+                translate(phase, 0f)
+                clipPath(filmClipPath)
+                translate(-phase, 0f)
+            }) {
                 drawRect(filmBase, Offset.Zero, Size(w, filmH))
 
                 // Subtle top & bottom optical gate rail lines separating sprocket margins from exposures.
@@ -716,7 +725,13 @@ private fun Modifier.emulsion(
                     if (halfStep % 2 == 0) {
                         drawContext.canvas.nativeCanvas.drawText("SG 400", x - 6 * d, 22.8f * d, letters)
                     }
-                    val frameLabel = FilmPhysics.edgeCodeLabel(halfStep)
+                    if (halfStep < 0) continue
+                    val slot = halfStep % labels.size
+                    if (labelIndices[slot] != halfStep) {
+                        labelIndices[slot] = halfStep
+                        labels[slot] = FilmPhysics.edgeCodeLabel(halfStep)
+                    }
+                    val frameLabel = labels[slot]
                     if (frameLabel != null) {
                         drawContext.canvas.nativeCanvas.drawText(frameLabel, x - 4 * d, 127.6f * d, letters)
                     }

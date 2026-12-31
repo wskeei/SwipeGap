@@ -1071,7 +1071,7 @@ private fun SleepRitualBentoCard(
     val activeExitLabel = if (isActive) {
         Instant.ofEpochMilli(config.activeEndEpochMs)
             .atZone(ZoneId.systemDefault())
-            .format(DateTimeFormatter.ofPattern("HH:mm"))
+            .format(remember { DateTimeFormatter.ofPattern("HH:mm") })
     } else {
         sleepTimeLabel(autoExitTime)
     }

@@ -75,6 +75,7 @@ import io.github.wskeei.swipegap.ui.style.LiquidGlassScrollEdge
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassAccessibility
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassBackdrop
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassPalette
+import io.github.wskeei.swipegap.ui.style.glassMotionFrameRate
 import io.github.wskeei.swipegap.ui.style.liquidGlassBackdropSource
 import io.github.wskeei.swipegap.ui.style.rememberLiquidGlassBackdropState
 
@@ -207,6 +208,7 @@ fun HomePage() {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        .glassMotionFrameRate()
                         .liquidGlassBackdropSource(backdropState),
                 ) {
                     // Prevent any glass pill inside page content (e.g. chart tooltips) from
@@ -365,6 +367,11 @@ private fun LiquidGlassFloatingTabBar(
                             animationSpec = LiquidGlassMotion.snappySpring(a11y.reduceMotion),
                             label = "tab_item_scale_${itemPage.navItem.key}",
                         )
+                        val iconScale by animateFloatAsState(
+                            targetValue = if (isSelected && !a11y.reduceMotion) 1.08f else 1f,
+                            animationSpec = LiquidGlassMotion.snappySpring(a11y.reduceMotion),
+                            label = "tab_icon_scale",
+                        )
                         val contentColor by animateColorAsState(
                             targetValue = if (isSelected) {
                                 MaterialTheme.colorScheme.primary
@@ -395,7 +402,7 @@ private fun LiquidGlassFloatingTabBar(
                                     role = Role.Tab,
                                     onClick = {
                                         if (index != selectedIndex) {
-                                            LiquidGlassHaptics.segmentTick(view)
+                                            LiquidGlassHaptics.tabSelect(view)
                                         }
                                         onSelect(itemPage)
                                     },
@@ -411,7 +418,10 @@ private fun LiquidGlassFloatingTabBar(
                                 },
                                 contentDescription = null,
                                 tint = contentColor,
-                                modifier = Modifier.size(22.dp),
+                                modifier = Modifier.size(22.dp).graphicsLayer {
+                                    scaleX = iconScale
+                                    scaleY = iconScale
+                                },
                             )
                             BasicText(
                                 text = itemPage.navItem.label,

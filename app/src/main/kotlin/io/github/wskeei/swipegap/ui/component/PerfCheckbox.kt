@@ -2,8 +2,6 @@ package io.github.wskeei.swipegap.ui.component
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -19,7 +17,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
@@ -99,23 +99,27 @@ fun PerfCheckbox(
             modifier = Modifier
                 .size(22.dp)
                 .clip(CircleShape)
-                .background(fill)
-                .border(width = 1.5.dp, color = borderColor, shape = CircleShape),
+                .drawWithCache {
+                    val stroke = Stroke(1.5.dp.toPx())
+                    onDrawBehind {
+                        drawCircle(fill)
+                        drawCircle(borderColor, radius = (size.minDimension - stroke.width) / 2f, style = stroke)
+                    }
+                },
             contentAlignment = Alignment.Center,
         ) {
-            if (checkScale > 0.05f) {
-                PerfIcon(
-                    imageVector = PerfIcon.Check,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier
-                        .size(14.dp)
-                        .graphicsLayer {
-                            scaleX = checkScale
-                            scaleY = checkScale
-                        },
-                )
-            }
+            PerfIcon(
+                imageVector = PerfIcon.Check,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier
+                    .size(14.dp)
+                    .graphicsLayer {
+                        val zoom = checkScale.coerceAtLeast(0f)
+                        scaleX = zoom
+                        scaleY = zoom
+                    },
+            )
         }
     }
 }

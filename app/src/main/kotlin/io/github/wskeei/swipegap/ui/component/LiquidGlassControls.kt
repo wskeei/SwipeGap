@@ -63,6 +63,7 @@ enum class LiquidGlassButtonHaptic {
     CONFIRM,
     SOFT_TAP,
     REJECT,
+    LOCK_ENGAGE,
     NONE,
 }
 
@@ -91,13 +92,13 @@ fun LiquidGlassButton(
             pressed = pressed && enabled,
             reduceMotion = a11y.reduceMotion,
         ),
-        animationSpec = LiquidGlassMotion.snappySpring(a11y.reduceMotion),
+        animationSpec = LiquidGlassMotion.pressSpring(a11y.reduceMotion),
         label = "glass_btn_scale",
     )
 
     Row(
         modifier = modifier
-            .defaultMinSize(minHeight = 44.dp)
+            .defaultMinSize(minHeight = 48.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -123,6 +124,7 @@ fun LiquidGlassButton(
                     }
                     when (effectiveHaptic) {
                         LiquidGlassButtonHaptic.REJECT -> LiquidGlassHaptics.reject(view)
+                        LiquidGlassButtonHaptic.LOCK_ENGAGE -> LiquidGlassHaptics.lockEngage(view)
                         LiquidGlassButtonHaptic.CONFIRM -> LiquidGlassHaptics.confirm(view)
                         LiquidGlassButtonHaptic.SOFT_TAP -> LiquidGlassHaptics.softTap(view)
                         LiquidGlassButtonHaptic.NONE -> Unit
@@ -227,7 +229,7 @@ fun LiquidGlassChip(
             pressed = pressed && enabled,
             reduceMotion = a11y.reduceMotion,
         ),
-        animationSpec = LiquidGlassMotion.snappySpring(a11y.reduceMotion),
+        animationSpec = LiquidGlassMotion.pressSpring(a11y.reduceMotion),
         label = "glass_chip_scale",
     )
     val bgColor by animateColorAsState(

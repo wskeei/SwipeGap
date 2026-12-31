@@ -2,8 +2,6 @@ package io.github.wskeei.swipegap.ui.home
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -93,7 +91,6 @@ internal val LocalFilmBadges = staticCompositionLocalOf { emptyMap<String, FilmB
 
 private enum class FilmSheet { Records, Details }
 
-private val OdometerEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
 @Composable
 internal fun HomeFilm(
@@ -285,7 +282,7 @@ internal fun HomeFilm(
                         .semantics { heading() },
                 )
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    items(FilmWeek.LAST_DAY + 1) { offset ->
+                    items(FilmWeek.LAST_DAY + 1, key = { it }, contentType = { "day" }) { offset ->
                         val isCurrent = week.offset == offset
                         val label = dateFormat.format(week.today.date.minusDays(offset.toLong()))
                         Row(
@@ -552,10 +549,10 @@ private fun FilmPlayer(
                         modifier = Modifier.clipToBounds(),
                         transitionSpec = {
                             val dir = rollDirection
-                            (slideInVertically(tween(175, easing = OdometerEasing)) { it * dir } +
-                                fadeIn(tween(130))) togetherWith
-                                (slideOutVertically(tween(150, easing = OdometerEasing)) { -it * dir } +
-                                    fadeOut(tween(110)))
+                            (slideInVertically(LiquidGlassMotion.wheelSpring(reduced)) { it * dir } +
+                                fadeIn(LiquidGlassMotion.colorTween(reduced, 130))) togetherWith
+                                (slideOutVertically(LiquidGlassMotion.wheelSpring(reduced)) { -it * dir } +
+                                    fadeOut(LiquidGlassMotion.colorTween(reduced, 110)))
                         },
                         label = "filmDigit",
                     ) { digit ->
@@ -715,7 +712,11 @@ private fun FilmPlayer(
                     }
                     Spacer(Modifier.height(6.dp))
                     LazyColumn(contentPadding = PaddingValues(bottom = 12.dp)) {
-                        items(rows.size) { offset ->
+                        items(
+                            count = rows.size,
+                            key = { rows[rows.lastIndex - it].frameKey.toString() },
+                            contentType = { "film_record" },
+                        ) { offset ->
                             val i = rows.lastIndex - offset
                             RecordRow(i, highlightActive = true) {
                                 transport.snapTo(i)

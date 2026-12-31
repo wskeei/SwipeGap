@@ -33,6 +33,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.wskeei.swipegap.ui.component.LiquidGlassAlertDialog
 import io.github.wskeei.swipegap.ui.component.LiquidGlassButton
+import io.github.wskeei.swipegap.ui.component.LiquidGlassButtonHaptic
 import io.github.wskeei.swipegap.ui.component.LiquidGlassChip
 import io.github.wskeei.swipegap.ui.component.LiquidGlassModalBottomSheet
 import io.github.wskeei.swipegap.ui.component.LiquidGlassTextField
@@ -202,6 +203,7 @@ internal fun BlockerLockSheet(
 
             LiquidGlassButton(
                 onClick = onLock,
+                hapticStyle = LiquidGlassButtonHaptic.LOCK_ENGAGE,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(pageResources.getString(R.string.i18n_pages_confirm_lock))

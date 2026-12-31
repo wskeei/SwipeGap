@@ -1,8 +1,12 @@
 package io.github.wskeei.swipegap.ui.component
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.LocalIndication
 import io.github.wskeei.swipegap.R
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,11 +15,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import io.github.wskeei.swipegap.ui.style.LiquidGlassHaptics
+import io.github.wskeei.swipegap.ui.style.LiquidGlassMotion
+import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassAccessibility
 import io.github.wskeei.swipegap.ui.style.itemPadding
 import io.github.wskeei.swipegap.util.throttle
 
@@ -37,8 +48,25 @@ fun SettingItem(
         modifier = Modifier
             .let {
                 if (onClick != null) {
-                    it.clickable(
-                        onClick = throttle(fn = onClick),
+                    val source = remember { MutableInteractionSource() }
+                    val pressed by source.collectIsPressedAsState()
+                    val reduced = LocalLiquidGlassAccessibility.current.reduceMotion
+                    val scale by animateFloatAsState(
+                        targetValue = if (pressed && !reduced) 0.985f else 1f,
+                        animationSpec = LiquidGlassMotion.pressSpring(reduced),
+                        label = "setting_press",
+                    )
+                    val view = LocalView.current
+                    it.graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                    }.clickable(
+                        interactionSource = source,
+                        indication = LocalIndication.current,
+                        onClick = throttle(fn = {
+                            LiquidGlassHaptics.tapLight(view)
+                            onClick()
+                        }),
                         onClickLabel = onClickLabel ?: pageResources.getString(R.string.i18n_pages_open, title)
                     )
                 } else {
