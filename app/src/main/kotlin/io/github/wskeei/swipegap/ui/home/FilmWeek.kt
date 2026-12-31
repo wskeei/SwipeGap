@@ -139,6 +139,6 @@ internal data class FilmGap(
 internal fun FilmPhysics.eventTone(kind: Int): FilmEventTone = when (kind) {
     FilmRecord.GRANTED -> FilmEventTone.Granted
     SelfControlAttempt.KIND_USAGE_GUARD_CANCELLED -> FilmEventTone.Cancelled
-    FilmRecord.WAKE, FilmRecord.BED, FilmRecord.FOCUS, FilmRecord.MANAGED_USE, FilmRecord.EARLY_EXIT -> FilmEventTone.Activity
+    FilmRecord.NAP, FilmRecord.WAKE, FilmRecord.BED, FilmRecord.FOCUS, FilmRecord.MANAGED_USE, FilmRecord.EARLY_EXIT -> FilmEventTone.Activity
     else -> FilmEventTone.Blocked
 }

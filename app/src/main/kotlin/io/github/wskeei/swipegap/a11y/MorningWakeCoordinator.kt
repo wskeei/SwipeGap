@@ -8,6 +8,14 @@ import androidx.core.app.NotificationManagerCompat
 import io.github.wskeei.swipegap.R
 import io.github.wskeei.swipegap.app
 import io.github.wskeei.swipegap.appScope
+import io.github.wskeei.swipegap.data.CheckInKind
+import io.github.wskeei.swipegap.data.NapRecord
+import io.github.wskeei.swipegap.data.NapSource
+import io.github.wskeei.swipegap.data.NapCompletion
+import io.github.wskeei.swipegap.store.sleepModeFlow
+import kotlinx.coroutines.flow.update
+import io.github.wskeei.swipegap.data.SleepScreenSignal
+import io.github.wskeei.swipegap.data.SleepSignalTime
 import io.github.wskeei.swipegap.data.MorningCheckIn
 import io.github.wskeei.swipegap.data.MorningStatus
 import io.github.wskeei.swipegap.data.MorningWakeCheckInPolicy
@@ -57,6 +65,8 @@ internal object MorningWakeCoordinator {
     private var cycle = 0L
     private val answers = MorningWakeAnswerClaim()
     private var timeout: Job? = null
+    private var napSettlement: Job? = null
+    private var notificationKind: CheckInKind? = null
     private var settlement: Job? = null
     private var activeProbe: Job? = null
     private var overlayRequested = false
@@ -76,16 +86,29 @@ internal object MorningWakeCoordinator {
     }
 
     fun init() = enqueue {
-        repository.pendingMorning()?.let(::schedule)
-            ?: cancelNotification()
+        val night = repository.pendingMorning()
+        val nap = repository.pendingNap()
+        night?.let(::schedule)
+        nap?.let(::schedule)
+        if (night == null && nap == null) cancelNotification()
     }
 
     private fun schedule(check: MorningCheckIn) {
+        if (check.kind == CheckInKind.NAP_WAKE) {
+            napSettlement?.cancel()
+            napSettlement = appScope.launch {
+                scheduleClock.awaitDeadline(check.deadline.toEpochMilli())
+                if (visible.value?.check?.kind == check.kind) close()
+                if (notificationKind == check.kind) cancelNotification()
+                enqueue { repository.pendingNap() }
+            }
+            return
+        }
         settlement?.cancel()
         settlement = appScope.launch {
             scheduleClock.awaitDeadline(check.deadline.toEpochMilli())
-            close()
-            cancelNotification()
+            if (visible.value?.check?.kind == check.kind) close()
+            if (notificationKind == check.kind) cancelNotification()
             enqueue { repository.pendingMorning() }
         }
         activeProbe?.cancel()
@@ -95,11 +118,27 @@ internal object MorningWakeCoordinator {
         }
     }
 
-    fun screenOff() {
+    private fun signal() = SleepSignalTime(Instant.now(), SystemClock.elapsedRealtime(), ZoneId.systemDefault())
+
+    fun napEnded(session: NapCompletion) {
+        val at = signal()
+        val zone = session.zoneId?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: at.zone
+        val date = Instant.ofEpochMilli(session.start).atZone(zone).toLocalDate()
+        val guard = NapRecord(date, session.start, session.end, NapSource.GUARD, zone)
+        enqueue(reportFailure = true) {
+            if (sleepModeFlow.value.pendingNap != session) return@enqueue
+            repository.observeNap(at, guard)?.let(::schedule)
+            sleepModeFlow.update { if (it.pendingNap == session) it.copy(pendingNap = null) else it }
+            checkMorning()
+        }
+    }
+
+    fun screenOff(secure: Boolean) {
         cycle++
         activeProbe?.cancel()
         close()
-        enqueue { repository.morningScreenOff() }
+        val at = signal()
+        enqueue { repository.morningScreenOff(at, secure) }
     }
 
     fun setForeground(value: Boolean) {
@@ -117,13 +156,17 @@ internal object MorningWakeCoordinator {
     private fun canPresent() = unlocked() && !SleepModeEngine.isActiveNow() &&
         !InterventionExecutor.isOccupiedAtOrAbove(InterventionVerdict.Request)
 
-    fun checkMorning(newUnlock: Boolean = false) {
+    fun checkMorning(newUnlock: Boolean = false, signal: SleepScreenSignal? = null) {
         val stamp = cycle
+        val at = this.signal()
+        val configAtSignal = SleepModeEngine.configFlow.value
+        val observe = signal != null && configAtSignal.activeStartEpochMs == 0L && configAtSignal.pendingNap == null
         enqueue {
+            if (observe && visible.value == null) repository.observeNap(at)?.let(::schedule)
             val now = Instant.now()
             val zone = ZoneId.systemDefault()
             if (notificationDate != null && notificationDate != now.atZone(zone).toLocalDate()) cancelNotification()
-            if (stamp != cycle || !MorningWakeCheckInPolicy.inWindow(now, zone) ||
+            if (stamp != cycle ||
                 !canPresent() || visible.value != null || notificationDate != null && !foreground
             ) return@enqueue
             val config = SleepModeEngine.configFlow.value
@@ -132,7 +175,9 @@ internal object MorningWakeCoordinator {
                 completed <= now && completed.atZone(zone).toLocalDate() == now.atZone(zone).toLocalDate() &&
                     Duration.between(it, completed) >= Duration.ofMinutes(150)
             }
-            val request = repository.morningPrompt(bed, newUnlock) ?: return@enqueue
+            val request = repository.napPrompt() ?: if ((newUnlock || signal == null) && MorningWakeCheckInPolicy.inWindow(now, zone)) {
+                repository.morningPrompt(bed, newUnlock) ?: return@enqueue
+            } else return@enqueue
             val check = request.check
             schedule(check)
             if (stamp != cycle || !canPresent()) return@enqueue
@@ -178,8 +223,11 @@ internal object MorningWakeCoordinator {
         val check = visible.value?.check ?: return
         close()
         if (canPresent() && notificationDate == null) {
-            val posted = runCatching { morningNotification(check.deadline).notifySelf() }.getOrDefault(false)
-            if (posted) notificationDate = check.date
+            val posted = runCatching { morningNotification(check.deadline, check.kind == CheckInKind.NAP_WAKE).notifySelf() }.getOrDefault(false)
+            if (posted) {
+                notificationDate = check.date
+                notificationKind = check.kind
+            }
         }
     }
 
@@ -223,11 +271,12 @@ internal object MorningWakeCoordinator {
         settlement = null
         activeProbe?.cancel()
         activeProbe = null
-        close()
-        cancelNotification()
+        if (visible.value?.check?.kind == CheckInKind.NIGHT_WAKE) close()
+        if (notificationKind != CheckInKind.NAP_WAKE) cancelNotification()
     }
 
     private fun cancelNotification() {
+        notificationKind = null
         notificationDate = null
         NotificationManagerCompat.from(app).cancel(MORNING_NOTIFICATION)
     }

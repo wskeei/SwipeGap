@@ -39,6 +39,7 @@ object DigitalLifeVisualizationRepository {
         val river: AttentionRiverPolicy.AttentionRiverSnapshot,
         val recentDays: List<AttentionRiverPolicy.RiverDaySummary>,
         val sleepEstimate: SleepEstimateDay?,
+        val nap: NapRecord? = null,
     )
 
     private data class RawStreams(
@@ -149,6 +150,7 @@ object DigitalLifeVisualizationRepository {
                 river = dayRiver,
                 recentDays = recent,
                 sleepEstimate = sleepDays.firstOrNull { it.wakeDate == safeDate },
+                nap = SleepEstimateRepository(app).nap(safeDate),
             )
         }.flowOn(Dispatchers.Default)
     }

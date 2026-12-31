@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -62,6 +64,7 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -78,11 +81,15 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import io.github.wskeei.swipegap.R
 import io.github.wskeei.swipegap.a11y.InterventionExecutor
+import io.github.wskeei.swipegap.data.SessionKind
+import io.github.wskeei.swipegap.data.SleepModePolicy
 import io.github.wskeei.swipegap.a11y.SleepModeEngine
+import io.github.wskeei.swipegap.a11y.SleepNativeShield
 import io.github.wskeei.swipegap.policy.InterventionVerdict
 import io.github.wskeei.swipegap.util.toast
 import io.github.wskeei.swipegap.ui.component.PerfIcon
 import io.github.wskeei.swipegap.ui.style.AppTheme
+import io.github.wskeei.swipegap.ui.style.LiquidGlassHaptics
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassAccessibility
 import io.github.wskeei.swipegap.util.LogUtils
 import kotlinx.coroutines.delay
@@ -138,7 +145,7 @@ class SleepModeOverlayService : LifecycleService(), SavedStateRegistryOwner {
             return START_NOT_STICKY
         }
 
-        showOverlay(session.activeStartEpochMs, session.activeEndEpochMs)
+        showOverlay(session.activeStartEpochMs, session.activeEndEpochMs, session.sessionKind)
         if (rootContainer == null || !SleepModeEngine.commitMount(session)) {
             if (!SleepModeEngine.isActiveNow()) toast(getString(R.string.sleep_mode_toast_launch_failed))
             stopSelf(startId)
@@ -149,6 +156,7 @@ class SleepModeOverlayService : LifecycleService(), SavedStateRegistryOwner {
     private fun showOverlay(
         startEpochMs: Long,
         endEpochMs: Long,
+        kind: SessionKind,
     ) {
         if (!Settings.canDrawOverlays(this)) {
             LogUtils.d("SleepModeOverlayService skipped: overlay permission missing")
@@ -164,6 +172,7 @@ class SleepModeOverlayService : LifecycleService(), SavedStateRegistryOwner {
                         onExpired = {
                             SleepModeEngine.checkAndFinishIfExpired()
                         },
+                        initialKind = kind,
                     )
                 }
             }
@@ -199,7 +208,8 @@ class SleepModeOverlayService : LifecycleService(), SavedStateRegistryOwner {
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                (if (kind == SessionKind.NAP) WindowManager.LayoutParams.FLAG_SECURE else 0),
             PixelFormat.OPAQUE,
         ).apply {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -273,16 +283,21 @@ private val NIGHT_STARS = listOf(
     StarSpec(0.46f, 0.90f, 1.4f, 5.0f, 4f),
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SleepModeOverlayScreen(
     startEpochMs: Long,
     endEpochMs: Long,
     onExpired: () -> Unit,
+    initialKind: SessionKind = SessionKind.NIGHT,
 ) {
     val session by SleepModeEngine.configFlow.collectAsState()
+    val shield by SleepNativeShield.state.collectAsState()
     val encouragement = storeFlow.collectAsState().value.enablePositiveReinforcement
     val resources = LocalResources.current
+    val view = LocalView.current
     val a11y = LocalLiquidGlassAccessibility.current
+    val isNap = initialKind == SessionKind.NAP || session.sessionKind == SessionKind.NAP
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     LaunchedEffect(endEpochMs) {
@@ -308,36 +323,46 @@ internal fun SleepModeOverlayScreen(
     val remainingSeconds = ((endEpochMs - nowMs) / 1000L).coerceAtLeast(0L)
     val remainingText = formatSleepRemainingText(remainingSeconds)
 
-    val infiniteTransition = rememberInfiniteTransition(label = "sleep_sky_transition")
-    val breathProgress by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 4800, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "breath",
-    )
-    val twinklePhase by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2.0 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 7200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "twinkle",
-    )
+    val breathProgress: Float
+    val twinklePhase: Float
+    if (a11y.reduceMotion) {
+        breathProgress = 0.45f
+        twinklePhase = 0f
+    } else {
+        val infiniteTransition = rememberInfiniteTransition(label = "sleep_sky_transition")
+        breathProgress = infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = if (isNap) 5400 else 4800, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "breath",
+        ).value
+        twinklePhase = infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = (2.0 * PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 7200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "twinkle",
+        ).value
+    }
 
-    val deepNightTop = Color(0xFF050816)
-    val deepNightMid = Color(0xFF0C1430)
-    val deepNightBottom = Color(0xFF131D42)
-    val moonlight = Color(0xFFF3F6FF)
-    val moonlightMuted = Color(0xFFB3C0E0)
-    val indigoGlow = Color(0xFF6E7BF2)
-    val tealGlow = Color(0xFF4CC3D9)
+    // Night Sanctuary vs Low-Glare Warm Afternoon Siesta Sanctuary palettes
+    val bgTop = if (isNap) Color(0xFF120D08) else Color(0xFF050816)
+    val bgMid = if (isNap) Color(0xFF1F160D) else Color(0xFF0C1430)
+    val bgBottom = if (isNap) Color(0xFF15100A) else Color(0xFF131D42)
+    val primaryInk = if (isNap) Color(0xFFFFF6E9) else Color(0xFFF3F6FF)
+    val mutedInk = if (isNap) Color(0xFFD6C0A2) else Color(0xFFB3C0E0)
+    val primaryGlow = if (isNap) Color(0xFFF5B74F) else Color(0xFF6E7BF2)
+    val secondaryGlow = if (isNap) Color(0xFFE08E45) else Color(0xFF4CC3D9)
+    val countdownInk = if (isNap) Color(0xFFFCD34D) else Color(0xFF4CC3D9)
+    val cardBase = if (isNap) Color(0xFF241A10) else Color(0xFF162044)
 
     val skyDescription = resources.getString(
-        R.string.sleep_overlay_accessibility_summary,
+        if (isNap) R.string.nap_accessibility else R.string.sleep_overlay_accessibility_summary,
         autoExitClockText,
         remainingText,
     )
@@ -347,12 +372,12 @@ internal fun SleepModeOverlayScreen(
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(deepNightTop, deepNightMid, deepNightBottom),
+                    colors = listOf(bgTop, bgMid, bgBottom),
                 ),
             )
             .semantics { contentDescription = skyDescription },
     ) {
-        // Animated nocturnal aurora + twinkling starfield
+        // Animated nocturnal aurora + starfield OR warm low-glare afternoon horizon glow + dust motes
         if (!a11y.reduceTransparency) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val w = size.width
@@ -361,35 +386,41 @@ internal fun SleepModeOverlayScreen(
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            indigoGlow.copy(alpha = 0.22f + 0.08f * breathProgress),
+                            primaryGlow.copy(
+                                alpha = (if (isNap) 0.16f else 0.22f) + (if (isNap) 0.06f else 0.08f) * breathProgress,
+                            ),
                             Color.Transparent,
                         ),
-                        center = Offset(w * 0.50f, h * 0.26f),
+                        center = Offset(w * 0.50f, h * if (isNap) 0.22f else 0.26f),
                         radius = auroraRadius,
                     ),
                     radius = auroraRadius,
-                    center = Offset(w * 0.50f, h * 0.26f),
+                    center = Offset(w * 0.50f, h * if (isNap) 0.22f else 0.26f),
                 )
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            tealGlow.copy(alpha = 0.12f + 0.05f * (1f - breathProgress)),
+                            secondaryGlow.copy(
+                                alpha = (if (isNap) 0.10f else 0.12f) + 0.05f * (1f - breathProgress),
+                            ),
                             Color.Transparent,
                         ),
-                        center = Offset(w * 0.22f, h * 0.72f),
+                        center = Offset(w * if (isNap) 0.78f else 0.22f, h * 0.74f),
                         radius = w * 0.70f,
                     ),
                     radius = w * 0.70f,
-                    center = Offset(w * 0.22f, h * 0.72f),
+                    center = Offset(w * if (isNap) 0.78f else 0.22f, h * 0.74f),
                 )
 
-                NIGHT_STARS.forEach { star ->
+                val particles = if (isNap) NIGHT_STARS.take(10) else NIGHT_STARS
+                particles.forEach { star ->
                     val wave = (sin(twinklePhase + star.phaseOffset) + 1f) * 0.5f
-                    val alpha = 0.18f + 0.68f * wave
+                    val alpha = if (isNap) (0.08f + 0.26f * wave) else (0.18f + 0.68f * wave)
                     val yShift = sin(twinklePhase * 0.5f + star.phaseOffset) * star.driftAmplitude
+                    val particleColor = if (isNap) countdownInk else primaryInk
                     drawCircle(
-                        color = moonlight.copy(alpha = alpha),
-                        radius = star.radiusDp.dp.toPx() * (0.85f + 0.30f * wave),
+                        color = particleColor.copy(alpha = alpha),
+                        radius = star.radiusDp.dp.toPx() * (if (isNap) 1.05f else 0.85f + 0.30f * wave),
                         center = Offset(w * star.xFraction, h * star.yFraction + yShift),
                     )
                 }
@@ -406,7 +437,7 @@ internal fun SleepModeOverlayScreen(
             val outerEmblemSize = if (compactHeight) 88.dp else 132.dp
             val ringEmblemSize = if (compactHeight) 82.dp else 124.dp
             val innerEmblemSize = if (compactHeight) 64.dp else 92.dp
-            val moonIconSize = if (compactHeight) 30.dp else 44.dp
+            val emblemIconSize = if (compactHeight) 30.dp else 44.dp
             val clockFontSize = if (compactHeight) 44.sp else 58.sp
             val verticalPadding = if (compactHeight) 16.dp else 36.dp
             val stackInfoRows = fontScale >= 1.4f || maxWidth < 300.dp
@@ -419,7 +450,7 @@ internal fun SleepModeOverlayScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                // Animated crescent moon emblem with breathing luminous rings
+                // Animated emblem with breathing luminous rings (sunlit halo for nap, crescent moon for night)
                 Box(
                     modifier = Modifier.size(outerEmblemSize),
                     contentAlignment = Alignment.Center,
@@ -431,10 +462,10 @@ internal fun SleepModeOverlayScreen(
                                 val scale = 0.92f + 0.14f * breathProgress
                                 scaleX = scale
                                 scaleY = scale
-                                alpha = 0.18f + 0.14f * breathProgress
+                                alpha = (if (isNap) 0.14f else 0.18f) + (if (isNap) 0.10f else 0.14f) * breathProgress
                             }
                             .clip(CircleShape)
-                            .background(indigoGlow),
+                            .background(primaryGlow),
                     )
                     Box(
                         modifier = Modifier
@@ -445,24 +476,24 @@ internal fun SleepModeOverlayScreen(
                                 scaleY = scale
                             }
                             .clip(CircleShape)
-                            .background(indigoGlow.copy(alpha = 0.28f))
+                            .background(primaryGlow.copy(alpha = if (isNap) 0.20f else 0.28f))
                             .border(
                                 width = 1.dp,
-                                color = moonlight.copy(alpha = 0.24f),
+                                color = primaryInk.copy(alpha = 0.24f),
                                 shape = CircleShape,
                             ),
                         contentAlignment = Alignment.Center,
                     ) {
                         PerfIcon(
-                            imageVector = PerfIcon.DarkMode,
+                            imageVector = if (isNap) PerfIcon.LightMode else PerfIcon.DarkMode,
                             contentDescription = null,
-                            tint = moonlight,
-                            modifier = Modifier.size(moonIconSize),
+                            tint = if (isNap) countdownInk else primaryInk,
+                            modifier = Modifier.size(emblemIconSize),
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(if (compactHeight) 14.dp else 28.dp))
+                Spacer(modifier = Modifier.height(if (compactHeight) 14.dp else 26.dp))
 
                 // Current clock
                 Text(
@@ -473,15 +504,49 @@ internal fun SleepModeOverlayScreen(
                         fontFeatureSettings = "tnum",
                         letterSpacing = 2.sp,
                     ),
-                    color = moonlight,
+                    color = primaryInk,
                     textAlign = TextAlign.Center,
                 )
 
-                Spacer(modifier = Modifier.height(if (compactHeight) 10.dp else 18.dp))
+                Spacer(modifier = Modifier.height(if (compactHeight) 10.dp else 16.dp))
+
+                if (isNap) {
+                    Surface(
+                        shape = CircleShape,
+                        color = primaryGlow.copy(alpha = 0.15f),
+                        border = BorderStroke(0.7.dp, primaryGlow.copy(alpha = 0.34f)),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(countdownInk),
+                            )
+                            Text(
+                                text = resources.getString(R.string.nap_active, autoExitClockText),
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontFeatureSettings = "tnum",
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                color = countdownInk,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
 
                 // Primary prompt message
                 Text(
-                    text = if (encouragement && session.activeEndEpochMs == endEpochMs && session.sessionCount > 0) {
+                    text = if (isNap) {
+                        resources.getString(R.string.nap_overlay_title)
+                    } else if (encouragement && session.activeEndEpochMs == endEpochMs && session.sessionCount > 0) {
                         resources.getString(R.string.sleep_mode_encouragement_start, session.sessionCount)
                     } else {
                         resources.getString(R.string.sleep_overlay_prompt)
@@ -490,20 +555,20 @@ internal fun SleepModeOverlayScreen(
                         fontWeight = FontWeight.SemiBold,
                         lineHeight = 32.sp,
                     ),
-                    color = moonlight,
+                    color = primaryInk,
                     textAlign = TextAlign.Center,
                 )
 
-                Spacer(modifier = Modifier.height(if (compactHeight) 18.dp else 32.dp))
+                Spacer(modifier = Modifier.height(if (compactHeight) 16.dp else 28.dp))
 
-                // Frosted nocturnal glass info card
+                // Frosted glass info card
                 Surface(
                     modifier = Modifier
                         .widthIn(max = 380.dp)
                         .fillMaxWidth(),
                     shape = RoundedCornerShape(24.dp),
-                    color = Color(0xFF162044).copy(alpha = if (a11y.reduceTransparency) 0.96f else 0.72f),
-                    border = BorderStroke(1.dp, moonlight.copy(alpha = 0.16f)),
+                    color = cardBase.copy(alpha = if (a11y.reduceTransparency) 0.96f else 0.74f),
+                    border = BorderStroke(1.dp, primaryInk.copy(alpha = 0.16f)),
                 ) {
                     Column(
                         modifier = Modifier
@@ -515,8 +580,8 @@ internal fun SleepModeOverlayScreen(
                         SleepOverlayKeyValueRow(
                             label = resources.getString(R.string.sleep_overlay_auto_exit_label),
                             value = autoExitClockText,
-                            labelColor = moonlightMuted,
-                            valueColor = moonlight,
+                            labelColor = mutedInk,
+                            valueColor = primaryInk,
                             valueBold = true,
                             stacked = stackInfoRows,
                         )
@@ -525,22 +590,62 @@ internal fun SleepModeOverlayScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(1.dp)
-                                .background(moonlight.copy(alpha = 0.10f)),
+                                .background(primaryInk.copy(alpha = 0.10f)),
                         )
 
                         SleepOverlayKeyValueRow(
                             label = resources.getString(R.string.sleep_overlay_remaining_label),
                             value = remainingText,
-                            labelColor = moonlightMuted,
-                            valueColor = tealGlow,
+                            labelColor = mutedInk,
+                            valueColor = countdownInk,
                             valueBold = false,
                             stacked = stackInfoRows,
                         )
 
+                        // Active shield layer status capsules for nap session (L1 / L2 / L3)
+                        if (isNap) {
+                            FlowRow(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 2.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                if (shield.activeNativeZen) {
+                                    SleepOverlayShieldPill(
+                                        icon = PerfIcon.DarkMode,
+                                        label = resources.getString(
+                                            if (shield.supportsZenDeviceEffects) {
+                                                R.string.sleep_shield_hero_zen_grayscale
+                                            } else {
+                                                R.string.sleep_shield_hero_zen_dnd
+                                            },
+                                        ),
+                                        accent = Color(0xFFA5B4FC),
+                                    )
+                                }
+                                if (shield.activeFrozenCount > 0) {
+                                    SleepOverlayShieldPill(
+                                        icon = PerfIcon.Memory,
+                                        label = resources.getString(
+                                            R.string.sleep_shield_hero_frozen_apps,
+                                            shield.activeFrozenCount,
+                                        ),
+                                        accent = Color(0xFF6EE7B7),
+                                    )
+                                }
+                                SleepOverlayShieldPill(
+                                    icon = PerfIcon.Lock,
+                                    label = resources.getString(R.string.nap_overlay_shield_l3),
+                                    accent = countdownInk,
+                                )
+                            }
+                        }
+
                         Surface(
                             shape = RoundedCornerShape(16.dp),
-                            color = moonlight.copy(alpha = 0.10f),
-                            modifier = Modifier.padding(top = 4.dp),
+                            color = primaryInk.copy(alpha = 0.09f),
+                            modifier = Modifier.padding(top = 2.dp),
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -550,27 +655,30 @@ internal fun SleepModeOverlayScreen(
                                 PerfIcon(
                                     imageVector = PerfIcon.Lock,
                                     contentDescription = null,
-                                    tint = moonlightMuted,
+                                    tint = mutedInk,
                                     modifier = Modifier.size(14.dp),
                                 )
                                 Text(
                                     text = resources.getString(
-                                        if (session.allowPhoneCalls) {
+                                        if (isNap) {
+                                            R.string.nap_exit_hint
+                                        } else if (session.allowPhoneCalls) {
                                             R.string.sleep_overlay_calls_allowed_hint
                                         } else {
                                             R.string.sleep_overlay_full_lock_hint
                                         },
                                     ),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = moonlightMuted,
+                                    color = mutedInk,
                                 )
                             }
                         }
                         if (session.allowPhoneCalls) {
                             val context = LocalContext.current
-                            val dialAccent = Color(0xFF7DD3FC)
+                            val dialAccent = if (isNap) Color(0xFFFDE68A) else Color(0xFF7DD3FC)
                             Surface(
                                 onClick = {
+                                    LiquidGlassHaptics.softTap(view)
                                     runCatching {
                                         context.startActivity(Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                                     }.onFailure { toast(resources.getString(R.string.sleep_shield_dial_failed)) }
@@ -613,14 +721,16 @@ internal fun SleepModeOverlayScreen(
                                     .fillMaxWidth()
                                     .padding(top = 2.dp)
                                     .height(1.dp)
-                                    .background(moonlight.copy(alpha = 0.10f)),
+                                    .background(primaryInk.copy(alpha = 0.10f)),
                             )
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
                                     .clickable(role = Role.Switch) {
-                                        SleepModeEngine.updateShield(calls = !session.allowPhoneCalls, expectedSession = startEpochMs to endEpochMs)
+                                        val next = !session.allowPhoneCalls
+                                        LiquidGlassHaptics.toggle(view, next)
+                                        SleepModeEngine.updateShield(calls = next, expectedSession = startEpochMs to endEpochMs)
                                     }
                                     .padding(vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -629,36 +739,43 @@ internal fun SleepModeOverlayScreen(
                                 Text(
                                     text = callsLabel,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = moonlight.copy(alpha = 0.90f),
+                                    color = primaryInk.copy(alpha = 0.90f),
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f),
                                 )
                                 Switch(
                                     checked = session.allowPhoneCalls,
-                                    onCheckedChange = { SleepModeEngine.updateShield(calls = it, expectedSession = startEpochMs to endEpochMs) },
+                                    onCheckedChange = {
+                                        LiquidGlassHaptics.toggle(view, it)
+                                        SleepModeEngine.updateShield(calls = it, expectedSession = startEpochMs to endEpochMs)
+                                    },
                                     colors = SwitchDefaults.colors(
-                                        checkedThumbColor = Color(0xFFF3F6FF),
-                                        checkedTrackColor = indigoGlow.copy(alpha = 0.65f),
-                                        checkedBorderColor = Color(0xFFA5B4FC).copy(alpha = 0.45f),
-                                        uncheckedThumbColor = moonlightMuted.copy(alpha = 0.85f),
-                                        uncheckedTrackColor = moonlight.copy(alpha = 0.10f),
-                                        uncheckedBorderColor = moonlight.copy(alpha = 0.22f),
+                                        checkedThumbColor = primaryInk,
+                                        checkedTrackColor = primaryGlow.copy(alpha = 0.65f),
+                                        checkedBorderColor = primaryGlow.copy(alpha = 0.45f),
+                                        uncheckedThumbColor = mutedInk.copy(alpha = 0.85f),
+                                        uncheckedTrackColor = primaryInk.copy(alpha = 0.10f),
+                                        uncheckedBorderColor = primaryInk.copy(alpha = 0.22f),
                                     ),
                                     modifier = Modifier.semantics {
                                         contentDescription = callsLabel
                                     },
                                 )
                             }
-
+                        }
+                        if (SleepModePolicy.canEndManually(session, startEpochMs, endEpochMs, nowMs)) {
                             var confirm by remember(endEpochMs) { mutableStateOf(false) }
                             val warmNightAmber = Color(0xFFFCD34D)
                             if (!confirm) {
                                 Surface(
-                                    onClick = { confirm = true },
+                                    onClick = {
+                                        LiquidGlassHaptics.softTap(view)
+                                        confirm = true
+                                    },
                                     shape = RoundedCornerShape(14.dp),
-                                    color = moonlight.copy(alpha = 0.07f),
-                                    border = BorderStroke(0.75.dp, moonlight.copy(alpha = 0.16f)),
+                                    color = primaryInk.copy(alpha = 0.08f),
+                                    border = BorderStroke(0.75.dp, primaryInk.copy(alpha = 0.18f)),
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
                                     Box(
@@ -668,10 +785,13 @@ internal fun SleepModeOverlayScreen(
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Text(
-                                            text = resources.getString(R.string.sleep_shield_exit),
+                                            text = resources.getString(
+                                                if (isNap) R.string.nap_exit
+                                                else R.string.sleep_shield_exit,
+                                            ),
                                             style = MaterialTheme.typography.labelLarge,
                                             fontWeight = FontWeight.Medium,
-                                            color = moonlightMuted,
+                                            color = mutedInk,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -680,10 +800,13 @@ internal fun SleepModeOverlayScreen(
                             } else {
                                 val cancelBtn: @Composable (Modifier) -> Unit = { mod ->
                                     Surface(
-                                        onClick = { confirm = false },
+                                        onClick = {
+                                            LiquidGlassHaptics.softTap(view)
+                                            confirm = false
+                                        },
                                         shape = RoundedCornerShape(14.dp),
-                                        color = moonlight.copy(alpha = 0.08f),
-                                        border = BorderStroke(0.75.dp, moonlight.copy(alpha = 0.18f)),
+                                        color = primaryInk.copy(alpha = 0.08f),
+                                        border = BorderStroke(0.75.dp, primaryInk.copy(alpha = 0.18f)),
                                         modifier = mod,
                                     ) {
                                         Box(
@@ -696,7 +819,7 @@ internal fun SleepModeOverlayScreen(
                                                 text = resources.getString(R.string.i18n_home_cancel),
                                                 style = MaterialTheme.typography.labelLarge,
                                                 fontWeight = FontWeight.Medium,
-                                                color = moonlightMuted,
+                                                color = mutedInk,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
@@ -705,10 +828,13 @@ internal fun SleepModeOverlayScreen(
                                 }
                                 val confirmBtn: @Composable (Modifier) -> Unit = { mod ->
                                     Surface(
-                                        onClick = { SleepModeEngine.endUnlockedSession(startEpochMs, endEpochMs) },
+                                        onClick = {
+                                            LiquidGlassHaptics.confirm(view)
+                                            SleepModeEngine.endUnlockedSession(startEpochMs, endEpochMs)
+                                        },
                                         shape = RoundedCornerShape(14.dp),
-                                        color = warmNightAmber.copy(alpha = 0.16f),
-                                        border = BorderStroke(0.8.dp, warmNightAmber.copy(alpha = 0.40f)),
+                                        color = warmNightAmber.copy(alpha = 0.18f),
+                                        border = BorderStroke(0.85.dp, warmNightAmber.copy(alpha = 0.46f)),
                                         modifier = mod,
                                     ) {
                                         Box(
@@ -718,7 +844,10 @@ internal fun SleepModeOverlayScreen(
                                             contentAlignment = Alignment.Center,
                                         ) {
                                             Text(
-                                                text = resources.getString(R.string.sleep_shield_confirm_exit),
+                                                text = resources.getString(
+                                                    if (isNap) R.string.nap_confirm_exit_btn
+                                                    else R.string.sleep_shield_confirm_exit,
+                                                ),
                                                 style = MaterialTheme.typography.labelLarge,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = warmNightAmber,
@@ -750,6 +879,42 @@ internal fun SleepModeOverlayScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SleepOverlayShieldPill(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    accent: Color,
+) {
+    Surface(
+        shape = CircleShape,
+        color = accent.copy(alpha = 0.14f),
+        border = BorderStroke(0.65.dp, accent.copy(alpha = 0.34f)),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.5.dp),
+        ) {
+            PerfIcon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(12.dp),
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFeatureSettings = "tnum",
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = accent,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

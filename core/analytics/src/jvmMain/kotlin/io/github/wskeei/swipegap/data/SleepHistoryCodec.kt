@@ -9,6 +9,10 @@ fun decodeSleepHistory(lines: List<String>): SleepEstimateHistory {
     val automatic = mutableMapOf<LocalDate, SleepEstimateDay>()
     val manual = mutableMapOf<LocalDate, SleepEstimateDay>()
     val dismissed = mutableSetOf<LocalDate>()
+    var settings = NapSettings()
+    var off: SleepSignalTime? = null
+    var napCheck: MorningCheckIn? = null
+    val naps = mutableMapOf<LocalDate, NapRecord>()
     var morningEnabled = true
     var morning: MorningCheckIn? = null
     var goal = SleepGoalConfig()
@@ -16,8 +20,21 @@ fun decodeSleepHistory(lines: List<String>): SleepEstimateHistory {
         val fields = line.split('\t')
         when (fields.first()) {
             "morning" -> morningEnabled = fields.getOrNull(1) == "1"
-            "check" -> morning = runCatching {
-                require(fields.size == 8)
+            "napSettings" -> runCatching {
+                val config = NapSettings(fields[1].toBooleanStrict(), fields[2].toInt(), fields[3].toInt(), fields[4].toInt())
+                if (config.valid()) settings = config
+            }
+            "napOff" -> off = runCatching {
+                SleepSignalTime(Instant.ofEpochMilli(fields[1].toLong()), fields[2].toLong(), ZoneId.of(fields[3]))
+            }.getOrNull()
+            "nap" -> runCatching {
+                val row = NapRecord(LocalDate.parse(fields[1]), fields[2].toLong(), fields[3].toLong(),
+                    NapSource.valueOf(fields[4]), ZoneId.of(fields[5]), fields[6].toBooleanStrict())
+                if (row.valid()) naps[row.date] = row
+            }
+            "check", "napCheck" -> runCatching {
+                val nap = fields.first() == "napCheck"
+                require(fields.size == if (nap) 9 else 8)
                 val date = LocalDate.parse(fields[1])
                 val zone = ZoneId.of(fields[2])
                 val bed = Instant.ofEpochMilli(fields[3].toLong())
@@ -26,8 +43,13 @@ fun decodeSleepHistory(lines: List<String>): SleepEstimateHistory {
                 val status = MorningStatus.valueOf(fields[5])
                 val action = fields[6].takeUnless { it == "-" }?.toLong()?.let(Instant::ofEpochMilli)
                 require((status == MorningStatus.PENDING) == (action == null))
-                MorningCheckIn(date, zone, bed, observed, status, action, fields[7].toBooleanStrict())
-            }.getOrNull()
+                val check = MorningCheckIn(date, zone, bed, observed, status, action, fields[7].toBooleanStrict())
+                if (nap) {
+                    val deadline = Instant.ofEpochMilli(fields[8].toLong())
+                    require(deadline > observed && deadline <= observed.plusSeconds(86400))
+                    napCheck = check.copy(kind = CheckInKind.NAP_WAKE, napDeadline = deadline)
+                } else morning = check
+            }
             "goal" -> if (fields.size == 4 && fields[1] in listOf("0", "1")) {
                 val bed = fields[2].toIntOrNull() ?: return@forEach
                 val wake = fields[3].toIntOrNull() ?: return@forEach
@@ -43,7 +65,8 @@ fun decodeSleepHistory(lines: List<String>): SleepEstimateHistory {
             }
         }
     }
-    return SleepEstimateHistory(enabled, automatic, manual, dismissed, goal, morningEnabled, morning)
+    return SleepEstimateHistory(enabled, automatic, manual, dismissed, goal, morningEnabled, morning,
+        settings, naps, napCheck, off)
 }
 
 private fun decodeDay(fields: List<String>): SleepEstimateDay? {
@@ -69,9 +92,21 @@ private fun decodeDay(fields: List<String>): SleepEstimateDay? {
 fun encodeSleepHistory(history: SleepEstimateHistory): String = buildString {
     appendLine("enabled\t" + if (history.trackingEnabled) "1" else "0")
     appendLine("morning\t" + if (history.morningEnabled) "1" else "0")
-    history.morning?.run {
-        append("check\t$date\t${zone.id}\t${bedtimeAt.toEpochMilli()}\t${observedAt.toEpochMilli()}")
-        appendLine("\t$status\t${actionAt?.toEpochMilli() ?: "-"}\t$awaitingScreenOff")
+    with(history.napSettings) {
+        appendLine("napSettings\t$napTrackingEnabled\t$napWindowStartMinute\t$napWindowEndMinute\t$napDefaultDurationMinutes")
+    }
+    history.napOff?.run { appendLine("napOff\t${time.toEpochMilli()}\t$elapsedMillis\t${zone.id}") }
+    history.naps.toSortedMap().values.forEach { row ->
+        with(row) { appendLine("nap\t$date\t$startAtEpochMs\t$endAtEpochMs\t$source\t${zone.id}\t$isDeleted") }
+    }
+    listOfNotNull(history.morning, history.napCheck).forEach {
+        with(it) {
+            append(if (kind == CheckInKind.NAP_WAKE) "napCheck" else "check")
+            append("\t$date\t${zone.id}\t${bedtimeAt.toEpochMilli()}\t${observedAt.toEpochMilli()}")
+            append("\t$status\t${actionAt?.toEpochMilli() ?: "-"}\t$awaitingScreenOff")
+            if (kind == CheckInKind.NAP_WAKE) append("\t${deadline.toEpochMilli()}")
+            appendLine()
+        }
     }
     with(history.goal) {
         appendLine("goal\t${if (enabled) 1 else 0}\t$targetBedtimeMinutes\t$targetWakeMinutes")

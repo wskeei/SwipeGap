@@ -193,6 +193,16 @@ internal fun filmToneColor(tone: FilmEventTone, isDark: Boolean): Color = when (
     FilmEventTone.Blocked -> if (isDark) Color(0xFFFF7256) else Color(0xFFD94A2B)
 }
 
+internal fun filmRecordToneColor(kind: Int, isDark: Boolean): Color = when (kind) {
+    FilmRecord.NAP -> if (isDark) Color(0xFFFCD34D) else Color(0xFFB45309)
+    else -> filmToneColor(FilmPhysics.eventTone(kind), isDark)
+}
+
+private fun emulsionRecordToneColor(kind: Int): Color = when (kind) {
+    FilmRecord.NAP -> Color(0xFFFCD34D)
+    else -> emulsionToneColor(FilmPhysics.eventTone(kind))
+}
+
 private fun emulsionToneColor(tone: FilmEventTone): Color = when (tone) {
     FilmEventTone.Activity -> Color(0xFF9BAAFF)
     FilmEventTone.Cancelled -> Color(0xFF4EDB8D)
@@ -238,6 +248,13 @@ internal fun FilmIcon(resolved: ResolvedFilmRecord, modifier: Modifier) {
                 )
             }
         }
+
+        FilmIconMode.Nap -> FilmFallbackBadge(
+            modifier = modifier,
+            background = Color(0xFFFFF1D6),
+            icon = PerfIcon.LightMode,
+            tint = Color(0xFFB45309),
+        )
 
         FilmIconMode.Wake, FilmIconMode.Bed, FilmIconMode.Focus, FilmIconMode.Exit -> FilmFallbackBadge(
             modifier = modifier,
@@ -645,7 +662,7 @@ private fun Modifier.emulsion(
                         // Restrained event-kind optical indicator notch at the bottom of the frame.
                         val dxDp = strip[i] - pos
                         val nearCenter = exp(-(dxDp * dxDp) / 3600f)
-                        val toneColor = emulsionToneColor(FilmPhysics.eventTone(strip.rows[i].kind))
+                        val toneColor = emulsionRecordToneColor(strip.rows[i].kind)
                         val pipW = (12f + 4f * nearCenter) * d
                         drawRoundRect(
                             color = toneColor.copy(alpha = 0.55f + 0.40f * nearCenter),

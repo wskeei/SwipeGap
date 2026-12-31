@@ -21,6 +21,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
+import io.github.wskeei.swipegap.data.NapRecord
+import io.github.wskeei.swipegap.data.NapSettings
 
 internal class SleepEstimateVm(private val repository: SleepEstimateRepository) : ViewModel() {
     val nativeShield = SleepNativeShield.state
@@ -51,7 +54,7 @@ internal class SleepEstimateVm(private val repository: SleepEstimateRepository) 
                 val tracking = repository.isTrackingEnabled()
                 val goal = repository.getGoalConfig()
                 val rawDays = repository.loadRecent(days = MAX_LOADED_DAYS)
-                LoadedSleepBundle(supported, tracking, goal, rawDays, repository.morningEnabled())
+                LoadedSleepBundle(supported, tracking, goal, rawDays, repository.morningEnabled(), repository.napSettings())
             }
             mutableState.update { current ->
                 current.copy(
@@ -170,6 +173,32 @@ internal class SleepEstimateVm(private val repository: SleepEstimateRepository) 
         repository.deleteRecord(date)
     }
 
+    fun setNapSettings(settings: NapSettings) = persist(PersistKind.TRACKING) {
+        repository.setNapSettings(settings)
+    }
+
+    fun editNap(date: LocalDate) {
+        if (state.value.saving) return
+        viewModelScope.launch {
+            try {
+                val row = repository.nap(date)
+                mutableState.update { it.copy(napDraft = NapDraft(date, row), editError = null) }
+            } catch (_: java.io.IOException) {
+                mutableState.update { it.copy(loadError = true) }
+            }
+        }
+    }
+
+    fun closeNap() {
+        if (!state.value.saving) mutableState.update { it.copy(napDraft = null, editError = null) }
+    }
+
+    fun saveManualNap(date: LocalDate, startTime: LocalTime, endTime: LocalTime) = persist(PersistKind.RECORD) {
+        repository.saveManualNap(date, startTime, endTime)
+    }
+
+    fun deleteNap(date: LocalDate) = persist(PersistKind.RECORD) { repository.deleteNap(date) }
+
     fun setMorning(enabled: Boolean) = persist(PersistKind.TRACKING) {
         repository.enableMorning(enabled)
         if (!enabled) MorningWakeCoordinator.disable()
@@ -245,6 +274,7 @@ internal class SleepEstimateVm(private val repository: SleepEstimateRepository) 
             }
             mutableState.update {
                 it.copy(
+                    napDraft = if (kind == PersistKind.RECORD) null else it.napDraft,
                     draft = if (kind == PersistKind.RECORD) null else it.draft,
                     goalDraft = if (kind == PersistKind.GOAL) null else it.goalDraft,
                     loading = true,
@@ -290,9 +320,13 @@ internal data class LoadedSleepBundle(
     val goal: SleepGoalConfig,
     val allDaysNewestFirst: List<SleepEstimateDay>,
     val morningEnabled: Boolean = true,
+    val napSettings: NapSettings = NapSettings(),
 )
 
+internal data class NapDraft(val date: LocalDate, val record: NapRecord?)
+
 internal data class SleepEstimateUiState(
+    val napDraft: NapDraft? = null,
     val data: SleepScreenData? = null,
     val selectedRange: SleepEstimateRange = SleepEstimateRange.WEEK,
     val chartMode: SleepChartMode = SleepChartMode.SCHEDULE,

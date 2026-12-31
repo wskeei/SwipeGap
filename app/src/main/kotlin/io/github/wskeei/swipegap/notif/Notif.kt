@@ -285,11 +285,11 @@ fun postAccessibilityGuardStatusNotification(
 
 internal const val MORNING_NOTIFICATION = 119
 
-internal fun morningNotification(deadline: java.time.Instant) = Notif(
+internal fun morningNotification(deadline: java.time.Instant, nap: Boolean = false) = Notif(
     channel = NotifChannel.SleepMode,
     id = MORNING_NOTIFICATION,
-    title = localizedCoreText(R.string.morning_notif_title),
-    text = localizedCoreText(R.string.morning_notif_text),
+    title = localizedCoreText(if (nap) R.string.nap_greeting else R.string.morning_notif_title),
+    text = localizedCoreText(if (nap) R.string.nap_subtitle else R.string.morning_notif_text),
     ongoing = false,
     autoCancel = true,
     silent = true,

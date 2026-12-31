@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import io.github.wskeei.swipegap.data.SleepEstimateRepository
+import io.github.wskeei.swipegap.data.SleepScreenSignal
 import io.github.wskeei.swipegap.app
 import io.github.wskeei.swipegap.appScope
 import io.github.wskeei.swipegap.permission.shizukuGrantedState
@@ -229,10 +230,13 @@ private val screenStateReceiver = object : BroadcastReceiver() {
     ) {
         val action = intent?.action ?: return
         LogUtils.d("screenStateReceiver->${action}")
-        sleepEstimates.observeScreenBroadcast(action)
+        val signal = sleepEstimates.observeScreenBroadcast(action)
         when (action) {
-            Intent.ACTION_SCREEN_OFF -> MorningWakeCoordinator.screenOff()
-            Intent.ACTION_USER_PRESENT -> MorningWakeCoordinator.checkMorning(newUnlock = true)
+            Intent.ACTION_SCREEN_OFF -> MorningWakeCoordinator.screenOff(signal == SleepScreenSignal.SCREEN_OFF)
+            Intent.ACTION_USER_PRESENT -> MorningWakeCoordinator.checkMorning(newUnlock = true, signal = signal)
+            Intent.ACTION_SCREEN_ON -> if (signal == SleepScreenSignal.USER_PRESENT) {
+                MorningWakeCoordinator.checkMorning(signal = signal)
+            }
         }
         isInteractive = when (action) {
             Intent.ACTION_SCREEN_ON -> true

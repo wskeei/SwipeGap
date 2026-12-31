@@ -42,6 +42,7 @@ class DayHourlyRhythmPolicyTest {
         val day = model()
         assertEquals((0..23).toList(), day.hours.map { it.hour })
         assertFalse(day.hasAnyData)
+        assertEquals(R.string.analytics_day_rhythm_empty_hint, day.emptyActivityHintRes)
         assertNull(day.peakHour)
     }
 
@@ -76,6 +77,7 @@ class DayHourlyRhythmPolicyTest {
         )
         val day = DayHourlyRhythmPolicy.build(snapshot, estimate)
         assertEquals(460 * minute, day.totalSleepMs)
+        assertEquals(R.string.analytics_day_rhythm_adjust_hint, day.emptyActivityHintRes)
         assertEquals("23:35", day.bedtimeClockLabel)
         assertEquals("07:15", day.wakeClockLabel)
         assertEquals(R.string.analytics_day_sleep_band_previous_night, day.sleepCaptionRes)
@@ -84,6 +86,7 @@ class DayHourlyRhythmPolicyTest {
 
         val fallback = DayHourlyRhythmPolicy.build(snapshot, estimate.copy(wakeDate = date.minusDays(1)))
         assertEquals(435 * minute, fallback.totalSleepMs)
+        assertEquals(R.string.analytics_day_rhythm_empty_hint, fallback.emptyActivityHintRes)
         assertEquals("00:00", fallback.bedtimeClockLabel)
         assertEquals(R.string.analytics_day_sleep_band_span, fallback.sleepCaptionRes)
     }

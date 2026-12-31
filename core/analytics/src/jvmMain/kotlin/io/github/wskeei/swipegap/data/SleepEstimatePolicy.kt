@@ -37,6 +37,8 @@ data class SleepEstimateDay(
     val zoneId: ZoneId,
     val nightWakeCount: Int = 0,
     val hasAutomaticBackup: Boolean = false,
+    // Presentation only. Night duration, goals, regularity and source never consult this field.
+    val nap: NapRecord? = null,
 ) {
     val durationMinutes: Long?
         get() = if (bedtime != null && wakeTime != null && bedtime < wakeTime) {
@@ -54,8 +56,23 @@ data class SleepEstimateHistory(
     val goal: SleepGoalConfig = SleepGoalConfig(),
     val morningEnabled: Boolean = true,
     val morning: MorningCheckIn? = null,
+    val napSettings: NapSettings = NapSettings(),
+    val naps: Map<LocalDate, NapRecord> = emptyMap(),
+    val napCheck: MorningCheckIn? = null,
+    val napOff: SleepSignalTime? = null,
 ) {
     fun day(date: LocalDate, zone: ZoneId): SleepEstimateDay {
+        val row = night(date, zone)
+        val nap = naps[date]?.takeUnless {
+            it.isDeleted || it.source == NapSource.AUTOMATIC && (
+                NapEstimatePolicy.overlapsNight(this, it) ||
+                    napCheck?.date == date && napCheck.status != MorningStatus.SKIPPED
+                )
+        }
+        return if (nap == null) row else row.copy(nap = nap)
+    }
+
+    private fun night(date: LocalDate, zone: ZoneId): SleepEstimateDay {
         manual[date]?.let { return it.copy(hasAutomaticBackup = date in automatic) }
         if (date !in dismissed) automatic[date]?.let { return it.copy(hasAutomaticBackup = false) }
         return SleepEstimateDay(date, null, null, SleepEstimateSource.MISSING, zone)

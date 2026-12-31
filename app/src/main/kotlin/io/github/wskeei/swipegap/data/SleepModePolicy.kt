@@ -8,6 +8,14 @@ import java.time.LocalTime
 import java.time.ZonedDateTime
 
 @Serializable
+enum class SessionKind { NIGHT, NAP }
+
+// Acknowledged only after the no-backup sleep history has committed the interval.
+// A process restart during Shizuku recovery must not lose the completed nap.
+@Serializable
+data class NapCompletion(val start: Long, val end: Long, val zoneId: String?)
+
+@Serializable
 data class SleepModeConfig(
     val reminderEnabled: Boolean = false,
     val reminderMinuteOfDay: Int = 22 * 60 + 30,
@@ -23,6 +31,8 @@ data class SleepModeConfig(
     val activeZoneId: String? = null,
     val lastCompletedAtEpochMs: Long = 0L,
     val lastCompletedStartEpochMs: Long = 0L,
+    val sessionKind: SessionKind = SessionKind.NIGHT,
+    val pendingNap: NapCompletion? = null,
 ) {
     fun isValid(): Boolean =
         reminderMinuteOfDay in 0..1439 && autoExitMinuteOfDay in 0..1439
@@ -62,7 +72,8 @@ object SleepModePolicy {
             nowEpochMs < config.activeEndEpochMs
 
     fun canEndManually(config: SleepModeConfig, expectedStart: Long, expectedEnd: Long, now: Long): Boolean =
-        config.activeStartEpochMs == expectedStart && config.activeEndEpochMs == expectedEnd && !isLockedAt(config, now) && isSessionActiveAt(config, now)
+        config.activeStartEpochMs == expectedStart && config.activeEndEpochMs == expectedEnd &&
+            (config.sessionKind == SessionKind.NAP || !isLockedAt(config, now)) && isSessionActiveAt(config, now)
 
     fun hasExpiredSession(config: SleepModeConfig, nowEpochMs: Long): Boolean =
         config.activeStartEpochMs > 0L &&
@@ -166,8 +177,21 @@ object SleepModePolicy {
         activeStartEpochMs = session.activeStartEpochMs,
         activeEndEpochMs = session.activeEndEpochMs,
         activeZoneId = session.activeZoneId,
-        sessionCount = current.sessionCount + 1L,
+        sessionKind = session.sessionKind,
+        sessionCount = current.sessionCount + if (session.sessionKind == SessionKind.NIGHT) 1L else 0L,
     )
+
+    fun startNap(config: SleepModeConfig, now: ZonedDateTime, minutes: Int): SleepModeConfig {
+        require(config.pendingNap == null) { "Previous nap completion is not acknowledged" }
+        require(minutes in 15..180 && now.plusMinutes(minutes.toLong()).toLocalDate() == now.toLocalDate())
+        val start = now.toInstant().toEpochMilli()
+        return config.copy(
+            sessionKind = SessionKind.NAP,
+            activeStartEpochMs = start,
+            activeEndEpochMs = Math.addExact(start, minutes * 60_000L),
+            activeZoneId = now.zone.id,
+        )
+    }
 
     fun startSession(
         config: SleepModeConfig,
@@ -176,6 +200,7 @@ object SleepModePolicy {
         val startMs = now.toInstant().toEpochMilli()
         val endMs = computeAutoExitEpochMs(now, config.autoExitMinuteOfDay)
         return config.copy(
+            sessionKind = SessionKind.NIGHT,
             activeStartEpochMs = startMs,
             activeEndEpochMs = endMs,
             activeZoneId = now.zone.id,
@@ -186,8 +211,14 @@ object SleepModePolicy {
         activeStartEpochMs = 0L,
         activeEndEpochMs = 0L,
         activeZoneId = null,
-        lastCompletedStartEpochMs = config.activeStartEpochMs,
-        lastCompletedAtEpochMs = config.activeEndEpochMs.takeIf { it > 0L } ?: config.lastCompletedAtEpochMs,
+        sessionKind = SessionKind.NIGHT,
+        pendingNap = if (config.sessionKind == SessionKind.NAP) {
+            NapCompletion(config.activeStartEpochMs, config.activeEndEpochMs, config.activeZoneId)
+        } else config.pendingNap,
+        lastCompletedStartEpochMs = if (config.sessionKind == SessionKind.NAP) config.lastCompletedStartEpochMs
+            else config.activeStartEpochMs,
+        lastCompletedAtEpochMs = config.activeEndEpochMs.takeIf { config.sessionKind == SessionKind.NIGHT && it > 0L }
+            ?: config.lastCompletedAtEpochMs,
     )
 
     fun shouldShowCompletionEncouragement(

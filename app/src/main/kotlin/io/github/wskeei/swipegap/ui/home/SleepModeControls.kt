@@ -132,7 +132,9 @@ internal fun SleepModeControlCard(
     }
     val lockRemainingLabel = if (isLocked) formatSleepLockRemaining(config.lockEndTime - nowEpochMs) else null
 
+    val isNapSession = isActive && config.sessionKind == io.github.wskeei.swipegap.data.SessionKind.NAP
     val statusText = when {
+        isNapSession -> homeResources.getString(R.string.nap_active, activeEndLabel)
         isActive -> homeResources.getString(R.string.sleep_guard_hero_active, activeEndLabel)
         isLocked && lockRemainingLabel != null -> homeResources.getString(R.string.sleep_guard_hero_locked, lockRemainingLabel)
         config.reminderEnabled -> homeResources.getString(R.string.sleep_guard_hero_scheduled, sleepTimeLabel(reminderTime))
@@ -144,6 +146,7 @@ internal fun SleepModeControlCard(
     val skyInk = if (isDark) Color(0xFF7DD3FC) else Color(0xFF0369A1)
 
     val statusAccent = when {
+        isNapSession -> amberInk
         isActive -> indigoInk
         isLocked -> amberInk
         config.reminderEnabled -> indigoInk
