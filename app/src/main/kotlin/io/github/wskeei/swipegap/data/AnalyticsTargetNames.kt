@@ -3,8 +3,10 @@ package io.github.wskeei.swipegap.data
 import io.github.wskeei.swipegap.R
 import io.github.wskeei.swipegap.app
 import io.github.wskeei.swipegap.db.DbSet
+import io.github.wskeei.swipegap.util.MANUAL_FOCUS_SUBJECT
 import io.github.wskeei.swipegap.util.appInfoMapFlow
 import io.github.wskeei.swipegap.util.displayName
+import io.github.wskeei.swipegap.util.manualFocusLabel
 import kotlinx.coroutines.flow.combine
 
 /** Historical snapshots take precedence. Today's group membership never establishes past attribution. */
@@ -15,13 +17,21 @@ internal class AnalyticsTargetNames(
     private val appName: (String) -> String?,
     private val groupFallback: String,
     private val webFallback: String,
+    resolveManualFocus: () -> String,
 ) {
+    private val manualFocusLabel by lazy(resolveManualFocus)
     private val appGroups = groups.associate { it.id.toString() to it.name.displayName() }
     private val webGroups = urlGroups.associate { it.id to it.name.displayName() }
     private val websites = rules.associate { it.id.toString() to (it.name.displayName() ?: webGroups[it.groupId]) }
 
     fun attempt(event: SelfControlAttemptEvent): SelfControlAttemptEvent {
         val id = event.subjectId
+        // Manual entry has a synthetic package ID. Keep IDs intact for attribution.
+        if (event.eventKind == SelfControlAttempt.KIND_FOCUS_INTERCEPT && id == MANUAL_FOCUS_SUBJECT &&
+            (event.subjectLabel.isBlank() || event.subjectLabel == id)
+        ) {
+            return event.copy(subjectLabel = manualFocusLabel)
+        }
         val label = event.subjectLabel.displayName()?.takeUnless { it == id }
             ?: when (event.eventKind) {
                 SelfControlAttempt.KIND_URL_INTERCEPT -> websites[id] ?: webFallback
@@ -60,5 +70,6 @@ internal fun analyticsTargetNames(includeWeb: Boolean = true) = combine(
     AnalyticsTargetNames(
         groups, rules, webGroups, { apps[it]?.name },
         app.getString(R.string.i18n_overlay_app_group), app.getString(R.string.film_web),
+        ::manualFocusLabel,
     )
 }

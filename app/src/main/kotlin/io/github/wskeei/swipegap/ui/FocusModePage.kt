@@ -59,6 +59,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
@@ -634,7 +636,14 @@ private fun ActiveFocusHeroCard(
             Spacer(Modifier.matchParentSize().drawWithCache {
                 val center = Offset(size.width * 0.5f, size.height * 0.24f)
                 val radius = size.width * 0.64f
-                val glow = Brush.radialGradient(listOf(palette.teal, Color.Transparent), center, radius)
+                val glow = Brush.radialGradient(
+                    0f to palette.teal,
+                    0.38f to palette.teal.copy(alpha = 0.42f),
+                    0.72f to palette.teal.copy(alpha = 0.10f),
+                    1f to Color.Transparent,
+                    center = center,
+                    radius = radius,
+                )
                 onDrawBehind {
                     drawCircle(glow, radius, center, alpha = (if (palette.isDark) 0.18f else 0.11f) + (breathPhase?.value ?: 0.5f) * 0.06f)
                 }
@@ -946,7 +955,14 @@ private fun IdleFocusHeroCard(
             Spacer(Modifier.matchParentSize().drawWithCache {
                 val center = Offset(size.width * 0.5f, size.height * 0.22f)
                 val radius = size.width * 0.58f
-                val glow = Brush.radialGradient(listOf(palette.teal, Color.Transparent), center, radius)
+                val glow = Brush.radialGradient(
+                    0f to palette.teal,
+                    0.38f to palette.teal.copy(alpha = 0.42f),
+                    0.72f to palette.teal.copy(alpha = 0.10f),
+                    1f to Color.Transparent,
+                    center = center,
+                    radius = radius,
+                )
                 onDrawBehind {
                     drawCircle(glow, radius, center, alpha = if (palette.isDark) 0.16f else 0.10f)
                 }
@@ -1159,6 +1175,14 @@ private fun FocusSanctuaryArcHero(
             val arcStroke = Stroke(width = strokePx, cap = StrokeCap.Round)
             val glowStroke2 = Stroke(width = strokePx * 2.2f, cap = StrokeCap.Round)
             val glowStroke0 = Stroke(width = strokePx * 2.0f, cap = StrokeCap.Round)
+            val beaconHalo = Brush.radialGradient(
+                0f to startAccent,
+                0.34f to startAccent.copy(alpha = 0.46f),
+                0.70f to startAccent.copy(alpha = 0.10f),
+                1f to Color.Transparent,
+                center = Offset.Zero,
+                radius = 32f,
+            )
             onDrawBehind {
 
                 // Precision dial ticks around the sanctuary arch
@@ -1220,6 +1244,18 @@ private fun FocusSanctuaryArcHero(
                         style = arcStroke,
                     )
                     val tip = pointOnArc(totalStartAngle + activeSweep)
+                    val breath = breathPhase?.value ?: 0.5f
+                    val haloRadius = 13.dp.toPx() + 3.5.dp.toPx() * breath
+                    translate(tip.x, tip.y) {
+                        scale(haloRadius / 32f, Offset.Zero) {
+                            drawCircle(
+                                brush = beaconHalo,
+                                radius = 32f,
+                                center = Offset.Zero,
+                                alpha = (if (palette.isDark) 0.48f else 0.34f) + 0.16f * breath,
+                            )
+                        }
+                    }
                     drawCircle(color = Color.White, radius = 4.2.dp.toPx(), center = tip)
                     drawCircle(color = startAccent, radius = 2.4.dp.toPx(), center = tip)
                 } else {

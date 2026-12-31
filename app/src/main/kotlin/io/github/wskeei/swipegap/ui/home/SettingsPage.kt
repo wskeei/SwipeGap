@@ -386,6 +386,7 @@ fun useSettingsPage(): ScaffoldExt {
         topBar = {
             PerfTopAppBar(
                 scrollBehavior = scrollBehavior,
+                isScrolled = { scrollState.value > 0 },
                 inlineTitleAlpha = { largeTitleCollapse },
                 title = {
                     Text(text = BottomNavItem.Settings.label)

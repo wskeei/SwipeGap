@@ -13,7 +13,7 @@ import kotlin.math.pow
 object LiquidGlassPolicy {
 
     const val MinAccessibleTextContrast = 4.5
-    const val PressedGelScale = 0.965f
+    const val PressedGelScale = 0.975f
     const val RestScale = 1f
 
     enum class GlassVariant {

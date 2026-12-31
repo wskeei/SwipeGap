@@ -499,8 +499,15 @@ private fun Modifier.emulsion(
         startY = filmH,
         endY = filmH + 20 * d,
     )
-    val sprocketBevel = Brush.verticalGradient(
-        listOf(Color(0x70000000), Color(0x33FFEED8)),
+    val topSprocketBevel = Brush.verticalGradient(
+        listOf(Color(0x78000000), Color(0x3EFFEED8)),
+        startY = 5.5f * d,
+        endY = 14.5f * d,
+    )
+    val bottomSprocketBevel = Brush.verticalGradient(
+        listOf(Color(0x78000000), Color(0x3EFFEED8)),
+        startY = 131.5f * d,
+        endY = 140.5f * d,
     )
     val gateBacklight = Brush.radialGradient(
         colors = listOf(Color(0x28FFE7C2), Color.Transparent),
@@ -600,8 +607,7 @@ private fun Modifier.emulsion(
     val topRimColor = if (isDark) Color(0x45FFF3E0) else Color(0x58FFFFFF)
     val bottomRimColor = if (isDark) Color(0x30E8D6BC) else Color(0x38000000)
     val exposureBorder = Color(0xFF0E0D0B)
-    val exposureLip = Color(0x1CFFFFFF)
-    val bracketColor = Color(0x52FFF0DC)
+    val bracketBaseColor = Color(0xFFFFF0DC)
     val strokeHair = Stroke(width = 0.9f * d)
     val strokeBorder = Stroke(width = 1.1f * d)
     val strip = transport?.strip
@@ -660,17 +666,17 @@ private fun Modifier.emulsion(
                             cornerRadius = radius,
                             style = strokeBorder,
                         )
-                        // Subtle bottom recess catchlight.
+                        // Subtle bottom recess catchlight, softly brightening at center focus.
+                        val dxDp = strip[i] - pos
+                        val nearCenter = exp(-(dxDp * dxDp) / 3600f)
                         drawLine(
-                            exposureLip,
+                            Color.White.copy(alpha = 0.10f + 0.16f * nearCenter),
                             Offset(frameLeft + 5 * d, frameTop + frameH - 0.8f * d),
                             Offset(frameLeft + frameW - 5 * d, frameTop + frameH - 0.8f * d),
-                            0.7f * d,
+                            0.75f * d,
                         )
 
                         // Restrained event-kind optical indicator notch at the bottom of the frame.
-                        val dxDp = strip[i] - pos
-                        val nearCenter = exp(-(dxDp * dxDp) / 3600f)
                         val toneColor = emulsionRecordToneColor(strip.rows[i].kind)
                         val pipW = (12f + 4f * nearCenter) * d
                         drawRoundRect(
@@ -755,7 +761,7 @@ private fun Modifier.emulsion(
                 for (row in 0..1) {
                     val y = (5.5f + 126f * row) * d
                     drawRoundRect(
-                        brush = sprocketBevel,
+                        brush = if (row == 0) topSprocketBevel else bottomSprocketBevel,
                         topLeft = Offset(x - 6 * d, y),
                         size = Size(12 * d, 9 * d),
                         cornerRadius = CornerRadius(2.2f * d),
@@ -764,13 +770,17 @@ private fun Modifier.emulsion(
                 }
             }
 
-            // Delicate viewfinder corner L-brackets framing the center viewing gate.
+            // Delicate viewfinder corner L-brackets framing the center viewing gate,
+            // subtly illuminating as the active exposure locks dead-center.
             if (strip != null) {
+                val activeDx = strip[transport.selected] - pos
+                val centerLock = exp(-(activeDx * activeDx) / 320f)
+                val bracketColor = bracketBaseColor.copy(alpha = 0.28f + 0.42f * centerLock)
                 val gx = 40.5f * d
                 val topY = 25.5f * d
                 val botY = 120.5f * d
                 val arm = 6.5f * d
-                val bStroke = 1.2f * d
+                val bStroke = (1.15f + 0.25f * centerLock) * d
                 // Top-left & Top-right
                 drawLine(bracketColor, Offset(mid - gx, topY), Offset(mid - gx + arm, topY), bStroke, StrokeCap.Round)
                 drawLine(bracketColor, Offset(mid - gx, topY), Offset(mid - gx, topY + arm), bStroke, StrokeCap.Round)

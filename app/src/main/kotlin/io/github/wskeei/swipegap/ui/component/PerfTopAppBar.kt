@@ -27,9 +27,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -39,6 +41,7 @@ import io.github.wskeei.swipegap.MainActivity
 import io.github.wskeei.swipegap.ui.style.LiquidGlassMotion
 import io.github.wskeei.swipegap.ui.style.LiquidGlassScrollEdge
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassAccessibility
+import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassBackdrop
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassPalette
 
 /**
@@ -63,6 +66,7 @@ fun PerfTopAppBar(
     ),
     scrollBehavior: TopAppBarScrollBehavior? = null,
     canScroll: Boolean = true,
+    isScrolled: (() -> Boolean)? = null,
     inlineTitleAlpha: (() -> Float)? = null,
 ) {
     val actualScrollBehavior = if (canScroll || scrollBehavior == null) {
@@ -82,11 +86,18 @@ fun PerfTopAppBar(
 
     val accessibility = LocalLiquidGlassAccessibility.current
     val palette = LocalLiquidGlassPalette.current
-    // Large titles already expose normalized collapse even on pinned pages without
-    // a Material scroll behavior. Only invalidate composition on threshold crossings.
-    val raised by remember(inlineTitleAlpha, actualScrollBehavior) {
+    val backdrop = LocalLiquidGlassBackdrop.current
+    val outlineVariant = MaterialTheme.colorScheme.outlineVariant
+    // A restored list may already overlap the bar before Material receives nested scroll.
+    // A permanently visible inline title alone does not indicate scroll on Material bars.
+    val raised by remember(isScrolled, inlineTitleAlpha, actualScrollBehavior) {
         derivedStateOf(structuralEqualityPolicy()) {
-            (inlineTitleAlpha?.invoke() ?: actualScrollBehavior?.state?.overlappedFraction ?: 0f) > 0.04f
+            val state = actualScrollBehavior?.state
+            isScrolled?.invoke() == true || if (state != null) {
+                state.overlappedFraction > 0f || state.collapsedFraction > 0f
+            } else {
+                (inlineTitleAlpha?.invoke() ?: 0f) > 0f
+            }
         }
     }
     val opacity by animateFloatAsState(
@@ -100,31 +111,95 @@ fun PerfTopAppBar(
             fromTop = true,
             height = statusBarHeightDp + expandedHeight + 10.dp,
             liveIntensity = {
-                if (inlineTitleAlpha == null && actualScrollBehavior == null) 0.35f else opacity
+                if (isScrolled == null && inlineTitleAlpha == null && actualScrollBehavior == null) {
+                    0.35f
+                } else {
+                    val collapse = (actualScrollBehavior?.state?.collapsedFraction ?: 0f).coerceIn(0f, 1f)
+                    opacity * (1f - collapse * 0.65f)
+                }
             },
             modifier = Modifier.align(Alignment.TopCenter),
         )
-        // Keep title and status bar contrast independent of GPU blur availability.
-        if (inlineTitleAlpha != null || actualScrollBehavior != null) {
+        // Keep title and status bar contrast crisp and layered across GPU-blur and fallback tiers.
+        if (isScrolled != null || inlineTitleAlpha != null || actualScrollBehavior != null) {
             Box(
                 Modifier.fillMaxWidth()
                     .height(statusBarHeightDp + expandedHeight)
                     .graphicsLayer {
                         compositingStrategy = CompositingStrategy.ModulateAlpha
-                        alpha = opacity
+                        alpha = if (raised) 1f else opacity
                     }
                     .drawWithCache {
-                        val fill = palette.opaqueAccessibleFill
-                        val strength = if (accessibility.reduceTransparency) 1f else 0.94f
+                        val statusH = statusBarHeightDp.toPx()
+                        // Precompose against a solid backing once. Even a 5% live sample leaks
+                        // high-contrast chart bars and switch tracks through the title.
+                        val base = palette.opaqueAccessibleFill.copy(alpha = 1f)
+                        val top = if (palette.isDark) Color(0xFF0E0F14) else Color.White
+                        val bottom = if (palette.isDark) Color(0xFF161820) else Color(0xFFF6F7FB)
                         val frost = Brush.verticalGradient(
-                            listOf(fill.copy(alpha = strength), fill.copy(alpha = if (strength == 1f) 1f else 0.89f)),
+                            0f to if (accessibility.reduceTransparency) base else top.copy(alpha = 0.97f).compositeOver(base),
+                            1f to if (accessibility.reduceTransparency) base else bottom.copy(alpha = 0.95f).compositeOver(base),
                         )
-                        val rim = Brush.horizontalGradient(
-                            listOf(palette.cardHairlineBorder, palette.specularTopHighlight, palette.cardHairlineBorder),
-                        )
+                        val rim = when {
+                            accessibility.reduceTransparency -> Brush.horizontalGradient(
+                                listOf(outlineVariant, outlineVariant),
+                            )
+
+                            palette.isDark -> Brush.horizontalGradient(
+                                0f to Color(0x14FFFFFF),
+                                0.5f to Color(0x38FFFFFF),
+                                1f to Color(0x14FFFFFF),
+                            )
+
+                            else -> Brush.horizontalGradient(
+                                0f to Color(0x0E000000),
+                                0.5f to Color(0x1A000000),
+                                1f to Color(0x0E000000),
+                            )
+                        }
+                        val lightCatchlight = if (!accessibility.reduceTransparency && !palette.isDark) {
+                            Brush.horizontalGradient(
+                                0f to Color.Transparent,
+                                0.5f to Color(0xCCFFFFFF),
+                                1f to Color.Transparent,
+                            )
+                        } else {
+                            null
+                        }
+                        val rimStrokePx = 0.75.dp.toPx()
+                        val hairPx = 0.5.dp.toPx()
+                        val darkBottomShadow = Color(0x52000000)
+
                         onDrawBehind {
-                            drawRect(frost)
-                            drawLine(rim, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f))
+                            val offset = actualScrollBehavior?.state?.heightOffset ?: 0f
+                            val barBottom = (size.height + offset).coerceIn(statusH, size.height)
+                            if (barBottom <= 0.5f) return@onDrawBehind
+                            drawRect(brush = frost, size = Size(size.width, barBottom))
+                            drawLine(rim, Offset(0f, rimStrokePx / 2), Offset(size.width, rimStrokePx / 2), rimStrokePx)
+                            if (lightCatchlight != null && barBottom > rimStrokePx + hairPx) {
+                                val catchY = barBottom - rimStrokePx - hairPx
+                                drawLine(
+                                    brush = lightCatchlight,
+                                    start = Offset(0f, catchY),
+                                    end = Offset(size.width, catchY),
+                                    strokeWidth = hairPx,
+                                )
+                            }
+                            val lineY = (barBottom - rimStrokePx * 0.5f).coerceAtLeast(0f)
+                            drawLine(
+                                brush = rim,
+                                start = Offset(0f, lineY),
+                                end = Offset(size.width, lineY),
+                                strokeWidth = rimStrokePx,
+                            )
+                            if (palette.isDark && !accessibility.reduceTransparency && barBottom < size.height) {
+                                drawLine(
+                                    color = darkBottomShadow,
+                                    start = Offset(0f, barBottom + hairPx * 0.5f),
+                                    end = Offset(size.width, barBottom + hairPx * 0.5f),
+                                    strokeWidth = hairPx,
+                                )
+                            }
                         }
                     },
             )
@@ -135,8 +210,19 @@ fun PerfTopAppBar(
                     Box(
                         modifier = if (inlineTitleAlpha != null) {
                             Modifier.graphicsLayer {
-                                val value = inlineTitleAlpha().coerceIn(0f, 1f)
-                                alpha = if (value < 0.999f) value else 1f
+                                val raw = inlineTitleAlpha().coerceIn(0f, 1f)
+                                val eased = when {
+                                    raw <= 0.001f -> 0f
+                                    raw >= 0.999f || accessibility.reduceMotion -> raw
+                                    else -> {
+                                        val t = ((raw - 0.34f) / 0.66f).coerceIn(0f, 1f)
+                                        t * t * (3f - 2f * t)
+                                    }
+                                }
+                                alpha = eased
+                                if (!accessibility.reduceMotion) {
+                                    translationY = (1f - eased) * 5.dp.toPx()
+                                }
                             }
                         } else {
                             Modifier
@@ -152,14 +238,20 @@ fun PerfTopAppBar(
                     }
                 },
                 navigationIcon = {
-                    CompositionLocalProvider(LocalTopBarGlassChrome provides true) {
+                    CompositionLocalProvider(
+                        LocalTopBarGlassChrome provides true,
+                        LocalLiquidGlassBackdrop provides if (raised) null else backdrop,
+                    ) {
                         Box(modifier = Modifier.padding(start = 6.dp, end = 4.dp)) {
                             navigationIcon()
                         }
                     }
                 },
                 actions = {
-                    CompositionLocalProvider(LocalTopBarGlassChrome provides true) {
+                    CompositionLocalProvider(
+                        LocalTopBarGlassChrome provides true,
+                        LocalLiquidGlassBackdrop provides if (raised) null else backdrop,
+                    ) {
                         Row(
                             modifier = Modifier.padding(end = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,

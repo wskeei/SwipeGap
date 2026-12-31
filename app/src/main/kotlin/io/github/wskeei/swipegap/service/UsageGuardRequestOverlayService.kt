@@ -92,6 +92,7 @@ import io.github.wskeei.swipegap.data.SelfControlIntervalRepository
 import io.github.wskeei.swipegap.db.DbSet
 import io.github.wskeei.swipegap.store.storeFlow
 import io.github.wskeei.swipegap.ui.component.LiquidGlassButton
+import io.github.wskeei.swipegap.ui.component.LiquidGlassButtonHaptic
 import io.github.wskeei.swipegap.ui.component.LiquidGlassChip
 import io.github.wskeei.swipegap.ui.component.LiquidGlassTextField
 import io.github.wskeei.swipegap.ui.component.LiquidGlassTonalButton
@@ -1123,6 +1124,7 @@ private fun UsageGuardRequestContent(
                     ) {
                         LiquidGlassButton(
                             enabled = !isSubmitting,
+                            hapticStyle = LiquidGlassButtonHaptic.NONE,
                             onClick = {
                                 val requestedDurationMinutes = if (showCustomDuration) {
                                     customMinutesText.toIntOrNull() ?: 0
@@ -1150,6 +1152,7 @@ private fun UsageGuardRequestContent(
                                 reasonError = validation.reasonError
                                 durationError = validation.durationError ?: quotaDurationError
                                 if (validation.accepted && quotaDurationError == null) {
+                                    LiquidGlassHaptics.confirm(view)
                                     onSubmit(selectedTags.toList(), reasonText, requestedDurationMinutes)
                                 } else {
                                     LiquidGlassHaptics.reject(view)

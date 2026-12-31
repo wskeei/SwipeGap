@@ -5,9 +5,6 @@ import io.github.wskeei.swipegap.ui.pagesText
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
@@ -31,10 +28,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
@@ -196,6 +197,8 @@ fun PerfSwitch(
     }
 
     val effectiveCheckedForVisuals = if (isDragging) lastHalfState else checked
+    val activeTrackRimColor = Color.White.copy(alpha = if (palette.isDark) 0.18f else 0.28f)
+    val inactiveTrackRimColor = palette.cardHairlineBorder
 
     Box(
         modifier = interactiveModifier
@@ -204,19 +207,45 @@ fun PerfSwitch(
             }
             .size(width = SwitchTrackWidth, height = SwitchTrackHeight)
             .clip(CircleShape)
-            .drawBehind {
-                val fraction = if (isDragging || releasing) dragProgress else progress.value
-                drawRect(lerp(inactiveTrackColor, activeTrackColor, fraction.coerceIn(0f, 1f)))
-            }
-            .border(
-                width = 0.5.dp,
-                color = if (effectiveCheckedForVisuals) {
-                    Color.White.copy(alpha = if (palette.isDark) 0.16f else 0.24f)
+            .drawWithCache {
+                val radius = CornerRadius(size.height * 0.5f, size.height * 0.5f)
+                val strokePx = 0.6.dp.toPx()
+                val stroke = Stroke(width = strokePx)
+                val strokeInset = Offset(strokePx * 0.5f, strokePx * 0.5f)
+                val strokeSize = Size(
+                    (size.width - strokePx).coerceAtLeast(0f),
+                    (size.height - strokePx).coerceAtLeast(0f),
+                )
+                val innerDepth = if (enabled) {
+                    Brush.verticalGradient(
+                        0f to Color.Black.copy(alpha = if (palette.isDark) 0.22f else 0.10f),
+                        0.36f to Color.Transparent,
+                        0.82f to Color.Transparent,
+                        1f to Color.White.copy(alpha = if (palette.isDark) 0.08f else 0.16f),
+                    )
                 } else {
-                    palette.cardHairlineBorder
-                },
-                shape = CircleShape,
-            )
+                    null
+                }
+                onDrawBehind {
+                    val fraction = (if (isDragging || releasing) dragProgress else progress.value).coerceIn(0f, 1f)
+                    drawRect(lerp(inactiveTrackColor, activeTrackColor, fraction))
+                    if (innerDepth != null) {
+                        drawRect(innerDepth)
+                    }
+                    val rimColor = if (enabled) {
+                        lerp(inactiveTrackRimColor, activeTrackRimColor, fraction)
+                    } else {
+                        inactiveTrackRimColor
+                    }
+                    drawRoundRect(
+                        color = rimColor,
+                        topLeft = strokeInset,
+                        size = strokeSize,
+                        cornerRadius = radius,
+                        style = stroke,
+                    )
+                }
+            }
             .padding(SwitchTrackPadding),
         contentAlignment = Alignment.CenterStart,
     ) {
@@ -238,11 +267,39 @@ fun PerfSwitch(
                     spotColor = Color.Black.copy(alpha = 0.24f),
                 )
                 .clip(CircleShape)
-                .background(thumbColor)
-                .border(
-                    border = BorderStroke(0.75.dp, thumbRimBrush),
-                    shape = CircleShape,
-                ),
+                .drawWithCache {
+                    val radius = CornerRadius(size.height * 0.5f, size.height * 0.5f)
+                    val strokePx = 0.75.dp.toPx()
+                    val stroke = Stroke(width = strokePx)
+                    val strokeInset = Offset(strokePx * 0.5f, strokePx * 0.5f)
+                    val strokeSize = Size(
+                        (size.width - strokePx).coerceAtLeast(0f),
+                        (size.height - strokePx).coerceAtLeast(0f),
+                    )
+                    val thumbFill = if (enabled) {
+                        Brush.verticalGradient(
+                            0f to thumbColor,
+                            0.62f to thumbColor,
+                            1f to lerp(thumbColor, Color(0xFFE6E6EE), if (palette.isDark) 0.08f else 0.14f),
+                        )
+                    } else {
+                        null
+                    }
+                    onDrawBehind {
+                        if (thumbFill != null) {
+                            drawRect(thumbFill)
+                            drawRoundRect(
+                                brush = thumbRimBrush,
+                                topLeft = strokeInset,
+                                size = strokeSize,
+                                cornerRadius = radius,
+                                style = stroke,
+                            )
+                        } else {
+                            drawRect(thumbColor)
+                        }
+                    }
+                },
             contentAlignment = Alignment.Center,
         ) {
             if (thumbContent != null) {

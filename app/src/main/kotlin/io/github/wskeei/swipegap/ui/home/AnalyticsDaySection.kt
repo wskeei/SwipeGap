@@ -2,11 +2,13 @@ package io.github.wskeei.swipegap.ui.home
 
 import android.content.res.Resources
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -55,6 +57,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -1174,6 +1177,7 @@ private fun CircadianDayStageCard(
             // 4. Lower Readout & Grouped Hourly Details (or Default Day Spotlight / Empty Guide)
             AnimatedContent(
                 targetState = selectedHour,
+                modifier = Modifier.animateContentSize(LiquidGlassMotion.gentleSpring(reduceMotion)),
                 transitionSpec = {
                     fadeIn(LiquidGlassMotion.colorTween(reduceMotion, 150)) togetherWith
                         fadeOut(LiquidGlassMotion.colorTween(reduceMotion, 110))
@@ -1465,7 +1469,6 @@ private fun AmbientSleepHorizonTrack(
                     }
                 }
                 .clip(trackShape)
-                .background(Brush.horizontalGradient(skyColors))
                 .border(
                     width = 0.55.dp,
                     color = (if (!hasSleep && napSpan != null) napAccent else palette.sleep)
@@ -1474,6 +1477,8 @@ private fun AmbientSleepHorizonTrack(
                 ),
         ) {
             Spacer(Modifier.matchParentSize().drawWithCache {
+                val skyBrush = Brush.horizontalGradient(skyColors)
+                val topBevel = Color.White.copy(alpha = if (isDark) 0.12f else 0.52f)
                 val nightBrushes = model.sleepSpans.map { span ->
                     Brush.horizontalGradient(
                         listOf(palette.sleep.copy(alpha = 0.88f), palette.sleep, palette.sleep.copy(alpha = 0.85f)),
@@ -1489,6 +1494,13 @@ private fun AmbientSleepHorizonTrack(
                 onDrawBehind {
                     val w = size.width
                     val h = size.height
+                    drawRect(brush = skyBrush)
+                    drawLine(
+                        color = topBevel,
+                        start = Offset(6.dp.toPx(), 0.75.dp.toPx()),
+                        end = Offset((w - 6.dp.toPx()).coerceAtLeast(6.dp.toPx()), 0.75.dp.toPx()),
+                        strokeWidth = 0.75.dp.toPx(),
+                    )
                     val tickColor = cs.onSurfaceVariant.copy(alpha = if (isDark) 0.22f else 0.16f)
                     for (quarter in 1..3) {
                         val x = w * (quarter / 4f)
@@ -1585,9 +1597,32 @@ private fun HourlyRhythmCapsulesCanvas(
 ) {
     val resources = LocalResources.current
     val cs = MaterialTheme.colorScheme
+    val reduceMotion = LocalLiquidGlassAccessibility.current.reduceMotion
     val textMeasurer = rememberTextMeasurer()
     val latestOnSelect by rememberUpdatedState(onSelectHour)
     val latestSelected by rememberUpdatedState(selectedHour)
+
+    val beamPresence by animateFloatAsState(
+        targetValue = if (selectedHour != null && selectedHour in model.hours.indices) 1f else 0f,
+        animationSpec = LiquidGlassMotion.colorTween(reduceMotion, 140),
+        label = "hourly_beam_presence",
+    )
+    val beamCenterFraction = remember { Animatable(0f) }
+    var lastBeamHour by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(selectedHour, model, reduceMotion) {
+        if (selectedHour != null && selectedHour in model.hours.indices) {
+            val slot = model.hours[selectedHour]
+            val target = (slot.startFraction + slot.endFraction) * 0.5f
+            if (lastBeamHour == null || reduceMotion) {
+                beamCenterFraction.snapTo(target)
+            } else if (beamCenterFraction.value != target) {
+                beamCenterFraction.animateTo(target, LiquidGlassMotion.wheelSpring(reduceMotion))
+            }
+            lastBeamHour = selectedHour
+        } else {
+            lastBeamHour = null
+        }
+    }
 
     val refLabelStyle = TextStyle(
         fontSize = 9.5.sp,
@@ -1617,7 +1652,7 @@ private fun HourlyRhythmCapsulesCanvas(
     val activeHours = remember(model) { model.hours.filter { it.hasAnyActivity }.map { it.hour } }
     val dashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f) }
 
-    Canvas(
+    Spacer(
         modifier = Modifier
             .fillMaxWidth()
             .height(166.dp)
@@ -1672,223 +1707,272 @@ private fun HourlyRhythmCapsulesCanvas(
                     },
                     onHorizontalDrag = { change, _ -> selectAt(change.position.x) },
                 )
+            }
+            .drawWithCache {
+                val w = size.width
+                val h = size.height
+                val slotW = w / model.hours.size.coerceAtLeast(1)
+                val barW = (slotW * 0.62f).coerceIn(5.5.dp.toPx(), 11.5.dp.toPx())
+                val cornerR = CornerRadius(barW / 2f, barW / 2f)
+
+                val eventRailTop = 2.dp.toPx()
+                val eventRailBottom = 26.dp.toPx()
+                val eventRailMidY = (eventRailTop + eventRailBottom) / 2f
+                val plotTop = 34.dp.toPx()
+                val axisTop = h - 22.dp.toPx()
+                val plotBottom = axisTop - 6.dp.toPx()
+                val plotH = (plotBottom - plotTop).coerceAtLeast(32.dp.toPx())
+                val midY = plotTop + plotH * 0.5f
+
+                val guideColor = cs.outlineVariant.copy(alpha = if (isDark) 0.34f else 0.45f)
+                val restingSlotColor = cs.surfaceContainerHighest.copy(alpha = if (isDark) 0.42f else 0.68f)
+                val beamBrush = Brush.verticalGradient(
+                    0f to cs.primary.copy(alpha = if (isDark) 0.05f else 0.03f),
+                    0.26f to cs.primary.copy(alpha = if (isDark) 0.20f else 0.12f),
+                    0.84f to cs.primary.copy(alpha = if (isDark) 0.16f else 0.10f),
+                    1f to cs.primary.copy(alpha = if (isDark) 0.04f else 0.02f),
+                    startY = eventRailTop,
+                    endY = plotBottom + 2.dp.toPx(),
+                )
+                val beamRadius = CornerRadius(7.dp.toPx())
+                val beamHeight = plotBottom - eventRailTop + 2.dp.toPx()
+                val glowPad = 2.dp.toPx()
+                val glowRadius = CornerRadius((barW + glowPad * 2f) / 2f)
+                val minSegH = max(barW, 7.dp.toPx())
+                val stackGap = 2.dp.toPx()
+                val restH = 4.dp.toPx()
+
+                onDrawBehind {
+                    // Subtle separator between dedicated event rail and hourly bar plot
+                    drawLine(
+                        color = guideColor.copy(alpha = 0.25f),
+                        start = Offset(0f, eventRailBottom + 2.dp.toPx()),
+                        end = Offset(w, eventRailBottom + 2.dp.toPx()),
+                        strokeWidth = 0.6.dp.toPx(),
+                    )
+
+                    // Horizontal dashed reference lines (60m and 30m)
+                    drawLine(
+                        color = guideColor,
+                        start = Offset(0f, plotTop),
+                        end = Offset(w, plotTop),
+                        strokeWidth = 0.75.dp.toPx(),
+                        pathEffect = dashEffect,
+                    )
+                    drawLine(
+                        color = guideColor,
+                        start = Offset(0f, midY),
+                        end = Offset(w, midY),
+                        strokeWidth = 0.75.dp.toPx(),
+                        pathEffect = dashEffect,
+                    )
+                    // Baseline
+                    drawLine(
+                        color = guideColor.copy(alpha = 0.65f),
+                        start = Offset(0f, plotBottom),
+                        end = Offset(w, plotBottom),
+                        strokeWidth = 0.85.dp.toPx(),
+                    )
+
+                    // Subtle reference micro-labels (60m / 30m) tucked cleanly above the dashed guides
+                    drawText(
+                        textLayoutResult = label60,
+                        topLeft = Offset(2.dp.toPx(), (plotTop - label60.size.height - 1.dp.toPx()).coerceAtLeast(eventRailBottom)),
+                    )
+                    drawText(
+                        textLayoutResult = label30,
+                        topLeft = Offset(2.dp.toPx(), midY - label30.size.height - 1.dp.toPx()),
+                    )
+
+                    // Gliding selected hour luminous glass highlight beam
+                    val presence = beamPresence.coerceIn(0f, 1f)
+                    if (presence > 0.01f) {
+                        val beamCenterX = beamCenterFraction.value * w
+                        val beamLeft = (beamCenterX - slotW * 0.5f).coerceIn(0f, (w - slotW).coerceAtLeast(0f))
+                        translate(left = beamLeft) {
+                            drawRoundRect(
+                                brush = beamBrush,
+                                topLeft = Offset(0f, eventRailTop),
+                                size = Size(slotW, beamHeight),
+                                cornerRadius = beamRadius,
+                                alpha = presence,
+                            )
+                        }
+                        drawLine(
+                            color = cs.primary.copy(alpha = 0.52f * presence),
+                            start = Offset(beamCenterX, eventRailTop),
+                            end = Offset(beamCenterX, plotBottom),
+                            strokeWidth = 1.dp.toPx(),
+                            pathEffect = dashEffect,
+                        )
+                    }
+
+                    val unselectedAlpha = if (isDark) 0.44f else 0.40f
+
+                    // 24 geometric equal-width columns: Event Tick Rail + Stacked Capsule Bars
+                    model.hours.forEach { bucket ->
+                        val hIdx = bucket.hour
+                        val cx = (bucket.startFraction + bucket.endFraction) * w / 2f
+                        val barLeft = cx - barW / 2f
+                        val isSelected = selectedHour == hIdx
+                        val colAlpha = if (selectedHour == null || isSelected) 1f else unselectedAlpha
+
+                        // A. Resting baseline capsule pill for every hour (quiet architectural rhythm)
+                        drawRoundRect(
+                            color = restingSlotColor.copy(alpha = restingSlotColor.alpha * colAlpha),
+                            topLeft = Offset(barLeft, plotBottom - restH),
+                            size = Size(barW, restH),
+                            cornerRadius = CornerRadius(restH / 2f),
+                        )
+
+                        // B. Stacked Rounded Capsules (Focus bottom, Managed Usage top)
+                        val hasFocus = bucket.focusMs > 0L
+                        val hasManaged = bucket.managedMs > 0L
+                        if (hasFocus || hasManaged) {
+                            var focusH = if (hasFocus) {
+                                max((bucket.focusMs.toFloat() / ONE_HOUR_MS.toFloat()) * plotH, minSegH)
+                            } else {
+                                0f
+                            }
+                            var managedH = if (hasManaged) {
+                                max((bucket.managedMs.toFloat() / ONE_HOUR_MS.toFloat()) * plotH, minSegH)
+                            } else {
+                                0f
+                            }
+                            val gap = if (hasFocus && hasManaged) stackGap else 0f
+                            val totalH = focusH + managedH + gap
+                            if (totalH > plotH) {
+                                val scale = (plotH - gap).coerceAtLeast(minSegH) / (focusH + managedH).coerceAtLeast(1f)
+                                focusH *= scale
+                                managedH *= scale
+                            }
+
+                            var cursorBottom = plotBottom
+                            if (hasFocus && focusH > 0f) {
+                                val topY = cursorBottom - focusH
+                                if (isSelected && presence > 0.01f) {
+                                    drawRoundRect(
+                                        color = palette.focus.copy(alpha = (if (isDark) 0.28f else 0.20f) * presence),
+                                        topLeft = Offset(barLeft - glowPad, topY - glowPad),
+                                        size = Size(barW + glowPad * 2f, focusH + glowPad * 2f),
+                                        cornerRadius = glowRadius,
+                                    )
+                                }
+                                drawRoundRect(
+                                    color = palette.focus.copy(alpha = colAlpha),
+                                    topLeft = Offset(barLeft, topY),
+                                    size = Size(barW, focusH),
+                                    cornerRadius = cornerR,
+                                )
+                                if (isSelected && focusH >= 10.dp.toPx()) {
+                                    drawCircle(
+                                        color = Color.White.copy(alpha = 0.34f * presence),
+                                        radius = (barW * 0.26f).coerceAtLeast(1.dp.toPx()),
+                                        center = Offset(cx, topY + barW * 0.5f),
+                                    )
+                                }
+                                cursorBottom = topY - gap
+                            }
+                            if (hasManaged && managedH > 0f) {
+                                val topY = (cursorBottom - managedH).coerceAtLeast(plotTop)
+                                val clampedH = (cursorBottom - topY).coerceAtLeast(min(barW, 4.dp.toPx()))
+                                if (isSelected && presence > 0.01f) {
+                                    drawRoundRect(
+                                        color = palette.request.copy(alpha = (if (isDark) 0.28f else 0.20f) * presence),
+                                        topLeft = Offset(barLeft - glowPad, topY - glowPad),
+                                        size = Size(barW + glowPad * 2f, clampedH + glowPad * 2f),
+                                        cornerRadius = glowRadius,
+                                    )
+                                }
+                                drawRoundRect(
+                                    color = palette.request.copy(alpha = colAlpha),
+                                    topLeft = Offset(barLeft, topY),
+                                    size = Size(barW, clampedH),
+                                    cornerRadius = cornerR,
+                                )
+                                if (isSelected && clampedH >= 10.dp.toPx()) {
+                                    drawCircle(
+                                        color = Color.White.copy(alpha = 0.34f * presence),
+                                        radius = (barW * 0.26f).coerceAtLeast(1.dp.toPx()),
+                                        center = Offset(cx, topY + barW * 0.5f),
+                                    )
+                                }
+                            }
+                        }
+
+                        // C. Dedicated Event Tick Rail (instant interceptions & voluntary restraints)
+                        val hasInt = bucket.interceptionCount > 0
+                        val hasRes = bucket.restraintCount > 0
+                        if (hasInt || hasRes) {
+                            fun drawEventMarker(centerY: Float, color: Color, count: Int) {
+                                val coreR = when {
+                                    count >= 4 -> 3.8.dp.toPx()
+                                    count >= 2 -> 3.3.dp.toPx()
+                                    else -> 2.7.dp.toPx()
+                                }
+                                if (count >= 2 || isSelected) {
+                                    val haloR = if (count >= 4) coreR * 2.0f else coreR * 1.72f
+                                    drawCircle(
+                                        color = color.copy(alpha = (if (count >= 4) 0.30f else 0.22f) * colAlpha),
+                                        radius = haloR,
+                                        center = Offset(cx, centerY),
+                                    )
+                                }
+                                drawCircle(
+                                    color = color.copy(alpha = colAlpha),
+                                    radius = coreR,
+                                    center = Offset(cx, centerY),
+                                )
+                                if (count >= 4) {
+                                    drawCircle(
+                                        color = Color.White.copy(alpha = 0.85f * colAlpha),
+                                        radius = 1.2.dp.toPx(),
+                                        center = Offset(cx, centerY),
+                                    )
+                                }
+                            }
+
+                            if (hasRes && hasInt) {
+                                drawEventMarker(eventRailMidY - 5.dp.toPx(), palette.resist, bucket.restraintCount)
+                                drawEventMarker(eventRailMidY + 5.dp.toPx(), palette.intercept, bucket.interceptionCount)
+                            } else if (hasRes) {
+                                drawEventMarker(eventRailMidY, palette.resist, bucket.restraintCount)
+                            } else {
+                                drawEventMarker(eventRailMidY, palette.intercept, bucket.interceptionCount)
+                            }
+                        }
+
+                        // D. Selected hour bottom indicator dot
+                        if (isSelected) {
+                            drawCircle(
+                                color = cs.primary.copy(alpha = presence),
+                                radius = 2.3.dp.toPx(),
+                                center = Offset(cx, plotBottom + 4.dp.toPx()),
+                            )
+                        }
+                    }
+
+                    // Label real local-clock boundaries on the same elapsed-time axis.
+                    for ((fraction, measured) in ticks) {
+                        val major = measured != null
+                        val tx = fraction * w
+                        drawLine(
+                            color = guideColor.copy(alpha = if (major) 0.75f else 0.38f),
+                            start = Offset(tx, plotBottom),
+                            end = Offset(tx, plotBottom + if (major) 4.dp.toPx() else 2.5.dp.toPx()),
+                            strokeWidth = if (major) 1.dp.toPx() else 0.75.dp.toPx(),
+                        )
+                        if (measured != null) {
+                            val leftX = (tx - measured.size.width / 2f).coerceIn(0f, (w - measured.size.width).coerceAtLeast(0f))
+                            drawText(
+                                textLayoutResult = measured,
+                                topLeft = Offset(leftX, axisTop + 2.dp.toPx()),
+                            )
+                        }
+                    }
+                }
             },
-    ) {
-        val w = size.width
-        val h = size.height
-        val slotW = w / model.hours.size.coerceAtLeast(1)
-        val barW = (slotW * 0.62f).coerceIn(5.5.dp.toPx(), 11.5.dp.toPx())
-        val cornerR = CornerRadius(barW / 2f, barW / 2f)
-
-        val eventRailTop = 2.dp.toPx()
-        val eventRailBottom = 26.dp.toPx()
-        val eventRailMidY = (eventRailTop + eventRailBottom) / 2f
-        val plotTop = 34.dp.toPx()
-        val axisTop = h - 22.dp.toPx()
-        val plotBottom = axisTop - 6.dp.toPx()
-        val plotH = (plotBottom - plotTop).coerceAtLeast(32.dp.toPx())
-        val midY = plotTop + plotH * 0.5f
-
-        val guideColor = cs.outlineVariant.copy(alpha = if (isDark) 0.34f else 0.45f)
-        val restingSlotColor = cs.surfaceContainerHighest.copy(alpha = if (isDark) 0.42f else 0.68f)
-
-        // Subtle separator between dedicated event rail and hourly bar plot
-        drawLine(
-            color = guideColor.copy(alpha = 0.25f),
-            start = Offset(0f, eventRailBottom + 2.dp.toPx()),
-            end = Offset(w, eventRailBottom + 2.dp.toPx()),
-            strokeWidth = 0.6.dp.toPx(),
-        )
-
-        // Horizontal dashed reference lines (60m and 30m)
-        drawLine(
-            color = guideColor,
-            start = Offset(0f, plotTop),
-            end = Offset(w, plotTop),
-            strokeWidth = 0.75.dp.toPx(),
-            pathEffect = dashEffect,
-        )
-        drawLine(
-            color = guideColor,
-            start = Offset(0f, midY),
-            end = Offset(w, midY),
-            strokeWidth = 0.75.dp.toPx(),
-            pathEffect = dashEffect,
-        )
-        // Baseline
-        drawLine(
-            color = guideColor.copy(alpha = 0.65f),
-            start = Offset(0f, plotBottom),
-            end = Offset(w, plotBottom),
-            strokeWidth = 0.85.dp.toPx(),
-        )
-
-        // Subtle reference micro-labels (60m / 30m) tucked cleanly above the dashed guides
-        drawText(
-            textLayoutResult = label60,
-            topLeft = Offset(2.dp.toPx(), (plotTop - label60.size.height - 1.dp.toPx()).coerceAtLeast(eventRailBottom)),
-        )
-        drawText(
-            textLayoutResult = label30,
-            topLeft = Offset(2.dp.toPx(), midY - label30.size.height - 1.dp.toPx()),
-        )
-
-        // Selected hour vertical glass highlight beam
-        if (selectedHour != null && selectedHour in model.hours.indices) {
-            val selectedSlot = model.hours[selectedHour]
-            val beamX = selectedSlot.startFraction * w
-            val beamWidth = (selectedSlot.endFraction - selectedSlot.startFraction) * w
-            drawRoundRect(
-                color = cs.primary.copy(alpha = if (isDark) 0.16f else 0.09f),
-                topLeft = Offset(beamX, eventRailTop),
-                size = Size(beamWidth, plotBottom - eventRailTop + 2.dp.toPx()),
-                cornerRadius = CornerRadius(7.dp.toPx()),
-            )
-            drawLine(
-                color = cs.primary.copy(alpha = 0.55f),
-                start = Offset(beamX + beamWidth / 2f, eventRailTop),
-                end = Offset(beamX + beamWidth / 2f, plotBottom),
-                strokeWidth = 1.dp.toPx(),
-                pathEffect = dashEffect,
-            )
-        }
-
-        val minSegH = max(barW, 7.dp.toPx())
-        val stackGap = 2.dp.toPx()
-
-        // 24 geometric equal-width columns: Event Tick Rail + Stacked Capsule Bars
-        model.hours.forEach { bucket ->
-            val hIdx = bucket.hour
-            val cx = (bucket.startFraction + bucket.endFraction) * w / 2f
-            val barLeft = cx - barW / 2f
-            val isSelected = selectedHour == hIdx
-            val colAlpha = if (selectedHour == null || isSelected) 1f else 0.45f
-
-            // A. Resting baseline capsule pill for every hour (quiet architectural rhythm)
-            val restH = 4.dp.toPx()
-            drawRoundRect(
-                color = restingSlotColor.copy(alpha = restingSlotColor.alpha * colAlpha),
-                topLeft = Offset(barLeft, plotBottom - restH),
-                size = Size(barW, restH),
-                cornerRadius = CornerRadius(restH / 2f),
-            )
-
-            // B. Stacked Rounded Capsules (Focus bottom, Managed Usage top)
-            val hasFocus = bucket.focusMs > 0L
-            val hasManaged = bucket.managedMs > 0L
-            if (hasFocus || hasManaged) {
-                var focusH = if (hasFocus) {
-                    max((bucket.focusMs.toFloat() / ONE_HOUR_MS.toFloat()) * plotH, minSegH)
-                } else {
-                    0f
-                }
-                var managedH = if (hasManaged) {
-                    max((bucket.managedMs.toFloat() / ONE_HOUR_MS.toFloat()) * plotH, minSegH)
-                } else {
-                    0f
-                }
-                val gap = if (hasFocus && hasManaged) stackGap else 0f
-                val totalH = focusH + managedH + gap
-                if (totalH > plotH) {
-                    val scale = (plotH - gap).coerceAtLeast(minSegH) / (focusH + managedH).coerceAtLeast(1f)
-                    focusH *= scale
-                    managedH *= scale
-                }
-
-                var cursorBottom = plotBottom
-                if (hasFocus && focusH > 0f) {
-                    val topY = cursorBottom - focusH
-                    drawRoundRect(
-                        color = palette.focus.copy(alpha = colAlpha),
-                        topLeft = Offset(barLeft, topY),
-                        size = Size(barW, focusH),
-                        cornerRadius = cornerR,
-                    )
-                    cursorBottom = topY - gap
-                }
-                if (hasManaged && managedH > 0f) {
-                    val topY = (cursorBottom - managedH).coerceAtLeast(plotTop)
-                    val clampedH = (cursorBottom - topY).coerceAtLeast(min(barW, 4.dp.toPx()))
-                    drawRoundRect(
-                        color = palette.request.copy(alpha = colAlpha),
-                        topLeft = Offset(barLeft, topY),
-                        size = Size(barW, clampedH),
-                        cornerRadius = cornerR,
-                    )
-                }
-            }
-
-            // C. Dedicated Event Tick Rail (instant interceptions & voluntary restraints)
-            val hasInt = bucket.interceptionCount > 0
-            val hasRes = bucket.restraintCount > 0
-            if (hasInt || hasRes) {
-                fun drawEventMarker(centerY: Float, color: Color, count: Int) {
-                    val coreR = when {
-                        count >= 4 -> 3.8.dp.toPx()
-                        count >= 2 -> 3.3.dp.toPx()
-                        else -> 2.7.dp.toPx()
-                    }
-                    if (count >= 2) {
-                        val haloR = if (count >= 4) coreR * 2.0f else coreR * 1.72f
-                        drawCircle(
-                            color = color.copy(alpha = (if (count >= 4) 0.30f else 0.22f) * colAlpha),
-                            radius = haloR,
-                            center = Offset(cx, centerY),
-                        )
-                    }
-                    drawCircle(
-                        color = color.copy(alpha = colAlpha),
-                        radius = coreR,
-                        center = Offset(cx, centerY),
-                    )
-                    if (count >= 4) {
-                        drawCircle(
-                            color = Color.White.copy(alpha = 0.85f * colAlpha),
-                            radius = 1.2.dp.toPx(),
-                            center = Offset(cx, centerY),
-                        )
-                    }
-                }
-
-                if (hasRes && hasInt) {
-                    drawEventMarker(eventRailMidY - 5.dp.toPx(), palette.resist, bucket.restraintCount)
-                    drawEventMarker(eventRailMidY + 5.dp.toPx(), palette.intercept, bucket.interceptionCount)
-                } else if (hasRes) {
-                    drawEventMarker(eventRailMidY, palette.resist, bucket.restraintCount)
-                } else {
-                    drawEventMarker(eventRailMidY, palette.intercept, bucket.interceptionCount)
-                }
-            }
-
-            // D. Selected hour bottom indicator dot
-            if (isSelected) {
-                drawCircle(
-                    color = cs.primary,
-                    radius = 2.2.dp.toPx(),
-                    center = Offset(cx, plotBottom + 4.dp.toPx()),
-                )
-            }
-        }
-
-        // Label real local-clock boundaries on the same elapsed-time axis.
-        for ((fraction, measured) in ticks) {
-            val major = measured != null
-            val tx = fraction * w
-            drawLine(
-                color = guideColor.copy(alpha = if (major) 0.75f else 0.38f),
-                start = Offset(tx, plotBottom),
-                end = Offset(tx, plotBottom + if (major) 4.dp.toPx() else 2.5.dp.toPx()),
-                strokeWidth = if (major) 1.dp.toPx() else 0.75.dp.toPx(),
-            )
-            if (measured != null) {
-                val leftX = (tx - measured.size.width / 2f).coerceIn(0f, (w - measured.size.width).coerceAtLeast(0f))
-                drawText(
-                    textLayoutResult = measured,
-                    topLeft = Offset(leftX, axisTop + 2.dp.toPx()),
-                )
-            }
-        }
-    }
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)

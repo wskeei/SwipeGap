@@ -538,7 +538,6 @@ internal fun NapGuardCard(
                                     }
                                     LiquidGlassButton(
                                         onClick = {
-                                            LiquidGlassHaptics.confirm(view)
                                             SleepModeEngine.endUnlockedSession(
                                                 sleepConfig.activeStartEpochMs,
                                                 sleepConfig.activeEndEpochMs,
@@ -778,7 +777,6 @@ private fun NapWindowEditorSheet(
     onSave: (NapSettings) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val view = LocalView.current
     var from by rememberSaveable { mutableIntStateOf(settings.napWindowStartMinute) }
     var to by rememberSaveable { mutableIntStateOf(settings.napWindowEndMinute) }
     val draft = settings.copy(napWindowStartMinute = from, napWindowEndMinute = to)
@@ -816,7 +814,6 @@ private fun NapWindowEditorSheet(
 
         LiquidGlassButton(
             onClick = {
-                LiquidGlassHaptics.confirm(view)
                 onSave(draft)
             },
             enabled = isValid && !saving,
@@ -1750,7 +1747,6 @@ internal fun NapCorrectionBottomSheet(state: SleepEstimateUiState, vm: SleepEsti
 
             LiquidGlassButton(
                 onClick = {
-                    LiquidGlassHaptics.confirm(view)
                     vm.saveManualNap(date, clock(from), clock(to))
                 },
                 enabled = valid && !state.saving,

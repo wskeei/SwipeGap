@@ -3,7 +3,6 @@ package io.github.wskeei.swipegap.ui.component
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -41,6 +40,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
@@ -83,6 +85,7 @@ fun LiquidGlassButton(
     disabledAlpha: Float = 0.45f,
     content: @Composable RowScope.() -> Unit,
 ) {
+    val palette = LocalLiquidGlassPalette.current
     val a11y = LocalLiquidGlassAccessibility.current
     val view = LocalView.current
     val interactionSource = remember { MutableInteractionSource() }
@@ -95,6 +98,22 @@ fun LiquidGlassButton(
         animationSpec = LiquidGlassMotion.pressSpring(a11y.reduceMotion),
         label = "glass_btn_scale",
     )
+    val pressGlow by animateFloatAsState(
+        targetValue = if (pressed && enabled) 1f else 0f,
+        animationSpec = LiquidGlassMotion.pressSpring(a11y.reduceMotion),
+        label = "glass_btn_glow",
+    )
+    val borderBrush = remember(palette, a11y.reduceTransparency) {
+        if (a11y.reduceTransparency) {
+            Brush.verticalGradient(listOf(palette.cardHairlineBorder, palette.cardHairlineBorder))
+        } else {
+            Brush.verticalGradient(
+                0f to Color.White.copy(alpha = if (palette.isDark) 0.28f else 0.42f),
+                0.55f to Color.White.copy(alpha = 0.08f),
+                1f to Color.White.copy(alpha = if (palette.isDark) 0.14f else 0.18f),
+            )
+        }
+    }
 
     Row(
         modifier = modifier
@@ -105,10 +124,31 @@ fun LiquidGlassButton(
                 alpha = if (enabled) 1f else disabledAlpha
             }
             .clip(CircleShape)
-            .background(containerColor)
+            .drawWithCache {
+                val topSheen = if (a11y.reduceTransparency) {
+                    null
+                } else {
+                    Brush.verticalGradient(
+                        0f to Color.White.copy(alpha = if (palette.isDark) 0.10f else 0.14f),
+                        0.55f to Color.Transparent,
+                    )
+                }
+                val pressLight = Brush.radialGradient(
+                    colors = listOf(Color.White, Color.Transparent),
+                    center = Offset(size.width * 0.5f, size.height * 0.5f),
+                    radius = maxOf(size.width, size.height, 1f) * 0.65f,
+                )
+                onDrawBehind {
+                    drawRect(containerColor)
+                    if (topSheen != null) drawRect(topSheen)
+                    val glow = pressGlow.coerceIn(0f, 1f)
+                    if (glow > 0.01f) {
+                        drawRect(pressLight, alpha = glow * (if (palette.isDark) 0.14f else 0.18f))
+                    }
+                }
+            }
             .border(
-                width = 0.75.dp,
-                color = Color.White.copy(alpha = 0.28f),
+                border = BorderStroke(0.75.dp, borderBrush),
                 shape = CircleShape,
             )
             .clickable(
@@ -232,6 +272,11 @@ fun LiquidGlassChip(
         animationSpec = LiquidGlassMotion.pressSpring(a11y.reduceMotion),
         label = "glass_chip_scale",
     )
+    val pressGlow by animateFloatAsState(
+        targetValue = if (pressed && enabled) 1f else 0f,
+        animationSpec = LiquidGlassMotion.pressSpring(a11y.reduceMotion),
+        label = "glass_chip_glow",
+    )
     val bgColor by animateColorAsState(
         targetValue = if (selected) {
             MaterialTheme.colorScheme.primary
@@ -261,7 +306,29 @@ fun LiquidGlassChip(
                 alpha = if (enabled) 1f else 0.45f
             }
             .clip(chipShape)
-            .background(bgColor)
+            .drawWithCache {
+                val sheen = if (a11y.reduceTransparency) {
+                    null
+                } else {
+                    Brush.verticalGradient(
+                        0f to Color.White.copy(alpha = if (selected) 0.16f else if (palette.isDark) 0.06f else 0.24f),
+                        0.55f to Color.Transparent,
+                    )
+                }
+                val pressLight = Brush.radialGradient(
+                    colors = listOf(Color.White, Color.Transparent),
+                    center = Offset(size.width * 0.5f, size.height * 0.5f),
+                    radius = maxOf(size.width, size.height, 1f) * 0.65f,
+                )
+                onDrawBehind {
+                    drawRect(bgColor)
+                    if (sheen != null) drawRect(sheen)
+                    val glow = pressGlow.coerceIn(0f, 1f)
+                    if (glow > 0.01f) {
+                        drawRect(pressLight, alpha = glow * (if (palette.isDark) 0.14f else 0.18f))
+                    }
+                }
+            }
             .border(
                 border = BorderStroke(
                     width = if (selected) 0.75.dp else 0.5.dp,

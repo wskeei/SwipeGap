@@ -63,6 +63,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
@@ -122,7 +123,6 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.time.format.TextStyle
-import java.util.Locale
 
 @Serializable
 data object AppInstallMonitorRoute : NavKey
@@ -2375,7 +2375,7 @@ private fun formatReadableDayTitle(
     today: LocalDate,
     resources: android.content.res.Resources,
 ): String {
-    val locale = Locale.getDefault()
+    val locale = LocalLocale.current.platformLocale
     val dateLabel = remember(day, locale) {
         day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale))
     }

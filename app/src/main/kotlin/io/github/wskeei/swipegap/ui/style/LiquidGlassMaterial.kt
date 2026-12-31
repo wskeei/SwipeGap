@@ -308,14 +308,15 @@ private const val LIQUID_GLASS_BACKDROP_REFRACTION_AGSL = """
         float topLeftLight = clamp(dot(nrm, lightDir) * 0.55 + 0.45, 0.0, 1.0);
         float bottomRightBounce = clamp(dot(nrm, -lightDir), 0.0, 1.0);
 
-        float specIntensity = mix(0.46, 0.26, uIsDark);
-        float3 specular = float3(1.0) * (
-            outerRim * (topLeftLight * 0.95 + bottomRightBounce * 0.32) * specIntensity +
-            meniscus * (1.0 - ny) * mix(0.14, 0.08, uIsDark)
+        float specIntensity = mix(0.46, 0.34, uIsDark);
+        float3 rimTint = mix(float3(1.0), float3(0.92, 0.96, 1.0), uIsDark * 0.55);
+        float3 specular = rimTint * (
+            outerRim * (topLeftLight * 0.95 + bottomRightBounce * 0.34) * specIntensity +
+            meniscus * (1.0 - ny) * mix(0.15, 0.10, uIsDark)
         );
 
         // Reuse the two existing rim terms for a narrow inner shadow opposite the light.
-        float innerShade = max(meniscus - outerRim, 0.0) * bottomRightBounce * mix(0.09, 0.15, uIsDark);
+        float innerShade = max(meniscus - outerRim, 0.0) * bottomRightBounce * mix(0.06, 0.14, uIsDark);
         float3 finalRgb = clamp(composited * (1.0 - innerShade) + specular, 0.0, 1.0);
         return half4(finalRgb, 1.0);
     }
@@ -889,12 +890,12 @@ fun LiquidGlassPillButton(
             pressed = pressed && enabled,
             reduceMotion = a11y.reduceMotion,
         ),
-        animationSpec = LiquidGlassMotion.snappySpring(a11y.reduceMotion),
+        animationSpec = LiquidGlassMotion.pressSpring(a11y.reduceMotion),
         label = "glass_pill_scale",
     )
     val pressGlow by animateFloatAsState(
         targetValue = if (pressed && enabled) 1f else 0f,
-        animationSpec = LiquidGlassMotion.snappySpring(a11y.reduceMotion),
+        animationSpec = LiquidGlassMotion.pressSpring(a11y.reduceMotion),
         label = "glass_pill_glow",
     )
 

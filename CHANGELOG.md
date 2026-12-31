@@ -7,11 +7,13 @@ All notable SwipeGap changes are documented here. The format follows
 
 ### 中文
 
+- 修复滚动时顶栏透字、底表描边错位和部分操作重复震动。提亮深色睡眠守护入口，分析与胶片使用本地化的手动专注名称。
 - 改进滚动顶栏、开关、时间胶片和睡眠图表的动效与绘制。Android 15 及以上在部分交互中请求高刷新率，节电或减弱动效时停用该提示。
 - 调整开关、滑杆、锁定确认和底表的触感，修复部分 Android 13 及以上设备因旧系统设置而缺少触觉反馈的问题。
 
 ### English
 
+- Fixed content showing through scrolled headers, misplaced sheet borders and duplicate haptics. Brightened the dark Sleep Guard shortcut and localized manual focus entries in analytics and the filmstrip.
 - Refined scrolling headers, switches, the filmstrip and sleep charts. Some interactions request a high refresh rate on Android 15 and later unless power saving or reduced motion is active.
 - Updated feedback for switches, sliders, lock confirmations and bottom sheets. Fixed missing feedback caused by a stale system setting on some Android 13 and later devices.
 

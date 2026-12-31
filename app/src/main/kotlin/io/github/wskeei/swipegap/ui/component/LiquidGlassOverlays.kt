@@ -39,7 +39,11 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -160,8 +164,10 @@ fun LiquidGlassAlertDialog(
             confirmButton()
         },
         modifier = modifier.graphicsLayer {
-            scaleX = entrance.value
-            scaleY = entrance.value
+            val p = entrance.value
+            scaleX = p
+            scaleY = p
+            alpha = if (a11y.reduceMotion) 1f else ((p - 0.965f) / 0.035f).coerceIn(0f, 1f) * 0.14f + 0.86f
         }.border(
             border = BorderStroke(
                 width = 0.75.dp,
@@ -210,6 +216,7 @@ fun LiquidGlassModalBottomSheet(
         palette.regularTopFill
     }
 
+    val outlineVariant = MaterialTheme.colorScheme.outlineVariant
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         modifier = modifier,
@@ -233,16 +240,35 @@ fun LiquidGlassModalBottomSheet(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 10.dp, bottom = 10.dp),
+                    // The handle moves with the sheet. The modal modifier spans the window.
+                    .drawWithCache {
+                        val stroke = Stroke(0.75.dp.toPx())
+                        val inset = stroke.width / 2
+                        val r = LiquidGlassShapes.SheetRadius.toPx().coerceAtMost(size.width / 2)
+                        val diameter = 2 * r - inset
+                        val edge = Path().apply {
+                            arcTo(Rect(inset, inset, diameter, diameter), 180f, 90f, true)
+                            arcTo(Rect(size.width - diameter, inset, size.width - inset, diameter), 270f, 90f, false)
+                        }
+                        val highlight = if (a11y.reduceTransparency) outlineVariant else palette.specularTopHighlight
+                        val brush = Brush.verticalGradient(
+                            0f to highlight,
+                            0.5f to if (a11y.reduceTransparency) outlineVariant else palette.cardHairlineBorder,
+                            1f to Color.Transparent,
+                            endY = r,
+                        )
+                        onDrawBehind { drawPath(edge, brush, style = stroke) }
+                    }
+                    .padding(top = 12.dp, bottom = 10.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
                     modifier = Modifier
-                        .size(width = 36.dp, height = 5.dp)
+                        .size(width = 38.dp, height = 4.5.dp)
                         .clip(CircleShape)
                         .background(
                             MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                                alpha = if (palette.isDark) 0.42f else 0.30f,
+                                alpha = if (palette.isDark) 0.46f else 0.32f,
                             )
                         ),
                 )

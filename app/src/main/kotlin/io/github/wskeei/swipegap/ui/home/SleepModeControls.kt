@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -74,6 +75,8 @@ import io.github.wskeei.swipegap.ui.component.TextSwitch
 import io.github.wskeei.swipegap.ui.component.overlaySemanticWarningColor
 import io.github.wskeei.swipegap.ui.share.LocalDarkTheme
 import io.github.wskeei.swipegap.ui.style.LiquidGlassHaptics
+import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassAccessibility
+import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassPalette
 import io.github.wskeei.swipegap.ui.style.liquidGlassContentBorder
 import io.github.wskeei.swipegap.ui.style.surfaceCardColors
 import io.github.wskeei.swipegap.util.LockRemainingFormatter
@@ -100,6 +103,8 @@ internal fun SleepModeControlCard(
     val homeResources = LocalResources.current
     val cs = MaterialTheme.colorScheme
     val isDark = LocalDarkTheme.current
+    val a11y = LocalLiquidGlassAccessibility.current
+    val glassPalette = LocalLiquidGlassPalette.current
     val view = LocalView.current
 
     val isActive = SleepModePolicy.isSessionActiveAt(config, nowEpochMs)
@@ -154,7 +159,9 @@ internal fun SleepModeControlCard(
     }
 
     val heroShape = RoundedCornerShape(24.dp)
-    val heroGradient = if (isDark) {
+    val heroGradient = if (a11y.reduceTransparency) {
+        Brush.verticalGradient(listOf(glassPalette.opaqueAccessibleFill, glassPalette.opaqueAccessibleFill))
+    } else if (isDark) {
         Brush.verticalGradient(
             colors = listOf(
                 if (isActive) Color(0xFF212252) else Color(0xFF1A1B3A),
@@ -189,15 +196,24 @@ internal fun SleepModeControlCard(
             .background(heroGradient)
             .border(heroBorder, heroShape),
     ) {
-        // Soft ambient moonlight glow in upper center
-        Spacer(Modifier.matchParentSize().drawWithCache {
-            val center = Offset(size.width * 0.5f, size.height * 0.24f)
-            val radius = size.width * 0.62f
-            val glow = Brush.radialGradient(listOf(palette.bedtime, Color.Transparent), center, radius)
-            onDrawBehind {
-                drawCircle(glow, radius, center, alpha = if (isDark) 0.20f else 0.12f)
-            }
-        })
+        // Soft ambient moonlight glow in upper center (smooth 4-stop Gaussian falloff, zero banding)
+        if (!a11y.reduceTransparency) {
+            Spacer(Modifier.matchParentSize().drawWithCache {
+                val center = Offset(size.width * 0.5f, size.height * 0.24f)
+                val radius = size.width * 0.62f
+                val glow = Brush.radialGradient(
+                    0f to palette.bedtime,
+                    0.38f to palette.bedtime.copy(alpha = 0.42f),
+                    0.72f to palette.bedtime.copy(alpha = 0.10f),
+                    1f to Color.Transparent,
+                    center = center,
+                    radius = radius,
+                )
+                onDrawBehind {
+                    drawCircle(glow, radius, center, alpha = if (isDark) 0.20f else 0.12f)
+                }
+            })
+        }
 
         Column(
             modifier = Modifier
@@ -544,6 +560,15 @@ private fun NocturnalWindowArcHero(
             )
             val arcStroke = Stroke(width = strokePx, cap = StrokeCap.Round)
             val glowStroke1 = Stroke(width = strokePx * 2.1f, cap = StrokeCap.Round)
+            val beaconRadius = 14.dp.toPx()
+            val beaconHalo = Brush.radialGradient(
+                0f to endAccent,
+                0.35f to endAccent.copy(alpha = 0.45f),
+                0.72f to endAccent.copy(alpha = 0.10f),
+                1f to Color.Transparent,
+                center = Offset.Zero,
+                radius = beaconRadius,
+            )
             onDrawBehind {
 
                 // Subtle dial tick marks along the outer perimeter
@@ -627,6 +652,20 @@ private fun NocturnalWindowArcHero(
                 drawCircle(color = startAccent, radius = 2.dp.toPx(), center = startPt)
                 drawCircle(color = Color.White, radius = 3.5.dp.toPx(), center = endPt)
                 drawCircle(color = endAccent, radius = 2.dp.toPx(), center = endPt)
+
+                if (isActive && activeProgress > 0f) {
+                    val elapsedPt = pointOnArc(windowStart + windowSweep * activeProgress)
+                    translate(elapsedPt.x, elapsedPt.y) {
+                        drawCircle(
+                            brush = beaconHalo,
+                            radius = beaconRadius,
+                            center = Offset.Zero,
+                            alpha = if (isDark) 0.56f else 0.40f,
+                        )
+                    }
+                    drawCircle(color = Color.White, radius = 4.4.dp.toPx(), center = elapsedPt)
+                    drawCircle(color = endAccent, radius = 2.5.dp.toPx(), center = elapsedPt)
+                }
             }
         })
 
@@ -729,6 +768,8 @@ internal fun SleepScheduleCard(
     val homeResources = LocalResources.current
     val cs = MaterialTheme.colorScheme
     val isDark = LocalDarkTheme.current
+    val a11y = LocalLiquidGlassAccessibility.current
+    val glassPalette = LocalLiquidGlassPalette.current
     val view = LocalView.current
     val stacked = LocalDensity.current.fontScale >= 1.4f
 

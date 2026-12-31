@@ -36,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,6 +62,8 @@ import io.github.wskeei.swipegap.a11y.topActivityFlow
 import io.github.wskeei.swipegap.app
 import io.github.wskeei.swipegap.appScope
 import io.github.wskeei.swipegap.data.SelfControlAttempt
+import io.github.wskeei.swipegap.util.MANUAL_FOCUS_SUBJECT
+import io.github.wskeei.swipegap.util.manualFocusLabel
 import io.github.wskeei.swipegap.data.SelfControlIntervalRepository
 import io.github.wskeei.swipegap.ui.component.AppIcon
 import io.github.wskeei.swipegap.ui.component.LiquidGlassButton
@@ -345,7 +348,11 @@ private fun MainInterceptContent(
     }
 
     val remainingText = FocusTimeFormatter.formatRemainingText(endTime = endTime, now = now)
-    val displayApp = subjectLabel.ifBlank { blockedApp.ifBlank { app.getString(R.string.i18n_overlay_focus_block) } }
+    val displayApp = if (blockedApp == MANUAL_FOCUS_SUBJECT) {
+        remember(LocalConfiguration.current) { manualFocusLabel() }
+    } else {
+        subjectLabel.ifBlank { blockedApp.ifBlank { app.getString(R.string.i18n_overlay_focus_block) } }
+    }
     val cs = MaterialTheme.colorScheme
 
     Column(
@@ -367,7 +374,7 @@ private fun MainInterceptContent(
                 OverlayAppIdentityHeader(
                     title = displayApp,
                     badgeText = app.getString(R.string.i18n_overlay_focus_mode),
-                    appId = blockedApp.takeIf { it.isNotBlank() },
+                    appId = blockedApp.takeIf { it.isNotBlank() && it != MANUAL_FOCUS_SUBJECT },
                     fallbackIcon = PerfIcon.CenterFocusWeak,
                     subtitle = app.getString(R.string.i18n_overlay_this_app_is_not_on_your_focus_allowlist),
                     badgeContainerColor = cs.primaryContainer,

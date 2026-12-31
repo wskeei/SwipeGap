@@ -189,7 +189,6 @@ fun useAnalyticsPage(): ScaffoldExt {
                     },
                     onSelect = { _, scale ->
                         if (scale != selectedScale) {
-                            LiquidGlassHaptics.selectionChip(view)
                             vm.updateAnalyticsScale(scale)
                         }
                     },

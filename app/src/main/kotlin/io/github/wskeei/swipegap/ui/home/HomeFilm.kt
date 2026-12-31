@@ -2,6 +2,7 @@ package io.github.wskeei.swipegap.ui.home
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -10,6 +11,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,6 +54,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -563,16 +567,37 @@ private fun FilmPlayer(
         }
 
         // Active frame caption: app name + event kind tone indicator. Tapping opens details.
+        val captionInteraction = remember { MutableInteractionSource() }
+        val captionPressed by captionInteraction.collectIsPressedAsState()
+        val captionScale by animateFloatAsState(
+            targetValue = if (captionPressed && !reduced) 0.978f else 1f,
+            animationSpec = LiquidGlassMotion.pressSpring(reduced),
+            label = "filmCaptionPress",
+        )
         Row(
             modifier = inset
                 .padding(top = 4.dp, bottom = 6.dp)
                 .heightIn(min = 48.dp)
+                .graphicsLayer {
+                    scaleX = captionScale
+                    scaleY = captionScale
+                }
                 .clip(RoundedCornerShape(20.dp))
-                .clickable(role = Role.Button) {
+                .background(currentToneColor.copy(alpha = if (isDark) 0.10f else 0.06f))
+                .border(
+                    width = 0.6.dp,
+                    color = currentToneColor.copy(alpha = if (isDark) 0.24f else 0.16f),
+                    shape = RoundedCornerShape(20.dp),
+                )
+                .clickable(
+                    interactionSource = captionInteraction,
+                    indication = null,
+                    role = Role.Button,
+                ) {
                     LiquidGlassHaptics.softTap(view)
                     showDetails(transport.selected)
                 }
-                .padding(horizontal = 12.dp, vertical = 5.dp),
+                .padding(horizontal = 13.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {

@@ -781,12 +781,21 @@ internal fun MorningWakeCheckInSheet(
                     val center = Offset(size.width * 0.5f, size.height * 0.15f)
                     val radius = size.width * 0.72f
                     val glow = Brush.radialGradient(
-                        listOf(dawn.sunGlow, dawn.sunGlow.copy(alpha = 0.31f), Color.Transparent),
-                        center, radius,
+                        0f to dawn.sunGlow,
+                        0.36f to dawn.sunGlow.copy(alpha = 0.46f),
+                        0.70f to dawn.sunGlow.copy(alpha = 0.11f),
+                        1f to Color.Transparent,
+                        center = center,
+                        radius = radius,
                     )
                     val corner = Offset(size.width * 0.08f, size.height * 0.06f)
                     val twilight = Brush.radialGradient(
-                        listOf(dawn.twilightGlow, Color.Transparent), corner, size.width * 0.48f,
+                        0f to dawn.twilightGlow,
+                        0.42f to dawn.twilightGlow.copy(alpha = 0.38f),
+                        0.76f to dawn.twilightGlow.copy(alpha = 0.08f),
+                        1f to Color.Transparent,
+                        center = corner,
+                        radius = size.width * 0.48f,
                     )
                     onDrawBehind {
                         val bloom = confirmBloom.value
@@ -1231,10 +1240,22 @@ private fun DawnSunriseArcHero(
                     center.x - horizonHalfSpan, center.x + horizonHalfSpan,
                 )
                 val domeCenter = Offset(center.x, center.y - radius * 0.25f)
-                val dome = Brush.radialGradient(listOf(dawn.sunGlow, Color.Transparent), domeCenter, radius)
+                val dome = Brush.radialGradient(
+                    0f to dawn.sunGlow,
+                    0.42f to dawn.sunGlow.copy(alpha = 0.38f),
+                    0.76f to dawn.sunGlow.copy(alpha = 0.08f),
+                    1f to Color.Transparent,
+                    center = domeCenter,
+                    radius = radius,
+                )
                 val sunColor = if (valid) dawn.arcEnd else errorAccent
                 val halo = Brush.radialGradient(
-                    listOf(sunColor, sunColor.copy(alpha = 0.30f), Color.Transparent), Offset.Zero, 32f,
+                    0f to sunColor,
+                    0.32f to sunColor.copy(alpha = 0.48f),
+                    0.68f to sunColor.copy(alpha = 0.11f),
+                    1f to Color.Transparent,
+                    center = Offset.Zero,
+                    radius = 32f,
                 )
                 val glowStroke = Stroke(width = strokePx * 2.15f, cap = StrokeCap.Round)
                 onDrawBehind {

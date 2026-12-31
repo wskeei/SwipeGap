@@ -300,6 +300,7 @@ internal fun SleepPageScaffold(
     LiquidGlassScaffold(
         topBar = {
             PerfTopAppBar(
+                isScrolled = { listState.canScrollBackward },
                 inlineTitleAlpha = { largeTitleCollapse },
                 title = { Text(title) },
                 navigationIcon = {

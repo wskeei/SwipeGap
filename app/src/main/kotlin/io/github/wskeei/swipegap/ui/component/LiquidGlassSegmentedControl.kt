@@ -2,6 +2,7 @@ package io.github.wskeei.swipegap.ui.component
 
 import io.github.wskeei.swipegap.R
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
@@ -37,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -316,7 +318,20 @@ fun <T> LiquidGlassSegmentedControl(
                         spotColor = palette.ambientShadow,
                     )
                     .clip(CircleShape)
-                    .background(thumbBrush)
+                    .drawWithCache {
+                        val sheen = if (a11y.reduceTransparency) {
+                            null
+                        } else {
+                            Brush.verticalGradient(
+                                0f to Color.White.copy(alpha = if (palette.isDark) 0.14f else 0.45f),
+                                0.48f to Color.Transparent,
+                            )
+                        }
+                        onDrawBehind {
+                            drawRect(thumbBrush)
+                            if (sheen != null) drawRect(sheen)
+                        }
+                    }
                     .border(
                         border = BorderStroke(
                             width = if (isScrubbing) 1.dp else 0.75.dp,
@@ -340,6 +355,15 @@ fun <T> LiquidGlassSegmentedControl(
                     val isSelected = index == activeIndex
                     val label = labelProvider(item)
                     val interactionSource = remember(index) { MutableInteractionSource() }
+                    val labelColor by animateColorAsState(
+                        targetValue = if (isSelected) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        animationSpec = LiquidGlassMotion.colorTween(a11y.reduceMotion, 140),
+                        label = "segment_label_color_$index",
+                    )
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -366,11 +390,7 @@ fun <T> LiquidGlassSegmentedControl(
                             text = label,
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (isSelected) {
-                                MaterialTheme.colorScheme.onSurface
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
+                            color = labelColor,
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis,
