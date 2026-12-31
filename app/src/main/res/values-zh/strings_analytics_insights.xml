@@ -236,6 +236,7 @@
     <string name="analytics_day_hour_quiet">此时段安静无记录</string>
     <string name="analytics_day_spotlight_peak">重点时段 %1$s</string>
     <string name="analytics_day_spotlight_tap_inspect">轻触展开明细</string>
+    <string name="analytics_day_rhythm_adjust_hint">当日暂无行为记录，轻触上方睡眠带可调整作息记录。</string>
     <string name="analytics_day_rhythm_empty_hint">当日暂无行为记录，轻触上方睡眠带可手动补记昨晚睡眠。</string>
     <string name="analytics_day_hour_prev_action">上一个活跃时段</string>
     <string name="analytics_day_hour_next_action">下一个活跃时段</string>

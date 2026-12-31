@@ -12,6 +12,7 @@ internal enum class FilmIconMode {
     Rule,
     Wake,
     Bed,
+    Nap,
     Focus,
     Exit,
 }
@@ -81,7 +82,7 @@ internal object FilmRecordPresentation {
         napTitle: String = bedTitle,
     ): ResolvedFilmRecord {
         when (record.kind) {
-            FilmRecord.NAP -> return ResolvedFilmRecord(FilmIconMode.Wake, "", napTitle, FilmEventDescription.Sleep)
+            FilmRecord.NAP -> return ResolvedFilmRecord(FilmIconMode.Nap, "", napTitle, FilmEventDescription.Sleep)
             FilmRecord.WAKE -> return ResolvedFilmRecord(FilmIconMode.Wake, "", wakeTitle, FilmEventDescription.Sleep)
             FilmRecord.BED -> return ResolvedFilmRecord(FilmIconMode.Bed, "", bedTitle, FilmEventDescription.Sleep)
             FilmRecord.FOCUS -> return ResolvedFilmRecord(FilmIconMode.Focus, "", record.label, FilmEventDescription.Focus)

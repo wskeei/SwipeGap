@@ -437,8 +437,8 @@ private fun FilmPlayer(
 
     val currentRecord = rows[current]
     val currentResolved = resolvedRows[current]
-    val label = eventLabel(currentResolved.description, currentRecord)
-    val currentToneColor = filmToneColor(FilmPhysics.eventTone(currentRecord.kind), isDark)
+    val label = eventLabel(currentResolved.description, currentRecord, clock)
+    val currentToneColor = filmRecordToneColor(currentRecord.kind, isDark)
     val frameIndexText = stringResource(R.string.film_frame_index, current + 1, rows.size)
     val description = "${currentResolved.title} · $label"
     val cs = MaterialTheme.colorScheme
@@ -458,7 +458,7 @@ private fun FilmPlayer(
             animationSpec = LiquidGlassMotion.colorTween(reduced, durationMillis = 150),
             label = "filmRowBg",
         )
-        val toneDot = filmToneColor(FilmPhysics.eventTone(rows[i].kind), isDark)
+        val toneDot = filmRecordToneColor(rows[i].kind, isDark)
         Row(
             modifier = inset
                 .fillMaxWidth()
@@ -503,8 +503,8 @@ private fun FilmPlayer(
                             .background(toneDot),
                     )
                     Text(
-                        eventLabel(resolved.description, rows[i]),
-                        style = MaterialTheme.typography.bodySmall,
+                        eventLabel(resolved.description, rows[i], clock),
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                         color = cs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -601,7 +601,7 @@ private fun FilmPlayer(
             )
             Text(
                 text = label,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                 color = cs.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -731,8 +731,7 @@ private fun FilmPlayer(
                     }
                 }
             } else if (strip.indexOf(detailsKey) == current) {
-                val tone = FilmPhysics.eventTone(rows[current].kind)
-                val toneColor = filmToneColor(tone, isDark)
+                val toneColor = filmRecordToneColor(rows[current].kind, isDark)
                 Column(
                     modifier = inset
                         .fillMaxWidth()
@@ -792,7 +791,7 @@ private fun FilmPlayer(
                         )
                         Text(
                             text = label,
-                            style = MaterialTheme.typography.labelLarge,
+                            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                             color = toneColor,
                         )
                     }
@@ -859,8 +858,12 @@ private fun FilmPlayer(
 }
 
 @Composable
-private fun eventLabel(description: FilmEventDescription, record: FilmRecord): String {
-    val base = eventName(description, record)
+private fun eventLabel(
+    description: FilmEventDescription,
+    record: FilmRecord,
+    clock: DateTimeFormatter,
+): String {
+    val base = eventName(description, record, clock)
     return buildList {
         add(if (record.count > 1) "$base ×${record.count}" else base)
         if (record.kind == FilmRecord.GRANTED && record.durationMs > 0L) {
@@ -875,9 +878,24 @@ private fun eventLabel(description: FilmEventDescription, record: FilmRecord): S
 }
 
 @Composable
-private fun eventName(description: FilmEventDescription, record: FilmRecord): String = when (description) {
+private fun eventName(
+    description: FilmEventDescription,
+    record: FilmRecord,
+    clock: DateTimeFormatter,
+): String = when (description) {
     FilmEventDescription.Sleep -> if (record.kind == FilmRecord.NAP) {
-        stringResource(R.string.nap_duration, formatCompactDuration(record.durationMs))
+        if (record.durationMs > 0L) {
+            val startText = clock.format(Instant.ofEpochMilli(record.atMillis))
+            val endText = clock.format(Instant.ofEpochMilli(record.atMillis + record.durationMs))
+            stringResource(
+                R.string.nap_film_span,
+                startText,
+                endText,
+                sleepCompactDurationLabel(record.durationMs / 60_000L),
+            )
+        } else {
+            stringResource(R.string.nap_label)
+        }
     } else if (record.durationMs > 0L) {
         stringResource(R.string.analytics_timeline_sleep_duration, formatCompactDuration(record.durationMs))
     } else {

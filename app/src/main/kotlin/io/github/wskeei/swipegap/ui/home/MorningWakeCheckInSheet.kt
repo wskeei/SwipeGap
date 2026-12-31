@@ -437,14 +437,58 @@ internal fun MorningWakeCheckInSheet(
     val a11y = LocalLiquidGlassAccessibility.current
     val reduceMotion = a11y.reduceMotion
     val base = rememberDawnPalette()
-    val dawn = if (!state.nap) base else base.copy(
-        cardTopTint = if (base.isDark) Color(0xFF422C22) else Color(0xFFFFE6BD),
-        twilightGlow = Color(0xFFE89159),
-        arcStart = Color(0xFFE68150),
-        bedtimeAccent = if (base.isDark) Color(0xFFFFBB84) else Color(0xFF9F4717),
-        primaryBtnBg = if (base.isDark) Color(0xFFFFB567) else Color(0xFF9A430F),
-        primaryBtnFg = if (base.isDark) Color(0xFF281505) else Color.White,
-    )
+    val dawn = if (!state.nap) base else remember(base) {
+        if (base.isDark) {
+            base.copy(
+                sleepyVeilColor = Color(0xFF261A0D),
+                cardTopTint = Color(0xFF3A2814),
+                cardMidTint = Color(0xFF1F1A14),
+                cardBottomTint = Color(0xFF151310),
+                sunGlow = Color(0xFFFCD34D),
+                twilightGlow = Color(0xFFE8913A),
+                borderTop = Color(0x5CFCD34D),
+                borderMid = Color(0x2CF5B74F),
+                arcStart = Color(0xFFEA8A3C),
+                arcMid = Color(0xFFF5B74F),
+                arcEnd = Color(0xFFFDE68A),
+                sunAccent = Color(0xFFFCD34D),
+                bedtimeAccent = Color(0xFFFDBA74),
+                summaryPillBg = Color(0x26FCD34D),
+                summaryPillBorder = Color(0x48FCD34D),
+                summaryPillText = Color(0xFFFEF3C7),
+                chipSelectedBg = Color(0xFFF5B74F),
+                chipSelectedFg = Color(0xFF231604),
+                trayBg = Color(0x16FCD34D),
+                trayBorder = Color(0x2CFCD34D),
+                primaryBtnBg = Color(0xFFF5B74F),
+                primaryBtnFg = Color(0xFF231604),
+            )
+        } else {
+            base.copy(
+                sleepyVeilColor = Color(0xFF3A240C),
+                cardTopTint = Color(0xFFFFF2D6),
+                cardMidTint = Color(0xFFFFFAF0),
+                cardBottomTint = Color(0xFFFFFFFF),
+                sunGlow = Color(0xFFF59E0B),
+                twilightGlow = Color(0xFFFB923C),
+                borderMid = Color(0x3ED97706),
+                arcStart = Color(0xFFD97706),
+                arcMid = Color(0xFFF59E0B),
+                arcEnd = Color(0xFFFBBF24),
+                sunAccent = Color(0xFFB45309),
+                bedtimeAccent = Color(0xFFC25B0A),
+                summaryPillBg = Color(0x1AD97706),
+                summaryPillBorder = Color(0x3AD97706),
+                summaryPillText = Color(0xFF92400E),
+                chipSelectedBg = Color(0xFFB45309),
+                chipSelectedFg = Color.White,
+                trayBg = Color(0x10D97706),
+                trayBorder = Color(0x28D97706),
+                primaryBtnBg = Color(0xFFB45309),
+                primaryBtnFg = Color.White,
+            )
+        }
+    }
     val scope = rememberCoroutineScope()
 
     val clockFormatter = remember(state.zone) {
@@ -458,17 +502,19 @@ internal fun MorningWakeCheckInSheet(
         state.estimatedBedtimeAt < state.selectedWakeTimeAt
     val durationMinutes = state.sleepDurationMinutes
     val summaryText = when {
-        !state.valid -> stringResource(R.string.morning_invalid)
+        !state.valid -> stringResource(if (state.nap) R.string.nap_check_invalid else R.string.morning_invalid)
         hasBedtime && durationMinutes > 0L -> {
             val bedText = clockFormatter.format(state.estimatedBedtimeAt)
             val durationText = sleepCompactDurationLabel(durationMinutes)
-            if (bedZoned.toLocalDate() < wakeZoned.toLocalDate()) {
+            if (state.nap) {
+                stringResource(R.string.nap_check_summary, bedText, wakeText, durationText)
+            } else if (bedZoned.toLocalDate() < wakeZoned.toLocalDate()) {
                 stringResource(R.string.morning_sleep_summary_prev_night, bedText, durationText)
             } else {
                 stringResource(R.string.morning_sleep_summary, bedText, durationText)
             }
         }
-        else -> stringResource(R.string.morning_ready_hint)
+        else -> stringResource(if (state.nap) R.string.nap_check_ready_hint else R.string.morning_ready_hint)
     }
 
     // Track wake time roll direction: earlier -> roll downward (-1), later -> roll upward (+1)
@@ -662,7 +708,7 @@ internal fun MorningWakeCheckInSheet(
     val backdropInteraction = remember { MutableInteractionSource() }
     val cardTapSwallow = remember { MutableInteractionSource() }
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .drawBehind { drawRect(effectiveScrimColor.copy(alpha = effectiveScrimColor.alpha * scrimAlpha.value)) }
@@ -673,9 +719,11 @@ internal fun MorningWakeCheckInSheet(
                 onClick = { triggerExit(MorningWakeExitAction.DISMISS, onDismissWithoutAction) },
             )
             .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
+        val compactViewport = maxHeight < 660.dp
+        val isCustomExpanded = state.selectedOffset == WakeOffset.Custom
         Box(
             modifier = Modifier
                 .widthIn(max = 404.dp)
@@ -774,7 +822,10 @@ internal fun MorningWakeCheckInSheet(
                         },
                     )
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 18.dp),
+                    .padding(
+                        horizontal = 20.dp,
+                        vertical = if (compactViewport && isCustomExpanded) 14.dp else 18.dp,
+                    ),
             ) {
                 // Band 0: Header — preview badge, warm time-of-day greeting, and tactile close pill
                 Row(
@@ -879,9 +930,9 @@ internal fun MorningWakeCheckInSheet(
                     }
                 }
 
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(if (compactViewport && isCustomExpanded) 4.dp else 8.dp))
 
-                // Band 1: Centerpiece Sunrise Arc Stage + Mechanical Odometer Clock + Sleep Summary Pill
+                // Band 1: Centerpiece Sunrise / Warm Afternoon Horizon Arc Stage + Mechanical Odometer Clock + Summary Pill
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -898,6 +949,8 @@ internal fun MorningWakeCheckInSheet(
                         valid = state.valid,
                         hasBedtimeSummary = state.valid && hasBedtime && durationMinutes > 0L,
                         sleepDurationMinutes = durationMinutes,
+                        isNap = state.nap,
+                        compact = compactViewport && isCustomExpanded,
                         readArcEntrance = { arcSweep.value },
                         readAmbientBreath = { ambientBreath?.value ?: 0f },
                         readConfirmBloom = { confirmBloom.value },
@@ -906,7 +959,7 @@ internal fun MorningWakeCheckInSheet(
                     )
                 }
 
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(if (compactViewport && isCustomExpanded) 10.dp else 14.dp))
 
                 // Band 2: Zero-friction 4-chip quick wake offset row + smooth inline custom time adjuster
                 Column(
@@ -978,7 +1031,7 @@ internal fun MorningWakeCheckInSheet(
                     }
                 }
 
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(if (compactViewport && isCustomExpanded) 12.dp else 18.dp))
 
                 // Band 3: Action buttons — Sunrise Confirm, Sleepy Lullaby, Quiet Skip
                 Column(
@@ -1013,7 +1066,7 @@ internal fun MorningWakeCheckInSheet(
                             contentDescription = null,
                         )
                         Text(
-                            text = stringResource(R.string.morning_confirm),
+                            text = stringResource(if (state.nap) R.string.nap_confirm else R.string.morning_confirm),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -1034,7 +1087,7 @@ internal fun MorningWakeCheckInSheet(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         PerfIcon(
-                            imageVector = PerfIcon.DarkMode,
+                            imageVector = if (state.nap) PerfIcon.Schedule else PerfIcon.DarkMode,
                             modifier = Modifier.size(16.dp),
                             tint = dawn.bedtimeAccent,
                             contentDescription = null,
@@ -1111,6 +1164,8 @@ private fun DawnSunriseArcHero(
     valid: Boolean,
     hasBedtimeSummary: Boolean,
     sleepDurationMinutes: Long,
+    isNap: Boolean,
+    compact: Boolean,
     readArcEntrance: () -> Float,
     readAmbientBreath: () -> Float,
     readConfirmBloom: () -> Float,
@@ -1125,6 +1180,7 @@ private fun DawnSunriseArcHero(
 
     val targetProgress = when {
         !valid -> 0.22f
+        hasBedtimeSummary && isNap -> (sleepDurationMinutes / 120f).coerceIn(0.28f, 0.92f)
         hasBedtimeSummary -> (sleepDurationMinutes / 540f).coerceIn(0.30f, 0.94f)
         else -> 0.62f
     }
@@ -1137,7 +1193,12 @@ private fun DawnSunriseArcHero(
         },
         label = "dawn_arc_progress",
     )
-    val heroA11y = stringResource(R.string.morning_hero_a11y, wakeText, summaryText)
+    val heroA11y = stringResource(
+        if (isNap) R.string.nap_hero_a11y else R.string.morning_hero_a11y,
+        wakeText,
+        summaryText,
+    )
+    val stageHeight = if (compact) 128.dp else 148.dp
 
     Column(
         modifier = Modifier
@@ -1148,24 +1209,24 @@ private fun DawnSunriseArcHero(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(148.dp),
+                .height(stageHeight),
             contentAlignment = Alignment.BottomCenter,
         ) {
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(148.dp),
+                    .height(stageHeight),
             ) {
                 val arcEntranceProgress = readArcEntrance()
                 val ambientBreath = readAmbientBreath()
                 val confirmBloom = readConfirmBloom()
                 val drawnProgress = (animatedTargetProgress * arcEntranceProgress).coerceIn(0f, 1f)
-                val strokePx = 9.dp.toPx()
+                val strokePx = if (compact) 8.dp.toPx() else 9.dp.toPx()
                 val horizonY = size.height - 6.dp.toPx()
                 val radius = minOf(
                     (size.width - 36.dp.toPx()) / 2f,
                     horizonY - 18.dp.toPx(),
-                ).coerceAtLeast(58.dp.toPx())
+                ).coerceAtLeast(52.dp.toPx())
                 val center = Offset(size.width / 2f, horizonY)
                 val arcTopLeft = Offset(center.x - radius, center.y - radius)
                 val arcSize = Size(radius * 2f, radius * 2f)
@@ -1173,7 +1234,27 @@ private fun DawnSunriseArcHero(
                 val startAngle = 180f
                 val totalSweep = 180f
 
-                // Delicate horizon whisper line beneath the sunrise arch
+                // Warm afternoon sunlit zenith dome glow behind the arch (for naps)
+                if (isNap && valid) {
+                    val domeRadius = radius * (1.12f + 0.08f * ambientBreath + 0.14f * confirmBloom)
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                dawn.sunGlow.copy(
+                                    alpha = ((if (dawn.isDark) 0.14f else 0.12f) +
+                                        0.04f * ambientBreath + 0.10f * confirmBloom).coerceIn(0f, 0.34f),
+                                ),
+                                Color.Transparent,
+                            ),
+                            center = Offset(center.x, center.y - radius * 0.25f),
+                            radius = domeRadius,
+                        ),
+                        radius = domeRadius,
+                        center = Offset(center.x, center.y - radius * 0.25f),
+                    )
+                }
+
+                // Delicate horizon whisper line beneath the sunrise / afternoon arch
                 val horizonHalfSpan = (radius + 18.dp.toPx()).coerceAtMost(size.width * 0.48f)
                 drawLine(
                     brush = Brush.horizontalGradient(
@@ -1220,7 +1301,7 @@ private fun DawnSunriseArcHero(
                     style = Stroke(width = strokePx, cap = StrokeCap.Round),
                 )
 
-                // Rising dawn arc sweep (smoothly paints from bedtime anchor on entrance)
+                // Rising dawn / afternoon arc sweep (smoothly paints from start anchor on entrance)
                 val activeSweep = (totalSweep * drawnProgress).coerceIn(0f, totalSweep)
                 val arcBrush = if (valid) {
                     Brush.horizontalGradient(
@@ -1250,7 +1331,7 @@ private fun DawnSunriseArcHero(
                         style = Stroke(width = strokePx * (2.15f + confirmBloom * 0.45f), cap = StrokeCap.Round),
                     )
 
-                    // Main dawn arc
+                    // Main arc
                     drawArc(
                         brush = arcBrush,
                         startAngle = startAngle,
@@ -1270,7 +1351,7 @@ private fun DawnSunriseArcHero(
                     )
                 }
 
-                // Left twilight bedtime anchor bead
+                // Left start anchor bead
                 val startPt = pointOnArc(startAngle)
                 drawCircle(color = Color.White, radius = 3.2.dp.toPx(), center = startPt)
                 drawCircle(
@@ -1302,6 +1383,29 @@ private fun DawnSunriseArcHero(
                         center = sunPt,
                     )
                 }
+                // Delicate warm afternoon sun rays radiating around the beacon for naps
+                if (isNap && valid && beaconPresence > 0.2f) {
+                    val rayCount = 6
+                    val rayInner = 7.8.dp.toPx() + 1.0.dp.toPx() * confirmBloom
+                    val rayOuter = rayInner + (3.2.dp.toPx() + 1.2.dp.toPx() * ambientBreath + 2.4.dp.toPx() * confirmBloom)
+                    val rayAlpha = ((if (dawn.isDark) 0.45f else 0.38f) + 0.20f * confirmBloom) * beaconPresence
+                    for (r in 0 until rayCount) {
+                        val rad = Math.toRadians((r * 60.0) + 15.0)
+                        drawLine(
+                            color = sunColor.copy(alpha = rayAlpha.coerceIn(0f, 0.85f)),
+                            start = Offset(
+                                sunPt.x + (rayInner * cos(rad)).toFloat(),
+                                sunPt.y + (rayInner * sin(rad)).toFloat(),
+                            ),
+                            end = Offset(
+                                sunPt.x + (rayOuter * cos(rad)).toFloat(),
+                                sunPt.y + (rayOuter * sin(rad)).toFloat(),
+                            ),
+                            strokeWidth = 1.25.dp.toPx(),
+                            cap = StrokeCap.Round,
+                        )
+                    }
+                }
                 val outerSunR = (5.5.dp.toPx() + 1.4.dp.toPx() * confirmBloom) * (0.65f + 0.35f * beaconPresence)
                 val innerSunR = (3.4.dp.toPx() + 0.9.dp.toPx() * confirmBloom) * (0.65f + 0.35f * beaconPresence)
                 drawCircle(color = Color.White, radius = outerSunR, center = sunPt)
@@ -1310,7 +1414,7 @@ private fun DawnSunriseArcHero(
 
             // Centered directional mechanical odometer wake clock (echoes HomeFilm)
             Column(
-                modifier = Modifier.padding(bottom = 16.dp),
+                modifier = Modifier.padding(bottom = if (compact) 12.dp else 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
@@ -1325,7 +1429,7 @@ private fun DawnSunriseArcHero(
                         contentDescription = null,
                     )
                     Text(
-                        text = stringResource(R.string.morning_wake_label),
+                        text = stringResource(if (isNap) R.string.nap_wake_label else R.string.morning_wake_label),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Medium,
                         color = cs.onSurfaceVariant,
@@ -1334,8 +1438,8 @@ private fun DawnSunriseArcHero(
                 }
 
                 val clockStyle = MaterialTheme.typography.displaySmall.copy(
-                    fontSize = 38.sp,
-                    lineHeight = 42.sp,
+                    fontSize = if (compact) 34.sp else 38.sp,
+                    lineHeight = if (compact) 38.sp else 42.sp,
                     fontWeight = FontWeight.Bold,
                     fontFeatureSettings = "tnum",
                     letterSpacing = (-1.1).sp,
@@ -1412,12 +1516,14 @@ private fun DawnSunriseArcHero(
                 PerfIcon(
                     imageVector = when {
                         !valid -> PerfIcon.WarningAmber
+                        isNap -> PerfIcon.LightMode
                         hasBedtimeSummary -> PerfIcon.DarkMode
                         else -> PerfIcon.LightMode
                     },
                     modifier = Modifier.size(13.dp),
                     tint = when {
                         !valid -> cs.error
+                        isNap -> dawn.sunAccent
                         hasBedtimeSummary -> dawn.bedtimeAccent
                         else -> dawn.sunAccent
                     },

@@ -190,6 +190,7 @@ internal data class DayHourlyRhythmModel(
     val zoneId: ZoneId,
     val sleepSpans: List<DaySleepSpan>,
     val totalSleepMs: Long,
+    val emptyActivityHintRes: Int,
     val wakeClockLabel: String?,
     val bedtimeClockLabel: String?,
     val bedtimePreviousNight: Boolean,
@@ -385,6 +386,12 @@ internal object DayHourlyRhythmPolicy {
             zoneId = zone,
             sleepSpans = sleepSpans,
             napSpan = napSpan,
+            // A nap or the start of the following night does not establish a wake record for this date.
+            emptyActivityHintRes = if (night != null) {
+                R.string.analytics_day_rhythm_adjust_hint
+            } else {
+                R.string.analytics_day_rhythm_empty_hint
+            },
             totalSleepMs = night?.let { Duration.between(it.bedtime, it.wakeTime).toMillis() }
                 ?: snapshot.totalSleepMs,
             bedtimePreviousNight = night?.bedtime?.atZone(night.zoneId)?.toLocalDate()?.isBefore(date) == true,
@@ -1197,7 +1204,7 @@ private fun CircadianDayStageCard(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
-                            text = resources.getString(R.string.analytics_day_rhythm_empty_hint),
+                            text = resources.getString(model.emptyActivityHintRes),
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -1209,6 +1216,7 @@ private fun CircadianDayStageCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AmbientSleepHorizonTrack(
     model: DayHourlyRhythmModel,
@@ -1219,14 +1227,19 @@ private fun AmbientSleepHorizonTrack(
 ) {
     val resources = LocalResources.current
     val cs = MaterialTheme.colorScheme
+    val view = LocalView.current
     val hasSleep = model.totalSleepMs > 0L
+    val napSpan = model.napSpan
     val trackShape = RoundedCornerShape(12.dp)
+    val napAccent = if (isDark) Color(0xFFFCD34D) else Color(0xFFB45309)
+    val napStartColor = if (isDark) Color(0xFFF59E0B) else Color(0xFFD97706)
+    val napEndColor = if (isDark) Color(0xFFFDE68A) else Color(0xFFF59E0B)
 
     val skyColors = if (isDark) {
         listOf(
             Color(0xFF1D2140),
             Color(0xFF28253A),
-            Color(0xFF232732),
+            Color(0xFF25242E),
             Color(0xFF262638),
             Color(0xFF1D2140),
         )
@@ -1234,7 +1247,7 @@ private fun AmbientSleepHorizonTrack(
         listOf(
             Color(0xFFE7E9FA),
             Color(0xFFF7ECE6),
-            Color(0xFFF1F4FA),
+            Color(0xFFF8F4EC),
             Color(0xFFF2ECF8),
             Color(0xFFE7E9FA),
         )
@@ -1243,13 +1256,19 @@ private fun AmbientSleepHorizonTrack(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(role = Role.Button, onClick = onClick)
             .padding(vertical = 2.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
+        // Summary Header Row (cleanly routes nap-only days to nap editor, otherwise night sleep editor)
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(role = Role.Button) {
+                    LiquidGlassHaptics.softTap(view)
+                    if (!hasSleep && napSpan != null) onEditNap() else onClick()
+                }
+                .padding(vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -1259,30 +1278,41 @@ private fun AmbientSleepHorizonTrack(
                 modifier = Modifier.weight(1f),
             ) {
                 PerfIcon(
-                    imageVector = PerfIcon.DarkMode,
+                    imageVector = if (!hasSleep && napSpan != null) PerfIcon.LightMode else PerfIcon.DarkMode,
                     modifier = Modifier.size(13.dp),
-                    tint = if (hasSleep) palette.sleep else cs.onSurfaceVariant,
+                    tint = when {
+                        hasSleep -> palette.sleep
+                        napSpan != null -> napAccent
+                        else -> cs.onSurfaceVariant
+                    },
                     contentDescription = null,
                 )
                 Text(
-                    text = if (model.napSpan != null && hasSleep) {
-                        resources.getString(R.string.nap_summary, resources.dayDuration(model.totalSleepMs),
-                            resources.dayDuration(model.napSpan.durationMs))
-                    } else if (model.napSpan != null) {
-                        resources.getString(R.string.nap_duration, resources.dayDuration(model.napSpan.durationMs))
-                    } else if (hasSleep) {
-                        resources.getString(
+                    text = when {
+                        napSpan != null && hasSleep -> resources.getString(
+                            R.string.nap_summary,
+                            resources.dayDuration(model.totalSleepMs),
+                            resources.dayDuration(napSpan.durationMs),
+                        )
+                        napSpan != null -> resources.getString(
+                            R.string.nap_duration,
+                            resources.dayDuration(napSpan.durationMs),
+                        )
+                        hasSleep -> resources.getString(
                             R.string.analytics_day_sleep_band_label,
                             resources.dayDuration(model.totalSleepMs),
                         )
-                    } else {
-                        resources.getString(R.string.analytics_day_sleep_band_empty)
+                        else -> resources.getString(R.string.analytics_day_sleep_band_empty)
                     },
                     style = MaterialTheme.typography.labelMedium.copy(
                         fontFeatureSettings = "tnum",
-                        fontWeight = if (hasSleep) FontWeight.SemiBold else FontWeight.Medium,
+                        fontWeight = if (hasSleep || napSpan != null) FontWeight.SemiBold else FontWeight.Medium,
                     ),
-                    color = if (hasSleep) palette.sleep else cs.onSurfaceVariant,
+                    color = when {
+                        hasSleep -> palette.sleep
+                        napSpan != null -> napAccent
+                        else -> cs.onSurfaceVariant
+                    },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1292,7 +1322,7 @@ private fun AmbientSleepHorizonTrack(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                if (model.napSpan == null && hasSleep && model.bedtimeClockLabel != null && model.wakeClockLabel != null) {
+                if (napSpan == null && hasSleep && model.bedtimeClockLabel != null && model.wakeClockLabel != null) {
                     Text(
                         text = resources.getString(
                             model.sleepCaptionRes,
@@ -1304,39 +1334,139 @@ private fun AmbientSleepHorizonTrack(
                         maxLines = 1,
                     )
                 }
-                PerfIcon(
-                    imageVector = PerfIcon.Edit,
-                    modifier = Modifier.size(12.dp),
-                    tint = cs.onSurfaceVariant.copy(alpha = 0.75f),
-                    contentDescription = resources.getString(R.string.analytics_day_sheet_edit_sleep),
-                )
+                if (napSpan == null) {
+                    PerfIcon(
+                        imageVector = PerfIcon.Edit,
+                        modifier = Modifier.size(12.dp),
+                        tint = cs.onSurfaceVariant.copy(alpha = 0.75f),
+                        contentDescription = resources.getString(R.string.analytics_day_sheet_edit_sleep),
+                    )
+                }
             }
         }
 
-        model.napSpan?.let {
-            Text(
-                resources.getString(R.string.nap_edit) + " · " + it.startClock + "–" + it.endClock,
-                modifier = Modifier.clickable(role = Role.Button, onClick = onEditNap).padding(vertical = 6.dp),
-                style = MaterialTheme.typography.labelMedium, color = cs.primary,
-            )
+        // Distinct interactive clock pills when a nap is present (zero accidental mistaps between night & nap)
+        if (napSpan != null) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (hasSleep && model.bedtimeClockLabel != null && model.wakeClockLabel != null) {
+                    Surface(
+                        onClick = {
+                            LiquidGlassHaptics.softTap(view)
+                            onClick()
+                        },
+                        shape = CircleShape,
+                        color = palette.sleep.copy(alpha = if (isDark) 0.16f else 0.10f),
+                        border = BorderStroke(0.6.dp, palette.sleep.copy(alpha = if (isDark) 0.34f else 0.22f)),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.5.dp),
+                        ) {
+                            PerfIcon(
+                                imageVector = PerfIcon.DarkMode,
+                                modifier = Modifier.size(11.dp),
+                                tint = palette.sleep,
+                                contentDescription = null,
+                            )
+                            Text(
+                                text = resources.getString(
+                                    model.sleepCaptionRes,
+                                    model.bedtimeClockLabel,
+                                    model.wakeClockLabel,
+                                ),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFeatureSettings = "tnum",
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                color = palette.sleep,
+                                maxLines = 1,
+                            )
+                            PerfIcon(
+                                imageVector = PerfIcon.Edit,
+                                modifier = Modifier.size(10.5.dp),
+                                tint = palette.sleep.copy(alpha = 0.75f),
+                                contentDescription = resources.getString(R.string.analytics_day_sheet_edit_sleep),
+                            )
+                        }
+                    }
+                }
+
+                Surface(
+                    onClick = {
+                        LiquidGlassHaptics.softTap(view)
+                        onEditNap()
+                    },
+                    shape = CircleShape,
+                    color = napAccent.copy(alpha = if (isDark) 0.16f else 0.10f),
+                    border = BorderStroke(0.6.dp, napAccent.copy(alpha = if (isDark) 0.36f else 0.24f)),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.5.dp),
+                    ) {
+                        PerfIcon(
+                            imageVector = PerfIcon.LightMode,
+                            modifier = Modifier.size(11.dp),
+                            tint = napAccent,
+                            contentDescription = null,
+                        )
+                        Text(
+                            text = resources.getString(
+                                R.string.nap_horizon_pill,
+                                resources.getString(R.string.nap_label),
+                                napSpan.startClock,
+                                napSpan.endClock,
+                            ),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFeatureSettings = "tnum",
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = napAccent,
+                            maxLines = 1,
+                        )
+                        PerfIcon(
+                            imageVector = PerfIcon.Edit,
+                            modifier = Modifier.size(10.5.dp),
+                            tint = napAccent.copy(alpha = 0.78f),
+                            contentDescription = resources.getString(R.string.nap_edit),
+                        )
+                    }
+                }
+            }
         }
-        // Smooth circadian horizon band
+
+        // Smooth 24h circadian horizon band with distinct night (indigo) and nap (sunlit amber) capsules
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(26.dp)
-                .pointerInput(model.napSpan, onClick, onEditNap) {
+                .height(28.dp)
+                .pointerInput(model.napSpan, model.sleepSpans, onClick, onEditNap) {
                     detectTapGestures { point ->
+                        val widthPx = size.width.coerceAtLeast(1).toFloat()
+                        val fraction = (point.x / widthPx).coerceIn(0f, 1f)
                         val nap = model.napSpan
-                        val fraction = point.x / size.width.coerceAtLeast(1)
-                        if (nap != null && fraction in nap.startFraction..nap.endFraction) onEditNap() else onClick()
+                        val pad = (12.dp.toPx() / widthPx).coerceAtMost(0.05f)
+                        val hitsNightExact = model.sleepSpans.any { fraction in it.startFraction..it.endFraction }
+                        val hitsNap = nap != null && (
+                            fraction in nap.startFraction..nap.endFraction ||
+                                (!hitsNightExact && fraction in (nap.startFraction - pad)..(nap.endFraction + pad))
+                            )
+                        LiquidGlassHaptics.softTap(view)
+                        if (hitsNap) onEditNap() else onClick()
                     }
                 }
                 .clip(trackShape)
                 .background(Brush.horizontalGradient(skyColors))
                 .border(
-                    width = 0.5.dp,
-                    color = palette.sleep.copy(alpha = if (isDark) 0.25f else 0.16f),
+                    width = 0.55.dp,
+                    color = (if (!hasSleep && napSpan != null) napAccent else palette.sleep)
+                        .copy(alpha = if (isDark) 0.28f else 0.18f),
                     shape = trackShape,
                 ),
         ) {
@@ -1354,18 +1484,11 @@ private fun AmbientSleepHorizonTrack(
                     )
                 }
 
-                val bandTop = 4.5.dp.toPx()
-                val bandH = (h - bandTop * 2f).coerceAtLeast(8.dp.toPx())
+                val bandTop = 5.dp.toPx()
+                val bandH = (h - bandTop * 2f).coerceAtLeast(9.dp.toPx())
                 val radius = CornerRadius(bandH / 2f, bandH / 2f)
 
-                model.napSpan?.let {
-                    drawRoundRect(
-                        color = if (isDark) Color(0xFFFFBD73) else Color(0xFFAD5210),
-                        topLeft = Offset(it.startFraction * w, bandTop),
-                        size = Size((it.endFraction - it.startFraction) * w, bandH),
-                        cornerRadius = radius,
-                    )
-                }
+                // Night sleep ribbons (deep indigo sanctuary)
                 model.sleepSpans.forEach { span ->
                     val x1 = (span.startFraction * w).coerceIn(0f, w)
                     val x2 = (span.endFraction * w).coerceIn(x1, w)
@@ -1401,6 +1524,44 @@ private fun AmbientSleepHorizonTrack(
                             size = Size((clampedW - 4.dp.toPx()).coerceAtLeast(0f), 2.5.dp.toPx()),
                             cornerRadius = CornerRadius(1.5.dp.toPx()),
                         )
+                    }
+                }
+
+                // Afternoon nap capsule (translucent sunlit amber-gold, distinct & unobstructed)
+                model.napSpan?.let { span ->
+                    val rawX1 = (span.startFraction * w).coerceIn(0f, w)
+                    val rawX2 = (span.endFraction * w).coerceIn(rawX1, w)
+                    val segW = (rawX2 - rawX1).coerceAtLeast(bandH)
+                    val x1 = rawX1.coerceAtMost((w - segW).coerceAtLeast(0f))
+                    val clampedW = segW.coerceAtMost((w - x1).coerceAtLeast(0f))
+                    if (clampedW > 0f) {
+                        // Warm sunlit outer aura
+                        drawRoundRect(
+                            color = napAccent.copy(alpha = if (isDark) 0.32f else 0.24f),
+                            topLeft = Offset((x1 - 1.5.dp.toPx()).coerceAtLeast(0f), bandTop - 1.5.dp.toPx()),
+                            size = Size((clampedW + 3.dp.toPx()).coerceAtMost(w - x1), bandH + 3.dp.toPx()),
+                            cornerRadius = CornerRadius((bandH + 3.dp.toPx()) / 2f),
+                        )
+                        // Main translucent sunlit amber capsule
+                        drawRoundRect(
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(napStartColor, napEndColor),
+                                startX = x1,
+                                endX = x1 + clampedW,
+                            ),
+                            topLeft = Offset(x1, bandTop),
+                            size = Size(clampedW, bandH),
+                            cornerRadius = radius,
+                        )
+                        // Crisp specular top catchlight
+                        if (clampedW > 6.dp.toPx()) {
+                            drawRoundRect(
+                                color = Color.White.copy(alpha = if (isDark) 0.34f else 0.42f),
+                                topLeft = Offset(x1 + 2.dp.toPx(), bandTop + 1.5.dp.toPx()),
+                                size = Size((clampedW - 4.dp.toPx()).coerceAtLeast(0f), 2.2.dp.toPx()),
+                                cornerRadius = CornerRadius(1.2.dp.toPx()),
+                            )
+                        }
                     }
                 }
             }
