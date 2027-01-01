@@ -69,6 +69,9 @@ object MorningWakeCheckInPolicy {
                 previous.awaitingScreenOff || previous.snoozeUntil?.let { now < it } == true
             ) return null
             if (!unlocked) return previous.takeIf { it.status == MorningStatus.PENDING }
+            // The detector may have moved on or saved a backup since the first unlock.
+            // Keep the validated overnight start across every subsequent screen cycle.
+            return MorningCheckIn(date, zone, previous.bedtimeAt, now)
         }
         if (date in history.automatic) return null
         val bed = detectorBed?.takeIf { history.trackingEnabled } ?: completedBed ?: return null
@@ -78,6 +81,15 @@ object MorningWakeCheckInPolicy {
                 local.toLocalDate() == date && local.hour <= 6)
         ) return null
         return MorningCheckIn(date, zone, bed, now)
+    }
+
+    fun screenOff(check: MorningCheckIn?): MorningCheckIn? = when {
+        check == null -> null
+        // Older versions persisted a terminal skip. Re-arm it on the next screen-off.
+        check.status == MorningStatus.SKIPPED -> check.copy(
+            status = MorningStatus.PENDING, actionAt = null, awaitingScreenOff = false,
+        )
+        else -> check.copy(awaitingScreenOff = false)
     }
 
     fun answer(
@@ -93,15 +105,11 @@ object MorningWakeCheckInPolicy {
             prompt.awaitingScreenOff || !history.morningEnabled || date in history.manual ||
             date in history.dismissed || now < prompt.observedAt || now >= prompt.deadline
         ) return null
-        val updated = prompt.copy(
-            status = status,
-            actionAt = when (status) {
-                MorningStatus.PENDING -> null
-                MorningStatus.CONFIRMED -> wake
-                else -> now
-            },
-            awaitingScreenOff = status == MorningStatus.SNOOZED || status == MorningStatus.PENDING,
-        )
+        val updated = when (status) {
+            MorningStatus.PENDING, MorningStatus.SKIPPED -> prompt.copy(awaitingScreenOff = true)
+            MorningStatus.SNOOZED -> prompt.copy(status = status, actionAt = now, awaitingScreenOff = true)
+            MorningStatus.CONFIRMED -> prompt.copy(status = status, actionAt = wake)
+        }
         if (status != MorningStatus.CONFIRMED) return history.copy(morning = updated)
         if (wake == null || !isValidManualSleep(date, prompt.bedtimeAt, wake, prompt.zone, now)) return null
         val day = SleepEstimateDay(date, prompt.bedtimeAt, wake, SleepEstimateSource.MANUAL, prompt.zone)

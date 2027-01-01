@@ -63,6 +63,7 @@ internal object MorningWakeCoordinator {
     val foregroundPrompt = dialog.asStateFlow()
     private var foreground = false
     private var cycle = 0L
+    private var awaitingUnlock = false
     private val answers = MorningWakeAnswerClaim()
     private var timeout: Job? = null
     private var napSettlement: Job? = null
@@ -135,10 +136,17 @@ internal object MorningWakeCoordinator {
 
     fun screenOff(secure: Boolean) {
         cycle++
+        awaitingUnlock = true
         activeProbe?.cancel()
         close()
+        if (notificationKind == CheckInKind.NIGHT_WAKE) cancelNotification()
         val at = signal()
         enqueue { repository.morningScreenOff(at, secure) }
+    }
+
+    fun onScreenActive(signal: SleepScreenSignal?) {
+        // SCREEN_ON may still be behind keyguard, or be the only event without a lock.
+        if (unlocked()) checkMorning(newUnlock = true, signal = signal)
     }
 
     fun setForeground(value: Boolean) {
@@ -175,8 +183,11 @@ internal object MorningWakeCoordinator {
                 completed <= now && completed.atZone(zone).toLocalDate() == now.atZone(zone).toLocalDate() &&
                     Duration.between(it, completed) >= Duration.ofMinutes(150)
             }
-            val request = repository.napPrompt() ?: if ((newUnlock || signal == null) && MorningWakeCheckInPolicy.inWindow(now, zone)) {
-                repository.morningPrompt(bed, newUnlock) ?: return@enqueue
+            // Activity resume can precede USER_PRESENT. Consume the cycle only once unlocked.
+            val refresh = newUnlock || awaitingUnlock
+            awaitingUnlock = false
+            val request = repository.napPrompt() ?: if (MorningWakeCheckInPolicy.inWindow(now, zone)) {
+                repository.morningPrompt(bed, refresh, at) ?: return@enqueue
             } else return@enqueue
             val check = request.check
             schedule(check)

@@ -123,12 +123,15 @@ class SleepEstimateRepository(context: Context) {
 
     internal suspend fun pendingMorning() = access { settleMorning().morning }
 
-    internal suspend fun morningPrompt(completedBed: Instant?, unlocked: Boolean) = access {
+    internal suspend fun morningPrompt(completedBed: Instant?, unlocked: Boolean, observed: SleepSignalTime) = access {
         ensureObservation()
         val at = now()
         val history = settleMorning()
         val bed = if (history.trackingEnabled && canObserveUnlock()) detector.morningBedtime(at) else null
-        val check = MorningWakeCheckInPolicy.prompt(history, at.time, at.zone, bed, completedBed, unlocked)
+        if (observed.zone != at.zone || observed.time > at.time ||
+            !MorningWakeCheckInPolicy.inWindow(at.time, at.zone)
+        ) return@access null
+        val check = MorningWakeCheckInPolicy.prompt(history, observed.time, at.zone, bed, completedBed, unlocked)
             ?: return@access null
         if (check != history.morning) save(history.copy(morning = check))
         if (bed != null && detector.exportCheckpoint()?.userPresent == null) {
@@ -140,7 +143,7 @@ class SleepEstimateRepository(context: Context) {
     internal suspend fun morningScreenOff(at: SleepSignalTime, secure: Boolean) = access {
         val history = settleMorning()
         val next = NapWakeCheckInPolicy.screenOff(history, at, secure && supportsAutomatic).copy(
-            morning = history.morning?.copy(awaitingScreenOff = false),
+            morning = MorningWakeCheckInPolicy.screenOff(history.morning),
         )
         if (history != next) save(next)
     }
