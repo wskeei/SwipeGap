@@ -49,6 +49,12 @@ object MorningWakeCheckInPolicy {
         return time >= LocalTime.of(4, 30) && time < LocalTime.of(12, 30)
     }
 
+    /** Reject yesterday's queued broadcast, a clock reset, or a changed time zone. */
+    fun isCurrentObservation(observed: SleepSignalTime, current: SleepSignalTime): Boolean =
+        current.follows(observed) && observed.time <= current.time &&
+            observed.time.atZone(observed.zone).toLocalDate() == current.time.atZone(current.zone).toLocalDate() &&
+            inWindow(observed.time, observed.zone) && inWindow(current.time, current.zone)
+
     /** Only an observed unlock or foreground visit can supply a wake candidate. */
     fun prompt(
         history: SleepEstimateHistory,
@@ -69,6 +75,9 @@ object MorningWakeCheckInPolicy {
                 previous.awaitingScreenOff || previous.snoozeUntil?.let { now < it } == true
             ) return null
             if (!unlocked) return previous.takeIf { it.status == MorningStatus.PENDING }
+            // The detector may have moved on or saved a backup since the first unlock.
+            // Keep the validated overnight start across every subsequent screen cycle.
+            return MorningCheckIn(date, zone, previous.bedtimeAt, now)
         }
         if (date in history.automatic) return null
         val bed = detectorBed?.takeIf { history.trackingEnabled } ?: completedBed ?: return null
@@ -78,6 +87,15 @@ object MorningWakeCheckInPolicy {
                 local.toLocalDate() == date && local.hour <= 6)
         ) return null
         return MorningCheckIn(date, zone, bed, now)
+    }
+
+    fun screenOff(check: MorningCheckIn?): MorningCheckIn? = when {
+        check == null -> null
+        // Older versions persisted a terminal skip. Re-arm it on the next screen-off.
+        check.status == MorningStatus.SKIPPED -> check.copy(
+            status = MorningStatus.PENDING, actionAt = null, awaitingScreenOff = false,
+        )
+        else -> check.copy(awaitingScreenOff = false)
     }
 
     fun answer(
@@ -93,15 +111,11 @@ object MorningWakeCheckInPolicy {
             prompt.awaitingScreenOff || !history.morningEnabled || date in history.manual ||
             date in history.dismissed || now < prompt.observedAt || now >= prompt.deadline
         ) return null
-        val updated = prompt.copy(
-            status = status,
-            actionAt = when (status) {
-                MorningStatus.PENDING -> null
-                MorningStatus.CONFIRMED -> wake
-                else -> now
-            },
-            awaitingScreenOff = status == MorningStatus.SNOOZED || status == MorningStatus.PENDING,
-        )
+        val updated = when (status) {
+            MorningStatus.PENDING, MorningStatus.SKIPPED -> prompt.copy(awaitingScreenOff = true)
+            MorningStatus.SNOOZED -> prompt.copy(status = status, actionAt = now, awaitingScreenOff = true)
+            MorningStatus.CONFIRMED -> prompt.copy(status = status, actionAt = wake)
+        }
         if (status != MorningStatus.CONFIRMED) return history.copy(morning = updated)
         if (wake == null || !isValidManualSleep(date, prompt.bedtimeAt, wake, prompt.zone, now)) return null
         val day = SleepEstimateDay(date, prompt.bedtimeAt, wake, SleepEstimateSource.MANUAL, prompt.zone)
@@ -118,12 +132,17 @@ object MorningWakeCheckInPolicy {
         )
 
     /** Prefer the detector's sustained-use estimate. Never use the guard deadline as a wake. */
-    fun settle(history: SleepEstimateHistory, now: Instant): SleepEstimateHistory {
+    fun settle(
+        history: SleepEstimateHistory,
+        now: Instant,
+        allowAutomaticFallback: Boolean = true,
+    ): SleepEstimateHistory {
         val check = history.morning ?: return history
         val date = check.date
         if (now < check.deadline) return history
         val cleared = history.copy(morning = null)
-        if (!history.morningEnabled || !history.trackingEnabled || check.status == MorningStatus.CONFIRMED ||
+        if (!allowAutomaticFallback || !history.morningEnabled || !history.trackingEnabled ||
+            check.status == MorningStatus.CONFIRMED ||
             date in history.manual || date in history.dismissed || date in history.automatic
         ) return cleared
         val day = SleepEstimateDay(

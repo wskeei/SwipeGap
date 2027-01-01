@@ -662,7 +662,7 @@
     <string name="sleep_guard_lock_row_locked">%1$s left · schedule cannot be modified</string>
     <string name="sleep_guard_lock_action_set">Lock</string>
     <string name="morning_check_title">Morning wake check-in</string>
-    <string name="morning_check_description">A gentle prompt on your first morning unlock to log when you woke up</string>
+    <string name="morning_check_description">Confirm your wake time on morning unlocks. Skip to be asked again next time.</string>
     <string name="morning_greeting_early">Up early?</string>
     <string name="morning_greeting">Good morning — awake yet?</string>
     <string name="morning_greeting_late">Slept in a bit?</string>
@@ -689,6 +689,7 @@
     <string name="morning_invalid">Pick a time after bedtime and no later than now</string>
     <string name="morning_confirm">I’m awake</string>
     <string name="morning_snooze">Sleep a bit more</string>
+    <string name="morning_skip_once">Ask next unlock</string>
     <string name="morning_skip">Skip &amp; estimate automatically</string>
     <string name="morning_skip_today">Skip for today</string>
     <string name="morning_close">Close</string>

@@ -233,10 +233,8 @@ private val screenStateReceiver = object : BroadcastReceiver() {
         val signal = sleepEstimates.observeScreenBroadcast(action)
         when (action) {
             Intent.ACTION_SCREEN_OFF -> MorningWakeCoordinator.screenOff(signal == SleepScreenSignal.SCREEN_OFF)
-            Intent.ACTION_USER_PRESENT -> MorningWakeCoordinator.checkMorning(newUnlock = true, signal = signal)
-            Intent.ACTION_SCREEN_ON -> if (signal == SleepScreenSignal.USER_PRESENT) {
-                MorningWakeCoordinator.checkMorning(signal = signal)
-            }
+            Intent.ACTION_USER_PRESENT, Intent.ACTION_SCREEN_ON ->
+                MorningWakeCoordinator.onScreenActive(signal)
         }
         isInteractive = when (action) {
             Intent.ACTION_SCREEN_ON -> true

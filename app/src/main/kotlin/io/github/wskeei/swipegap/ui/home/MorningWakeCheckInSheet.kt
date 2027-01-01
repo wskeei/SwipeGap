@@ -162,7 +162,9 @@ internal data class MorningWakeCheckInUiState(
     val isPreview: Boolean = false,
     val nap: Boolean = false,
 ) {
-    val skipLabelRes get() = if (isPreview || autoEstimateEnabled) {
+    val skipLabelRes get() = if (!nap) {
+        R.string.morning_skip_once
+    } else if (isPreview || autoEstimateEnabled) {
         R.string.morning_skip
     } else {
         R.string.morning_skip_today
@@ -359,6 +361,14 @@ internal fun MorningWakePreview(nap: Boolean = false, onDismiss: () -> Unit) {
     }
 }
 
+internal fun dispatchWakeAnswer(
+    previewDismiss: (() -> Unit)?,
+    dismissAfterAnimation: (() -> Unit) -> Unit,
+    save: () -> Unit,
+) {
+    if (previewDismiss != null) dismissAfterAnimation(previewDismiss) else save()
+}
+
 @Composable
 internal fun MorningWakeContent(
     prompt: MorningWakePrompt,
@@ -369,18 +379,19 @@ internal fun MorningWakeContent(
     val check = prompt.check
     val previewScope = rememberCoroutineScope()
     fun answer(status: MorningStatus, keepVisibleMs: Long, wake: Instant? = null) {
-        if (previewDismiss != null) {
-            previewScope.launch { delay(keepVisibleMs); previewDismiss() }
-        } else {
-            MorningWakeCoordinator.answer(prompt, status, wake, keepVisibleMs)
-        }
+        dispatchWakeAnswer(
+            previewDismiss,
+            dismissAfterAnimation = { dismiss -> previewScope.launch { delay(keepVisibleMs); dismiss() } },
+            save = { MorningWakeCoordinator.answer(prompt, status, wake, keepVisibleMs) },
+        )
     }
     val now = if (previewDismiss != null) check.observedAt else Instant.now()
+    val baseTime = if (check.kind == CheckInKind.NIGHT_WAKE) check.observedAt else now
     var offset by remember(check) { mutableStateOf(WakeOffset.JustNow) }
-    var custom by remember(check) { mutableStateOf(now) }
-    val wake = offset.resolve(now, custom, check.kind) ?: now
+    var custom by remember(check) { mutableStateOf(baseTime) }
+    val wake = offset.resolve(baseTime, custom, check.kind) ?: baseTime
     val greetingHour = remember(check, previewDismiss) {
-        now.atZone(check.zone).toLocalTime().hour
+        baseTime.atZone(check.zone).toLocalTime().hour
     }
     MorningWakeCheckInSheet(
         state = MorningWakeCheckInUiState(

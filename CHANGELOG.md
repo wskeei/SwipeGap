@@ -5,6 +5,14 @@ All notable SwipeGap changes are documented here. The format follows
 
 ## [Unreleased]
 
+### 中文
+
+- 晨起确认跳过、关闭或超时后，下次息屏再解锁会重新询问。默认起床时间随解锁刷新，保留原入睡时间。
+
+### English
+
+- After a skip, dismissal or timeout, morning check-in asks again on the next unlock. The suggested wake time updates while the original bedtime stays the same.
+
 ## [26.1231.2] - 2026-12-31
 
 ### 中文
