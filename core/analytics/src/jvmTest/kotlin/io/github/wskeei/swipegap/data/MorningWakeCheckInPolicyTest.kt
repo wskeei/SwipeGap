@@ -200,6 +200,27 @@ class MorningWakeCheckInPolicyTest {
     }
 
     @Test
+    fun queuedObservationMustStillBelongToThisMorningAndClock() {
+        fun stamp(at: Instant, elapsed: Long, tz: ZoneId = zone) = SleepSignalTime(at, elapsed, tz)
+        val observed = stamp(now, 5_000)
+        assertTrue(policy.isCurrentObservation(observed, stamp(now.plusSeconds(2), 7_000)))
+        assertFalse(policy.isCurrentObservation(observed, stamp(now.plusSeconds(86400), 86_405_000)))
+        assertFalse(policy.isCurrentObservation(observed, stamp(now.plusSeconds(2), 1_000)))
+        assertFalse(policy.isCurrentObservation(observed, stamp(now.plusSeconds(2), 7_000, ZoneId.of("UTC"))))
+        assertFalse(policy.isCurrentObservation(observed, stamp(time(12, 30), 18_005_000)))
+    }
+
+    @Test
+    fun removingDeviceLockCannotTurnAnUnansweredScreenWakeIntoAnAutomaticRecord() {
+        val expired = policy.settle(pending, check.deadline, allowAutomaticFallback = false)
+        assertNull(expired.morning)
+        assertNull(expired.automatic[date])
+        val confirmed = requireNotNull(policy.answer(pending, check, now, MorningStatus.CONFIRMED, now))
+        assertEquals(now, policy.settle(confirmed, check.deadline, false).manual[date]?.wakeTime)
+        assertEquals(now, policy.settle(pending, check.deadline, true).automatic[date]?.wakeTime)
+    }
+
+    @Test
     fun earlyPeekSurvivesThreeHoursAndExpiresAtLocalCutoffWithOptionalFallback() {
         val early = check.copy(observedAt = time(5, 30))
         val legacy = early.copy(status = MorningStatus.SKIPPED, actionAt = early.observedAt)

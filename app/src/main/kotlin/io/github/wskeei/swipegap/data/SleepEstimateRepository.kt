@@ -116,7 +116,9 @@ class SleepEstimateRepository(context: Context) {
     private fun settleMorning(): SleepEstimateHistory {
         val current = read()
         val now = Instant.now()
-        val settled = NapWakeCheckInPolicy.settle(MorningWakeCheckInPolicy.settle(current, now), now)
+        val settled = NapWakeCheckInPolicy.settle(
+            MorningWakeCheckInPolicy.settle(current, now, allowAutomaticFallback = supportsAutomatic), now,
+        )
         if (settled != current) save(settled)
         return read()
     }
@@ -127,10 +129,8 @@ class SleepEstimateRepository(context: Context) {
         ensureObservation()
         val at = now()
         val history = settleMorning()
+        if (!MorningWakeCheckInPolicy.isCurrentObservation(observed, at)) return@access null
         val bed = if (history.trackingEnabled && canObserveUnlock()) detector.morningBedtime(at) else null
-        if (observed.zone != at.zone || observed.time > at.time ||
-            !MorningWakeCheckInPolicy.inWindow(at.time, at.zone)
-        ) return@access null
         val check = MorningWakeCheckInPolicy.prompt(history, observed.time, at.zone, bed, completedBed, unlocked)
             ?: return@access null
         if (check != history.morning) save(history.copy(morning = check))

@@ -49,6 +49,12 @@ object MorningWakeCheckInPolicy {
         return time >= LocalTime.of(4, 30) && time < LocalTime.of(12, 30)
     }
 
+    /** Reject yesterday's queued broadcast, a clock reset, or a changed time zone. */
+    fun isCurrentObservation(observed: SleepSignalTime, current: SleepSignalTime): Boolean =
+        current.follows(observed) && observed.time <= current.time &&
+            observed.time.atZone(observed.zone).toLocalDate() == current.time.atZone(current.zone).toLocalDate() &&
+            inWindow(observed.time, observed.zone) && inWindow(current.time, current.zone)
+
     /** Only an observed unlock or foreground visit can supply a wake candidate. */
     fun prompt(
         history: SleepEstimateHistory,
@@ -126,12 +132,17 @@ object MorningWakeCheckInPolicy {
         )
 
     /** Prefer the detector's sustained-use estimate. Never use the guard deadline as a wake. */
-    fun settle(history: SleepEstimateHistory, now: Instant): SleepEstimateHistory {
+    fun settle(
+        history: SleepEstimateHistory,
+        now: Instant,
+        allowAutomaticFallback: Boolean = true,
+    ): SleepEstimateHistory {
         val check = history.morning ?: return history
         val date = check.date
         if (now < check.deadline) return history
         val cleared = history.copy(morning = null)
-        if (!history.morningEnabled || !history.trackingEnabled || check.status == MorningStatus.CONFIRMED ||
+        if (!allowAutomaticFallback || !history.morningEnabled || !history.trackingEnabled ||
+            check.status == MorningStatus.CONFIRMED ||
             date in history.manual || date in history.dismissed || date in history.automatic
         ) return cleared
         val day = SleepEstimateDay(
