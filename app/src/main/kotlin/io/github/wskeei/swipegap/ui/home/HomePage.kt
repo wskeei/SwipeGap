@@ -3,9 +3,6 @@ package io.github.wskeei.swipegap.ui.home
 import io.github.wskeei.swipegap.R
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -41,9 +38,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -75,6 +76,7 @@ import io.github.wskeei.swipegap.ui.style.LiquidGlassScrollEdge
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassAccessibility
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassBackdrop
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassPalette
+import io.github.wskeei.swipegap.ui.style.glassMotionFrameRate
 import io.github.wskeei.swipegap.ui.style.liquidGlassBackdropSource
 import io.github.wskeei.swipegap.ui.style.rememberLiquidGlassBackdropState
 
@@ -207,6 +209,7 @@ fun HomePage() {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        .glassMotionFrameRate()
                         .liquidGlassBackdropSource(backdropState),
                 ) {
                     // Prevent any glass pill inside page content (e.g. chart tooltips) from
@@ -252,7 +255,7 @@ private fun LiquidGlassFloatingTabBar(
         label = "tab_bar_minimization",
     )
     val labelAlpha by animateFloatAsState(
-        targetValue = if (effectiveMinimized) 0.72f else 1f,
+        targetValue = if (effectiveMinimized) 0.80f else 1f,
         animationSpec = LiquidGlassMotion.colorTween(a11y.reduceMotion, durationMillis = 160),
         label = "tab_label_alpha",
     )
@@ -313,38 +316,104 @@ private fun LiquidGlassFloatingTabBar(
                 val tabWidth = maxWidth / pages.size
                 val tabWidthPx = with(density) { tabWidth.toPx() }
 
-                // Concentric gliding active lens capsule (tonal highlight, avoiding glass-on-glass)
+                // Concentric gliding active lens capsule (optical tonal drop, avoiding glass-on-glass)
+                val primaryColor = MaterialTheme.colorScheme.primary
+                val primaryContainerColor = MaterialTheme.colorScheme.primaryContainer
                 Box(
                     modifier = Modifier
                         .width(tabWidth)
                         .fillMaxHeight()
                         .glassScrubLens(scrub, tabWidthPx)
                         .clip(CircleShape)
-                        .background(
-                            if (a11y.reduceTransparency) {
-                                MaterialTheme.colorScheme.primaryContainer
+                        .drawWithCache {
+                            val radius = CornerRadius(size.height * 0.5f, size.height * 0.5f)
+                            val strokePx = 0.85.dp.toPx()
+                            val stroke = Stroke(width = strokePx)
+                            val inset = Offset(strokePx * 0.5f, strokePx * 0.5f)
+                            val strokeSize = Size(
+                                (size.width - strokePx).coerceAtLeast(0f),
+                                (size.height - strokePx).coerceAtLeast(0f),
+                            )
+                            val lensFill = if (a11y.reduceTransparency) {
+                                null
+                            } else if (palette.isDark) {
+                                Brush.verticalGradient(
+                                    0f to Color(0x42FFFFFF),
+                                    0.55f to Color(0x2EFFFFFF),
+                                    1f to Color(0x24FFFFFF),
+                                )
                             } else {
-                                palette.nestedOnGlassSelectedFill
+                                Brush.verticalGradient(
+                                    0f to Color(0xF6FFFFFF),
+                                    0.6f to Color(0xE8FFFFFF),
+                                    1f to Color(0xD8F2F4FA),
+                                )
                             }
-                        )
-                        .border(
-                            border = BorderStroke(
-                                width = if (isScrubbing) 1.dp else 0.75.dp,
-                                brush = Brush.verticalGradient(
+                            val tintWash = if (a11y.reduceTransparency) {
+                                null
+                            } else {
+                                Brush.radialGradient(
                                     colors = listOf(
-                                        Color.White.copy(
-                                            alpha = if (palette.isDark) {
-                                                if (isScrubbing) 0.42f else 0.24f
-                                            } else {
-                                                if (isScrubbing) 1f else 0.9f
-                                            }
-                                        ),
+                                        primaryColor.copy(alpha = if (palette.isDark) 0.14f else 0.08f),
                                         Color.Transparent,
+                                    ),
+                                    center = Offset(size.width * 0.5f, size.height * 0.35f),
+                                    radius = size.width.coerceAtLeast(1f) * 0.72f,
+                                )
+                            }
+                            val restRim = if (a11y.reduceTransparency) {
+                                Brush.verticalGradient(
+                                    listOf(primaryColor.copy(alpha = 0.28f), primaryColor.copy(alpha = 0.20f)),
+                                )
+                            } else if (palette.isDark) {
+                                Brush.verticalGradient(
+                                    0f to Color(0x48FFFFFF),
+                                    0.52f to Color(0x0DFFFFFF),
+                                    1f to Color(0x22FFFFFF),
+                                )
+                            } else {
+                                Brush.verticalGradient(
+                                    0f to Color(0xF5FFFFFF),
+                                    0.58f to Color(0x24FFFFFF),
+                                    1f to Color(0x18000000),
+                                )
+                            }
+                            val activeRim = Brush.verticalGradient(
+                                0f to Color.White.copy(alpha = if (palette.isDark) 0.62f else 1f),
+                                0.5f to Color.White.copy(alpha = if (palette.isDark) 0.16f else 0.36f),
+                                1f to Color.White.copy(alpha = if (palette.isDark) 0.28f else 0.45f),
+                            )
+                            onDrawBehind {
+                                if (a11y.reduceTransparency) {
+                                    drawRoundRect(color = primaryContainerColor, cornerRadius = radius)
+                                } else {
+                                    if (lensFill != null) {
+                                        drawRoundRect(brush = lensFill, cornerRadius = radius)
+                                    }
+                                    if (tintWash != null) {
+                                        drawRoundRect(brush = tintWash, cornerRadius = radius)
+                                    }
+                                }
+                                drawRoundRect(
+                                    brush = restRim,
+                                    topLeft = inset,
+                                    size = strokeSize,
+                                    cornerRadius = radius,
+                                    style = stroke,
+                                )
+                                val boost = scrubGlow.coerceIn(0f, 1f)
+                                if (!a11y.reduceTransparency && boost > 0.01f) {
+                                    drawRoundRect(
+                                        brush = activeRim,
+                                        topLeft = inset,
+                                        size = strokeSize,
+                                        cornerRadius = radius,
+                                        alpha = boost,
+                                        style = stroke,
                                     )
-                                ),
-                            ),
-                            shape = CircleShape,
-                        ),
+                                }
+                            }
+                        },
                 )
 
                 Row(
@@ -365,11 +434,18 @@ private fun LiquidGlassFloatingTabBar(
                             animationSpec = LiquidGlassMotion.snappySpring(a11y.reduceMotion),
                             label = "tab_item_scale_${itemPage.navItem.key}",
                         )
+                        val iconScale by animateFloatAsState(
+                            targetValue = if (isSelected && !a11y.reduceMotion) 1.08f else 1f,
+                            animationSpec = LiquidGlassMotion.snappySpring(a11y.reduceMotion),
+                            label = "tab_icon_scale",
+                        )
                         val contentColor by animateColorAsState(
                             targetValue = if (isSelected) {
                                 MaterialTheme.colorScheme.primary
                             } else {
-                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
+                                MaterialTheme.colorScheme.onSurface.copy(
+                                    alpha = if (palette.isDark) 0.80f else 0.74f,
+                                )
                             },
                             animationSpec = LiquidGlassMotion.colorTween(a11y.reduceMotion),
                             label = "tab_item_color_${itemPage.navItem.key}",
@@ -395,13 +471,13 @@ private fun LiquidGlassFloatingTabBar(
                                     role = Role.Tab,
                                     onClick = {
                                         if (index != selectedIndex) {
-                                            LiquidGlassHaptics.segmentTick(view)
+                                            LiquidGlassHaptics.tabSelect(view)
                                         }
                                         onSelect(itemPage)
                                     },
                                 ),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
+                            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
                         ) {
                             PerfIcon(
                                 imageVector = if (isSelected) {
@@ -411,7 +487,10 @@ private fun LiquidGlassFloatingTabBar(
                                 },
                                 contentDescription = null,
                                 tint = contentColor,
-                                modifier = Modifier.size(22.dp),
+                                modifier = Modifier.size(22.dp).graphicsLayer {
+                                    scaleX = iconScale
+                                    scaleY = iconScale
+                                },
                             )
                             BasicText(
                                 text = itemPage.navItem.label,

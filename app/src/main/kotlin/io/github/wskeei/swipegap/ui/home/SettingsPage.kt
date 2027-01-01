@@ -6,6 +6,10 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -92,6 +96,8 @@ import io.github.wskeei.swipegap.ui.component.useScrollBehaviorState
 import io.github.wskeei.swipegap.ui.component.waitResult
 import io.github.wskeei.swipegap.ui.share.LocalMainViewModel
 import io.github.wskeei.swipegap.ui.share.asMutableState
+import io.github.wskeei.swipegap.ui.style.LiquidGlassMotion
+import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassAccessibility
 import io.github.wskeei.swipegap.ui.style.itemHorizontalPadding
 import io.github.wskeei.swipegap.ui.style.itemPadding
 import io.github.wskeei.swipegap.util.AndroidTarget
@@ -357,6 +363,11 @@ fun useSettingsPage(): ScaffoldExt {
         )
     }
 
+    val reduced = LocalLiquidGlassAccessibility.current.reduceMotion
+    val expand = expandVertically(LiquidGlassMotion.gentleSpring(reduced)) +
+        fadeIn(LiquidGlassMotion.colorTween(reduced))
+    val collapse = shrinkVertically(LiquidGlassMotion.gentleSpring(reduced)) +
+        fadeOut(LiquidGlassMotion.colorTween(reduced, 120))
     val scrollKey = rememberSaveable { mutableIntStateOf(0) }
     val (scrollBehavior, scrollState) = useScrollBehaviorState(scrollKey)
     LaunchedEffect(null) {
@@ -375,6 +386,7 @@ fun useSettingsPage(): ScaffoldExt {
         topBar = {
             PerfTopAppBar(
                 scrollBehavior = scrollBehavior,
+                isScrolled = { scrollState.value > 0 },
                 inlineTitleAlpha = { largeTitleCollapse },
                 title = {
                     Text(text = BottomNavItem.Settings.label)
@@ -555,7 +567,7 @@ fun useSettingsPage(): ScaffoldExt {
                             }
                         },
                     )
-                    AnimatedVisibility(visible = lazyOn.value) {
+                    AnimatedVisibility(enter = expand, exit = collapse, visible = lazyOn.value) {
                         Column {
                             LiquidGlassInsetDivider(startIndent = 56.dp)
                             SettingItem(
@@ -656,7 +668,7 @@ fun useSettingsPage(): ScaffoldExt {
                             storeFlow.update { s -> s.copy(enablePositiveReinforcement = enabled) }
                         },
                     )
-                    AnimatedVisibility(visible = store.enablePositiveReinforcement) {
+                    AnimatedVisibility(enter = expand, exit = collapse, visible = store.enablePositiveReinforcement) {
                         Column {
                             LiquidGlassInsetDivider(startIndent = 56.dp)
                             TextSwitch(
@@ -727,7 +739,7 @@ fun useSettingsPage(): ScaffoldExt {
                         },
                     )
 
-                    AnimatedVisibility(visible = showToastSettingsDlg) {
+                    AnimatedVisibility(enter = expand, exit = collapse, visible = showToastSettingsDlg) {
                         Column {
                             LiquidGlassInsetDivider(startIndent = 56.dp)
                             TextSwitch(

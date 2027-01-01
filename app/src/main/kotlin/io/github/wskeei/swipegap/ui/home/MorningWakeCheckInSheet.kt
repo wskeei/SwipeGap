@@ -72,6 +72,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -79,6 +80,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -785,43 +788,36 @@ internal fun MorningWakeCheckInSheet(
                 ),
         ) {
             if (!a11y.reduceTransparency) {
-                Canvas(modifier = Modifier.matchParentSize()) {
-                    val bloomBoost = confirmBloom.value
-                    val glowBreath = (ambientBreath?.value ?: 0f) * 0.035f
-                    // Warm dawn horizon glow in upper center (gently breathes & blooms on confirm)
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                dawn.sunGlow.copy(
-                                    alpha = ((if (dawn.isDark) 0.16f else 0.15f) + glowBreath + bloomBoost * 0.20f)
-                                        .coerceIn(0f, 0.42f),
-                                ),
-                                dawn.sunGlow.copy(
-                                    alpha = ((if (dawn.isDark) 0.05f else 0.04f) + bloomBoost * 0.08f)
-                                        .coerceIn(0f, 0.20f),
-                                ),
-                                Color.Transparent,
-                            ),
-                            center = Offset(size.width * 0.5f, size.height * 0.15f),
-                            radius = size.width * (0.72f + bloomBoost * 0.18f),
-                        ),
-                        radius = size.width * (0.72f + bloomBoost * 0.18f),
-                        center = Offset(size.width * 0.5f, size.height * 0.15f),
+                Spacer(Modifier.matchParentSize().drawWithCache {
+                    val center = Offset(size.width * 0.5f, size.height * 0.15f)
+                    val radius = size.width * 0.72f
+                    val glow = Brush.radialGradient(
+                        0f to dawn.sunGlow,
+                        0.36f to dawn.sunGlow.copy(alpha = 0.46f),
+                        0.70f to dawn.sunGlow.copy(alpha = 0.11f),
+                        1f to Color.Transparent,
+                        center = center,
+                        radius = radius,
                     )
-                    // Whisper of nocturnal twilight at top-left to mirror SleepGuardPage
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                dawn.twilightGlow.copy(alpha = if (dawn.isDark) 0.10f else 0.05f),
-                                Color.Transparent,
-                            ),
-                            center = Offset(size.width * 0.08f, size.height * 0.06f),
-                            radius = size.width * 0.48f,
-                        ),
+                    val corner = Offset(size.width * 0.08f, size.height * 0.06f)
+                    val twilight = Brush.radialGradient(
+                        0f to dawn.twilightGlow,
+                        0.42f to dawn.twilightGlow.copy(alpha = 0.38f),
+                        0.76f to dawn.twilightGlow.copy(alpha = 0.08f),
+                        1f to Color.Transparent,
+                        center = corner,
                         radius = size.width * 0.48f,
-                        center = Offset(size.width * 0.08f, size.height * 0.06f),
                     )
-                }
+                    onDrawBehind {
+                        val bloom = confirmBloom.value
+                        val breath = (ambientBreath?.value ?: 0f) * 0.035f
+                        val strength = (if (dawn.isDark) 0.16f else 0.15f) + breath + bloom * 0.20f
+                        scale(1f + bloom * 0.25f, center) {
+                            drawCircle(glow, radius, center, alpha = strength.coerceIn(0f, 0.42f))
+                        }
+                        drawCircle(twilight, size.width * 0.48f, corner, alpha = if (dawn.isDark) 0.10f else 0.05f)
+                    }
+                })
             }
 
             Column(
@@ -1158,13 +1154,10 @@ internal fun MorningWakeCheckInSheet(
             }
 
             // Whisper-soft nocturnal indigo veil that gently settles on "Sleep a bit more" exit
-            if (sleepyVeil.value > 0.001f) {
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .background(dawn.sleepyVeilColor.copy(alpha = sleepyVeil.value * 0.24f)),
-                )
-            }
+            Spacer(Modifier.matchParentSize().drawBehind {
+                val veil = sleepyVeil.value
+                if (veil > 0.001f) drawRect(dawn.sleepyVeilColor.copy(alpha = veil * 0.24f))
+            })
         }
     }
 }
@@ -1225,15 +1218,7 @@ private fun DawnSunriseArcHero(
                 .height(stageHeight),
             contentAlignment = Alignment.BottomCenter,
         ) {
-            Canvas(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(stageHeight),
-            ) {
-                val arcEntranceProgress = readArcEntrance()
-                val ambientBreath = readAmbientBreath()
-                val confirmBloom = readConfirmBloom()
-                val drawnProgress = (animatedTargetProgress * arcEntranceProgress).coerceIn(0f, 1f)
+            Spacer(Modifier.matchParentSize().drawWithCache {
                 val strokePx = if (compact) 8.dp.toPx() else 9.dp.toPx()
                 val horizonY = size.height - 6.dp.toPx()
                 val radius = minOf(
@@ -1246,76 +1231,6 @@ private fun DawnSunriseArcHero(
 
                 val startAngle = 180f
                 val totalSweep = 180f
-
-                // Warm afternoon sunlit zenith dome glow behind the arch (for naps)
-                if (isNap && valid) {
-                    val domeRadius = radius * (1.12f + 0.08f * ambientBreath + 0.14f * confirmBloom)
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                dawn.sunGlow.copy(
-                                    alpha = ((if (dawn.isDark) 0.14f else 0.12f) +
-                                        0.04f * ambientBreath + 0.10f * confirmBloom).coerceIn(0f, 0.34f),
-                                ),
-                                Color.Transparent,
-                            ),
-                            center = Offset(center.x, center.y - radius * 0.25f),
-                            radius = domeRadius,
-                        ),
-                        radius = domeRadius,
-                        center = Offset(center.x, center.y - radius * 0.25f),
-                    )
-                }
-
-                // Delicate horizon whisper line beneath the sunrise / afternoon arch
-                val horizonHalfSpan = (radius + 18.dp.toPx()).coerceAtMost(size.width * 0.48f)
-                drawLine(
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(Color.Transparent, horizonColor, Color.Transparent),
-                        startX = center.x - horizonHalfSpan,
-                        endX = center.x + horizonHalfSpan,
-                    ),
-                    start = Offset(center.x - horizonHalfSpan, horizonY),
-                    end = Offset(center.x + horizonHalfSpan, horizonY),
-                    strokeWidth = 1.dp.toPx(),
-                    cap = StrokeCap.Round,
-                )
-
-                // Outer watch-dial tick marks echoing SleepGuardPage's NocturnalWindowArcHero
-                val tickCount = 12
-                for (i in 0..tickCount) {
-                    val deg = startAngle + (totalSweep * i / tickCount.toFloat())
-                    val rad = Math.toRadians(deg.toDouble())
-                    val innerR = radius + strokePx * 0.72f
-                    val outerR = innerR + if (i % 3 == 0) 4.5.dp.toPx() else 2.2.dp.toPx()
-                    drawLine(
-                        color = tickColor,
-                        start = Offset(
-                            center.x + (innerR * cos(rad)).toFloat(),
-                            center.y + (innerR * sin(rad)).toFloat(),
-                        ),
-                        end = Offset(
-                            center.x + (outerR * cos(rad)).toFloat(),
-                            center.y + (outerR * sin(rad)).toFloat(),
-                        ),
-                        strokeWidth = if (i % 3 == 0) 1.3.dp.toPx() else 0.9.dp.toPx(),
-                        cap = StrokeCap.Round,
-                    )
-                }
-
-                // Full semicircle track
-                drawArc(
-                    color = trackColor,
-                    startAngle = startAngle,
-                    sweepAngle = totalSweep,
-                    useCenter = false,
-                    topLeft = arcTopLeft,
-                    size = arcSize,
-                    style = Stroke(width = strokePx, cap = StrokeCap.Round),
-                )
-
-                // Rising dawn / afternoon arc sweep (smoothly paints from start anchor on entrance)
-                val activeSweep = (totalSweep * drawnProgress).coerceIn(0f, totalSweep)
                 val arcBrush = if (valid) {
                     Brush.horizontalGradient(
                         colors = listOf(dawn.arcStart, dawn.arcMid, dawn.arcEnd),
@@ -1329,101 +1244,172 @@ private fun DawnSunriseArcHero(
                         endX = center.x + radius,
                     )
                 }
-
-                if (activeSweep > 1f) {
-                    // Soft luminous halo behind rising arc
-                    drawArc(
-                        brush = arcBrush,
-                        startAngle = startAngle,
-                        sweepAngle = activeSweep,
-                        useCenter = false,
-                        topLeft = arcTopLeft,
-                        size = arcSize,
-                        alpha = ((if (dawn.isDark) 0.25f else 0.17f) + confirmBloom * 0.22f)
-                            .coerceIn(0f, 0.55f),
-                        style = Stroke(width = strokePx * (2.15f + confirmBloom * 0.45f), cap = StrokeCap.Round),
-                    )
-
-                    // Main arc
-                    drawArc(
-                        brush = arcBrush,
-                        startAngle = startAngle,
-                        sweepAngle = activeSweep,
-                        useCenter = false,
-                        topLeft = arcTopLeft,
-                        size = arcSize,
-                        style = Stroke(width = strokePx, cap = StrokeCap.Round),
-                    )
-                }
-
-                fun pointOnArc(angleDeg: Float): Offset {
-                    val rad = Math.toRadians(angleDeg.toDouble())
-                    return Offset(
-                        center.x + (radius * cos(rad)).toFloat(),
-                        center.y + (radius * sin(rad)).toFloat(),
-                    )
-                }
-
-                // Left start anchor bead
-                val startPt = pointOnArc(startAngle)
-                drawCircle(color = Color.White, radius = 3.2.dp.toPx(), center = startPt)
-                drawCircle(
-                    color = if (valid) dawn.arcStart else errorAccent,
-                    radius = 1.9.dp.toPx(),
-                    center = startPt,
+                val arcStroke = Stroke(width = strokePx, cap = StrokeCap.Round)
+                val horizonHalfSpan = (radius + 18.dp.toPx()).coerceAtMost(size.width * 0.48f)
+                val horizon = Brush.horizontalGradient(
+                    listOf(Color.Transparent, horizonColor, Color.Transparent),
+                    center.x - horizonHalfSpan, center.x + horizonHalfSpan,
                 )
-
-                // Right luminous sun beacon at wake endpoint with calm breathing glow & sunrise confirm bloom
-                val sunPt = pointOnArc(startAngle + activeSweep)
+                val domeCenter = Offset(center.x, center.y - radius * 0.25f)
+                val dome = Brush.radialGradient(
+                    0f to dawn.sunGlow,
+                    0.42f to dawn.sunGlow.copy(alpha = 0.38f),
+                    0.76f to dawn.sunGlow.copy(alpha = 0.08f),
+                    1f to Color.Transparent,
+                    center = domeCenter,
+                    radius = radius,
+                )
                 val sunColor = if (valid) dawn.arcEnd else errorAccent
-                val beaconPresence = (arcEntranceProgress * 1.4f).coerceIn(0f, 1f)
-                val haloRadius = (14.dp.toPx() + 4.5.dp.toPx() * ambientBreath + 16.dp.toPx() * confirmBloom) *
-                    (0.75f + 0.25f * beaconPresence)
-                val haloAlpha = (((if (dawn.isDark) 0.48f else 0.36f) + 0.14f * ambientBreath + 0.32f * confirmBloom) *
-                    beaconPresence).coerceIn(0f, 0.88f)
-                if (haloRadius > 1f) {
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                sunColor.copy(alpha = haloAlpha),
-                                sunColor.copy(alpha = haloAlpha * 0.30f),
-                                Color.Transparent,
-                            ),
-                            center = sunPt,
-                            radius = haloRadius,
-                        ),
-                        radius = haloRadius,
-                        center = sunPt,
+                val halo = Brush.radialGradient(
+                    0f to sunColor,
+                    0.32f to sunColor.copy(alpha = 0.48f),
+                    0.68f to sunColor.copy(alpha = 0.11f),
+                    1f to Color.Transparent,
+                    center = Offset.Zero,
+                    radius = 32f,
+                )
+                val glowStroke = Stroke(width = strokePx * 2.15f, cap = StrokeCap.Round)
+                onDrawBehind {
+                    val arcEntranceProgress = readArcEntrance()
+                    val ambientBreath = readAmbientBreath()
+                    val confirmBloom = readConfirmBloom()
+                    val drawnProgress = (animatedTargetProgress * arcEntranceProgress).coerceIn(0f, 1f)
+
+                    if (isNap && valid) {
+                        val strength = (if (dawn.isDark) 0.14f else 0.12f) + 0.04f * ambientBreath + 0.10f * confirmBloom
+                        scale(1.12f + 0.08f * ambientBreath + 0.14f * confirmBloom, domeCenter) {
+                            drawCircle(dome, radius, domeCenter, alpha = strength.coerceIn(0f, 0.34f))
+                        }
+                    }
+                    drawLine(
+                        horizon,
+                        Offset(center.x - horizonHalfSpan, horizonY),
+                        Offset(center.x + horizonHalfSpan, horizonY),
+                        strokeWidth = 1.dp.toPx(),
+                        cap = StrokeCap.Round,
                     )
-                }
-                // Delicate warm afternoon sun rays radiating around the beacon for naps
-                if (isNap && valid && beaconPresence > 0.2f) {
-                    val rayCount = 6
-                    val rayInner = 7.8.dp.toPx() + 1.0.dp.toPx() * confirmBloom
-                    val rayOuter = rayInner + (3.2.dp.toPx() + 1.2.dp.toPx() * ambientBreath + 2.4.dp.toPx() * confirmBloom)
-                    val rayAlpha = ((if (dawn.isDark) 0.45f else 0.38f) + 0.20f * confirmBloom) * beaconPresence
-                    for (r in 0 until rayCount) {
-                        val rad = Math.toRadians((r * 60.0) + 15.0)
+
+                    // Outer watch-dial tick marks echoing SleepGuardPage's NocturnalWindowArcHero
+                    val tickCount = 12
+                    for (i in 0..tickCount) {
+                        val deg = startAngle + (totalSweep * i / tickCount.toFloat())
+                        val rad = Math.toRadians(deg.toDouble())
+                        val innerR = radius + strokePx * 0.72f
+                        val outerR = innerR + if (i % 3 == 0) 4.5.dp.toPx() else 2.2.dp.toPx()
                         drawLine(
-                            color = sunColor.copy(alpha = rayAlpha.coerceIn(0f, 0.85f)),
+                            color = tickColor,
                             start = Offset(
-                                sunPt.x + (rayInner * cos(rad)).toFloat(),
-                                sunPt.y + (rayInner * sin(rad)).toFloat(),
+                                center.x + (innerR * cos(rad)).toFloat(),
+                                center.y + (innerR * sin(rad)).toFloat(),
                             ),
                             end = Offset(
-                                sunPt.x + (rayOuter * cos(rad)).toFloat(),
-                                sunPt.y + (rayOuter * sin(rad)).toFloat(),
+                                center.x + (outerR * cos(rad)).toFloat(),
+                                center.y + (outerR * sin(rad)).toFloat(),
                             ),
-                            strokeWidth = 1.25.dp.toPx(),
+                            strokeWidth = if (i % 3 == 0) 1.3.dp.toPx() else 0.9.dp.toPx(),
                             cap = StrokeCap.Round,
                         )
                     }
+
+                    // Full semicircle track
+                    drawArc(
+                        color = trackColor,
+                        startAngle = startAngle,
+                        sweepAngle = totalSweep,
+                        useCenter = false,
+                        topLeft = arcTopLeft,
+                        size = arcSize,
+                        style = arcStroke,
+                    )
+
+                    // Rising dawn / afternoon arc sweep (smoothly paints from start anchor on entrance)
+                    val activeSweep = (totalSweep * drawnProgress).coerceIn(0f, totalSweep)
+                    if (activeSweep > 1f) {
+                        // Soft luminous halo behind rising arc
+                        drawArc(
+                            brush = arcBrush,
+                            startAngle = startAngle,
+                            sweepAngle = activeSweep,
+                            useCenter = false,
+                            topLeft = arcTopLeft,
+                            size = arcSize,
+                            alpha = ((if (dawn.isDark) 0.25f else 0.17f) + confirmBloom * 0.22f)
+                                .coerceIn(0f, 0.55f),
+                            style = glowStroke,
+                        )
+
+                        // Main arc
+                        drawArc(
+                            brush = arcBrush,
+                            startAngle = startAngle,
+                            sweepAngle = activeSweep,
+                            useCenter = false,
+                            topLeft = arcTopLeft,
+                            size = arcSize,
+                            style = arcStroke,
+                        )
+                    }
+
+                    fun pointOnArc(angleDeg: Float): Offset {
+                        val rad = Math.toRadians(angleDeg.toDouble())
+                        return Offset(
+                            center.x + (radius * cos(rad)).toFloat(),
+                            center.y + (radius * sin(rad)).toFloat(),
+                        )
+                    }
+
+                    // Left start anchor bead
+                    val startPt = pointOnArc(startAngle)
+                    drawCircle(color = Color.White, radius = 3.2.dp.toPx(), center = startPt)
+                    drawCircle(
+                        color = if (valid) dawn.arcStart else errorAccent,
+                        radius = 1.9.dp.toPx(),
+                        center = startPt,
+                    )
+
+                    // Right luminous sun beacon at wake endpoint with calm breathing glow & sunrise confirm bloom
+                    val sunPt = pointOnArc(startAngle + activeSweep)
+                    val beaconPresence = (arcEntranceProgress * 1.4f).coerceIn(0f, 1f)
+                    val haloRadius = (14.dp.toPx() + 4.5.dp.toPx() * ambientBreath + 16.dp.toPx() * confirmBloom) *
+                        (0.75f + 0.25f * beaconPresence)
+                    val haloAlpha = (((if (dawn.isDark) 0.48f else 0.36f) + 0.14f * ambientBreath + 0.32f * confirmBloom) *
+                        beaconPresence).coerceIn(0f, 0.88f)
+                    if (haloRadius > 1f) {
+                        translate(sunPt.x, sunPt.y) {
+                            scale(haloRadius / 32f, Offset.Zero) {
+                                drawCircle(halo, 32f, Offset.Zero, alpha = haloAlpha)
+                            }
+                        }
+                    }
+                    // Delicate warm afternoon sun rays radiating around the beacon for naps
+                    if (isNap && valid && beaconPresence > 0.2f) {
+                        val rayCount = 6
+                        val rayInner = 7.8.dp.toPx() + 1.0.dp.toPx() * confirmBloom
+                        val rayOuter = rayInner + (3.2.dp.toPx() + 1.2.dp.toPx() * ambientBreath + 2.4.dp.toPx() * confirmBloom)
+                        val rayAlpha = ((if (dawn.isDark) 0.45f else 0.38f) + 0.20f * confirmBloom) * beaconPresence
+                        for (r in 0 until rayCount) {
+                            val rad = Math.toRadians((r * 60.0) + 15.0)
+                            drawLine(
+                                color = sunColor.copy(alpha = rayAlpha.coerceIn(0f, 0.85f)),
+                                start = Offset(
+                                    sunPt.x + (rayInner * cos(rad)).toFloat(),
+                                    sunPt.y + (rayInner * sin(rad)).toFloat(),
+                                ),
+                                end = Offset(
+                                    sunPt.x + (rayOuter * cos(rad)).toFloat(),
+                                    sunPt.y + (rayOuter * sin(rad)).toFloat(),
+                                ),
+                                strokeWidth = 1.25.dp.toPx(),
+                                cap = StrokeCap.Round,
+                            )
+                        }
+                    }
+                    val outerSunR = (5.5.dp.toPx() + 1.4.dp.toPx() * confirmBloom) * (0.65f + 0.35f * beaconPresence)
+                    val innerSunR = (3.4.dp.toPx() + 0.9.dp.toPx() * confirmBloom) * (0.65f + 0.35f * beaconPresence)
+                    drawCircle(color = Color.White, radius = outerSunR, center = sunPt)
+                    drawCircle(color = sunColor, radius = innerSunR, center = sunPt)
                 }
-                val outerSunR = (5.5.dp.toPx() + 1.4.dp.toPx() * confirmBloom) * (0.65f + 0.35f * beaconPresence)
-                val innerSunR = (3.4.dp.toPx() + 0.9.dp.toPx() * confirmBloom) * (0.65f + 0.35f * beaconPresence)
-                drawCircle(color = Color.White, radius = outerSunR, center = sunPt)
-                drawCircle(color = sunColor, radius = innerSunR, center = sunPt)
-            }
+            })
 
             // Centered directional mechanical odometer wake clock (echoes HomeFilm)
             Column(

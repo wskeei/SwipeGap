@@ -2,7 +2,6 @@ package io.github.wskeei.swipegap.ui.home
 
 import android.app.TimePickerDialog
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,7 +27,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -41,12 +39,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -70,10 +70,13 @@ import io.github.wskeei.swipegap.ui.component.LiquidGlassButton
 import io.github.wskeei.swipegap.ui.component.LiquidGlassGroupedCard
 import io.github.wskeei.swipegap.ui.component.LiquidGlassModalBottomSheet
 import io.github.wskeei.swipegap.ui.component.PerfIcon
+import io.github.wskeei.swipegap.ui.component.PerfSwitch
 import io.github.wskeei.swipegap.ui.component.TextSwitch
 import io.github.wskeei.swipegap.ui.component.overlaySemanticWarningColor
 import io.github.wskeei.swipegap.ui.share.LocalDarkTheme
 import io.github.wskeei.swipegap.ui.style.LiquidGlassHaptics
+import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassAccessibility
+import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassPalette
 import io.github.wskeei.swipegap.ui.style.liquidGlassContentBorder
 import io.github.wskeei.swipegap.ui.style.surfaceCardColors
 import io.github.wskeei.swipegap.util.LockRemainingFormatter
@@ -100,6 +103,8 @@ internal fun SleepModeControlCard(
     val homeResources = LocalResources.current
     val cs = MaterialTheme.colorScheme
     val isDark = LocalDarkTheme.current
+    val a11y = LocalLiquidGlassAccessibility.current
+    val glassPalette = LocalLiquidGlassPalette.current
     val view = LocalView.current
 
     val isActive = SleepModePolicy.isSessionActiveAt(config, nowEpochMs)
@@ -115,7 +120,7 @@ internal fun SleepModeControlCard(
     val activeEndLabel = if (isActive) {
         Instant.ofEpochMilli(config.activeEndEpochMs)
             .atZone(ZoneId.systemDefault())
-            .format(DateTimeFormatter.ofPattern("HH:mm"))
+            .format(remember { DateTimeFormatter.ofPattern("HH:mm") })
     } else {
         sleepTimeLabel(autoExitTime)
     }
@@ -154,7 +159,9 @@ internal fun SleepModeControlCard(
     }
 
     val heroShape = RoundedCornerShape(24.dp)
-    val heroGradient = if (isDark) {
+    val heroGradient = if (a11y.reduceTransparency) {
+        Brush.verticalGradient(listOf(glassPalette.opaqueAccessibleFill, glassPalette.opaqueAccessibleFill))
+    } else if (isDark) {
         Brush.verticalGradient(
             colors = listOf(
                 if (isActive) Color(0xFF212252) else Color(0xFF1A1B3A),
@@ -189,20 +196,23 @@ internal fun SleepModeControlCard(
             .background(heroGradient)
             .border(heroBorder, heroShape),
     ) {
-        // Soft ambient moonlight glow in upper center
-        Canvas(modifier = Modifier.matchParentSize()) {
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        palette.bedtime.copy(alpha = if (isDark) 0.20f else 0.12f),
-                        Color.Transparent,
-                    ),
-                    center = Offset(size.width * 0.5f, size.height * 0.24f),
-                    radius = size.width * 0.62f,
-                ),
-                radius = size.width * 0.62f,
-                center = Offset(size.width * 0.5f, size.height * 0.24f),
-            )
+        // Soft ambient moonlight glow in upper center (smooth 4-stop Gaussian falloff, zero banding)
+        if (!a11y.reduceTransparency) {
+            Spacer(Modifier.matchParentSize().drawWithCache {
+                val center = Offset(size.width * 0.5f, size.height * 0.24f)
+                val radius = size.width * 0.62f
+                val glow = Brush.radialGradient(
+                    0f to palette.bedtime,
+                    0.38f to palette.bedtime.copy(alpha = 0.42f),
+                    0.72f to palette.bedtime.copy(alpha = 0.10f),
+                    1f to Color.Transparent,
+                    center = center,
+                    radius = radius,
+                )
+                onDrawBehind {
+                    drawCircle(glow, radius, center, alpha = if (isDark) 0.20f else 0.12f)
+                }
+            })
         }
 
         Column(
@@ -449,6 +459,7 @@ internal fun SleepModeControlCard(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
                     .clickable(enabled = editable, role = Role.Switch) {
+                        LiquidGlassHaptics.toggle(view, !config.allowPhoneCalls)
                         onAllowCalls(!config.allowPhoneCalls)
                     }
                     .padding(vertical = 2.dp),
@@ -499,7 +510,7 @@ internal fun SleepModeControlCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Switch(
+                PerfSwitch(
                     checked = config.allowPhoneCalls,
                     onCheckedChange = onAllowCalls,
                     enabled = editable,
@@ -532,11 +543,7 @@ private fun NocturnalWindowArcHero(
             .height(142.dp),
         contentAlignment = Alignment.BottomCenter,
     ) {
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(142.dp),
-        ) {
+        Spacer(Modifier.matchParentSize().drawWithCache {
             val strokePx = 10.dp.toPx()
             val maxDiameter = minOf(size.width - 28.dp.toPx(), size.height * 1.62f)
             val radius = (maxDiameter / 2f).coerceAtLeast(60.dp.toPx())
@@ -546,95 +553,121 @@ private fun NocturnalWindowArcHero(
 
             val totalStartAngle = 175f
             val totalSweepAngle = 190f
-
-            // Subtle dial tick marks along the outer perimeter
-            val tickCount = 12
-            for (i in 0..tickCount) {
-                val deg = totalStartAngle + (totalSweepAngle * i / tickCount.toFloat())
-                val rad = Math.toRadians(deg.toDouble())
-                val innerR = radius + strokePx * 0.72f
-                val outerR = innerR + if (i % 3 == 0) 5.dp.toPx() else 2.5.dp.toPx()
-                drawLine(
-                    color = tickColor,
-                    start = Offset(center.x + (innerR * cos(rad)).toFloat(), center.y + (innerR * sin(rad)).toFloat()),
-                    end = Offset(center.x + (outerR * cos(rad)).toFloat(), center.y + (outerR * sin(rad)).toFloat()),
-                    strokeWidth = if (i % 3 == 0) 1.4.dp.toPx() else 1.dp.toPx(),
-                    cap = StrokeCap.Round,
-                )
-            }
-
-            // Full nocturnal track arch
-            drawArc(
-                color = trackColor,
-                startAngle = totalStartAngle,
-                sweepAngle = totalSweepAngle,
-                useCenter = false,
-                topLeft = arcTopLeft,
-                size = arcSize,
-                style = Stroke(width = strokePx, cap = StrokeCap.Round),
-            )
-
-            // Active configured window arc centered gracefully on the sanctuary arch
-            val windowSweep = (totalSweepAngle * windowSpanFraction).coerceIn(58f, totalSweepAngle - 16f)
-            val windowStart = totalStartAngle + (totalSweepAngle - windowSweep) / 2f
             val arcBrush = Brush.horizontalGradient(
                 colors = listOf(startAccent, Color(0xFF7B78F2), endAccent),
                 startX = center.x - radius,
                 endX = center.x + radius,
             )
-
-            // Soft glow halo underneath the active window arc
-            drawArc(
-                brush = arcBrush,
-                startAngle = windowStart,
-                sweepAngle = windowSweep,
-                useCenter = false,
-                topLeft = arcTopLeft,
-                size = arcSize,
-                alpha = if (isDark) 0.24f else 0.16f,
-                style = Stroke(width = strokePx * 2.1f, cap = StrokeCap.Round),
+            val arcStroke = Stroke(width = strokePx, cap = StrokeCap.Round)
+            val glowStroke1 = Stroke(width = strokePx * 2.1f, cap = StrokeCap.Round)
+            val beaconRadius = 14.dp.toPx()
+            val beaconHalo = Brush.radialGradient(
+                0f to endAccent,
+                0.35f to endAccent.copy(alpha = 0.45f),
+                0.72f to endAccent.copy(alpha = 0.10f),
+                1f to Color.Transparent,
+                center = Offset.Zero,
+                radius = beaconRadius,
             )
+            onDrawBehind {
 
-            // Main luminous window arc
-            drawArc(
-                brush = arcBrush,
-                startAngle = windowStart,
-                sweepAngle = windowSweep,
-                useCenter = false,
-                topLeft = arcTopLeft,
-                size = arcSize,
-                alpha = if (isActive) 0.45f else 0.96f,
-                style = Stroke(width = strokePx, cap = StrokeCap.Round),
-            )
+                // Subtle dial tick marks along the outer perimeter
+                val tickCount = 12
+                for (i in 0..tickCount) {
+                    val deg = totalStartAngle + (totalSweepAngle * i / tickCount.toFloat())
+                    val rad = Math.toRadians(deg.toDouble())
+                    val innerR = radius + strokePx * 0.72f
+                    val outerR = innerR + if (i % 3 == 0) 5.dp.toPx() else 2.5.dp.toPx()
+                    drawLine(
+                        color = tickColor,
+                        start = Offset(center.x + (innerR * cos(rad)).toFloat(), center.y + (innerR * sin(rad)).toFloat()),
+                        end = Offset(center.x + (outerR * cos(rad)).toFloat(), center.y + (outerR * sin(rad)).toFloat()),
+                        strokeWidth = if (i % 3 == 0) 1.4.dp.toPx() else 1.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
+                }
 
-            // Elapsed highlight when sleep mode is currently active
-            if (isActive && activeProgress > 0f) {
+                // Full nocturnal track arch
                 drawArc(
-                    brush = arcBrush,
-                    startAngle = windowStart,
-                    sweepAngle = windowSweep * activeProgress,
+                    color = trackColor,
+                    startAngle = totalStartAngle,
+                    sweepAngle = totalSweepAngle,
                     useCenter = false,
                     topLeft = arcTopLeft,
                     size = arcSize,
-                    style = Stroke(width = strokePx, cap = StrokeCap.Round),
+                    style = arcStroke,
                 )
-            }
 
-            // Start (bedtime) & end (auto-exit) glowing anchor beads
-            fun pointOnArc(angleDeg: Float): Offset {
-                val rad = Math.toRadians(angleDeg.toDouble())
-                return Offset(
-                    center.x + (radius * cos(rad)).toFloat(),
-                    center.y + (radius * sin(rad)).toFloat(),
+                // Active configured window arc centered gracefully on the sanctuary arch
+                val windowSweep = (totalSweepAngle * windowSpanFraction).coerceIn(58f, totalSweepAngle - 16f)
+                val windowStart = totalStartAngle + (totalSweepAngle - windowSweep) / 2f
+                // Soft glow halo underneath the active window arc
+                drawArc(
+                    brush = arcBrush,
+                    startAngle = windowStart,
+                    sweepAngle = windowSweep,
+                    useCenter = false,
+                    topLeft = arcTopLeft,
+                    size = arcSize,
+                    alpha = if (isDark) 0.24f else 0.16f,
+                    style = glowStroke1,
                 )
+
+                // Main luminous window arc
+                drawArc(
+                    brush = arcBrush,
+                    startAngle = windowStart,
+                    sweepAngle = windowSweep,
+                    useCenter = false,
+                    topLeft = arcTopLeft,
+                    size = arcSize,
+                    alpha = if (isActive) 0.45f else 0.96f,
+                    style = arcStroke,
+                )
+
+                // Elapsed highlight when sleep mode is currently active
+                if (isActive && activeProgress > 0f) {
+                    drawArc(
+                        brush = arcBrush,
+                        startAngle = windowStart,
+                        sweepAngle = windowSweep * activeProgress,
+                        useCenter = false,
+                        topLeft = arcTopLeft,
+                        size = arcSize,
+                        style = arcStroke,
+                    )
+                }
+
+                // Start (bedtime) & end (auto-exit) glowing anchor beads
+                fun pointOnArc(angleDeg: Float): Offset {
+                    val rad = Math.toRadians(angleDeg.toDouble())
+                    return Offset(
+                        center.x + (radius * cos(rad)).toFloat(),
+                        center.y + (radius * sin(rad)).toFloat(),
+                    )
+                }
+                val startPt = pointOnArc(windowStart)
+                val endPt = pointOnArc(windowStart + windowSweep)
+                drawCircle(color = Color.White, radius = 3.5.dp.toPx(), center = startPt)
+                drawCircle(color = startAccent, radius = 2.dp.toPx(), center = startPt)
+                drawCircle(color = Color.White, radius = 3.5.dp.toPx(), center = endPt)
+                drawCircle(color = endAccent, radius = 2.dp.toPx(), center = endPt)
+
+                if (isActive && activeProgress > 0f) {
+                    val elapsedPt = pointOnArc(windowStart + windowSweep * activeProgress)
+                    translate(elapsedPt.x, elapsedPt.y) {
+                        drawCircle(
+                            brush = beaconHalo,
+                            radius = beaconRadius,
+                            center = Offset.Zero,
+                            alpha = if (isDark) 0.56f else 0.40f,
+                        )
+                    }
+                    drawCircle(color = Color.White, radius = 4.4.dp.toPx(), center = elapsedPt)
+                    drawCircle(color = endAccent, radius = 2.5.dp.toPx(), center = elapsedPt)
+                }
             }
-            val startPt = pointOnArc(windowStart)
-            val endPt = pointOnArc(windowStart + windowSweep)
-            drawCircle(color = Color.White, radius = 3.5.dp.toPx(), center = startPt)
-            drawCircle(color = startAccent, radius = 2.dp.toPx(), center = startPt)
-            drawCircle(color = Color.White, radius = 3.5.dp.toPx(), center = endPt)
-            drawCircle(color = endAccent, radius = 2.dp.toPx(), center = endPt)
-        }
+        })
 
         // Centered typography nestled cleanly inside the arch
         Column(
@@ -735,6 +768,8 @@ internal fun SleepScheduleCard(
     val homeResources = LocalResources.current
     val cs = MaterialTheme.colorScheme
     val isDark = LocalDarkTheme.current
+    val a11y = LocalLiquidGlassAccessibility.current
+    val glassPalette = LocalLiquidGlassPalette.current
     val view = LocalView.current
     val stacked = LocalDensity.current.fontScale >= 1.4f
 
@@ -1229,7 +1264,7 @@ internal fun SleepModeStartConfirmDialog(
     }
     val endLabel = Instant.ofEpochMilli(endEpochMs)
         .atZone(now.zone)
-        .format(DateTimeFormatter.ofPattern("HH:mm"))
+        .format(remember { DateTimeFormatter.ofPattern("HH:mm") })
     val durationMinutes = ((endEpochMs - now.toInstant().toEpochMilli()) / 60_000L).coerceAtLeast(1L)
     val durationText = sleepDurationLabel(durationMinutes)
     val bodyText = if (config.allowPhoneCalls) {

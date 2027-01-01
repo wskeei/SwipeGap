@@ -156,7 +156,6 @@ internal fun AnalyticsYearSection(
                 selectedIndex = yearViewMode,
                 labelProvider = { it },
                 onSelect = { idx, _ ->
-                    LiquidGlassHaptics.selectionChip(view)
                     yearViewMode = idx
                 },
             )

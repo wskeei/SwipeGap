@@ -5,7 +5,6 @@ import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -18,6 +17,12 @@ import kotlin.math.abs
  * [LiquidGlassPolicy.AccessibilityState.reduceMotion].
  */
 object LiquidGlassMotion {
+
+    fun <T> pressSpring(reduceMotion: Boolean): FiniteAnimationSpec<T> =
+        if (reduceMotion) snap() else spring(dampingRatio = 0.82f, stiffness = 850f)
+
+    fun <T> wheelSpring(reduceMotion: Boolean): FiniteAnimationSpec<T> =
+        if (reduceMotion) snap() else spring(dampingRatio = 0.92f, stiffness = 680f)
 
     /** Snappy tactile spring for switches, pill presses, and micro-confirmations. */
     fun <T> snappySpring(
@@ -95,8 +100,8 @@ object LiquidGlassMotion {
         dampingRatio: Float = Spring.DampingRatioNoBouncy,
         stiffness: Float = Spring.StiffnessMedium,
         reduceMotion: Boolean = false,
-    ): SpringSpec<Float> = if (reduceMotion) {
-        spring(stiffness = Spring.StiffnessHigh)
+    ): FiniteAnimationSpec<Float> = if (reduceMotion) {
+        snap()
     } else {
         spring(dampingRatio = dampingRatio, stiffness = stiffness)
     }
@@ -143,11 +148,13 @@ object LiquidGlassMotion {
         isDragging: Boolean,
         reduceMotion: Boolean,
     ): Pair<Float, Float> {
-        if (!isDragging || reduceMotion) return 1f to 1f
-        val speedFactor = (abs(dragDeltaPx) / 28f).coerceIn(0f, 1f)
-        val scaleX = 1.03f + speedFactor * 0.05f
-        val scaleY = 1.03f - speedFactor * 0.04f
-        return scaleX to scaleY
+        val amount = if (isDragging && !reduceMotion) 1f else 0f
+        return withGelStretch(dragDeltaPx, amount) { x, y -> x to y }
+    }
+
+    internal inline fun <T> withGelStretch(deltaPx: Float, amount: Float, apply: (Float, Float) -> T): T {
+        val speed = (abs(deltaPx) / 28f).coerceIn(0f, 1f)
+        return apply(1f + (0.03f + speed * 0.05f) * amount, 1f + (0.03f - speed * 0.04f) * amount)
     }
 
     /** Resolves final boolean state after dragging a capsule switch thumb. */
@@ -170,6 +177,25 @@ object LiquidGlassMotion {
  * honoring system touch-feedback settings and gracefully degrading to `View.performHapticFeedback`.
  */
 object LiquidGlassHaptics {
+    fun tapLight(view: View) = softTap(view)
+    fun buttonPress(view: View) = softTap(view)
+    fun tabSelect(view: View) = segmentTick(view)
+    fun toggleOn(view: View) = toggle(view, true)
+    fun toggleOff(view: View) = toggle(view, false)
+    fun scrubTick(view: View) = segmentTick(view)
+    fun wheelDetent(view: View) = scrubTick(view)
+    fun success(view: View) = confirm(view)
+    fun destructiveWarn(view: View) = reject(view)
+
+    fun boundary(view: View) = pulse(view, SwipeGapHapticPolicy.HapticEffect.BOUNDARY)
+    fun sheetSettle(view: View) = pulse(view, SwipeGapHapticPolicy.HapticEffect.SHEET_SETTLE)
+    fun lockEngage(view: View) = pulse(view, SwipeGapHapticPolicy.HapticEffect.LOCK_ENGAGE)
+    fun lockUnlock(view: View) = pulse(view, SwipeGapHapticPolicy.HapticEffect.LOCK_UNLOCK)
+
+    private fun pulse(view: View, effect: SwipeGapHapticPolicy.HapticEffect) {
+        SwipeGapHaptics.playViewInteraction(view, effect, HapticFeedbackConstants.CLOCK_TICK)
+    }
+
 
     /**
      * Crisp watch-detent micro-tick when stepping or scrubbing across tabs, segments, or charts.

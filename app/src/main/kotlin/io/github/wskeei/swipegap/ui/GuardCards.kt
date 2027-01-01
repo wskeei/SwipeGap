@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.wskeei.swipegap.ui.component.LiquidGlassButton
+import io.github.wskeei.swipegap.ui.component.LiquidGlassButtonHaptic
 import io.github.wskeei.swipegap.ui.component.LiquidGlassChip
 import io.github.wskeei.swipegap.ui.component.LiquidGlassModalBottomSheet
 import io.github.wskeei.swipegap.ui.component.LiquidGlassTextField
@@ -253,6 +254,7 @@ internal fun AccessibilityGuardLockSheet(
 
             LiquidGlassButton(
                 enabled = !submitting && previewEndTime != null,
+                hapticStyle = LiquidGlassButtonHaptic.LOCK_ENGAGE,
                 onClick = { previewEndTime?.let(onConfirm) },
                 modifier = Modifier.fillMaxWidth(),
             ) {

@@ -28,6 +28,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.wskeei.swipegap.R
 import io.github.wskeei.swipegap.ui.component.LiquidGlassButton
+import io.github.wskeei.swipegap.ui.component.LiquidGlassButtonHaptic
 import io.github.wskeei.swipegap.ui.component.LiquidGlassChip
 import io.github.wskeei.swipegap.ui.component.LiquidGlassModalBottomSheet
 import io.github.wskeei.swipegap.ui.component.LiquidGlassTextField
@@ -185,6 +186,7 @@ internal fun UsageGuardLockSheet(
 
             LiquidGlassButton(
                 enabled = previewEndTime != null,
+                hapticStyle = LiquidGlassButtonHaptic.LOCK_ENGAGE,
                 onClick = { onConfirm(selectedPreset, customDays, customHours) },
                 modifier = Modifier.fillMaxWidth(),
             ) {

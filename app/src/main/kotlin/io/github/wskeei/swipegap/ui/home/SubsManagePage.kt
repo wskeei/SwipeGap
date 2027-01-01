@@ -1061,6 +1061,7 @@ private fun SleepRitualBentoCard(
     val isActive = SleepModePolicy.isSessionActiveAt(config, nowMs)
     val isLocked = SleepModePolicy.isLockedAt(config, nowMs)
     val accent = palette.bedtime
+    val actionColor = if (isDark) Color(0xFFB4C0FF) else accent
     val shape = RoundedCornerShape(22.dp)
 
     val reminderTime = LocalTime.of(config.reminderMinuteOfDay / 60, config.reminderMinuteOfDay % 60)
@@ -1071,7 +1072,7 @@ private fun SleepRitualBentoCard(
     val activeExitLabel = if (isActive) {
         Instant.ofEpochMilli(config.activeEndEpochMs)
             .atZone(ZoneId.systemDefault())
-            .format(DateTimeFormatter.ofPattern("HH:mm"))
+            .format(remember { DateTimeFormatter.ofPattern("HH:mm") })
     } else {
         sleepTimeLabel(autoExitTime)
     }
@@ -1245,13 +1246,13 @@ private fun SleepRitualBentoCard(
                         text = resources.getString(R.string.pause_sleep_open_guard),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = accent,
+                        color = actionColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     PerfIcon(
                         imageVector = PerfIcon.KeyboardArrowRight,
-                        tint = accent,
+                        tint = actionColor,
                         modifier = Modifier.size(15.dp),
                         contentDescription = null,
                     )

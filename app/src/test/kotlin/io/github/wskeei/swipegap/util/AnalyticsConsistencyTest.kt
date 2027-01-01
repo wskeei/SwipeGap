@@ -114,7 +114,7 @@ class AnalyticsConsistencyTest {
         val groups = listOf(AppGroup(7, "Games"))
         val names = AnalyticsTargetNames(
             groups, listOf(UrlBlockRule(7, "example.invalid", groupId = 1)),
-            listOf(UrlRuleGroup(1, "Reading")), { "App" }, "Group", "Web",
+            listOf(UrlRuleGroup(1, "Reading")), { "App" }, "Group", "Web", { "Manual focus" },
         )
         val url = SelfControlAttemptEvent(1, "url:7", SelfControlAttempt.KIND_URL_INTERCEPT, "7", "7", start, null)
         assertEquals("Reading", names.attempt(url).subjectLabel)
@@ -127,6 +127,20 @@ class AnalyticsConsistencyTest {
         ).rules
         assertEquals(1, rules.sumOf { it.earlyExitCount })
         assertEquals("Games", rules.single { it.earlyExitCount > 0 }.title)
+    }
+
+    @Test
+    fun manualFocusEntryUsesLocalizedNameWithoutChangingAttribution() {
+        val entry = SelfControlAttemptEvent(
+            1, "focus", SelfControlAttempt.KIND_FOCUS_INTERCEPT, "manual_start", "manual_start", start, null,
+        )
+        for (label in listOf("Manual focus", "手动专注")) {
+            val names = AnalyticsTargetNames(emptyList(), emptyList(), emptyList(), { "App" }, "Group", "Web") { label }
+            assertEquals(entry.copy(subjectLabel = label), names.attempt(entry))
+            assertEquals(label, names.attempt(entry.copy(subjectLabel = "")).subjectLabel)
+            assertEquals("Snapshot", names.attempt(entry.copy(subjectLabel = "Snapshot")).subjectLabel)
+            assertEquals("App", names.attempt(entry.copy(eventKind = SelfControlAttempt.KIND_APP_BLOCKER)).subjectLabel)
+        }
     }
 
     @Test

@@ -15,6 +15,40 @@ import org.junit.Test
 
 class SwipeGapHapticsPolicyTest {
     @Test
+    fun systemGateSelectsOnlyTheApplicableSetting() {
+        for (sdk in 26..37) {
+            assertEquals(sdk >= 33, SwipeGapHapticPolicy.touchEnabled(sdk, 1, 0))
+            assertEquals(sdk < 33, SwipeGapHapticPolicy.touchEnabled(sdk, 0, 1))
+            assertTrue(SwipeGapHapticPolicy.touchEnabled(sdk, null, null))
+            assertTrue(!SwipeGapHapticPolicy.touchEnabled(sdk, 0, 0))
+        }
+    }
+
+    @Test
+    fun microFallbackAndCadenceRespectExactBoundaries() {
+        for (sdk in 26..37) {
+            assertEquals(sdk >= 29, SwipeGapHapticPolicy.preferPredefined(sdk, HapticEffect.SCRUB_TICK_FAST))
+            assertTrue(!SwipeGapHapticPolicy.preferPredefined(sdk, HapticEffect.POSITIVE_CALM_SETTLE))
+        }
+        assertEquals(ScrubDecision.DROP, SwipeGapHapticPolicy.evaluateScrubCadence(123, 100))
+        assertEquals(ScrubDecision.FAST_TICK, SwipeGapHapticPolicy.evaluateScrubCadence(124, 100))
+        assertEquals(ScrubDecision.FAST_TICK, SwipeGapHapticPolicy.evaluateScrubCadence(158, 100))
+        assertEquals(ScrubDecision.CRISP_DETENT, SwipeGapHapticPolicy.evaluateScrubCadence(159, 100))
+    }
+
+    @Test
+    fun lockAndSettleHaveDistinctMotorSignatures() {
+        val engage = SwipeGapHapticPolicy.onsetSteps(HapticEffect.LOCK_ENGAGE)
+        val release = SwipeGapHapticPolicy.onsetSteps(HapticEffect.LOCK_UNLOCK)
+        assertEquals(HapticPrimitive.THUD, engage.last().primitive)
+        assertEquals(HapticPrimitive.TICK, release.last().primitive)
+        assertTrue(engage.last().scale > release.last().scale)
+        assertTrue(SwipeGapHapticPolicy.onsetSteps(HapticEffect.SHEET_SETTLE).single().scale <
+            SwipeGapHapticPolicy.onsetSteps(HapticEffect.BOUNDARY).single().scale)
+        assertEquals(HapticPrimitive.QUICK_RISE, SwipeGapHapticPolicy.onsetSteps(HapticEffect.TOGGLE_ON).first().primitive)
+    }
+
+    @Test
     fun primitiveSupportRequiresAndroid12AndNewer() {
         assertTrue(!SwipeGapHapticPolicy.supportsReliablePrimitiveQuery(30))
         assertTrue(SwipeGapHapticPolicy.supportsReliablePrimitiveQuery(31))

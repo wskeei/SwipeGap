@@ -47,6 +47,10 @@ object SwipeGapHapticPolicy {
         SCRUB_TICK_FAST,
         SELECTION_CHIP,
         SOFT_TAP,
+        BOUNDARY,
+        SHEET_SETTLE,
+        LOCK_ENGAGE,
+        LOCK_UNLOCK,
         TOGGLE_ON,
         TOGGLE_OFF,
         CONFIRM,
@@ -68,6 +72,14 @@ object SwipeGapHapticPolicy {
         /** Multi-phase swells & melodies: API 36+ continuous sharpness/intensity envelopes shine. */
         ENVELOPE_FIRST,
     }
+
+    fun touchEnabled(sdk: Int, master: Int?, legacy: Int?): Boolean =
+        (if (sdk >= 33) master else legacy) != 0
+
+    // Android 11 cannot reliably distinguish individual primitives. Use platform effects
+    // for short interactions there, keeping custom waveforms for longer reward sequences.
+    fun preferPredefined(sdk: Int, effect: HapticEffect): Boolean =
+        sdk >= 29 && renderStrategy(effect) == RenderStrategy.PRIMITIVE_FIRST
 
     enum class HardwareTier {
         ENVELOPE_HD,
@@ -172,6 +184,10 @@ object SwipeGapHapticPolicy {
         HapticEffect.SEGMENT_TICK,
         HapticEffect.SCRUB_TICK_FAST,
         HapticEffect.SELECTION_CHIP,
+        HapticEffect.BOUNDARY,
+        HapticEffect.SHEET_SETTLE,
+        HapticEffect.LOCK_ENGAGE,
+        HapticEffect.LOCK_UNLOCK,
         HapticEffect.SOFT_TAP,
         HapticEffect.TOGGLE_ON,
         HapticEffect.TOGGLE_OFF,
@@ -229,7 +245,7 @@ object SwipeGapHapticPolicy {
      */
     fun onsetSteps(effect: HapticEffect): List<OnsetStep> = when (effect) {
         HapticEffect.SEGMENT_TICK -> listOf(
-            OnsetStep(HapticPrimitive.LOW_TICK, 0.46f, 0),
+            OnsetStep(HapticPrimitive.TICK, 0.46f, 0),
         )
 
         HapticEffect.SCRUB_TICK_FAST -> listOf(
@@ -241,13 +257,24 @@ object SwipeGapHapticPolicy {
         )
 
         HapticEffect.SOFT_TAP -> listOf(
-            OnsetStep(HapticPrimitive.LOW_TICK, 0.48f, 0),
+            OnsetStep(HapticPrimitive.CLICK, 0.32f, 0),
+        )
+
+        HapticEffect.BOUNDARY -> listOf(OnsetStep(HapticPrimitive.THUD, 0.48f, 0))
+        HapticEffect.SHEET_SETTLE -> listOf(OnsetStep(HapticPrimitive.LOW_TICK, 0.34f, 0))
+        HapticEffect.LOCK_ENGAGE -> listOf(
+            OnsetStep(HapticPrimitive.TICK, 0.44f, 0),
+            OnsetStep(HapticPrimitive.THUD, 0.82f, 48),
+        )
+        HapticEffect.LOCK_UNLOCK -> listOf(
+            OnsetStep(HapticPrimitive.CLICK, 0.56f, 0),
+            OnsetStep(HapticPrimitive.TICK, 0.38f, 40),
         )
 
         // Upward mechanical switch snap: subtle pre-load -> crisp click
         HapticEffect.TOGGLE_ON -> listOf(
-            OnsetStep(HapticPrimitive.LOW_TICK, 0.32f, 0),
-            OnsetStep(HapticPrimitive.CLICK, 0.78f, 22),
+            OnsetStep(HapticPrimitive.QUICK_RISE, 0.26f, 0),
+            OnsetStep(HapticPrimitive.CLICK, 0.72f, 108),
         )
 
         // Lower-pitched downward settling release
@@ -643,6 +670,16 @@ object SwipeGapHapticPolicy {
             fallbackTimings = longArrayOf(0L, 11L),
         )
 
+        HapticEffect.LOCK_ENGAGE -> WaveformSpec(
+            longArrayOf(0, 8, 40, 18), intArrayOf(0, 86, 0, 190), longArrayOf(0, 8, 40, 18),
+        )
+        HapticEffect.LOCK_UNLOCK -> WaveformSpec(
+            longArrayOf(0, 12, 28, 8), intArrayOf(0, 134, 0, 78), longArrayOf(0, 12, 28, 8),
+        )
+        HapticEffect.BOUNDARY -> WaveformSpec(
+            longArrayOf(0, 14, 5), intArrayOf(0, 124, 48), longArrayOf(0, 16),
+        )
+        HapticEffect.SHEET_SETTLE,
         HapticEffect.SOFT_TAP -> WaveformSpec(
             timings = longArrayOf(0L, 12L),
             amplitudes = intArrayOf(0, 82),
@@ -737,7 +774,7 @@ object SwipeGapHapticPolicy {
 /**
  * Unified Android hardware haptic player for SwipeGap.
  *
- * - Caches vibrator hardware capabilities per vibrator ID (zero repeated binder queries).
+ * - Caches vibrator hardware capabilities per application context (zero repeated binder queries).
  * - Renders through the highest fidelity path supported by the device:
  *   API 36+ `BasicEnvelopeBuilder` <-> API 31+ duration-compensated LRA `Composition`
  *   -> API 26+ shaped amplitude `Waveform` -> predefined / basic fallback.
@@ -745,8 +782,8 @@ object SwipeGapHapticPolicy {
  */
 object SwipeGapHaptics {
 
-    private data class VibratorCapabilities(
-        val vibratorId: Int,
+    internal class VibratorCapabilities(
+        val vibrator: Vibrator,
         val hasVibrator: Boolean,
         val supportsEnvelope: Boolean,
         val envelopeLimits: SwipeGapHapticPolicy.EnvelopeLimits?,
@@ -756,8 +793,24 @@ object SwipeGapHaptics {
         val hardwareTier: SwipeGapHapticPolicy.HardwareTier,
     )
 
-    @Volatile
-    private var cachedCapabilities: VibratorCapabilities? = null
+    private class Motor(val app: Context, val caps: VibratorCapabilities) {
+        val effects = java.util.EnumMap<SwipeGapHapticPolicy.HapticEffect, VibrationEffect>(
+            SwipeGapHapticPolicy.HapticEffect::class.java,
+        )
+    }
+
+    // Application contexts only. Never retain an Activity, Dialog, or Service.
+    private var cachedMotor: Motor? = null
+
+    @Synchronized
+    private fun motor(context: Context): Motor? {
+        val app = context.applicationContext ?: return null
+        cachedMotor?.let { if (it.app === app) return it }
+        val vibrator = resolveVibrator(app) ?: return null
+        return Motor(app, resolveCapabilities(vibrator)).also { cachedMotor = it }
+    }
+
+    internal fun capabilities(context: Context) = motor(context)?.caps
 
     @Volatile
     private var lastScrubTickElapsedMs: Long = 0L
@@ -765,8 +818,7 @@ object SwipeGapHaptics {
     private var protectedUntilElapsedMs = 0L
 
     fun detectHardwareTier(context: Context): SwipeGapHapticPolicy.HardwareTier = runCatching {
-        val vibrator = resolveVibrator(context) ?: return@runCatching SwipeGapHapticPolicy.HardwareTier.UNAVAILABLE
-        resolveCapabilities(vibrator).hardwareTier
+        capabilities(context)?.hardwareTier ?: SwipeGapHapticPolicy.HardwareTier.UNAVAILABLE
     }.getOrDefault(SwipeGapHapticPolicy.HardwareTier.UNAVAILABLE)
 
     fun playPositive(
@@ -778,7 +830,6 @@ object SwipeGapHaptics {
         return play(
             context = context,
             effect = SwipeGapHapticPolicy.fromPositiveTier(tier),
-            respectSystemTouchSetting = true,
         )
     }
 
@@ -788,7 +839,6 @@ object SwipeGapHaptics {
     ): Boolean = play(
         context = context,
         effect = effect,
-        respectSystemTouchSetting = true,
     )
 
     fun playViewInteraction(
@@ -796,12 +846,9 @@ object SwipeGapHaptics {
         effect: SwipeGapHapticPolicy.HapticEffect,
         fallbackViewConstant: Int,
     ): Boolean {
-        if (!view.isHapticFeedbackEnabled) return false
-        val played = play(
-            context = view.context,
-            effect = effect,
-            respectSystemTouchSetting = true,
-        )
+        // A disabled setting must suppress the View fallback too.
+        if (!view.isHapticFeedbackEnabled || !isSystemTouchHapticsEnabled(view.context)) return false
+        val played = playHardware(view.context, effect)
         if (!played) {
             return runCatching { view.performHapticFeedback(fallbackViewConstant) }.getOrDefault(false)
         }
@@ -839,21 +886,19 @@ object SwipeGapHaptics {
         return playViewInteraction(view, effect, fallbackConstant)
     }
 
+    private fun play(context: Context, effect: SwipeGapHapticPolicy.HapticEffect): Boolean =
+        isSystemTouchHapticsEnabled(context) && playHardware(context, effect)
+
     @Synchronized
-    fun play(
-        context: Context,
-        effect: SwipeGapHapticPolicy.HapticEffect,
-        respectSystemTouchSetting: Boolean = true,
-    ): Boolean {
-        if (respectSystemTouchSetting && !isSystemTouchHapticsEnabled(context)) return false
+    private fun playHardware(context: Context, effect: SwipeGapHapticPolicy.HapticEffect): Boolean {
         // Returning handled prevents the View fallback from interrupting the current reward.
         if (SwipeGapHapticPolicy.shouldSuppressInteraction(effect, SystemClock.elapsedRealtime(), protectedUntilElapsedMs)) return true
         return runCatching {
-            val vibrator = resolveVibrator(context) ?: return@runCatching false
-            val caps = resolveCapabilities(vibrator)
-            if (!caps.hasVibrator) return@runCatching false
-            val vibrationEffect = buildEffect(caps, effect) ?: return@runCatching false
-            vibrateWithAttributes(vibrator, vibrationEffect)
+            val motor = motor(context) ?: return@runCatching false
+            if (!motor.caps.hasVibrator) return@runCatching false
+            val vibrationEffect = motor.effects[effect] ?: buildEffect(motor.caps, effect)
+                ?.also { motor.effects[effect] = it } ?: return@runCatching false
+            vibrateWithAttributes(motor.caps.vibrator, vibrationEffect)
             val protection = SwipeGapHapticPolicy.positiveFeedbackProtectionMs(effect)
             if (protection > 0L) protectedUntilElapsedMs = SystemClock.elapsedRealtime() + protection
             true
@@ -861,15 +906,12 @@ object SwipeGapHaptics {
     }
 
     @Suppress("DEPRECATION")
-    private fun isSystemTouchHapticsEnabled(context: Context): Boolean {
-        // Also honor the user's explicit touch-feedback toggle before touching hardware.
-        return runCatching {
-            Settings.System.getInt(
-                context.contentResolver,
-                Settings.System.HAPTIC_FEEDBACK_ENABLED,
-                1,
-            ) != 0
-        }.getOrDefault(false)
+    internal fun isSystemTouchHapticsEnabled(context: Context): Boolean {
+        val sdk = Build.VERSION.SDK_INT
+        val key = if (sdk >= 33) "vibrate_on" else Settings.System.HAPTIC_FEEDBACK_ENABLED
+        val value = runCatching { Settings.System.getInt(context.contentResolver, key, 1) }.getOrNull()
+        return if (sdk >= 33) SwipeGapHapticPolicy.touchEnabled(sdk, master = value, legacy = null)
+        else SwipeGapHapticPolicy.touchEnabled(sdk, master = null, legacy = value)
     }
 
     @Suppress("DEPRECATION")
@@ -881,15 +923,6 @@ object SwipeGapHaptics {
         }
 
     private fun resolveCapabilities(vibrator: Vibrator): VibratorCapabilities {
-        val id = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            runCatching { vibrator.id }.getOrDefault(-1)
-        } else {
-            -1
-        }
-        cachedCapabilities?.let { cached ->
-            if (cached.vibratorId == id) return cached
-        }
-
         val hasVibrator = runCatching { vibrator.hasVibrator() }.getOrDefault(false)
         val hasAmplitudeControl = if (hasVibrator) {
             runCatching { vibrator.hasAmplitudeControl() }.getOrDefault(false)
@@ -940,7 +973,7 @@ object SwipeGapHaptics {
         )
 
         return VibratorCapabilities(
-            vibratorId = id,
+            vibrator = vibrator,
             hasVibrator = hasVibrator,
             supportsEnvelope = supportsEnvelope && envelopeLimits != null,
             envelopeLimits = envelopeLimits,
@@ -948,7 +981,7 @@ object SwipeGapHaptics {
             primitiveDurationsMs = primitiveDurationsMs,
             hasAmplitudeControl = hasAmplitudeControl,
             hardwareTier = tier,
-        ).also { cachedCapabilities = it }
+        )
     }
 
     private fun buildEffect(
@@ -972,6 +1005,11 @@ object SwipeGapHaptics {
             }
         }
 
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            SwipeGapHapticPolicy.preferPredefined(Build.VERSION.SDK_INT, effect)
+        ) {
+            runCatching { buildPredefinedFallbackOrNull(effect) }.getOrNull()?.let { return it }
+        }
         val spec = SwipeGapHapticPolicy.waveformSpec(effect)
         if (caps.hasAmplitudeControl) {
             return VibrationEffect.createWaveform(spec.timings, spec.amplitudes, -1)
@@ -1027,14 +1065,18 @@ object SwipeGapHaptics {
         SwipeGapHapticPolicy.HapticEffect.SEGMENT_TICK,
         SwipeGapHapticPolicy.HapticEffect.SCRUB_TICK_FAST,
         SwipeGapHapticPolicy.HapticEffect.SELECTION_CHIP,
+        SwipeGapHapticPolicy.HapticEffect.SHEET_SETTLE,
         SwipeGapHapticPolicy.HapticEffect.SOFT_TAP,
         -> VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK)
 
         SwipeGapHapticPolicy.HapticEffect.TOGGLE_ON,
         SwipeGapHapticPolicy.HapticEffect.TOGGLE_OFF,
-        SwipeGapHapticPolicy.HapticEffect.CONFIRM,
+        SwipeGapHapticPolicy.HapticEffect.BOUNDARY,
         -> VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK)
 
+        SwipeGapHapticPolicy.HapticEffect.CONFIRM,
+        SwipeGapHapticPolicy.HapticEffect.LOCK_ENGAGE,
+        SwipeGapHapticPolicy.HapticEffect.LOCK_UNLOCK,
         SwipeGapHapticPolicy.HapticEffect.REJECT ->
             VibrationEffect.createPredefined(VibrationEffect.EFFECT_DOUBLE_CLICK)
 
@@ -1044,35 +1086,24 @@ object SwipeGapHaptics {
         else -> null
     }
 
-    @RequiresApi(Build.VERSION_CODES.R)
-    private fun querySupportedPrimitives(
-        vibrator: Vibrator,
-    ): Set<SwipeGapHapticPolicy.HapticPrimitive> = buildSet {
-        if (runCatching { vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_CLICK) }.getOrDefault(false)) {
-            add(SwipeGapHapticPolicy.HapticPrimitive.CLICK)
-        }
-        if (runCatching { vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_TICK) }.getOrDefault(false)) {
-            add(SwipeGapHapticPolicy.HapticPrimitive.TICK)
-        }
-        if (runCatching { vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE) }.getOrDefault(false)) {
-            add(SwipeGapHapticPolicy.HapticPrimitive.QUICK_RISE)
-        }
-        if (runCatching { vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_SLOW_RISE) }.getOrDefault(false)) {
-            add(SwipeGapHapticPolicy.HapticPrimitive.SLOW_RISE)
-        }
-        if (runCatching { vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_QUICK_FALL) }.getOrDefault(false)) {
-            add(SwipeGapHapticPolicy.HapticPrimitive.QUICK_FALL)
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            if (runCatching { vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_LOW_TICK) }.getOrDefault(false)) {
-                add(SwipeGapHapticPolicy.HapticPrimitive.LOW_TICK)
-            }
-            if (runCatching { vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_THUD) }.getOrDefault(false)) {
-                add(SwipeGapHapticPolicy.HapticPrimitive.THUD)
-            }
-            if (runCatching { vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_SPIN) }.getOrDefault(false)) {
-                add(SwipeGapHapticPolicy.HapticPrimitive.SPIN)
-            }
+    @RequiresApi(Build.VERSION_CODES.S)
+    private fun primitiveIds() = intArrayOf(
+        VibrationEffect.Composition.PRIMITIVE_CLICK,
+        VibrationEffect.Composition.PRIMITIVE_TICK,
+        VibrationEffect.Composition.PRIMITIVE_LOW_TICK,
+        VibrationEffect.Composition.PRIMITIVE_THUD,
+        VibrationEffect.Composition.PRIMITIVE_QUICK_RISE,
+        VibrationEffect.Composition.PRIMITIVE_SLOW_RISE,
+        VibrationEffect.Composition.PRIMITIVE_QUICK_FALL,
+        VibrationEffect.Composition.PRIMITIVE_SPIN,
+    )
+
+    @RequiresApi(Build.VERSION_CODES.S)
+    private fun querySupportedPrimitives(vibrator: Vibrator): Set<SwipeGapHapticPolicy.HapticPrimitive> {
+        val flags = runCatching { vibrator.arePrimitivesSupported(*primitiveIds()) }
+            .getOrNull() ?: return emptySet()
+        return SwipeGapHapticPolicy.HapticPrimitive.entries.filterTo(mutableSetOf()) {
+            flags.getOrNull(it.ordinal) == true
         }
     }
 
@@ -1081,61 +1112,15 @@ object SwipeGapHaptics {
         vibrator: Vibrator,
         supported: Set<SwipeGapHapticPolicy.HapticPrimitive>,
     ): Map<SwipeGapHapticPolicy.HapticPrimitive, Int> {
-        val map = SwipeGapHapticPolicy.DEFAULT_PRIMITIVE_DURATIONS_MS.toMutableMap()
-        fun readDuration(primitive: SwipeGapHapticPolicy.HapticPrimitive, duration: Int?) {
-            if (duration != null && duration > 0) {
-                map[primitive] = duration
+        val defaults = SwipeGapHapticPolicy.DEFAULT_PRIMITIVE_DURATIONS_MS
+        val durations = runCatching { vibrator.getPrimitiveDurations(*primitiveIds()) }
+            .getOrNull() ?: return defaults
+        return defaults.toMutableMap().apply {
+            for (primitive in supported) {
+                val duration = durations.getOrNull(primitive.ordinal) ?: continue
+                if (duration > 0) put(primitive, duration)
             }
         }
-        if (SwipeGapHapticPolicy.HapticPrimitive.CLICK in supported) {
-            readDuration(
-                SwipeGapHapticPolicy.HapticPrimitive.CLICK,
-                runCatching { vibrator.getPrimitiveDurations(VibrationEffect.Composition.PRIMITIVE_CLICK).firstOrNull() }.getOrNull(),
-            )
-        }
-        if (SwipeGapHapticPolicy.HapticPrimitive.TICK in supported) {
-            readDuration(
-                SwipeGapHapticPolicy.HapticPrimitive.TICK,
-                runCatching { vibrator.getPrimitiveDurations(VibrationEffect.Composition.PRIMITIVE_TICK).firstOrNull() }.getOrNull(),
-            )
-        }
-        if (SwipeGapHapticPolicy.HapticPrimitive.LOW_TICK in supported) {
-            readDuration(
-                SwipeGapHapticPolicy.HapticPrimitive.LOW_TICK,
-                runCatching { vibrator.getPrimitiveDurations(VibrationEffect.Composition.PRIMITIVE_LOW_TICK).firstOrNull() }.getOrNull(),
-            )
-        }
-        if (SwipeGapHapticPolicy.HapticPrimitive.THUD in supported) {
-            readDuration(
-                SwipeGapHapticPolicy.HapticPrimitive.THUD,
-                runCatching { vibrator.getPrimitiveDurations(VibrationEffect.Composition.PRIMITIVE_THUD).firstOrNull() }.getOrNull(),
-            )
-        }
-        if (SwipeGapHapticPolicy.HapticPrimitive.QUICK_RISE in supported) {
-            readDuration(
-                SwipeGapHapticPolicy.HapticPrimitive.QUICK_RISE,
-                runCatching { vibrator.getPrimitiveDurations(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE).firstOrNull() }.getOrNull(),
-            )
-        }
-        if (SwipeGapHapticPolicy.HapticPrimitive.SLOW_RISE in supported) {
-            readDuration(
-                SwipeGapHapticPolicy.HapticPrimitive.SLOW_RISE,
-                runCatching { vibrator.getPrimitiveDurations(VibrationEffect.Composition.PRIMITIVE_SLOW_RISE).firstOrNull() }.getOrNull(),
-            )
-        }
-        if (SwipeGapHapticPolicy.HapticPrimitive.QUICK_FALL in supported) {
-            readDuration(
-                SwipeGapHapticPolicy.HapticPrimitive.QUICK_FALL,
-                runCatching { vibrator.getPrimitiveDurations(VibrationEffect.Composition.PRIMITIVE_QUICK_FALL).firstOrNull() }.getOrNull(),
-            )
-        }
-        if (SwipeGapHapticPolicy.HapticPrimitive.SPIN in supported) {
-            readDuration(
-                SwipeGapHapticPolicy.HapticPrimitive.SPIN,
-                runCatching { vibrator.getPrimitiveDurations(VibrationEffect.Composition.PRIMITIVE_SPIN).firstOrNull() }.getOrNull(),
-            )
-        }
-        return map
     }
 
     @RequiresApi(Build.VERSION_CODES.R)
@@ -1182,17 +1167,24 @@ object SwipeGapHaptics {
         }
     }
 
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private object TouchAttributes {
+        val value = VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH)
+    }
+
+    private val legacyAttributes by lazy {
+        AudioAttributes.Builder()
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+            .build()
+    }
+
     @Suppress("DEPRECATION")
-    private fun vibrateWithAttributes(vibrator: Vibrator, effect: VibrationEffect) {
+    internal fun vibrateWithAttributes(vibrator: Vibrator, effect: VibrationEffect) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val attrs = VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH)
-            vibrator.vibrate(effect, attrs)
+            vibrator.vibrate(effect, TouchAttributes.value)
         } else {
-            val attrs = AudioAttributes.Builder()
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-                .build()
-            vibrator.vibrate(effect, attrs)
+            vibrator.vibrate(effect, legacyAttributes)
         }
     }
 }

@@ -238,7 +238,7 @@ fun UrlBlockPage() {
                         }
                     }
                 } else {
-                    items(allGroups, key = { "group_${it.id}" }) { group ->
+                    items(allGroups, contentType = { "allGroups" }, key = { "group_${it.id}" }) { group ->
                         val isExpanded = group.id in expandedGroupIds
                         BlockerCenteredSlot {
                             UrlGroupCard(
@@ -327,7 +327,7 @@ fun UrlBlockPage() {
                         }
                     }
                 } else {
-                    items(standaloneRules, key = { "rule_${it.id}" }) { rule ->
+                    items(standaloneRules, contentType = { "standaloneRules" }, key = { "rule_${it.id}" }) { rule ->
                         BlockerCenteredSlot {
                             UrlItemCard(
                                 rule = rule,

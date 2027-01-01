@@ -61,6 +61,7 @@ import io.github.wskeei.swipegap.data.parseTimeOrNull
 import io.github.wskeei.swipegap.ui.component.AppIcon
 import io.github.wskeei.swipegap.ui.component.LiquidGlassAlertDialog
 import io.github.wskeei.swipegap.ui.component.LiquidGlassButton
+import io.github.wskeei.swipegap.ui.component.LiquidGlassButtonHaptic
 import io.github.wskeei.swipegap.ui.component.LiquidGlassChip
 import io.github.wskeei.swipegap.ui.component.LiquidGlassGroupedCard
 import io.github.wskeei.swipegap.ui.component.LiquidGlassInsetDivider
@@ -879,6 +880,7 @@ internal fun LockRuleSheet(
             LiquidGlassButton(
                 enabled = vm.lockState.durationMillis() > 0L,
                 onClick = onLock,
+                hapticStyle = LiquidGlassButtonHaptic.LOCK_ENGAGE,
                 containerColor = palette.amber,
                 contentColor = Color.White,
                 modifier = Modifier.fillMaxWidth(),

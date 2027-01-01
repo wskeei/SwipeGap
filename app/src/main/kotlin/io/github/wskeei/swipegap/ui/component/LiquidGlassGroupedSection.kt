@@ -11,10 +11,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.github.wskeei.swipegap.ui.style.LiquidGlassShapes
 import io.github.wskeei.swipegap.ui.style.itemHorizontalPadding
@@ -72,6 +75,7 @@ fun LiquidGlassLargeTitle(
     collapseFraction: () -> Float,
     modifier: Modifier = Modifier,
 ) {
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Text(
         text = title,
         style = MaterialTheme.typography.displaySmall,
@@ -84,8 +88,9 @@ fun LiquidGlassLargeTitle(
             .padding(top = 2.dp, bottom = 6.dp)
             .graphicsLayer {
                 val fraction = collapseFraction()
+                transformOrigin = TransformOrigin(if (isRtl) 1f else 0f, 0.5f)
                 alpha = (1f - fraction * 1.35f).coerceIn(0f, 1f)
-                val scale = 1f - fraction * 0.04f
+                val scale = 1f - fraction * 0.035f
                 scaleX = scale
                 scaleY = scale
             },

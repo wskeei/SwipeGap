@@ -46,6 +46,8 @@
 
 ## Start Small & Navigation
 
+As you scroll, the glass header gains a backdrop to keep the title legible. Moving between film frames or hours in daily analytics gives a light tactile tick. Feedback depends on your device and system touch settings.
+
 The bottom tabs are **Home**, **Pause**, **Analytics**, and **Settings**, from left to right:
 
 | Tab | Role |

@@ -3,6 +3,7 @@ package io.github.wskeei.swipegap.ui.component
 import android.content.Context
 import android.os.Build
 import android.view.WindowManager
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,15 +30,22 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -48,11 +56,14 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.window.PopupProperties
 import io.github.wskeei.swipegap.ui.style.LiquidGlassContainer
+import io.github.wskeei.swipegap.ui.style.LiquidGlassHaptics
+import io.github.wskeei.swipegap.ui.style.LiquidGlassMotion
 import io.github.wskeei.swipegap.ui.style.LiquidGlassPolicy
 import io.github.wskeei.swipegap.ui.style.LiquidGlassShapes
 import io.github.wskeei.swipegap.ui.style.LocalInsideLiquidGlass
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassAccessibility
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassPalette
+import kotlinx.coroutines.flow.first
 
 /**
  * Applies Android 12+ gentle backdrop blur behind in-app dialogs and bottom sheets when supported
@@ -138,6 +149,11 @@ fun LiquidGlassAlertDialog(
         palette.regularTopFill
     }
 
+    val entrance = remember { Animatable(if (a11y.reduceMotion) 1f else 0.965f) }
+    LaunchedEffect(a11y.reduceMotion) {
+        if (a11y.reduceMotion) entrance.snapTo(1f)
+        else entrance.animateTo(1f, LiquidGlassMotion.gentleSpring())
+    }
     AlertDialog(
         onDismissRequest = onDismissRequest,
         confirmButton = {
@@ -147,7 +163,12 @@ fun LiquidGlassAlertDialog(
             )
             confirmButton()
         },
-        modifier = modifier.border(
+        modifier = modifier.graphicsLayer {
+            val p = entrance.value
+            scaleX = p
+            scaleY = p
+            alpha = if (a11y.reduceMotion) 1f else ((p - 0.965f) / 0.035f).coerceIn(0f, 1f) * 0.14f + 0.86f
+        }.border(
             border = BorderStroke(
                 width = 0.75.dp,
                 brush = Brush.verticalGradient(
@@ -195,6 +216,7 @@ fun LiquidGlassModalBottomSheet(
         palette.regularTopFill
     }
 
+    val outlineVariant = MaterialTheme.colorScheme.outlineVariant
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         modifier = modifier,
@@ -206,6 +228,11 @@ fun LiquidGlassModalBottomSheet(
         tonalElevation = 0.dp,
         scrimColor = Color.Black.copy(alpha = if (palette.isDark) 0.56f else 0.34f),
         dragHandle = {
+            val sheetView = LocalView.current
+            LaunchedEffect(sheetState, sheetView) {
+                snapshotFlow { sheetState.isVisible }.first { it }
+                LiquidGlassHaptics.sheetSettle(sheetView)
+            }
             ModalWindowBlurBehindEffect(
                 blurRadiusDp = 10.dp,
                 onBlurActiveChanged = { windowBlurActive = it },
@@ -213,16 +240,35 @@ fun LiquidGlassModalBottomSheet(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 10.dp, bottom = 10.dp),
+                    // The handle moves with the sheet. The modal modifier spans the window.
+                    .drawWithCache {
+                        val stroke = Stroke(0.75.dp.toPx())
+                        val inset = stroke.width / 2
+                        val r = LiquidGlassShapes.SheetRadius.toPx().coerceAtMost(size.width / 2)
+                        val diameter = 2 * r - inset
+                        val edge = Path().apply {
+                            arcTo(Rect(inset, inset, diameter, diameter), 180f, 90f, true)
+                            arcTo(Rect(size.width - diameter, inset, size.width - inset, diameter), 270f, 90f, false)
+                        }
+                        val highlight = if (a11y.reduceTransparency) outlineVariant else palette.specularTopHighlight
+                        val brush = Brush.verticalGradient(
+                            0f to highlight,
+                            0.5f to if (a11y.reduceTransparency) outlineVariant else palette.cardHairlineBorder,
+                            1f to Color.Transparent,
+                            endY = r,
+                        )
+                        onDrawBehind { drawPath(edge, brush, style = stroke) }
+                    }
+                    .padding(top = 12.dp, bottom = 10.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
                     modifier = Modifier
-                        .size(width = 36.dp, height = 5.dp)
+                        .size(width = 38.dp, height = 4.5.dp)
                         .clip(CircleShape)
                         .background(
                             MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                                alpha = if (palette.isDark) 0.42f else 0.30f,
+                                alpha = if (palette.isDark) 0.46f else 0.32f,
                             )
                         ),
                 )

@@ -8,6 +8,26 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LiquidGlassDesignSystemTest {
+    @Test
+    fun scrollChromeStaysWithinShortMeasuredWindow() {
+        assertEquals(0f, LiquidGlassPolicy.topBarPaintHeight(0f, 32f, -6f), 0f)
+        assertEquals(20f, LiquidGlassPolicy.topBarPaintHeight(20f, 32f, -6f), 0f)
+        assertEquals(32f, LiquidGlassPolicy.topBarPaintHeight(80f, 32f, -100f), 0f)
+        assertEquals(60f, LiquidGlassPolicy.topBarPaintHeight(80f, 32f, -20f), 0f)
+    }
+
+    @Test
+    fun reducedMotionSnapsMicroInteractionsAndWheel() {
+        assertTrue(LiquidGlassMotion.pressSpring<Float>(true) is androidx.compose.animation.core.SnapSpec)
+        assertTrue(LiquidGlassMotion.wheelSpring<Float>(true) is androidx.compose.animation.core.SnapSpec)
+        assertTrue(LiquidGlassMotion.floatSpring(reduceMotion = true) is androidx.compose.animation.core.SnapSpec)
+        assertEquals(1f to 1f, LiquidGlassMotion.withGelStretch(80f, 0f) { x, y -> x to y })
+        assertEquals(
+            LiquidGlassMotion.resolveGelStretchScale(28f, true, false),
+            LiquidGlassMotion.withGelStretch(-80f, 1f) { x, y -> x to y },
+        )
+    }
+
 
     @Test
     fun concentricRadiusMatchesOuterMinusInsetAndClampsToMinimum() {

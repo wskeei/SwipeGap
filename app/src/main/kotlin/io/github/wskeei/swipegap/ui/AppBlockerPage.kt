@@ -316,7 +316,7 @@ fun AppBlockerPage() {
                             }
                         }
                     } else {
-                        items(allGroups, key = { "group_${it.id}" }) { group ->
+                        items(allGroups, contentType = { "allGroups" }, key = { "group_${it.id}" }) { group ->
                             BlockerCenteredSlot {
                                 AppGroupCard(
                                     group = group,
@@ -413,7 +413,7 @@ fun AppBlockerPage() {
                         }
                     } else {
                         rulesByApp.forEach { (packageName, rules) ->
-                            item(key = "app_$packageName") {
+                            item(key = "app_$packageName", contentType = "app_rules") {
                                 BlockerCenteredSlot {
                                     AppRulesCard(
                                         packageName = packageName,
