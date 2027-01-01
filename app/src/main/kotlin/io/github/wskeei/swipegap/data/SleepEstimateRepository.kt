@@ -116,19 +116,22 @@ class SleepEstimateRepository(context: Context) {
     private fun settleMorning(): SleepEstimateHistory {
         val current = read()
         val now = Instant.now()
-        val settled = NapWakeCheckInPolicy.settle(MorningWakeCheckInPolicy.settle(current, now), now)
+        val settled = NapWakeCheckInPolicy.settle(
+            MorningWakeCheckInPolicy.settle(current, now, allowAutomaticFallback = supportsAutomatic), now,
+        )
         if (settled != current) save(settled)
         return read()
     }
 
     internal suspend fun pendingMorning() = access { settleMorning().morning }
 
-    internal suspend fun morningPrompt(completedBed: Instant?, unlocked: Boolean) = access {
+    internal suspend fun morningPrompt(completedBed: Instant?, unlocked: Boolean, observed: SleepSignalTime) = access {
         ensureObservation()
         val at = now()
         val history = settleMorning()
+        if (!MorningWakeCheckInPolicy.isCurrentObservation(observed, at)) return@access null
         val bed = if (history.trackingEnabled && canObserveUnlock()) detector.morningBedtime(at) else null
-        val check = MorningWakeCheckInPolicy.prompt(history, at.time, at.zone, bed, completedBed, unlocked)
+        val check = MorningWakeCheckInPolicy.prompt(history, observed.time, at.zone, bed, completedBed, unlocked)
             ?: return@access null
         if (check != history.morning) save(history.copy(morning = check))
         if (bed != null && detector.exportCheckpoint()?.userPresent == null) {
@@ -140,7 +143,7 @@ class SleepEstimateRepository(context: Context) {
     internal suspend fun morningScreenOff(at: SleepSignalTime, secure: Boolean) = access {
         val history = settleMorning()
         val next = NapWakeCheckInPolicy.screenOff(history, at, secure && supportsAutomatic).copy(
-            morning = history.morning?.copy(awaitingScreenOff = false),
+            morning = MorningWakeCheckInPolicy.screenOff(history.morning),
         )
         if (history != next) save(next)
     }

@@ -9,6 +9,14 @@ import org.junit.Test
 
 class LiquidGlassDesignSystemTest {
     @Test
+    fun scrollChromeStaysWithinShortMeasuredWindow() {
+        assertEquals(0f, LiquidGlassPolicy.topBarPaintHeight(0f, 32f, -6f), 0f)
+        assertEquals(20f, LiquidGlassPolicy.topBarPaintHeight(20f, 32f, -6f), 0f)
+        assertEquals(32f, LiquidGlassPolicy.topBarPaintHeight(80f, 32f, -100f), 0f)
+        assertEquals(60f, LiquidGlassPolicy.topBarPaintHeight(80f, 32f, -20f), 0f)
+    }
+
+    @Test
     fun reducedMotionSnapsMicroInteractionsAndWheel() {
         assertTrue(LiquidGlassMotion.pressSpring<Float>(true) is androidx.compose.animation.core.SnapSpec)
         assertTrue(LiquidGlassMotion.wheelSpring<Float>(true) is androidx.compose.animation.core.SnapSpec)

@@ -16,6 +16,10 @@ object LiquidGlassPolicy {
     const val PressedGelScale = 0.975f
     const val RestScale = 1f
 
+    /** Bound the scroll-edge paint to the height actually measured by the parent window. */
+    fun topBarPaintHeight(measured: Float, inset: Float, offset: Float): Float =
+        (measured + offset).coerceIn(inset.coerceIn(0f, measured), measured)
+
     enum class GlassVariant {
         /** Primary floating navigation bars, tab bars, sheets, and alerts. */
         Regular,

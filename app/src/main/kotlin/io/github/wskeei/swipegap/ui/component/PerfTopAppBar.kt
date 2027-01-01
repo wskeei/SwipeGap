@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.wskeei.swipegap.MainActivity
 import io.github.wskeei.swipegap.ui.style.LiquidGlassMotion
+import io.github.wskeei.swipegap.ui.style.LiquidGlassPolicy
 import io.github.wskeei.swipegap.ui.style.LiquidGlassScrollEdge
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassAccessibility
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassBackdrop
@@ -172,7 +173,7 @@ fun PerfTopAppBar(
 
                         onDrawBehind {
                             val offset = actualScrollBehavior?.state?.heightOffset ?: 0f
-                            val barBottom = (size.height + offset).coerceIn(statusH, size.height)
+                            val barBottom = LiquidGlassPolicy.topBarPaintHeight(size.height, statusH, offset)
                             if (barBottom <= 0.5f) return@onDrawBehind
                             drawRect(brush = frost, size = Size(size.width, barBottom))
                             drawLine(rim, Offset(0f, rimStrokePx / 2), Offset(size.width, rimStrokePx / 2), rimStrokePx)

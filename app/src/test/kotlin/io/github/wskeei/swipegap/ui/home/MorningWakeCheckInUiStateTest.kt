@@ -53,10 +53,25 @@ class MorningWakeCheckInUiStateTest {
     }
 
     @Test
-    fun skipOnlyPromisesAnEstimateWhenEnabledOrPreviewing() {
-        assertEquals(R.string.morning_skip_today, state.skipLabelRes)
-        assertEquals(R.string.morning_skip, state.copy(autoEstimateEnabled = true).skipLabelRes)
-        assertEquals(R.string.morning_skip, state.copy(isPreview = true).skipLabelRes)
-        assertEquals(R.string.morning_skip, state.copy(isPreview = true, autoEstimateEnabled = true).skipLabelRes)
+    fun morningAsksAgainRegardlessOfTrackingAndNapKeepsItsOwnLabels() {
+        for (preview in listOf(true, false)) {
+            for (auto in listOf(true, false)) {
+                val ui = state.copy(isPreview = preview, autoEstimateEnabled = auto)
+                assertEquals(R.string.morning_skip_once, ui.skipLabelRes)
+                val napLabel = if (preview || auto) R.string.morning_skip else R.string.morning_skip_today
+                assertEquals(napLabel, ui.copy(nap = true).skipLabelRes)
+            }
+        }
+    }
+
+    @Test
+    fun previewOnlyDismissesForEveryExitAction() {
+        for (action in MorningWakeExitAction.entries - MorningWakeExitAction.NONE) {
+            var closed = 0
+            MorningWakeExitLatch().submit(action, false) {
+                dispatchWakeAnswer({ closed++ }, { it() }, { error("Preview saved an answer") })
+            }
+            assertEquals(1, closed)
+        }
     }
 }

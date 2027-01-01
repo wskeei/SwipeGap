@@ -193,7 +193,7 @@ internal fun Modifier.chartHorizontalScrub(
     return directionLockedHorizontalDrag(
         *keys,
         onTap = { pos, size -> latestOnSelectX(pos.x, size.width) },
-        onDragStart = { pos, size -> latestOnSelectX(pos.x, size.width) },
+        // The claim event is already delivered as the first horizontal drag delta.
         onHorizontalDrag = { pos, _, size -> latestOnSelectX(pos.x, size.width) },
     )
 }

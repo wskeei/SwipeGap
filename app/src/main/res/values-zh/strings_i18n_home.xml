@@ -662,7 +662,7 @@
     <string name="sleep_guard_lock_row_locked">剩余 %1$s · 期间不可修改或取消排程</string>
     <string name="sleep_guard_lock_action_set">锁定排程</string>
     <string name="morning_check_title">晨起睡醒确认</string>
-    <string name="morning_check_description">早上首次解锁时轻声问候，帮你更准地记下起床时间</string>
+    <string name="morning_check_description">早上解锁时确认起床时间，跳过后下次解锁再问</string>
     <string name="morning_greeting_early">这么早就醒了？</string>
     <string name="morning_greeting">早安，醒来了吗？</string>
     <string name="morning_greeting_late">睡饱了吗？</string>
@@ -689,6 +689,7 @@
     <string name="morning_invalid">起床时间需晚于入睡，且不能超过现在哦</string>
     <string name="morning_confirm">已经醒了</string>
     <string name="morning_snooze">再睡会儿</string>
+    <string name="morning_skip_once">下次解锁再问</string>
     <string name="morning_skip">先跳过，交给自动估计</string>
     <string name="morning_skip_today">今天先跳过</string>
     <string name="morning_close">稍后再说</string>

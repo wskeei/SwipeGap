@@ -54,7 +54,8 @@ class MorningWakeCheckInPolicyTest {
     fun notificationCanConfirmAfterAnEstimateButManualEditsAlwaysWin() {
         val automatic = SleepEstimateDay(date, bed, now, SleepEstimateSource.AUTOMATIC, zone)
         val estimated = pending.copy(automatic = mapOf(date to automatic))
-        assertNull(prompt(estimated))
+        assertEquals(check, prompt(estimated, off = null))
+        assertNull(prompt(estimated.copy(morning = null)))
         assertEquals(check, prompt(estimated, unlock = false))
         val corrected = estimated.copy(manual = mapOf(date to automatic.copy(source = SleepEstimateSource.MANUAL)))
         assertNull(prompt(corrected, unlock = false))
@@ -126,7 +127,7 @@ class MorningWakeCheckInPolicyTest {
         assertNull(policy.settle(result, next).automatic[date])
         assertEquals(now, policy.settle(result, check.deadline).automatic[date]?.wakeTime)
         assertNull(prompt(result, next))
-        val rearmed = result.copy(morning = snoozed.copy(awaitingScreenOff = false))
+        val rearmed = result.copy(morning = policy.screenOff(snoozed))
         assertNull(prompt(rearmed, next.minusMillis(1)))
         assertNull(prompt(rearmed, next, unlock = false))
         val resumed = requireNotNull(prompt(rearmed, next))
@@ -136,20 +137,104 @@ class MorningWakeCheckInPolicyTest {
     }
 
     @Test
-    fun noActionStaysPendingAndSkipSuppressesOnlyPrompt() {
+    fun dismissAndSkipWaitForScreenOffAcrossRestart() {
         for (status in listOf(MorningStatus.PENDING, MorningStatus.SKIPPED)) {
             val result = requireNotNull(policy.answer(pending, check, now, status))
-            assertEquals(status, result.morning?.status)
+            assertEquals(check.copy(awaitingScreenOff = true), result.morning)
             assertNull(prompt(result))
             assertEquals(SleepEstimateSource.MISSING, result.day(date, zone).source)
             val restored = decodeSleepHistory(encodeSleepHistory(result).lines())
-            val rearmed = restored.copy(morning = restored.morning?.copy(awaitingScreenOff = false))
-            assertEquals(status == MorningStatus.PENDING, prompt(rearmed) != null)
+            val rearmed = restored.copy(morning = policy.screenOff(restored.morning))
+            assertEquals(check, prompt(rearmed, off = null))
             assertEquals(result, policy.settle(result, check.deadline.minusMillis(1)))
             val settled = policy.settle(restored, check.deadline)
             assertEquals(SleepEstimateSource.AUTOMATIC, settled.day(date, zone).source)
             assertEquals(now, settled.day(date, zone).wakeTime)
             assertEquals(settled, policy.settle(settled, check.deadline))
+        }
+    }
+
+    private fun time(hour: Int, minute: Int) = date.atTime(hour, minute).atZone(zone).toInstant()
+
+    @Test
+    fun skipDismissTimeoutAndDirectScreenOffRefreshAllPresetsWithoutDetectorEvidence() {
+        val first = check.copy(observedAt = time(6, 0))
+        val initial = history.copy(morning = first)
+        for (status in listOf(MorningStatus.SKIPPED, MorningStatus.PENDING, null)) {
+            val closed = if (status == null) initial else {
+                requireNotNull(policy.answer(initial, first, time(6, 1), status)).also {
+                    assertNull(prompt(it, time(6, 2)))
+                    assertNull(prompt(it, time(6, 2), unlock = false))
+                }
+            }
+            val ready = closed.copy(morning = policy.screenOff(closed.morning))
+            val next = requireNotNull(prompt(ready, time(7, 45), off = null))
+            assertEquals(bed, next.bedtimeAt)
+            assertEquals(time(7, 45), WakeOffset.JustNow.resolve(next.observedAt))
+            assertEquals(time(7, 30), WakeOffset.Minus15m.resolve(next.observedAt))
+            assertEquals(time(7, 15), WakeOffset.Minus30m.resolve(next.observedAt))
+            assertNull(policy.answer(ready.copy(morning = next), first, next.observedAt, MorningStatus.PENDING))
+        }
+    }
+
+    @Test
+    fun repeatedUnlocksKeepOriginalBedAndConfirmOnlyLastObservation() {
+        var state = history
+        for ((index, at) in listOf(time(6, 0), time(6, 40), time(7, 15), time(8, 0)).withIndex()) {
+            val current = requireNotNull(prompt(state, at, off = if (index == 0) bed else time(6, 1)))
+            assertEquals(at, current.observedAt)
+            assertEquals(bed, current.bedtimeAt)
+            val status = when (index) {
+                0 -> MorningStatus.SKIPPED
+                3 -> MorningStatus.CONFIRMED
+                else -> MorningStatus.PENDING
+            }
+            val saved = requireNotNull(policy.answer(state.copy(morning = current), current, at, status, at))
+            assertNull(prompt(saved, at))
+            state = saved.copy(morning = policy.screenOff(saved.morning))
+        }
+        assertEquals(MorningStatus.CONFIRMED, state.morning?.status)
+        assertEquals(time(8, 0), state.manual[date]?.wakeTime)
+        assertEquals(510L, state.day(date, zone).durationMinutes)
+        assertNull(prompt(state, time(9, 0)))
+    }
+
+    @Test
+    fun queuedObservationMustStillBelongToThisMorningAndClock() {
+        fun stamp(at: Instant, elapsed: Long, tz: ZoneId = zone) = SleepSignalTime(at, elapsed, tz)
+        val observed = stamp(now, 5_000)
+        assertTrue(policy.isCurrentObservation(observed, stamp(now.plusSeconds(2), 7_000)))
+        assertFalse(policy.isCurrentObservation(observed, stamp(now.plusSeconds(86400), 86_405_000)))
+        assertFalse(policy.isCurrentObservation(observed, stamp(now.plusSeconds(2), 1_000)))
+        assertFalse(policy.isCurrentObservation(observed, stamp(now.plusSeconds(2), 7_000, ZoneId.of("UTC"))))
+        assertFalse(policy.isCurrentObservation(observed, stamp(time(12, 30), 18_005_000)))
+    }
+
+    @Test
+    fun removingDeviceLockCannotTurnAnUnansweredScreenWakeIntoAnAutomaticRecord() {
+        val expired = policy.settle(pending, check.deadline, allowAutomaticFallback = false)
+        assertNull(expired.morning)
+        assertNull(expired.automatic[date])
+        val confirmed = requireNotNull(policy.answer(pending, check, now, MorningStatus.CONFIRMED, now))
+        assertEquals(now, policy.settle(confirmed, check.deadline, false).manual[date]?.wakeTime)
+        assertEquals(now, policy.settle(pending, check.deadline, true).automatic[date]?.wakeTime)
+    }
+
+    @Test
+    fun earlyPeekSurvivesThreeHoursAndExpiresAtLocalCutoffWithOptionalFallback() {
+        val early = check.copy(observedAt = time(5, 30))
+        val legacy = early.copy(status = MorningStatus.SKIPPED, actionAt = early.observedAt)
+        for (enabled in listOf(true, false)) {
+            val state = history.copy(trackingEnabled = enabled, morning = policy.screenOff(legacy))
+            val later = requireNotNull(prompt(state, time(8, 30), off = null))
+            assertEquals(time(8, 30), later.observedAt)
+            assertEquals(time(12, 30), later.deadline)
+            val observed = state.copy(morning = later)
+            assertNull(prompt(observed, later.deadline))
+            val expired = policy.settle(observed, later.deadline)
+            assertNull(expired.morning)
+            assertEquals(if (enabled) later.observedAt else null, expired.automatic[date]?.wakeTime)
+            assertTrue(expired.manual.isEmpty())
         }
     }
 
