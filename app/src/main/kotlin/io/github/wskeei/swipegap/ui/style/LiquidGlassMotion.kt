@@ -17,6 +17,42 @@ import kotlin.math.abs
  * [LiquidGlassPolicy.AccessibilityState.reduceMotion].
  */
 object LiquidGlassMotion {
+    fun <T> dropletPositionSpring(
+        reduceMotion: Boolean = false,
+        visibilityThreshold: T? = null,
+    ): FiniteAnimationSpec<T> = if (reduceMotion) snap() else spring(
+        dampingRatio = 0.68f,
+        stiffness = 460f,
+        visibilityThreshold = visibilityThreshold,
+    )
+
+    fun <T> dropletSwitchSpring(
+        reduceMotion: Boolean = false,
+        visibilityThreshold: T? = null,
+    ): FiniteAnimationSpec<T> = if (reduceMotion) snap() else spring(
+        dampingRatio = 0.66f,
+        stiffness = 500f,
+        visibilityThreshold = visibilityThreshold,
+    )
+
+    fun <T> dropletEngagementSpring(
+        reduceMotion: Boolean = false,
+        visibilityThreshold: T? = null,
+    ): FiniteAnimationSpec<T> = if (reduceMotion) snap() else spring(
+        dampingRatio = 0.80f,
+        stiffness = 620f,
+        visibilityThreshold = visibilityThreshold,
+    )
+
+    fun <T> dropletDeformSpring(
+        reduceMotion: Boolean = false,
+        visibilityThreshold: T? = null,
+    ): FiniteAnimationSpec<T> = if (reduceMotion) snap() else spring(
+        dampingRatio = 0.68f,
+        stiffness = 480f,
+        visibilityThreshold = visibilityThreshold,
+    )
+
 
     fun <T> pressSpring(reduceMotion: Boolean): FiniteAnimationSpec<T> =
         if (reduceMotion) snap() else spring(dampingRatio = 0.82f, stiffness = 850f)

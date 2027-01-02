@@ -2,13 +2,13 @@ package io.github.wskeei.swipegap.ui.component
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationConstants.DefaultDurationMillis
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.LocalContentColor
@@ -31,15 +31,21 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import io.github.wskeei.swipegap.ui.style.LiquidGlassContainer
+import io.github.wskeei.swipegap.ui.style.DropletMotionPolicy
+import io.github.wskeei.swipegap.ui.style.DropletVeilPlacement
 import io.github.wskeei.swipegap.ui.style.LiquidGlassHaptics
+import io.github.wskeei.swipegap.ui.style.LiquidGlassMotion
 import io.github.wskeei.swipegap.ui.style.LiquidGlassPolicy
+import io.github.wskeei.swipegap.ui.style.LocalInsideLiquidGlass
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassAccessibility
+import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassBackdrop
+import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassPalette
+import io.github.wskeei.swipegap.ui.style.dropletLens
 import io.github.wskeei.swipegap.util.throttle
 
 /**
- * Apple Liquid Glass circular tinted floating action orb with specular meniscus rim
- * and gel-like spring press feedback.
+ * Apple Liquid Glass circular tinted floating action water-droplet orb with single-pass
+ * zero-blur sea-glass refraction, dual-crescent Fresnel highlights, and buoyant press lift.
  */
 @Composable
 fun AnimationFloatingActionButton(
@@ -53,6 +59,8 @@ fun AnimationFloatingActionButton(
     val density = LocalDensity.current
     val view = LocalView.current
     val a11y = LocalLiquidGlassAccessibility.current
+    val palette = LocalLiquidGlassPalette.current
+    val backdrop = LocalLiquidGlassBackdrop.current
     val maxTranslationX = remember(density.density) { density.run { 24.dp.toPx() } }
     var innerVisible by remember { mutableStateOf(visible) }
     val percent = remember { Animatable(if (visible) 1f else 0f) }
@@ -88,35 +96,60 @@ fun AnimationFloatingActionButton(
     if (innerVisible) {
         val interactionSource = remember { MutableInteractionSource() }
         val pressed by interactionSource.collectIsPressedAsState()
-        val pressScale by animateFloatAsState(
-            targetValue = LiquidGlassPolicy.pressScaleTarget(
+        val pressLift by animateFloatAsState(
+            targetValue = DropletMotionPolicy.resolvePressLiftScale(
+                role = LiquidGlassPolicy.DropletRole.FloatingChromeDroplet,
                 pressed = pressed,
                 reduceMotion = a11y.reduceMotion,
             ),
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioMediumBouncy,
-                stiffness = Spring.StiffnessMedium,
-            ),
-            label = "glass_fab_scale",
+            animationSpec = LiquidGlassMotion.dropletEngagementSpring(a11y.reduceMotion),
+            label = "glass_fab_lift",
         )
-        val pressGlow by animateFloatAsState(
-            targetValue = if (pressed) 1f else 0f,
-            animationSpec = spring(stiffness = Spring.StiffnessMedium),
-            label = "glass_fab_glow",
+        val pressEngagement by animateFloatAsState(
+            targetValue = if (pressed && !a11y.reduceMotion) 1f else 0f,
+            animationSpec = LiquidGlassMotion.dropletEngagementSpring(a11y.reduceMotion),
+            label = "glass_fab_engagement",
         )
+        val primaryColor = MaterialTheme.colorScheme.primary
+        val orbSizePx = with(density) { 56.dp.toPx() }
 
         TooltipIconButtonBox(contentDescription) {
-            LiquidGlassContainer(
+            Box(
                 modifier = modifier
                     .size(56.dp)
                     .graphicsLayer {
                         val p = percent.value.coerceIn(0f, 1f)
                         alpha = p
                         translationX = (1f - p) * maxTranslationX
-                        val combinedScale = (0.85f + 0.15f * p) * pressScale
-                        scaleX = combinedScale
-                        scaleY = combinedScale
+                        val entryScale = 0.85f + 0.15f * p
+                        scaleX = entryScale
+                        scaleY = entryScale
                     }
+                    .dropletLens(
+                        source = null,
+                        role = LiquidGlassPolicy.DropletRole.FloatingChromeDroplet,
+                        shape = CircleShape,
+                        backingBackdrop = backdrop,
+                        baseColor = primaryColor,
+                        restVeilColor = primaryColor,
+                        activeVeilColor = primaryColor,
+                        restVeilAlphaOverride = if (palette.isDark) 0.78f else 0.84f,
+                        activeVeilAlphaOverride = if (palette.isDark) 0.66f else 0.72f,
+                        veilPlacement = DropletVeilPlacement.BehindLocalSource,
+                        elevationRest = 10.dp,
+                        elevationActive = 15.dp,
+                        poseProvider = { out ->
+                            out.centerXPx = orbSizePx * 0.5f
+                            out.centerYPx = orbSizePx * 0.5f
+                            out.translationXPx = 0f
+                            out.translationYPx = 0f
+                            out.scaleX = pressLift
+                            out.scaleY = pressLift
+                            out.engagement = pressEngagement
+                            out.velocityNorm = 0f
+                            out.velocitySign = 0f
+                        },
+                    )
                     .semantics {
                         if (contentDescription != null) {
                             this.contentDescription = contentDescription
@@ -134,14 +167,12 @@ fun AnimationFloatingActionButton(
                             onClick()
                         },
                     ),
-                shape = CircleShape,
-                variant = LiquidGlassPolicy.GlassVariant.Tinted,
-                tintColor = MaterialTheme.colorScheme.primary,
-                elevation = 12.dp,
-                pressHighlight = { pressGlow },
                 contentAlignment = Alignment.Center,
             ) {
-                CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onPrimary) {
+                CompositionLocalProvider(
+                    LocalInsideLiquidGlass provides true,
+                    LocalContentColor provides MaterialTheme.colorScheme.onPrimary,
+                ) {
                     PerfIcon(
                         imageVector = imageVector,
                         contentDescription = null,

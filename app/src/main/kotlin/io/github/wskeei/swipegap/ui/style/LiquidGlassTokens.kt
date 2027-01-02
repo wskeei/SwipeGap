@@ -186,6 +186,14 @@ data class LiquidGlassPalette(
     val segmentedTrack: Color,
     val segmentedThumbTop: Color,
     val segmentedThumbBottom: Color,
+    val dropletRestVeil: Color,
+    val dropletActiveVeil: Color,
+    val dropletPrimaryCrescent: Color,
+    val dropletSecondaryCrescent: Color,
+    val dropletMeniscusShadow: Color,
+    val dropletSwitchGroove: Color,
+    val dropletSwitchOnGlyph: Color,
+    val dropletSwitchOffGlyph: Color,
 )
 
 val LightLiquidGlassPalette = LiquidGlassPalette(
@@ -210,6 +218,14 @@ val LightLiquidGlassPalette = LiquidGlassPalette(
     segmentedTrack = Color(0x1A767680),
     segmentedThumbTop = Color(0xFFFFFFFF),
     segmentedThumbBottom = Color(0xFFF7F7FA),
+    dropletRestVeil = Color(0xFFFFFFFF),
+    dropletActiveVeil = Color(0xFFF6FAFF),
+    dropletPrimaryCrescent = Color(0xFFFFFFFF),
+    dropletSecondaryCrescent = Color(0xFFFAFCFF),
+    dropletMeniscusShadow = Color(0xFF283244),
+    dropletSwitchGroove = Color(0x14000000),
+    dropletSwitchOnGlyph = Color(0x47FFFFFF),
+    dropletSwitchOffGlyph = Color(0x3B1C1C1E),
 )
 
 val DarkLiquidGlassPalette = LiquidGlassPalette(
@@ -234,6 +250,14 @@ val DarkLiquidGlassPalette = LiquidGlassPalette(
     segmentedTrack = Color(0x2E767680),
     segmentedThumbTop = Color(0xFF47474D),
     segmentedThumbBottom = Color(0xFF38383E),
+    dropletRestVeil = Color(0xFF34363E),
+    dropletActiveVeil = Color(0xFF282B36),
+    dropletPrimaryCrescent = Color(0xFFF0F7FF),
+    dropletSecondaryCrescent = Color(0xFFD1EBFF),
+    dropletMeniscusShadow = Color(0xFF0A0D14),
+    dropletSwitchGroove = Color(0x24000000),
+    dropletSwitchOnGlyph = Color(0x4DFFFFFF),
+    dropletSwitchOffGlyph = Color(0x3DF5F5F7),
 )
 
 val LiquidGlassTypography = Typography(
