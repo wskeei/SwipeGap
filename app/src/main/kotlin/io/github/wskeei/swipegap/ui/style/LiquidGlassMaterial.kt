@@ -881,10 +881,90 @@ fun LiquidGlassPillButton(
     onClickLabel: String? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val palette = LocalLiquidGlassPalette.current
     val a11y = LocalLiquidGlassAccessibility.current
+    val insideGlass = LocalInsideLiquidGlass.current
+    val backdrop = LocalLiquidGlassBackdrop.current
     val view = LocalView.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
+    val useDropletPill = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        !insideGlass &&
+        !a11y.reduceTransparency &&
+        !a11y.powerSaveMode &&
+        backdrop != null
+
+    if (useDropletPill) {
+        val pressLift by animateFloatAsState(
+            targetValue = DropletMotionPolicy.resolvePressLiftScale(
+                role = LiquidGlassPolicy.DropletRole.FloatingChromeDroplet,
+                pressed = pressed && enabled,
+                reduceMotion = a11y.reduceMotion,
+            ),
+            animationSpec = LiquidGlassMotion.dropletEngagementSpring(a11y.reduceMotion),
+            label = "glass_pill_droplet_lift",
+        )
+        val pressEngagement by animateFloatAsState(
+            targetValue = if (pressed && enabled && !a11y.reduceMotion) 1f else 0f,
+            animationSpec = LiquidGlassMotion.dropletEngagementSpring(a11y.reduceMotion),
+            label = "glass_pill_droplet_engagement",
+        )
+        val isTinted = variant == LiquidGlassPolicy.GlassVariant.Tinted
+        val accent = tintColor ?: MaterialTheme.colorScheme.primary
+        Box(
+            modifier = modifier
+                .minimumInteractiveComponentSize()
+                .size(size)
+                .graphicsLayer { alpha = if (enabled) 1f else 0.45f }
+                .dropletLens(
+                    source = null,
+                    role = LiquidGlassPolicy.DropletRole.FloatingChromeDroplet,
+                    shape = CircleShape,
+                    backingBackdrop = backdrop,
+                    baseColor = if (isTinted) accent else palette.scrollEdgeColor,
+                    restVeilColor = if (isTinted) accent else palette.dropletRestVeil,
+                    activeVeilColor = if (isTinted) accent else palette.dropletActiveVeil,
+                    restVeilAlphaOverride = if (isTinted) (if (palette.isDark) 0.78f else 0.84f) else null,
+                    activeVeilAlphaOverride = if (isTinted) (if (palette.isDark) 0.66f else 0.72f) else null,
+                    veilPlacement = DropletVeilPlacement.BehindLocalSource,
+                    elevationRest = 6.dp,
+                    elevationActive = 10.dp,
+                    enabled = enabled,
+                    poseProvider = { out ->
+                        out.centerXPx = 0f
+                        out.centerYPx = 0f
+                        out.translationXPx = 0f
+                        out.translationYPx = 0f
+                        out.scaleX = pressLift
+                        out.scaleY = pressLift
+                        out.engagement = pressEngagement
+                        out.velocityNorm = 0f
+                        out.velocitySign = 0f
+                    },
+                )
+                .clickable(
+                    enabled = enabled,
+                    onClick = {
+                        LiquidGlassHaptics.softTap(view)
+                        onClick()
+                    },
+                    onClickLabel = onClickLabel,
+                    role = Role.Button,
+                    interactionSource = interactionSource,
+                    indication = null,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            CompositionLocalProvider(
+                LocalInsideLiquidGlass provides true,
+                LocalContentColor provides contentColor,
+            ) {
+                content()
+            }
+        }
+        return
+    }
+
     val scale by animateFloatAsState(
         targetValue = LiquidGlassPolicy.pressScaleTarget(
             pressed = pressed && enabled,

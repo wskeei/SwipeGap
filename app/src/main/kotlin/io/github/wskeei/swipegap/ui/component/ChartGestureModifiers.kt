@@ -82,16 +82,22 @@ internal object ChartScrubGesturePolicy {
 internal fun Modifier.directionLockedHorizontalDrag(
     vararg keys: Any?,
     enabled: Boolean = true,
+    onPressChange: ((pressed: Boolean) -> Unit)? = null,
     onTap: ((position: Offset, size: IntSize) -> Unit)? = null,
     onDragStart: ((startPosition: Offset, size: IntSize) -> Unit)? = null,
+    onDragStartTimed: ((startPosition: Offset, uptimeMillis: Long, size: IntSize) -> Unit)? = null,
     onHorizontalDrag: (position: Offset, deltaX: Float, size: IntSize) -> Unit,
+    onHorizontalDragTimed: ((position: Offset, deltaX: Float, uptimeMillis: Long, size: IntSize) -> Unit)? = null,
     onDragEnd: ((velocityX: Float) -> Unit)? = null,
     onDragCancel: (() -> Unit)? = null,
 ): Modifier {
     if (!enabled) return this
+    val latestOnPressChange by rememberUpdatedState(onPressChange)
     val latestOnTap by rememberUpdatedState(onTap)
     val latestOnDragStart by rememberUpdatedState(onDragStart)
+    val latestOnDragStartTimed by rememberUpdatedState(onDragStartTimed)
     val latestOnHorizontalDrag by rememberUpdatedState(onHorizontalDrag)
+    val latestOnHorizontalDragTimed by rememberUpdatedState(onHorizontalDragTimed)
     val latestOnDragEnd by rememberUpdatedState(onDragEnd)
     val latestOnDragCancel by rememberUpdatedState(onDragCancel)
 
@@ -105,7 +111,9 @@ internal fun Modifier.directionLockedHorizontalDrag(
             var decision = ChartDragDecision.UNDECIDED
             var cancelled = false
             var dragFinalized = false
+            var pressActive = true
             val velocityTracker = VelocityTracker()
+            latestOnPressChange?.invoke(true)
 
             try {
                 while (true) {
@@ -119,6 +127,10 @@ internal fun Modifier.directionLockedHorizontalDrag(
                         break
                     }
                     if (!change.pressed) {
+                        if (pressActive) {
+                            pressActive = false
+                            latestOnPressChange?.invoke(false)
+                        }
                         when (decision) {
                             ChartDragDecision.UNDECIDED -> {
                                 if (!cancelled && !change.isConsumed) {
@@ -158,8 +170,14 @@ internal fun Modifier.directionLockedHorizontalDrag(
                                 velocityTracker.addPosition(down.uptimeMillis, down.position)
                                 velocityTracker.addPosition(change.uptimeMillis, change.position)
                                 latestOnDragStart?.invoke(change.position, size)
+                                latestOnDragStartTimed?.invoke(change.position, change.uptimeMillis, size)
                                 latestOnHorizontalDrag(change.position, delta.x, size)
+                                latestOnHorizontalDragTimed?.invoke(change.position, delta.x, change.uptimeMillis, size)
                             } else if (decision == ChartDragDecision.YIELD_TO_VERTICAL_SCROLL) {
+                                if (pressActive) {
+                                    pressActive = false
+                                    latestOnPressChange?.invoke(false)
+                                }
                                 break
                             }
                         }
@@ -167,11 +185,15 @@ internal fun Modifier.directionLockedHorizontalDrag(
                             change.consume()
                             velocityTracker.addPosition(change.uptimeMillis, change.position)
                             latestOnHorizontalDrag(change.position, delta.x, size)
+                            latestOnHorizontalDragTimed?.invoke(change.position, delta.x, change.uptimeMillis, size)
                         }
                         ChartDragDecision.YIELD_TO_VERTICAL_SCROLL -> break
                     }
                 }
             } finally {
+                if (pressActive) {
+                    latestOnPressChange?.invoke(false)
+                }
                 if (decision == ChartDragDecision.CLAIM_HORIZONTAL_SCRUB && !dragFinalized) {
                     latestOnDragCancel?.invoke()
                 }

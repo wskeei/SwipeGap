@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.window.PopupProperties
+import io.github.wskeei.swipegap.ui.style.DropletVeilPlacement
 import io.github.wskeei.swipegap.ui.style.LiquidGlassContainer
 import io.github.wskeei.swipegap.ui.style.LiquidGlassHaptics
 import io.github.wskeei.swipegap.ui.style.LiquidGlassMotion
@@ -62,7 +63,9 @@ import io.github.wskeei.swipegap.ui.style.LiquidGlassPolicy
 import io.github.wskeei.swipegap.ui.style.LiquidGlassShapes
 import io.github.wskeei.swipegap.ui.style.LocalInsideLiquidGlass
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassAccessibility
+import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassBackdrop
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassPalette
+import io.github.wskeei.swipegap.ui.style.dropletLens
 import kotlinx.coroutines.flow.first
 
 /**
@@ -333,6 +336,60 @@ fun LiquidGlassActionCluster(
     modifier: Modifier = Modifier,
     content: @Composable RowScope.() -> Unit,
 ) {
+    val palette = LocalLiquidGlassPalette.current
+    val a11y = LocalLiquidGlassAccessibility.current
+    val insideGlass = LocalInsideLiquidGlass.current
+    val backdrop = LocalLiquidGlassBackdrop.current
+    val useDropletCluster = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        !insideGlass &&
+        !a11y.reduceTransparency &&
+        !a11y.powerSaveMode &&
+        backdrop != null
+
+    if (useDropletCluster) {
+        Box(
+            modifier = modifier
+                .height(40.dp)
+                .dropletLens(
+                    source = null,
+                    role = LiquidGlassPolicy.DropletRole.FloatingChromeDroplet,
+                    shape = CircleShape,
+                    backingBackdrop = backdrop,
+                    baseColor = palette.scrollEdgeColor,
+                    restVeilColor = palette.dropletRestVeil,
+                    activeVeilColor = palette.dropletActiveVeil,
+                    veilPlacement = DropletVeilPlacement.BehindLocalSource,
+                    elevationRest = 6.dp,
+                    elevationActive = 9.dp,
+                    poseProvider = { out ->
+                        out.centerXPx = 0f
+                        out.centerYPx = 0f
+                        out.translationXPx = 0f
+                        out.translationYPx = 0f
+                        out.scaleX = 1f
+                        out.scaleY = 1f
+                        out.engagement = 0f
+                        out.velocityNorm = 0f
+                        out.velocitySign = 0f
+                    },
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            CompositionLocalProvider(
+                LocalTopBarGlassChrome provides false,
+                LocalInsideLiquidGlass provides true,
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    content = content,
+                )
+            }
+        }
+        return
+    }
+
     LiquidGlassContainer(
         modifier = modifier.height(40.dp),
         shape = CircleShape,
@@ -365,6 +422,13 @@ fun LiquidGlassBottomActionBar(
     modifier: Modifier = Modifier,
     content: @Composable RowScope.() -> Unit,
 ) {
+    val a11y = LocalLiquidGlassAccessibility.current
+    val backdrop = LocalLiquidGlassBackdrop.current
+    val useClearLiveShell = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        !a11y.reduceTransparency &&
+        !a11y.powerSaveMode &&
+        backdrop != null
+
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -378,7 +442,11 @@ fun LiquidGlassBottomActionBar(
                 .fillMaxWidth()
                 .height(56.dp),
             shape = CircleShape,
-            variant = LiquidGlassPolicy.GlassVariant.Regular,
+            variant = if (useClearLiveShell) {
+                LiquidGlassPolicy.GlassVariant.Clear
+            } else {
+                LiquidGlassPolicy.GlassVariant.Regular
+            },
             opticalRole = LiquidGlassPolicy.OpticalSurfaceRole.TabBar,
             elevation = 14.dp,
             borderWidth = 1.dp,

@@ -147,6 +147,18 @@ class LiquidGlassDesignSystemTest {
             darkGlassComposite,
         )
         assertTrue("Dark ink on glass ($darkInkOnGlass) < 4.5", darkInkOnGlass >= LiquidGlassPolicy.MinAccessibleTextContrast)
+
+        // Reduce Transparency BottomBar selected pill (onPrimaryContainer over primaryContainer >= 7.0 AAA)
+        val lightReduceTransparencyTab = LiquidGlassPolicy.contrastRatio(
+            LiquidGlassColors.LightOnBlueContainer.toArgb(),
+            LiquidGlassColors.LightBlueContainer.toArgb(),
+        )
+        val darkReduceTransparencyTab = LiquidGlassPolicy.contrastRatio(
+            LiquidGlassColors.DarkOnBlueContainer.toArgb(),
+            LiquidGlassColors.DarkBlueContainer.toArgb(),
+        )
+        assertTrue("Light reduce-transparency tab ($lightReduceTransparencyTab) < 7.0", lightReduceTransparencyTab >= 7.0)
+        assertTrue("Dark reduce-transparency tab ($darkReduceTransparencyTab) < 7.0", darkReduceTransparencyTab >= 7.0)
     }
 
     @Test
