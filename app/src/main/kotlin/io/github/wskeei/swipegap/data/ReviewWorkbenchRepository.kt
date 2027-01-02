@@ -25,7 +25,9 @@ internal object ReviewWorkbenchRepository {
             it.eventType == PositiveReinforcementEvent.TYPE_APP_BLOCKER_EARLY_END &&
                 it.occurredAt in start until end && it.savedDurationMs > 0
         }.forEach {
-            add(ReviewEarlyExitFact("blocker_early_${it.id}", it.occurredAt, it.targetKey, it.targetLabel,
+            // Old reward rows store a bare numeric group ID; the live rule index uses group:<id>.
+            val key = if (it.isGroupExit) "group:${it.targetKey.removePrefix("group:")}" else it.targetKey
+            add(ReviewEarlyExitFact("blocker_early_${it.id}", it.occurredAt, key, it.targetLabel,
                 it.savedDurationMs, true))
         }
     }.distinctBy { it.id }

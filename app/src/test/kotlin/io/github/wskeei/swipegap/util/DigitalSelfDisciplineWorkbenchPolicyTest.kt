@@ -71,6 +71,41 @@ class DigitalSelfDisciplineWorkbenchPolicyTest {
     }
 
     @Test
+    fun lazyMetadataAndDetailSearchOnlyResolveTheRequestedEvidence() {
+        val data = empty.copy(usageRows = (1L..100L).map { request.copy(id = it, requestedAt = start + it) })
+        var resolutions = 0
+        val group = DigitalSelfDisciplineWorkbenchPolicy.build(UsageGuardReviewRoute(), data, date, ZoneOffset.UTC) {
+                kind, key, title, time ->
+            resolutions++
+            DigitalSelfDisciplineWorkbenchPolicy.unmatched(kind, key, title, time)
+        }.evidenceGroups.single()
+        repeat(group.size) {
+            assertEquals("req_${100 - it}", group.keyAt(it))
+            assertEquals(ReviewEvidenceKind.USAGE_REQUEST.name, group.contentTypeAt(it))
+        }
+        assertNull(group.findByKey("stale"))
+        assertEquals(0, resolutions)
+        assertEquals("req_1", group.findByKey("req_1")?.stableKey)
+        assertEquals(1, resolutions)
+    }
+
+    @Test
+    fun numericGroupRewardsUseTheSameRuleKeyAsTheLiveBlockerCatalog() {
+        val reward = PositiveReinforcementEvent(
+            1, PositiveReinforcementEvent.TYPE_APP_BLOCKER_EARLY_END, "42", "Group",
+            savedDurationMs = 60000L, localDate = date.toString(), occurredAt = start,
+        )
+        val rewards = listOf(reward, reward.copy(id = 2, targetKey = "group:42"), reward.copy(id = 3, targetKey = "my.app"))
+        val exits = ReviewWorkbenchRepository.earlyExits(emptyList(), rewards, start, start + 1)
+        assertEquals(listOf("group:42", "group:42", "my.app"), exits.map { it.targetKey })
+        val route = UsageGuardReviewRoute(lens = ReviewLens.Restraint)
+        val source = empty.copy(earlyExits = exits)
+        val item = model(route, source).breakdowns.getValue(ReviewBreakdownDimension.RESTRAINT_TARGETS).first()
+        assertEquals("group:42", item.filterTarget)
+        assertEquals(2, model(route.toggleItem(item), source).totalEvidenceCount)
+    }
+
+    @Test
     fun midnightUsesEndTimeAndIgnoresDuplicateReinforcement() {
         val record = UsageGuardRecord(
             id = 1, appId = "app", appName = "Sample", tagNames = emptyList(), reasonText = "sensitive",

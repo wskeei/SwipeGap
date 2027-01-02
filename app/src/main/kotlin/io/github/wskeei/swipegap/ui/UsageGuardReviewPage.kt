@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -581,11 +580,6 @@ fun UsageGuardReviewPage(route: UsageGuardReviewRoute = UsageGuardReviewRoute())
                                 if (remaining <= 0) break
                                 if (group.rows.isEmpty()) continue
                                 val takeCount = minOf(group.rows.size, remaining)
-                                val visibleRows = if (takeCount == group.rows.size) {
-                                    group.rows
-                                } else {
-                                    group.rows.subList(0, takeCount)
-                                }
                                 remaining -= takeCount
 
                                 item(key = "day_${group.dateIso}", contentType = "evidence_day_header") {
@@ -601,12 +595,13 @@ fun UsageGuardReviewPage(route: UsageGuardReviewRoute = UsageGuardReviewRoute())
                                     )
                                 }
 
-                                itemsIndexed(
-                                    items = visibleRows,
-                                    key = { _, row -> row.stableKey },
-                                    contentType = { _, row -> row.contentType },
-                                ) { idx, row ->
-                                    val isLast = idx == visibleRows.lastIndex
+                                items(
+                                    count = takeCount,
+                                    key = group.keyAt,
+                                    contentType = group.contentTypeAt,
+                                ) { idx ->
+                                    val row = group.rows[idx]
+                                    val isLast = idx == takeCount - 1
                                     Box(modifier = contentModifier.padding(bottom = if (isLast) 12.dp else 0.dp)) {
                                         ReviewEvidenceLazyRow(
                                             row = row,
@@ -656,10 +651,7 @@ fun UsageGuardReviewPage(route: UsageGuardReviewRoute = UsageGuardReviewRoute())
 
 private fun findEvidenceByKey(model: ReviewWorkbenchModel, stableKey: String): ReviewEvidenceRow? {
     for (group in model.evidenceGroups) {
-        for (i in 0 until group.rows.size) {
-            val row = group.rows[i]
-            if (row.stableKey == stableKey) return row
-        }
+        group.findByKey(stableKey)?.let { return it }
     }
     return null
 }
@@ -2121,7 +2113,8 @@ private fun ReviewWorkbenchPreview(pair: Pair<UsageGuardReviewRoute, ReviewWorkb
                 }
             }
             model.evidenceGroups.forEach { group ->
-                itemsIndexed(group.rows, key = { _, row -> row.stableKey }) { idx, row ->
+                items(group.size, key = group.keyAt, contentType = group.contentTypeAt) { idx ->
+                    val row = group.rows[idx]
                     Box(modifier = contentModifier) {
                         ReviewEvidenceLazyRow(
                             row = row,

@@ -106,11 +106,26 @@ data class ReviewEvidenceRow(
     val ruleAttribution: RuleAttribution,
 )
 
-data class ReviewEvidenceDayGroup(
+// Metadata queries by the lazy list and restored detail sheet must not materialize evidence
+// rows: formatting and rule attribution are intentionally deferred until a row is displayed.
+class ReviewEvidenceDayGroup internal constructor(
     val date: LocalDate,
-    val dateIso: String,
-    val rows: List<ReviewEvidenceRow>,
-)
+    val size: Int,
+    val keyAt: (Int) -> String,
+    val contentTypeAt: (Int) -> String,
+    private val rowAt: (Int) -> ReviewEvidenceRow,
+) {
+    val dateIso = date.toString()
+    val rows: List<ReviewEvidenceRow> = object : AbstractList<ReviewEvidenceRow>() {
+        override val size get() = this@ReviewEvidenceDayGroup.size
+        override fun get(index: Int) = rowAt(index)
+    }
+
+    fun findByKey(key: String): ReviewEvidenceRow? {
+        for (index in 0 until size) if (keyAt(index) == key) return rowAt(index)
+        return null
+    }
+}
 
 data class ReviewPulseBucket(
     val index: Int,
@@ -414,10 +429,12 @@ internal object DigitalSelfDisciplineWorkbenchPolicy {
         val rows = facts(current, if (lens == ReviewLens.Blocks || lens == ReviewLens.Requests) emptyList() else exits, savings)
             .sortedWith(compareByDescending<Fact> { it.at }.thenByDescending { it.id })
         val groups = rows.groupBy { Instant.ofEpochMilli(it.at).atZone(zone).toLocalDate() }.map { (date, items) ->
-            ReviewEvidenceDayGroup(date, date.toString(), object : AbstractList<ReviewEvidenceRow>() {
-                override val size get() = items.size
-                override fun get(index: Int) = items[index].row(date, zone, lookup)
-            })
+            ReviewEvidenceDayGroup(
+                date, items.size,
+                keyAt = { items[it].id },
+                contentTypeAt = { items[it].kind.name },
+                rowAt = { items[it].row(date, zone, lookup) },
+            )
         }
         val dimensions = when (lens) {
             ReviewLens.Requests -> listOf(USAGE_APPS, USAGE_RULES, USAGE_TAGS, USAGE_END_REASON)
