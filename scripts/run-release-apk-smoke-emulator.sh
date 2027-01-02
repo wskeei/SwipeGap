@@ -88,7 +88,12 @@ trap cleanup EXIT
 avd_start=$SECONDS
 mkdir -p "$avd_path"
 printf 'no\n' | ANDROID_AVD_HOME="$smoke_root" "$avdmanager_bin" create avd --force --name "$avd_name" --package "$image" --device "pixel_6" --path "$avd_path" >/dev/null
-ANDROID_AVD_HOME="$smoke_root" "$emulator_bin" -avd "$avd_name" -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -gpu swiftshader_indirect -port "$port" >"$smoke_root/emulator.log" 2>&1 &
+SWIPEGAP_EMULATOR_GPU="${SWIPEGAP_EMULATOR_GPU:-swiftshader_indirect}"
+declare -a emulator_gpu_args=(-gpu "$SWIPEGAP_EMULATOR_GPU")
+if [[ "$SWIPEGAP_EMULATOR_GPU" == "swangle" ]]; then
+  emulator_gpu_args+=(-feature -Vulkan)
+fi
+ANDROID_AVD_HOME="$smoke_root" "$emulator_bin" -avd "$avd_name" -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data "${emulator_gpu_args[@]}" -port "$port" >"$smoke_root/emulator.log" 2>&1 &
 emulator_pid=$!
 serial="emulator-$port"
 echo "smoke-stage avd-create elapsed_s=$((SECONDS - avd_start))"
