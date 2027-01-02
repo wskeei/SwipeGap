@@ -238,4 +238,156 @@ object LiquidGlassPolicy {
             ((normalized + 0.055) / 1.055).pow(2.4)
         }
     }
+
+    enum class DropletRole {
+        BottomBarDroplet,
+        SegmentedDroplet,
+        SwitchThumbDroplet,
+        FloatingChromeDroplet,
+    }
+
+    enum class DropletRenderTier {
+        AgslDropletLens,
+        ClippedMagnifierFallback,
+        AnalyticalDropletFallback,
+        OpaqueAccessible,
+    }
+
+    data class DropletOpticalPreset(
+        val sampleScale: Float,
+        val centerMagnification: Float,
+        val rimBandRatio: Float,
+        val rimOffsetRatio: Float,
+        val saturationBoost: Float,
+        val dispersionPx: Float,
+        val restVeilAlpha: Float,
+        val activeVeilAlpha: Float,
+        val shaderBaseVeilAlpha: Float,
+        val primaryWashRestAlpha: Float,
+        val primaryWashActiveAlpha: Float,
+        val primaryCrescentRest: Float,
+        val primaryCrescentActive: Float,
+        val secondaryCrescentRest: Float,
+        val secondaryCrescentActive: Float,
+        val meniscusShadowRest: Float,
+        val meniscusShadowActive: Float,
+        val primaryCrescentExponent: Float,
+        val secondaryCrescentExponent: Float,
+        val outerRimWidthDp: Float,
+        val meniscusShadowWidthDp: Float,
+    ) {
+        val blurRadiusDp: Float get() = 0f
+
+        init {
+            require(rimOffsetRatio >= 0f && rimOffsetRatio < 0.5f / centerMagnification)
+        }
+    }
+
+
+    fun resolveDropletRenderTier(
+        sdkInt: Int,
+        reduceTransparency: Boolean,
+        powerSaveMode: Boolean,
+        hasLocalSource: Boolean,
+    ): DropletRenderTier = when {
+        reduceTransparency -> DropletRenderTier.OpaqueAccessible
+        powerSaveMode || !hasLocalSource || sdkInt < 31 -> DropletRenderTier.AnalyticalDropletFallback
+        sdkInt < 33 -> DropletRenderTier.ClippedMagnifierFallback
+        else -> DropletRenderTier.AgslDropletLens
+    }
+
+    fun resolveDropletPreset(role: DropletRole, isDark: Boolean): DropletOpticalPreset = when (role) {
+        DropletRole.BottomBarDroplet -> DropletOpticalPreset(
+            sampleScale = 1f,
+            centerMagnification = 1.055f,
+            rimBandRatio = 0.21f,
+            rimOffsetRatio = 0.38f,
+            saturationBoost = if (isDark) 1.14f else 1.16f,
+            dispersionPx = 0f,
+            restVeilAlpha = if (isDark) 0.56f else 0.74f,
+            activeVeilAlpha = if (isDark) 0.10f else 0.12f,
+            shaderBaseVeilAlpha = if (isDark) 0.03f else 0.04f,
+            primaryWashRestAlpha = if (isDark) 0.10f else 0.06f,
+            primaryWashActiveAlpha = if (isDark) 0.05f else 0.03f,
+            primaryCrescentRest = if (isDark) 0.42f else 0.58f,
+            primaryCrescentActive = if (isDark) 0.74f else 0.90f,
+            secondaryCrescentRest = if (isDark) 0.18f else 0.22f,
+            secondaryCrescentActive = if (isDark) 0.36f else 0.42f,
+            meniscusShadowRest = if (isDark) 0.22f else 0.11f,
+            meniscusShadowActive = if (isDark) 0.32f else 0.17f,
+            primaryCrescentExponent = 5.5f,
+            secondaryCrescentExponent = 7f,
+            outerRimWidthDp = 1.55f,
+            meniscusShadowWidthDp = 3.8f,
+        )
+        DropletRole.SegmentedDroplet -> DropletOpticalPreset(
+            sampleScale = 1f,
+            centerMagnification = 1.048f,
+            rimBandRatio = 0.20f,
+            rimOffsetRatio = 0.36f,
+            saturationBoost = if (isDark) 1.10f else 1.12f,
+            dispersionPx = 0f,
+            restVeilAlpha = if (isDark) 0.72f else 0.86f,
+            activeVeilAlpha = if (isDark) 0.12f else 0.14f,
+            shaderBaseVeilAlpha = if (isDark) 0.03f else 0.04f,
+            primaryWashRestAlpha = if (isDark) 0.04f else 0f,
+            primaryWashActiveAlpha = if (isDark) 0.04f else 0.02f,
+            primaryCrescentRest = if (isDark) 0.38f else 0.54f,
+            primaryCrescentActive = if (isDark) 0.68f else 0.84f,
+            secondaryCrescentRest = if (isDark) 0.16f else 0.20f,
+            secondaryCrescentActive = if (isDark) 0.32f else 0.38f,
+            meniscusShadowRest = if (isDark) 0.20f else 0.10f,
+            meniscusShadowActive = if (isDark) 0.28f else 0.15f,
+            primaryCrescentExponent = 5.5f,
+            secondaryCrescentExponent = 7f,
+            outerRimWidthDp = 1.35f,
+            meniscusShadowWidthDp = 3.2f,
+        )
+        DropletRole.SwitchThumbDroplet -> DropletOpticalPreset(
+            sampleScale = 1f,
+            centerMagnification = 1.060f,
+            rimBandRatio = 0.22f,
+            rimOffsetRatio = 0.40f,
+            saturationBoost = if (isDark) 1.18f else 1.22f,
+            dispersionPx = 0f,
+            restVeilAlpha = if (isDark) 0.92f else 0.94f,
+            activeVeilAlpha = if (isDark) 0.08f else 0.10f,
+            shaderBaseVeilAlpha = if (isDark) 0.03f else 0.04f,
+            primaryWashRestAlpha = 0f,
+            primaryWashActiveAlpha = 0f,
+            primaryCrescentRest = if (isDark) 0.48f else 0.64f,
+            primaryCrescentActive = if (isDark) 0.78f else 0.92f,
+            secondaryCrescentRest = if (isDark) 0.20f else 0.26f,
+            secondaryCrescentActive = if (isDark) 0.38f else 0.46f,
+            meniscusShadowRest = if (isDark) 0.24f else 0.13f,
+            meniscusShadowActive = if (isDark) 0.34f else 0.19f,
+            primaryCrescentExponent = 4.8f,
+            secondaryCrescentExponent = 6.5f,
+            outerRimWidthDp = 1.25f,
+            meniscusShadowWidthDp = 2.8f,
+        )
+        DropletRole.FloatingChromeDroplet -> DropletOpticalPreset(
+            sampleScale = 0.75f,
+            centerMagnification = 1.042f,
+            rimBandRatio = 0.18f,
+            rimOffsetRatio = 0.34f,
+            saturationBoost = if (isDark) 1.18f else 1.24f,
+            dispersionPx = 0f,
+            restVeilAlpha = if (isDark) 0.48f else 0.56f,
+            activeVeilAlpha = if (isDark) 0.16f else 0.18f,
+            shaderBaseVeilAlpha = if (isDark) 0.04f else 0.05f,
+            primaryWashRestAlpha = 0f,
+            primaryWashActiveAlpha = 0f,
+            primaryCrescentRest = if (isDark) 0.38f else 0.52f,
+            primaryCrescentActive = if (isDark) 0.68f else 0.82f,
+            secondaryCrescentRest = if (isDark) 0.16f else 0.20f,
+            secondaryCrescentActive = if (isDark) 0.30f else 0.36f,
+            meniscusShadowRest = if (isDark) 0.20f else 0.09f,
+            meniscusShadowActive = if (isDark) 0.28f else 0.14f,
+            primaryCrescentExponent = 5f,
+            secondaryCrescentExponent = 6.8f,
+            outerRimWidthDp = 1.45f,
+            meniscusShadowWidthDp = 3.4f,
+        )
+    }
 }

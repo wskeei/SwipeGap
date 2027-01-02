@@ -1,5 +1,6 @@
 package io.github.wskeei.swipegap.ui.component
 
+import android.os.SystemClock
 import io.github.wskeei.swipegap.R
 
 import androidx.compose.animation.animateColorAsState
@@ -31,10 +32,12 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,11 +58,17 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import io.github.wskeei.swipegap.ui.style.DropletMotionPolicy
+import io.github.wskeei.swipegap.ui.style.DropletMotionSpec
+import io.github.wskeei.swipegap.ui.style.DropletPoseOut
+import io.github.wskeei.swipegap.ui.style.DropletVelocityState
 import io.github.wskeei.swipegap.ui.style.LiquidGlassHaptics
 import io.github.wskeei.swipegap.ui.style.LiquidGlassMotion
+import io.github.wskeei.swipegap.ui.style.LiquidGlassPolicy
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassAccessibility
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassPalette
 import io.github.wskeei.swipegap.ui.style.glassMotionFrameRate
+import kotlin.math.abs
 
 /**
  * One scrub previews positions continuously but commits at most one selection, on release.
@@ -84,8 +93,14 @@ internal class GlassScrubGesture {
 }
 
 @Stable
-internal class GlassScrubState(initialIndex: Int) {
+internal class GlassScrubState(
+    initialIndex: Int,
+    val itemCount: Int = 1,
+    role: LiquidGlassPolicy.DropletRole = LiquidGlassPolicy.DropletRole.SegmentedDroplet,
+) {
     var dragging by mutableStateOf(false)
+        private set
+    var pressed by mutableStateOf(false)
         private set
     var previewIndex by mutableIntStateOf(initialIndex)
         private set
@@ -97,24 +112,108 @@ internal class GlassScrubState(initialIndex: Int) {
         private set
     var settlingFrom by mutableFloatStateOf(Float.NaN)
         private set
+    var velocityState by mutableStateOf(DropletVelocityState())
+        private set
+    var releaseVelocitySlotsPerSec by mutableFloatStateOf(0f)
+        private set
+    var decayClockMs by mutableLongStateOf(0L)
+        private set
+    var lastSlotWidthPx by mutableFloatStateOf(0f)
+        private set
     val settled = Animatable(initialIndex.toFloat())
+    val motionSpec: DropletMotionSpec = DropletMotionPolicy.resolveMotionSpec(role)
     private val gesture = GlassScrubGesture()
+
+    fun onPressChanged(isPressed: Boolean) {
+        pressed = isPressed
+        if (isPressed && !dragging) {
+            releaseVelocitySlotsPerSec = 0f
+        }
+    }
 
     fun move(x: Float, width: Float, count: Int, rtl: Boolean, delta: Float): Boolean {
         if (count <= 0 || width <= 0f) return false
+        lastSlotWidthPx = width / count.toFloat()
         val logicalX = if (rtl) width - x else x
         val next = gesture.cross(logicalX, width, count)
         if (next != null) previewIndex = next
+        if (!dragging) {
+            settlingFrom = Float.NaN
+            releaseVelocitySlotsPerSec = 0f
+        }
         dragging = true
         position = (logicalX / width * count - 0.5f).coerceIn(0f, (count - 1).toFloat())
         deltaPx = delta
         return next != null
     }
 
+    fun moveTimed(
+        x: Float,
+        width: Float,
+        count: Int,
+        rtl: Boolean,
+        delta: Float,
+        uptimeMs: Long,
+        density: Float,
+    ): Boolean {
+        if (count <= 0 || width <= 0f) return false
+        val wasDragging = dragging
+        val crossed = move(x, width, count, rtl, delta)
+        velocityState = if (!wasDragging) {
+            DropletVelocityState(0f, uptimeMs)
+        } else {
+            DropletMotionPolicy.updateVelocity(
+                state = velocityState,
+                deltaPx = delta,
+                uptimeMs = uptimeMs,
+                density = density,
+                spec = motionSpec,
+            )
+        }
+        decayClockMs = uptimeMs
+        return crossed
+    }
+
+    fun tickIdleDecay(nowUptimeMs: Long) {
+        decayClockMs = nowUptimeMs
+        if (abs(DropletMotionPolicy.decayVelocity(velocityState, nowUptimeMs, motionSpec)) < 8f) {
+            velocityState = DropletVelocityState(0f, nowUptimeMs)
+        }
+    }
+
     fun finish(commit: Boolean, selected: Int, onSelect: (Int) -> Unit) {
+        finish(
+            commit = commit,
+            selected = selected,
+            velocityXPxPerSec = 0f,
+            slotWidthPx = lastSlotWidthPx.coerceAtLeast(1f),
+            rtl = false,
+            onSelect = onSelect,
+        )
+    }
+
+    fun finish(
+        commit: Boolean,
+        selected: Int,
+        velocityXPxPerSec: Float,
+        slotWidthPx: Float,
+        rtl: Boolean,
+        onSelect: (Int) -> Unit,
+    ) {
         if (!dragging) return
         settlingFrom = position
         dragging = false
+        pressed = false
+        velocityState = DropletVelocityState()
+        releaseVelocitySlotsPerSec = if (commit) {
+            DropletMotionPolicy.resolveReleaseVelocitySlotsPerSec(
+                velocityPxPerSec = velocityXPxPerSec,
+                slotWidthPx = slotWidthPx.takeIf { it > 0f } ?: lastSlotWidthPx.coerceAtLeast(1f),
+                rtl = rtl,
+            )
+        } else {
+            0f
+        }
         releaseCount++
         gesture.finish(commit, selected)?.let(onSelect)
     }
@@ -125,21 +224,122 @@ internal class GlassScrubState(initialIndex: Int) {
             settled.snapTo(settlingFrom)
             settlingFrom = Float.NaN
         }
+        val initialVelocity = if (reduceMotion) 0f else releaseVelocitySlotsPerSec
+        releaseVelocitySlotsPerSec = 0f
         if (reduceMotion) {
             settled.snapTo(selected.toFloat())
-        } else if (settled.value != selected.toFloat()) {
-            settled.animateTo(selected.toFloat(), LiquidGlassMotion.fluidSpring())
+        } else if (settled.value != selected.toFloat() || abs(initialVelocity) > 0.05f) {
+            settled.animateTo(
+                targetValue = selected.toFloat(),
+                animationSpec = LiquidGlassMotion.dropletPositionSpring(
+                    reduceMotion = false,
+                    visibilityThreshold = 0.001f,
+                ),
+                initialVelocity = initialVelocity,
+            )
+        }
+    }
+
+    fun populateDropletPose(
+        out: DropletPoseOut,
+        selectedIndex: Int,
+        slotWidthPx: Float,
+        slotHeightPx: Float,
+        trackWidthPx: Float,
+        safePadXDp: Float,
+        safePadYDp: Float,
+        density: Float,
+        rtl: Boolean,
+        reduceMotion: Boolean,
+        touchEngagement: Float,
+    ) {
+        val safeDensity = density.coerceAtLeast(0.5f)
+        val slotPos = when {
+            dragging -> position
+            !settlingFrom.isNaN() -> settlingFrom
+            else -> settled.value
+        }
+        val velocityDpPerSec = if (dragging) {
+            DropletMotionPolicy.decayVelocity(velocityState, decayClockMs, motionSpec)
+        } else {
+            val physicalSlotVel = if (rtl) -settled.velocity else settled.velocity
+            physicalSlotVel * (slotWidthPx / safeDensity)
+        }
+        val remainingSlots = abs(selectedIndex.toFloat() - slotPos)
+        val flightEngagement = if (dragging || reduceMotion) {
+            0f
+        } else {
+            DropletMotionPolicy.resolveFlightEngagement(
+                velocityDpPerSec = velocityDpPerSec,
+                remainingSlots = remainingSlots,
+                spec = motionSpec,
+            )
+        }
+        val effectiveEngagement = if (reduceMotion) {
+            0f
+        } else {
+            maxOf(touchEngagement.coerceIn(0f, 1f), flightEngagement)
+        }
+        val trackWidthDp = trackWidthPx / safeDensity
+        val slotWidthDp = slotWidthPx / safeDensity
+        val slotHeightDp = slotHeightPx / safeDensity
+        val logicalCenterXDp = (slotPos + 0.5f) * slotWidthDp
+        val rawPhysicalCenterXDp = if (rtl) trackWidthDp - logicalCenterXDp else logicalCenterXDp
+        val restPhysicalCenterXPx = if (rtl) trackWidthPx - slotWidthPx * 0.5f else slotWidthPx * 0.5f
+
+        DropletMotionPolicy.withDeformation(
+            spec = motionSpec,
+            engagement = effectiveEngagement,
+            velocityDpPerSec = velocityDpPerSec,
+            slotWidthDp = slotWidthDp,
+            slotHeightDp = slotHeightDp,
+            trackWidthDp = trackWidthDp,
+            rawCenterXDp = rawPhysicalCenterXDp,
+            safePadXDp = safePadXDp,
+            safePadYDp = safePadYDp,
+            reduceMotion = reduceMotion,
+        ) { sx, sy, clampedCenterXDp, _, velocityNorm ->
+            val clampedCenterXPx = clampedCenterXDp * safeDensity
+            out.scaleX = sx
+            out.scaleY = sy
+            out.centerXPx = clampedCenterXPx
+            out.centerYPx = slotHeightPx * 0.5f
+            out.translationXPx = clampedCenterXPx - restPhysicalCenterXPx
+            out.translationYPx = 0f
+            out.engagement = effectiveEngagement
+            out.velocityNorm = velocityNorm
+            out.velocitySign = when {
+                velocityDpPerSec > 1f -> 1f
+                velocityDpPerSec < -1f -> -1f
+                else -> 0f
+            }
         }
     }
 }
 
 @Composable
-internal fun rememberGlassScrub(selected: Int, count: Int): GlassScrubState {
+internal fun rememberGlassScrub(
+    selected: Int,
+    count: Int,
+    role: LiquidGlassPolicy.DropletRole = LiquidGlassPolicy.DropletRole.SegmentedDroplet,
+): GlassScrubState {
     val rtl = LocalLayoutDirection.current
     val reduceMotion = LocalLiquidGlassAccessibility.current.reduceMotion
-    val state = remember(count, rtl) { GlassScrubState(selected) }
+    val state = remember(count, rtl, role) {
+        GlassScrubState(initialIndex = selected, itemCount = count.coerceAtLeast(1), role = role)
+    }
     LaunchedEffect(state, state.dragging, state.releaseCount, selected, reduceMotion) {
         state.settle(selected, reduceMotion)
+    }
+    LaunchedEffect(state, state.dragging, state.velocityState, reduceMotion) {
+        if (!state.dragging || reduceMotion || abs(state.velocityState.filteredVelocityDpPerSec) < 8f) {
+            return@LaunchedEffect
+        }
+        while (state.dragging && abs(state.velocityState.filteredVelocityDpPerSec) >= 8f) {
+            withFrameMillis {
+                state.tickIdleDecay(SystemClock.uptimeMillis())
+            }
+        }
     }
     return state
 }
@@ -152,51 +352,82 @@ internal fun Modifier.glassScrubTrack(
     onSelect: (Int) -> Unit,
 ): Modifier {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val density = LocalDensity.current.density
     val view = LocalView.current
     val latestSelect by rememberUpdatedState(onSelect)
     val latestSelected by rememberUpdatedState(selected)
     val latestCount by rememberUpdatedState(count)
     val latestRtl by rememberUpdatedState(rtl)
+    val latestDensity by rememberUpdatedState(density)
     return directionLockedHorizontalDrag(
         state,
         view,
-        onDragStart = { point, size ->
-            if (state.move(point.x, size.width.toFloat(), latestCount, latestRtl, 0f)) {
+        onPressChange = { isPressed -> state.onPressChanged(isPressed) },
+        onDragStartTimed = { point, uptimeMs, size ->
+            if (state.moveTimed(point.x, size.width.toFloat(), latestCount, latestRtl, 0f, uptimeMs, latestDensity)) {
                 LiquidGlassHaptics.segmentTick(view)
             }
         },
-        onHorizontalDrag = { position, amount, size ->
-            if (state.move(position.x, size.width.toFloat(), latestCount, latestRtl, amount)) {
+        onHorizontalDrag = { _, _, _ -> },
+        onHorizontalDragTimed = { position, amount, uptimeMs, size ->
+            if (state.moveTimed(position.x, size.width.toFloat(), latestCount, latestRtl, amount, uptimeMs, latestDensity)) {
                 LiquidGlassHaptics.segmentTick(view)
             }
         },
-        onDragEnd = { state.finish(true, latestSelected, latestSelect) },
-        onDragCancel = { state.finish(false, latestSelected, latestSelect) },
+        onDragEnd = { velocityX ->
+            state.finish(
+                commit = true,
+                selected = latestSelected,
+                velocityXPxPerSec = velocityX,
+                slotWidthPx = state.lastSlotWidthPx,
+                rtl = latestRtl,
+                onSelect = latestSelect,
+            )
+        },
+        onDragCancel = {
+            state.finish(
+                commit = false,
+                selected = latestSelected,
+                velocityXPxPerSec = 0f,
+                slotWidthPx = state.lastSlotWidthPx,
+                rtl = latestRtl,
+                onSelect = latestSelect,
+            )
+        },
     )
 }
 
 @Composable
 internal fun Modifier.glassScrubLens(state: GlassScrubState, slotWidthPx: Float): Modifier {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val density = LocalDensity.current.density
     val reduceMotion = LocalLiquidGlassAccessibility.current.reduceMotion
     val engagement by animateFloatAsState(
-        targetValue = if (state.dragging && !reduceMotion) 1f else 0f,
-        animationSpec = LiquidGlassMotion.snappySpring(reduceMotion),
+        targetValue = if ((state.dragging || state.pressed) && !reduceMotion) 1f else 0f,
+        animationSpec = LiquidGlassMotion.dropletEngagementSpring(reduceMotion),
         label = "scrub_lens_engagement",
     )
+    val pose = remember { DropletPoseOut() }
     // Read per-pointer positions and per-frame animation values only in the layer phase.
     return glassMotionFrameRate().graphicsLayer {
-        val position = when {
-            state.dragging -> state.position
-            !state.settlingFrom.isNaN() -> state.settlingFrom
-            else -> state.settled.value
-        }
-        translationX = position * slotWidthPx * (if (rtl) -1f else 1f)
-        val amount = if (reduceMotion) 0f else engagement
-        LiquidGlassMotion.withGelStretch(state.deltaPx, amount) { x, y ->
-            scaleX = x
-            scaleY = y
-        }
+        val safeSlot = slotWidthPx.coerceAtLeast(1f)
+        val trackW = (safeSlot * state.itemCount).coerceAtLeast(size.width)
+        state.populateDropletPose(
+            out = pose,
+            selectedIndex = state.previewIndex,
+            slotWidthPx = safeSlot,
+            slotHeightPx = size.height.coerceAtLeast(1f),
+            trackWidthPx = trackW,
+            safePadXDp = 4f,
+            safePadYDp = 4f,
+            density = density,
+            rtl = rtl,
+            reduceMotion = reduceMotion,
+            touchEngagement = engagement,
+        )
+        translationX = pose.translationXPx
+        scaleX = pose.scaleX
+        scaleY = pose.scaleY
     }
 }
 
