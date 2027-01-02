@@ -453,7 +453,8 @@ fun Modifier.dropletLens(
             } else {
                 null
             }
-            if (sampleLayer != null && agslEffect != null) {
+            if (sampleLayer != null) {
+                // Clear an earlier effect if a new geometry cannot construct its shader.
                 sampleLayer.renderEffect = agslEffect
             }
             val viewportCache = DropletViewportCache()
@@ -612,10 +613,15 @@ fun Modifier.dropletLens(
 
                 val liveLocal = source?.takeIf { it.isCaptured }
                 val liveBackdrop = backingBackdrop?.takeIf { it.isCaptured }
+                val drawTier = LiquidGlassPolicy.resolveDropletDrawTier(
+                    requested = renderTier,
+                    sourceCaptured = liveLocal != null || liveBackdrop != null,
+                    shaderReady = agslEffect != null && sampleLayer != null,
+                )
                 val velocityShiftPx = drawPose.velocitySign * drawPose.velocityNorm * (size.width * 0.04f)
 
                 // Tier 1: API 33+ Single-Pass Zero-Blur AGSL Droplet Lens
-                if (useAgsl && agslEffect != null && sampleLayer != null && (liveLocal != null || liveBackdrop != null)) {
+                if (drawTier == DropletRenderTier.AgslDropletLens && sampleLayer != null) {
                     val refOrigin = source?.originInRoot ?: selfOriginInRoot
                     val refScaleX = source?.rootScaleX ?: selfRootScaleX
                     val refScaleY = source?.rootScaleY ?: selfRootScaleY
@@ -691,8 +697,8 @@ fun Modifier.dropletLens(
                     return@onDrawBehind
                 }
 
-                // Tier 2: API 31-32 Clipped Local-Source Geometric Magnifier (zero blur)
-                if (useClippedMagnifier && (liveLocal != null || liveBackdrop != null)) {
+                // Tier 2: API 31-32 or rejected AGSL: clipped geometric magnifier (zero blur)
+                if (drawTier == DropletRenderTier.ClippedMagnifierFallback) {
                     val mag = preset.centerMagnification
                     val refOrigin = source?.originInRoot ?: selfOriginInRoot
                     val refScaleX = source?.rootScaleX ?: selfRootScaleX

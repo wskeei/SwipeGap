@@ -21,6 +21,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -128,11 +129,16 @@ fun PerfSwitch(
         else -> colors.disabledUncheckedThumbColor
     }
 
-    val touchEngagement by animateFloatAsState(
+    val touchEngagementState = animateFloatAsState(
         targetValue = if ((pressed || isDragging) && enabled && !a11y.reduceMotion) 1f else 0f,
         animationSpec = LiquidGlassMotion.dropletEngagementSpring(a11y.reduceMotion),
         label = "liquid_switch_engagement",
     )
+    val touchEngagement by touchEngagementState
+    val hasEngagement by remember(touchEngagementState) {
+        derivedStateOf { touchEngagementState.value > 0.01f }
+    }
+    // Threshold-only scope invalidation; the continuously animated float stays in draw/layer.
     val dragTravelPx = with(density) {
         (SwitchTrackWidth - SwitchTrackPadding * 2 - SwitchThumbPressedWidth).toPx().coerceAtLeast(1f)
     }
@@ -143,7 +149,7 @@ fun PerfSwitch(
     val isDropletActive = enabled &&
         !a11y.reduceTransparency &&
         !a11y.powerSaveMode &&
-        (pressed || isDragging || releasing || progress.isRunning || touchEngagement > 0.01f)
+        (pressed || isDragging || releasing || progress.isRunning || hasEngagement)
     val trackSource = if (isDropletActive) rememberDropletSource() else null
 
     LaunchedEffect(checked, isDragging, releasing, a11y.reduceMotion) {

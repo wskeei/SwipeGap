@@ -296,6 +296,20 @@ object LiquidGlassPolicy {
         else -> DropletRenderTier.AgslDropletLens
     }
 
+    /** A runtime shader can fail to compile even on a supported Android version.
+     * Keep live sibling ink visible by falling back to the exact clipped replay path. */
+    fun resolveDropletDrawTier(
+        requested: DropletRenderTier,
+        sourceCaptured: Boolean,
+        shaderReady: Boolean,
+    ): DropletRenderTier = when {
+        requested == DropletRenderTier.OpaqueAccessible -> requested
+        !sourceCaptured -> DropletRenderTier.AnalyticalDropletFallback
+        requested == DropletRenderTier.AgslDropletLens && !shaderReady ->
+            DropletRenderTier.ClippedMagnifierFallback
+        else -> requested
+    }
+
     fun resolveDropletPreset(role: DropletRole, isDark: Boolean): DropletOpticalPreset = when (role) {
         DropletRole.BottomBarDroplet -> DropletOpticalPreset(
             sampleScale = 1f,

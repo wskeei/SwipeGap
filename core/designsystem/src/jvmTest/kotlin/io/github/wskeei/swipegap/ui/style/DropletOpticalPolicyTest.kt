@@ -130,6 +130,18 @@ class DropletOpticalPolicyTest {
     }
 
     @Test
+    fun unavailableRuntimeShaderRetainsCapturedSiblingReplay() {
+        val tier = DropletRenderTier.AgslDropletLens
+        assertEquals(tier, LiquidGlassPolicy.resolveDropletDrawTier(tier, true, true))
+        assertEquals(DropletRenderTier.ClippedMagnifierFallback,
+            LiquidGlassPolicy.resolveDropletDrawTier(tier, true, false))
+        assertEquals(DropletRenderTier.AnalyticalDropletFallback,
+            LiquidGlassPolicy.resolveDropletDrawTier(tier, false, false))
+        assertEquals(DropletRenderTier.OpaqueAccessible,
+            LiquidGlassPolicy.resolveDropletDrawTier(DropletRenderTier.OpaqueAccessible, true, false))
+    }
+
+    @Test
     fun existingTabBarOpticalPresetRemainsUntouchedForContractCompatibility() {
         val tabLight = LiquidGlassPolicy.resolveOpticalPreset(LiquidGlassPolicy.OpticalSurfaceRole.TabBar, isDark = false)
         assertTrue(tabLight.blurRadiusDp in 20f..24f)
