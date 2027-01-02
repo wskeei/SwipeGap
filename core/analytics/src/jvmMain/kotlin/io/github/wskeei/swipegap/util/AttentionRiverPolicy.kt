@@ -48,6 +48,8 @@ object AttentionRiverPolicy {
         val savedDurationMs: Long = 0L,
         val endedEarly: Boolean = false,
         val isActiveNow: Boolean = false,
+        val reviewTargetKey: String? = null,
+        val attemptKind: Int? = null,
     )
 
     /** A positioned segment along the 24-hour river axis ([0f..1f]). */
@@ -68,6 +70,8 @@ object AttentionRiverPolicy {
         val endedEarly: Boolean = false,
         val isActiveNow: Boolean = false,
         val lane: Int = 0, // 0 = primary stream, 1 = secondary/instant marker lane
+        val reviewTargetKey: String? = null,
+        val attemptKind: Int? = null,
     )
 
     /** Explicit unrecorded span where SwipeGap has no reliable signal. */
@@ -294,6 +298,8 @@ object AttentionRiverPolicy {
                             endFraction = frac,
                             label = ev.label,
                             targetKey = ev.targetKey,
+                            reviewTargetKey = ev.reviewTargetKey,
+                            attemptKind = ev.attemptKind,
                             memberAppId = ev.memberAppId,
                             windowTargets = ev.windowTargets,
                             durationMs = 0L,
@@ -345,6 +351,8 @@ object AttentionRiverPolicy {
                             endFraction = ((e - dayStart) / daySpanMs).coerceIn(0f, 1f),
                             label = ev.label,
                             targetKey = ev.targetKey,
+                            reviewTargetKey = ev.reviewTargetKey,
+                            attemptKind = ev.attemptKind,
                             memberAppId = ev.memberAppId,
                             windowTargets = ev.windowTargets,
                             durationMs = dur,

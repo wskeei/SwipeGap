@@ -37,6 +37,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.wskeei.swipegap.R
 import io.github.wskeei.swipegap.store.storeFlow
 import io.github.wskeei.swipegap.ui.ReviewMetric
+import io.github.wskeei.swipegap.ui.ReviewLens
 import io.github.wskeei.swipegap.ui.UsageGuardReviewRoute
 import io.github.wskeei.swipegap.ui.component.LiquidGlassActionCluster
 import io.github.wskeei.swipegap.ui.component.LiquidGlassLargeTitle
@@ -56,6 +57,14 @@ import io.github.wskeei.swipegap.util.throttle
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
+
+internal fun AnalyticsScale.recordsRoute(selectedDay: LocalDate?, today: LocalDate) =
+    UsageGuardReviewRoute(
+        lens = ReviewLens.All,
+        anchorDateIso = selectedDay?.takeIf { this == AnalyticsScale.Day && it < today }?.toString(),
+        range = toReviewRange(),
+        metric = ReviewMetric.USAGE_GAP,
+    )
 
 @Composable
 fun useAnalyticsPage(): ScaffoldExt {
@@ -103,6 +112,7 @@ fun useAnalyticsPage(): ScaffoldExt {
     }
 
     val largeTitleCollapse by rememberHomeTitleCollapse { scrollState.value.toFloat() }
+    val selectedDay by vm.selectedAnalyticsDayFlow.collectAsState()
     val selectedScale by vm.analyticsScaleFlow.collectAsState()
 
     if (showMethodologyDialog) {
@@ -124,12 +134,7 @@ fun useAnalyticsPage(): ScaffoldExt {
                             contentDescription = homeResources.getString(R.string.analytics_records_action),
                             onClick = throttle {
                                 LiquidGlassHaptics.softTap(view)
-                                mainVm.navigatePage(
-                                    UsageGuardReviewRoute(
-                                        range = selectedScale.toReviewRange(),
-                                        metric = ReviewMetric.USAGE_GAP,
-                                    ),
-                                )
+                                mainVm.navigatePage(selectedScale.recordsRoute(selectedDay, LocalDate.now()))
                             },
                         )
                         PerfIconButton(
@@ -147,7 +152,6 @@ fun useAnalyticsPage(): ScaffoldExt {
     ) { contentPadding ->
         val palette = rememberAnalyticsPalette()
         val today = remember { LocalDate.now() }
-        val selectedDay by vm.selectedAnalyticsDayFlow.collectAsState()
         val selectedYear by vm.selectedAnalyticsYearFlow.collectAsState()
         val yearMetric by vm.yearLifeMapMetricFlow.collectAsState()
         val digitalGardenEnabled by remember {

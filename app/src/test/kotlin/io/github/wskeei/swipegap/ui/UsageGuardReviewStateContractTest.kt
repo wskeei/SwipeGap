@@ -29,11 +29,16 @@ import org.junit.Test
 class UsageGuardReviewStateContractTest {
     @Test
     fun reviewPageUsesOneStateFlowAndUnifiedSummaryOnly() {
-        val source = sourceFile("app/src/main/kotlin/io/github/wskeei/swipegap/ui/UsageGuardReviewPage.kt").readText()
+        val pageSource = sourceFile("app/src/main/kotlin/io/github/wskeei/swipegap/ui/UsageGuardReviewPage.kt").readText()
+        val source = pageSource +
+            sourceFile("app/src/main/kotlin/io/github/wskeei/swipegap/ui/UsageGuardReviewVm.kt").readText()
 
         assertTrue(source.contains("val reviewUiStateFlow"))
         assertTrue(source.contains("val selectedMetric = selected.metric"))
         assertTrue(source.contains("state.selection == selected"))
+        assertTrue(pageSource.contains("vm.onLanguageChanged"))
+        assertFalse(pageSource.contains("DigitalSelfDisciplineReviewPresentation.page"))
+        assertFalse(pageSource.contains("legacySummary"))
         assertFalse(source.contains("usageGuardSummaryFlow"))
         assertFalse(source.contains("UsageRequestSummaryCard"))
         assertFalse(source.contains("legacy_usage_summary"))
@@ -53,6 +58,14 @@ class UsageGuardReviewStateContractTest {
         assertTrue(source.contains("stateDescription"))
         assertTrue(source.contains("widthIn(max = 680.dp)"))
         assertTrue(source.contains("horizontalAlignment = Alignment.CenterHorizontally"))
+        assertTrue(source.contains("pinnedScrollBehavior"))
+        assertTrue(source.contains("inlineTitleAlpha"))
+        assertTrue(source.contains("LiquidGlassLargeTitle"))
+        assertTrue(source.contains("LiquidGlassGroupedCard"))
+        assertTrue(source.contains("LiquidGlassModalBottomSheet"))
+        assertTrue(source.contains("ReviewPulseCanvas"))
+        assertTrue(source.contains("key = group.keyAt"))
+        assertTrue(source.contains("contentType = group.contentTypeAt"))
         assertTrue(source.contains("UsageGuardReviewPagePreviewUsageData"))
         assertTrue(source.contains("UsageGuardReviewPagePreviewUsageEmpty"))
         assertTrue(source.contains("UsageGuardReviewPagePreviewInterceptData"))
@@ -63,11 +76,18 @@ class UsageGuardReviewStateContractTest {
     @Test
     fun trendChartExposesAxisUnitsAndAtMostSixTimeLabels() {
         val source = sourceFile("app/src/main/kotlin/io/github/wskeei/swipegap/ui/component/DigitalSelfDisciplineTrendChart.kt").readText()
+        val pulseSource = sourceFile("app/src/main/kotlin/io/github/wskeei/swipegap/ui/component/ReviewRhythmCanvas.kt").readText()
         val presentation = sourceFile("app/src/main/kotlin/io/github/wskeei/swipegap/ui/component/DigitalSelfDisciplineReviewPresentation.kt").readText()
 
         assertTrue(source.contains("R.string.i18n_pages_axis_summary"))
         assertTrue(source.contains("R.string.i18n_pages_chart_max"))
         assertTrue(source.contains("R.string.i18n_pages_chart_min"))
+        assertTrue(source.contains("drawWithCache"))
+        assertTrue(source.contains("wheelSpring"))
+        assertTrue(source.contains("scrubTick"))
+        assertTrue(pulseSource.contains("drawWithCache"))
+        assertTrue(pulseSource.contains("wheelSpring"))
+        assertTrue(pulseSource.contains("scrubTick"))
         assertTrue(presentation.contains("fun xAxisLabels"))
         assertTrue(presentation.contains("maxLabels: Int = 6"))
     }
@@ -208,11 +228,11 @@ class UsageGuardReviewStateContractTest {
 
         // Today -> Range.Today
         assertEquals(
-            UsageGuardReviewRoute(ReviewRange.Today, ReviewMetric.USAGE_GAP, periodIndex = null),
+            UsageGuardReviewRoute(ReviewRange.Today, ReviewMetric.USAGE_GAP, periodIndex = null, lens = ReviewLens.Requests, anchorDateIso = today.toString()),
             attentionRiverReview(today, today, seg(RiverKind.USAGE_REQUEST)),
         )
         assertEquals(
-            UsageGuardReviewRoute(ReviewRange.Today, ReviewMetric.USAGE_RATIO, periodIndex = null),
+            UsageGuardReviewRoute(ReviewRange.Today, ReviewMetric.USAGE_RATIO, periodIndex = null, lens = ReviewLens.Requests, anchorDateIso = today.toString()),
             attentionRiverReview(today, today, seg(RiverKind.ENTERTAINMENT)),
         )
 
@@ -230,7 +250,7 @@ class UsageGuardReviewStateContractTest {
             attentionRiverReview(today, today, window.copy(windowTargets = emptyList(), targetKey = "example.game")),
         )
         assertEquals(
-            UsageGuardReviewRoute(ReviewRange.Today, ReviewMetric.USAGE_RATIO),
+            UsageGuardReviewRoute(ReviewRange.Today, ReviewMetric.USAGE_RATIO, lens = ReviewLens.Requests, anchorDateIso = today.toString()),
             attentionRiverReview(today, today, window.copy(id = "usage_7")),
         )
         val sevenRoute = attentionRiverReview(fourDaysAgo, today, seg(RiverKind.INTERCEPTION)) as UsageGuardReviewRoute
@@ -254,7 +274,7 @@ class UsageGuardReviewStateContractTest {
 
         // Voluntary win subtypes, sleep, focus
         assertEquals(
-            UsageGuardReviewRoute(ReviewRange.Today, ReviewMetric.USAGE_GAP, cancellations = true),
+            UsageGuardReviewRoute(ReviewRange.Today, ReviewMetric.USAGE_GAP, cancellations = true, lens = ReviewLens.Restraint, anchorDateIso = today.toString()),
             attentionRiverReview(today, today, seg(RiverKind.VOLUNTARY_WIN, id = "res_7")),
         )
         assertEquals(

@@ -3,6 +3,7 @@ package io.github.wskeei.swipegap.data
 import io.github.wskeei.swipegap.R
 import io.github.wskeei.swipegap.app
 import io.github.wskeei.swipegap.db.DbSet
+import io.github.wskeei.swipegap.ui.matchesReviewRuleKey
 import io.github.wskeei.swipegap.util.AttentionTimelinePolicy
 import io.github.wskeei.swipegap.util.DigitalSelfDisciplineReviewPolicy
 import io.github.wskeei.swipegap.util.ReopenHabitPolicy
@@ -296,7 +297,7 @@ object AnalyticsInsightsRepository {
                 focusSessionLogs = behavior.focusLogs,
                 appNameResolver = { id -> appInfoMap[id]?.name },
             )
-            catalog.rules.firstOrNull { it.ruleKey == ruleKey }
+            catalog.rules.firstOrNull { matchesReviewRuleKey(ruleKey, it.ruleKind, it.ruleKey) }
         }.flowOn(Dispatchers.Default)
     }
 

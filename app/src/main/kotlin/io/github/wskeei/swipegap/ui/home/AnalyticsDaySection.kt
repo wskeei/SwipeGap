@@ -88,6 +88,11 @@ import io.github.wskeei.swipegap.data.SleepEstimateDay
 import io.github.wskeei.swipegap.data.SleepEstimateRepository
 import io.github.wskeei.swipegap.data.SleepEstimateSource
 import io.github.wskeei.swipegap.ui.ReviewMetric
+import io.github.wskeei.swipegap.ui.ReviewKind
+import io.github.wskeei.swipegap.ui.ReviewLens
+import io.github.wskeei.swipegap.ui.ReviewTargetKind
+import io.github.wskeei.swipegap.ui.attemptTargetKind
+import io.github.wskeei.swipegap.ui.inferLegacyTargetKind
 import io.github.wskeei.swipegap.ui.UsageGuardReviewRoute
 import io.github.wskeei.swipegap.ui.attentionRiverReview
 import io.github.wskeei.swipegap.ui.component.LiquidGlassGroupedCard
@@ -143,6 +148,9 @@ internal data class DayDistractionSource(
     val isInterceptionOnly: Boolean,
     val blockerTargetRaw: String? = null,
     val usageTargetKey: String? = null,
+    val reviewTargetKey: String? = null,
+    val reviewTargetKind: ReviewTargetKind? = null,
+    val interceptKind: ReviewKind = ReviewKind.All,
 )
 
 internal data class DaySleepSpan(
@@ -573,8 +581,12 @@ internal object AnalyticsDaySummaryPolicy {
             var hasUsageOrRequest: Boolean = false,
             var blockerTargetRaw: String? = null,
             var usageTargetKey: String? = null,
+            var attemptKind: Int? = null,
+            var reviewKey: String? = null,
         )
 
+        val requestKeys = snapshot.segments.filter { it.kind == RiverKind.USAGE_REQUEST }
+            .mapNotNull { it.targetKey }.toSet()
         val buckets = LinkedHashMap<String, Acc>()
         snapshot.segments.forEach { seg ->
             val relevant = when (seg.kind) {
@@ -593,6 +605,8 @@ internal object AnalyticsDaySummaryPolicy {
                 ?: seg.targetKey?.takeIf { seg.id.startsWith("blocker_") }?.substringBefore('|')
             val key = when {
                 !primaryBlockerTarget.isNullOrBlank() -> primaryBlockerTarget
+                seg.reviewTargetKey != null && seg.attemptKind != null &&
+                    !(seg.attemptKind in listOf(1, 4) && seg.targetKey in requestKeys) -> seg.reviewTargetKey!!
                 !seg.targetKey.isNullOrBlank() -> seg.targetKey!!
                 !seg.memberAppId.isNullOrBlank() -> seg.memberAppId!!
                 else -> seg.label.ifBlank { seg.id }
@@ -609,6 +623,8 @@ internal object AnalyticsDaySummaryPolicy {
                 }
 
                 RiverKind.INTERCEPTION -> {
+                    acc.attemptKind = seg.attemptKind
+                    acc.reviewKey = seg.reviewTargetKey
                     acc.count++
                     if (acc.usageTargetKey == null) acc.usageTargetKey = seg.targetKey
                 }
@@ -647,6 +663,13 @@ internal object AnalyticsDaySummaryPolicy {
                     isInterceptionOnly = !acc.hasUsageOrRequest,
                     blockerTargetRaw = acc.blockerTargetRaw,
                     usageTargetKey = acc.usageTargetKey,
+                    reviewTargetKey = if (acc.hasUsageOrRequest) acc.usageTargetKey else acc.reviewKey ?: acc.usageTargetKey,
+                    reviewTargetKind = if (acc.hasUsageOrRequest) {
+                        inferLegacyTargetKind(acc.usageTargetKey, false, ReviewLens.All)
+                    } else attemptTargetKind(acc.attemptKind),
+                    interceptKind = ReviewKind.entries.firstOrNull {
+                        !acc.hasUsageOrRequest && it.eventKind == acc.attemptKind
+                    } ?: ReviewKind.All,
                 )
             }
     }
@@ -2486,22 +2509,15 @@ private fun resolveSegmentDestination(
         return attentionRiverReview(activeDate, today, segment)
     }
     val targetKey = segment.targetKey
-    if (!targetKey.isNullOrBlank() && ruleCatalog != null) {
-        val matchingRule = ruleCatalog.usageRule(targetKey)
-            ?: ruleCatalog.rules.firstOrNull { it.targetId == targetKey }
-        if (matchingRule != null) {
-            val range = if (activeDate == today) {
-                DigitalSelfDisciplineReviewPolicy.Range.Today
-            } else {
-                DigitalSelfDisciplineReviewPolicy.Range.SevenDays
-            }
-            return RuleReviewRoute(matchingRule.ruleKey, range)
+    if (segment.attemptKind == null && activeDate == today && !targetKey.isNullOrBlank() && ruleCatalog != null) {
+        ruleCatalog.usageRule(targetKey)?.let {
+            return RuleReviewRoute(it.ruleKey, DigitalSelfDisciplineReviewPolicy.Range.Today)
         }
     }
     return attentionRiverReview(activeDate, today, segment)
 }
 
-private fun resolveDistractionDestination(
+internal fun resolveDistractionDestination(
     source: DayDistractionSource,
     activeDate: LocalDate,
     today: LocalDate,
@@ -2529,13 +2545,16 @@ private fun resolveDistractionDestination(
     }
     val targetKey = source.usageTargetKey ?: source.key
     val matchingRule = ruleCatalog?.usageRule(targetKey)
-        ?: ruleCatalog?.rules?.firstOrNull { it.targetId == targetKey || it.ruleKey == targetKey }
-    if (matchingRule != null) {
+    if (matchingRule != null && !source.isInterceptionOnly && activeDate == today) {
         return RuleReviewRoute(matchingRule.ruleKey, range)
     }
     return UsageGuardReviewRoute(
         range = range,
         metric = if (source.isInterceptionOnly) ReviewMetric.INTERCEPT_INTERVAL else ReviewMetric.USAGE_GAP,
-        target = targetKey.takeIf { it.isNotBlank() && !it.startsWith("group:") },
+        anchorDateIso = activeDate.toString(),
+        lens = if (source.isInterceptionOnly) ReviewLens.Blocks else ReviewLens.All,
+        kind = source.interceptKind,
+        targetKind = source.reviewTargetKind,
+        target = source.reviewTargetKey ?: targetKey.takeIf { it.isNotBlank() && !it.startsWith("group:") },
     )
 }

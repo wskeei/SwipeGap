@@ -1,6 +1,7 @@
 package io.github.wskeei.swipegap.data
 
 import io.github.wskeei.swipegap.R
+import io.github.wskeei.swipegap.ui.reviewKey
 import io.github.wskeei.swipegap.app
 import io.github.wskeei.swipegap.db.DbSet
 import io.github.wskeei.swipegap.util.AnnualLifeMapPolicy
@@ -462,6 +463,7 @@ object DigitalLifeVisualizationRepository {
                     endAt = rec.requestedAt,
                     label = label,
                     targetKey = rec.effectiveTargetKey,
+                    reviewTargetKey = rec.effectiveTargetKey,
                 ),
             )
             if (endedEarly) {
@@ -473,6 +475,7 @@ object DigitalLifeVisualizationRepository {
                         endAt = rec.endedAt,
                         label = label,
                         targetKey = rec.effectiveTargetKey,
+                        reviewTargetKey = rec.effectiveTargetKey,
                         savedDurationMs = savedMs,
                         endedEarly = true,
                     ),
@@ -493,6 +496,7 @@ object DigitalLifeVisualizationRepository {
                     endAt = span.end,
                     label = (listOf(span.label) + if (grant == null) emptyList() else targets).distinct().joinToString(" · "),
                     targetKey = span.targetKey,
+                    reviewTargetKey = grant?.effectiveTargetKey,
                     memberAppId = span.appId,
                     windowTargets = span.targets.map { it.key },
                     endedEarly = grant?.endReason == UsageGuardRecord.END_REASON_USER_TERMINATED &&
@@ -516,6 +520,8 @@ object DigitalLifeVisualizationRepository {
                         endAt = ev.occurredAt,
                         label = label,
                         targetKey = ev.subjectId,
+                        reviewTargetKey = ev.reviewKey(),
+                        attemptKind = ev.eventKind,
                     ),
                 )
 
@@ -527,6 +533,8 @@ object DigitalLifeVisualizationRepository {
                         endAt = ev.occurredAt,
                         label = label,
                         targetKey = ev.subjectId,
+                        reviewTargetKey = ev.reviewKey(),
+                        attemptKind = ev.eventKind,
                     ),
                 )
             }
