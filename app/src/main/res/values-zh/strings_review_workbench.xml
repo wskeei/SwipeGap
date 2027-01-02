@@ -16,7 +16,9 @@
     <string name="review_work_tag">所选标签</string>
     <string name="review_work_progress">本期尚未结束，总量仍会变化。</string>
     <string name="review_work_note">剩余时长不代表实测专注时长。</string>
-    <string name="review_work_all_title">记录到 %1$d 次申请、%2$d 次取消或提前结束、%3$d 次拦截。</string>
+    <string name="review_work_all_title">%1$d 次申请 · %2$d 次取消或提前结束 · %3$d 次拦截</string>
+    <string name="review_work_request_line">%1$s · 间隔%2$s · 申请%3$d分</string>
+    <string name="review_work_short_minutes">%1$d分</string>
     <string name="review_work_requests_title">共 %1$d 次申请，合计申请 %2$d 分钟。</string>
     <string name="review_work_wins_title">取消申请 %1$d 次，提前结束 %2$d 次，剩余时长 %3$s。</string>
     <string name="review_work_blocks_title">共 %1$d 次拦截，平均间隔 %2$s。</string>
@@ -30,4 +32,95 @@
     <string name="review_work_rule">规则</string>
     <string name="review_work_source">来源</string>
     <string name="review_work_partial">部分记录暂不可用，统计可能不完整。</string>
+
+    <string name="review_work_lens_all">全部</string>
+    <string name="review_work_lens_requests">申请</string>
+    <string name="review_work_lens_restraint">守住</string>
+    <string name="review_work_lens_blocks">拦截</string>
+
+    <string name="review_work_in_progress_badge">进行中</string>
+    <string name="review_work_single_day_prefix">单日 · %1$s</string>
+    <string name="review_work_rule_checkup">规则体检</string>
+    <string name="review_work_clear_context">清除筛选</string>
+    <string name="review_work_previous_period_count">上期：%1$d 条</string>
+    <string name="review_work_settled_delta_up">较上期 +%1$d</string>
+    <string name="review_work_settled_delta_down">较上期 -%1$d</string>
+    <string name="review_work_settled_delta_flat">与上期持平</string>
+    <string name="review_work_coverage_action_hint">口径说明</string>
+
+    <string name="review_work_rhythm_title">节律脉络</string>
+    <string name="review_work_rhythm_restraint_title">守住节律</string>
+    <string name="review_work_rhythm_subtitle">滑动或点选时段查看详情</string>
+    <string name="review_work_pulse_empty">所选时段暂无记录。</string>
+    <string name="review_work_pulse_semantics">%1$s，共 %2$d 个时段，累计 %3$d 条记录</string>
+    <string name="review_work_pulse_prev_action">上一个时段</string>
+    <string name="review_work_pulse_next_action">下一个时段</string>
+    <string name="review_work_trend_prev_action">上一个数据点</string>
+    <string name="review_work_trend_next_action">下一个数据点</string>
+    <string name="review_work_pulse_all_detail">%1$s · 申请 %2$d · 守住 %3$d · 拦截 %4$d</string>
+    <string name="review_work_pulse_restraint_detail">%1$s · 取消 %2$d · 提前结束 %3$d</string>
+    <string name="review_work_filter_slot">筛选此时段</string>
+    <string name="review_work_clear_slot">已筛此时段</string>
+    <string name="review_work_show_pulse_text">以文字展开时段明细</string>
+    <string name="review_work_hide_pulse_text">收起时段明细</string>
+
+    <string name="review_work_breakdown_title">分布拆解</string>
+    <string name="review_work_breakdown_hint">点选任意项即可筛选联动</string>
+    <string name="review_work_dim_top_targets">高频对象</string>
+    <string name="review_work_dim_behavior_type">行为构成</string>
+    <string name="review_work_dim_usage_apps">应用</string>
+    <string name="review_work_dim_usage_rules">规则</string>
+    <string name="review_work_dim_usage_tags">标签</string>
+    <string name="review_work_dim_usage_end_reason">结束状态</string>
+    <string name="review_work_dim_restraint_targets">守住对象</string>
+    <string name="review_work_dim_restraint_ways">守住方式</string>
+    <string name="review_work_dim_block_targets">拦截目标</string>
+    <string name="review_work_dim_block_sources">拦截来源</string>
+
+    <string name="review_work_evidence_title">原始证据流</string>
+    <string name="review_work_evidence_subtitle">共 %1$d 条 · 仅本机展示，不含申请理由与原始网址</string>
+    <string name="review_work_day_today">今天 · %1$s</string>
+    <string name="review_work_day_yesterday">昨天 · %1$s</string>
+    <string name="review_work_evidence_show_all">展开全部 %1$d 条</string>
+    <string name="review_work_evidence_show_less">收起至前 20 条</string>
+
+    <string name="review_work_empty_global_title">所选时间暂无记录</string>
+    <string name="review_work_empty_global_body">当触发使用申请、取消、提前结束或规则拦截后，这里会呈现可核验的节律与原始证据。</string>
+    <string name="review_work_try_seven_days">查看近 7 天</string>
+    <string name="review_work_empty_filtered_title">当前筛选下暂无匹配记录</string>
+    <string name="review_work_empty_filtered_body">可切换时间范围，或清除当前筛选以查看全部记录。</string>
+
+    <string name="review_work_hint_tag_requires_requests">当前筛选为使用申请标签，仅在「申请」视角下生效。</string>
+    <string name="review_work_hint_target_different_lens">当前所选对象属于其他行为类型，在本视角下暂无对应记录。</string>
+    <string name="review_work_hint_conflicting_block_kind">当前所选拦截对象与所选拦截来源类型不一致。</string>
+    <string name="review_work_switch_to_requests">切回申请</string>
+    <string name="review_work_switch_to_all">切至全部</string>
+    <string name="review_work_reset_block_source">查看全部拦截来源</string>
+
+    <string name="review_work_detail_filter_target">仅筛选此对象</string>
+    <string name="review_work_detail_filtered_target">已筛选此对象</string>
+    <string name="review_work_detail_open_rule_review">查看此规则复盘</string>
+    <string name="review_work_detail_open_rule_settings">前往规则设置</string>
+    <string name="review_work_detail_rule_deleted_fallback">对应订阅规则组已移除，可前往「知止」查看当前规则。</string>
+    <string name="review_work_detail_ambiguous_note">该对象可能关联多条规则，可前往「%1$s」查看。</string>
+    <string name="review_work_detail_historical_note">暂无唯一对应的生效规则，可前往「%1$s」查看设置。</string>
+    <string name="review_work_detail_open_module">前往%1$s</string>
+    <string name="review_work_detail_privacy_note">仅展示本机脱敏事实，不包含申请理由、原始网址或选择器正文。</string>
+    <string name="review_work_detail_cancel_note">取消申请不会新增授权记录，也不会重置未使用间隔计时。</string>
+    <string name="review_work_kind_request">使用申请</string>
+    <string name="review_work_kind_cancel">取消申请</string>
+    <string name="review_work_kind_early_usage">提前结束授权</string>
+    <string name="review_work_kind_early_window">提前结束窗口</string>
+    <string name="review_work_kind_block_app">应用拦截</string>
+    <string name="review_work_kind_block_selector">页面拦截</string>
+    <string name="review_work_kind_block_url">网址拦截</string>
+    <string name="review_work_kind_block_focus">专注拦截</string>
+
+    <string name="review_work_method_sec_rhythm">间隔与间用比</string>
+    <string name="review_work_method_sec_restraint">取消与提前结束</string>
+    <string name="review_work_method_sec_period">样本覆盖与进行中周期</string>
+    <string name="review_work_method_sec_privacy">本机计算与隐私边界</string>
+    <string name="review_work_method_restraint_body">取消申请单独统计，不计入成功授权，也不会重置未使用间隔。剩余时长仅表示提前结束时未使用的授权或放行窗口时长，不代表实测专注时长。</string>
+    <string name="review_work_method_period_body">包含今天的未结束周期不对总量草率判升降，仅对平均间隔、间用比等均质指标与上一等长周期对照。</string>
+    <string name="review_work_method_privacy_body">所有复盘统计均仅在本机生成与展示，不会上传，也不包含申请理由、原始网址、选择器正文或屏幕文本。</string>
 </resources>

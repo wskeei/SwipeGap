@@ -152,10 +152,18 @@ data class ReviewWorkbenchModel(
     val settledEvidenceDelta: Int?,
 )
 
+internal fun formatReviewDuration(ms: Long): String = when {
+    ms in 60_000L until 3_600_000L && ms / 1_000L % 60L == 0L ->
+        localizedCoreText(R.string.review_work_short_minutes, ms / 60_000L)
+    ms in 3_600_000L until 86_400_000L ->
+        localizedCoreText(R.string.i18n_core_aggregate_hours_minutes, ms / 3_600_000L, ms / 60_000L % 60L)
+    else -> SelfControlIntervalPolicy.formatDurationCompact(ms)
+}
+
 internal object DigitalSelfDisciplineWorkbenchPolicy {
     private val clock = DateTimeFormatter.ofPattern("HH:mm")
     private fun text(id: Int, vararg args: Any?) = localizedCoreText(id, *args)
-    private fun duration(ms: Long?) = ms?.let(SelfControlIntervalPolicy::formatDurationCompact) ?: "—"
+    private fun duration(ms: Long?) = ms?.let(::formatReviewDuration) ?: "—"
     private fun ratio(value: Double?) = UsageRequestRhythmPolicy.formatRatio(value)?.plus("×") ?: "—"
 
     private data class Fact(
@@ -216,21 +224,23 @@ internal object DigitalSelfDisciplineWorkbenchPolicy {
 
     private fun Fact.row(date: LocalDate, zone: ZoneId, lookup: ReviewRuleLookup): ReviewEvidenceRow {
         val time = clock.format(Instant.ofEpochMilli(at).atZone(zone))
+        val requestRatio = request?.let { ratio(UsageRequestRhythmPolicy.ratio(gap, it.requestedDurationMinutes)) }
+        val gapText = duration(gap)
         val details = buildList {
             when {
                 request != null -> {
-                    add(text(R.string.review_work_single_ratio) to ratio(UsageRequestRhythmPolicy.ratio(gap, request.requestedDurationMinutes)))
-                    add(text(R.string.review_work_single_gap) to duration(gap))
+                    add(text(R.string.review_work_single_ratio) to requireNotNull(requestRatio))
+                    add(text(R.string.review_work_single_gap) to gapText)
                     add(text(R.string.review_work_duration) to text(R.string.review_work_minutes, request.requestedDurationMinutes))
                     add(text(R.string.review_work_end) to UsageGuardReviewPolicy.endReasonLabel(request.endReason))
                     val tags = request.tagNames.map { it.trim() }.filter { it.isNotBlank() }
-                    if (tags.isNotEmpty()) add(coreText(R.string.i18n_pages_by_tag, "标签") to tags.joinToString(" · "))
+                    if (tags.isNotEmpty()) add(text(R.string.review_work_dim_usage_tags) to tags.joinToString(" · "))
                     if (saved != null) add(text(R.string.review_work_saved) to duration(saved))
                 }
                 saved != null -> add(text(R.string.review_work_saved) to duration(saved))
                 block != null -> {
                     add(text(R.string.review_work_source) to block.label)
-                    add(text(R.string.review_work_single_gap) to duration(gap))
+                    add(text(R.string.review_work_single_gap) to gapText)
                 }
                 else -> add(text(R.string.review_work_source) to text(R.string.review_work_cancel))
             }
@@ -242,8 +252,13 @@ internal object DigitalSelfDisciplineWorkbenchPolicy {
             rule -> text(R.string.review_work_rule)
             else -> null
         }
+        val subtitle = if (request != null) {
+            text(R.string.review_work_request_line, requestRatio, gapText, request.requestedDurationMinutes)
+        } else {
+            details.joinToString(" · ") { "${it.first} ${it.second}" }
+        }
         return ReviewEvidenceRow(id, kind.name, kind, tone, at, date, time, "$date $time", title, badge,
-            details.take(3).joinToString(" · ") { "${it.first} ${it.second}" }, rule, key, targetKind, details,
+            subtitle, rule, key, targetKind, details,
             lookup(ruleKind, ruleKey, title, at))
     }
 

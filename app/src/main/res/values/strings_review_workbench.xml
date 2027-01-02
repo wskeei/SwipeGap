@@ -16,7 +16,9 @@
     <string name="review_work_tag">Selected tag</string>
     <string name="review_work_progress">Period in progress. Totals are provisional.</string>
     <string name="review_work_note">Unused time is not measured focus time.</string>
-    <string name="review_work_all_title">%1$d requests, %2$d cancellations or early exits and %3$d blocks recorded.</string>
+    <string name="review_work_all_title">%1$d requests · %2$d cancellations or early exits · %3$d blocks</string>
+    <string name="review_work_request_line">%1$s · gap %2$s · %3$dm</string>
+    <string name="review_work_short_minutes">%1$dm</string>
     <string name="review_work_requests_title">%1$d requests for %2$d min in total.</string>
     <string name="review_work_wins_title">%1$d cancellations and %2$d early exits left %3$s unused.</string>
     <string name="review_work_blocks_title">%1$d blocks with a mean gap of %2$s.</string>
@@ -30,4 +32,95 @@
     <string name="review_work_rule">Rule</string>
     <string name="review_work_source">Source</string>
     <string name="review_work_partial">Some records are unavailable. Totals may be incomplete.</string>
+
+    <string name="review_work_lens_all">All</string>
+    <string name="review_work_lens_requests">Requests</string>
+    <string name="review_work_lens_restraint">Restraint</string>
+    <string name="review_work_lens_blocks">Blocks</string>
+
+    <string name="review_work_in_progress_badge">In progress</string>
+    <string name="review_work_single_day_prefix">Day · %1$s</string>
+    <string name="review_work_rule_checkup">Rule review</string>
+    <string name="review_work_clear_context">Clear filter</string>
+    <string name="review_work_previous_period_count">Previous period: %1$d</string>
+    <string name="review_work_settled_delta_up">+%1$d vs prev</string>
+    <string name="review_work_settled_delta_down">-%1$d vs prev</string>
+    <string name="review_work_settled_delta_flat">Same as prev</string>
+    <string name="review_work_coverage_action_hint">Definitions</string>
+
+    <string name="review_work_rhythm_title">Rhythm pulse</string>
+    <string name="review_work_rhythm_restraint_title">Restraint pulse</string>
+    <string name="review_work_rhythm_subtitle">Scrub or tap a slot to inspect</string>
+    <string name="review_work_pulse_empty">No records in this window yet.</string>
+    <string name="review_work_pulse_semantics">%1$s, %2$d time slots, %3$d total records</string>
+    <string name="review_work_pulse_prev_action">Previous slot</string>
+    <string name="review_work_pulse_next_action">Next slot</string>
+    <string name="review_work_trend_prev_action">Previous point</string>
+    <string name="review_work_trend_next_action">Next point</string>
+    <string name="review_work_pulse_all_detail">%1$s · Requests %2$d · Restraint %3$d · Blocks %4$d</string>
+    <string name="review_work_pulse_restraint_detail">%1$s · Cancelled %2$d · Ended early %3$d</string>
+    <string name="review_work_filter_slot">Filter slot</string>
+    <string name="review_work_clear_slot">Slot filtered</string>
+    <string name="review_work_show_pulse_text">Show slot details as text</string>
+    <string name="review_work_hide_pulse_text">Hide slot details</string>
+
+    <string name="review_work_breakdown_title">Breakdown</string>
+    <string name="review_work_breakdown_hint">Tap an item to filter</string>
+    <string name="review_work_dim_top_targets">Targets</string>
+    <string name="review_work_dim_behavior_type">By type</string>
+    <string name="review_work_dim_usage_apps">Apps</string>
+    <string name="review_work_dim_usage_rules">Rules</string>
+    <string name="review_work_dim_usage_tags">Tags</string>
+    <string name="review_work_dim_usage_end_reason">End status</string>
+    <string name="review_work_dim_restraint_targets">Targets</string>
+    <string name="review_work_dim_restraint_ways">Ways</string>
+    <string name="review_work_dim_block_targets">Targets</string>
+    <string name="review_work_dim_block_sources">Sources</string>
+
+    <string name="review_work_evidence_title">Evidence feed</string>
+    <string name="review_work_evidence_subtitle">%1$d records · Stored locally without reasons or raw URLs</string>
+    <string name="review_work_day_today">Today · %1$s</string>
+    <string name="review_work_day_yesterday">Yesterday · %1$s</string>
+    <string name="review_work_evidence_show_all">Show all %1$d records</string>
+    <string name="review_work_evidence_show_less">Show recent 20</string>
+
+    <string name="review_work_empty_global_title">No records in this period</string>
+    <string name="review_work_empty_global_body">Usage requests, cancellations, early exits, and rule blocks will appear here once recorded on this device.</string>
+    <string name="review_work_try_seven_days">View last 7 days</string>
+    <string name="review_work_empty_filtered_title">No matching records</string>
+    <string name="review_work_empty_filtered_body">Switch the time range or clear the active filter to view all records.</string>
+
+    <string name="review_work_hint_tag_requires_requests">The active filter is a request tag, which only applies under Requests.</string>
+    <string name="review_work_hint_target_different_lens">The selected target belongs to another behavior type and has no entries in this lens.</string>
+    <string name="review_work_hint_conflicting_block_kind">The selected block target does not match the chosen block source filter.</string>
+    <string name="review_work_switch_to_requests">Switch to Requests</string>
+    <string name="review_work_switch_to_all">Switch to All</string>
+    <string name="review_work_reset_block_source">All block sources</string>
+
+    <string name="review_work_detail_filter_target">Filter by this target</string>
+    <string name="review_work_detail_filtered_target">Currently filtered</string>
+    <string name="review_work_detail_open_rule_review">Inspect rule</string>
+    <string name="review_work_detail_open_rule_settings">Manage rule</string>
+    <string name="review_work_detail_rule_deleted_fallback">The original subscription group is no longer available. Open Pause to review rules.</string>
+    <string name="review_work_detail_ambiguous_note">Multiple rules may match this target. Open %1$s to inspect.</string>
+    <string name="review_work_detail_historical_note">No active rule uniquely matches this record. Open %1$s to review settings.</string>
+    <string name="review_work_detail_open_module">Open %1$s</string>
+    <string name="review_work_detail_privacy_note">Only privacy-safe local facts are shown here. Request reasons, raw URLs, and selector patterns are excluded.</string>
+    <string name="review_work_detail_cancel_note">Cancelling a request does not grant access and does not reset the gap timer.</string>
+    <string name="review_work_kind_request">Usage request</string>
+    <string name="review_work_kind_cancel">Cancelled request</string>
+    <string name="review_work_kind_early_usage">Ended request early</string>
+    <string name="review_work_kind_early_window">Ended window early</string>
+    <string name="review_work_kind_block_app">App block</string>
+    <string name="review_work_kind_block_selector">Selector block</string>
+    <string name="review_work_kind_block_url">Website block</string>
+    <string name="review_work_kind_block_focus">Focus block</string>
+
+    <string name="review_work_method_sec_rhythm">Gap and ratio</string>
+    <string name="review_work_method_sec_restraint">Cancellations and early exits</string>
+    <string name="review_work_method_sec_period">Coverage and open periods</string>
+    <string name="review_work_method_sec_privacy">On-device privacy</string>
+    <string name="review_work_method_restraint_body">Cancellations are counted separately from granted requests and never reset the gap timer. Unused time measures remaining grant or window time, not measured focus time.</string>
+    <string name="review_work_method_period_body">An open period including today does not judge total count increases or decreases; only rate or average rhythm metrics are compared against the previous equal-length period.</string>
+    <string name="review_work_method_privacy_body">All review figures stay on this device. Request reasons, raw URLs, selector patterns, and screen text are never uploaded or shown here.</string>
 </resources>

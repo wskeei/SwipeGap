@@ -19,6 +19,25 @@ class DigitalSelfDisciplineWorkbenchPolicyTest {
         DigitalSelfDisciplineWorkbenchPolicy.build(route, source, date, ZoneOffset.UTC)
 
     @Test
+    fun compactRequestKeepsRatioGapAndMinutesWithSingleRecordTags() {
+        val row = request.copy(requestedDurationMinutes = 25, requestGapMs = 145 * 60_000L)
+        val data = model(UsageGuardReviewRoute(lens = ReviewLens.All), empty.copy(usageRows = listOf(row)))
+        val evidence = data.evidenceGroups.single().rows.single()
+        assertEquals("5.8× · 间隔2小时 25分 · 申请25分", evidence.subtitleText)
+        assertEquals("demo", evidence.detailFacts.toMap()["标签"])
+        assertEquals("1 次申请 · 0 次取消或提前结束 · 0 次拦截", data.verdictHeadline)
+    }
+
+    @Test
+    fun wholeMinutesOmitEmptySecondsWithoutRoundingPartialMinutes() {
+        assertEquals("30分", formatReviewDuration(1_800_000L))
+        assertEquals("6分", formatReviewDuration(360_000L))
+        assertEquals("6分 01秒", formatReviewDuration(361_000L))
+        assertEquals("59秒", formatReviewDuration(59_000L))
+        assertEquals("0秒", formatReviewDuration(0L))
+    }
+
+    @Test
     fun requestAndRuleDistributionsStaySeparateAndTagsCannotLeakAcrossLenses() {
         val rule = request.copy(id = 2, targetKey = "rule:7:app:1")
         val source = empty.copy(usageRows = listOf(request, rule), attemptEvents = listOf(cancellation))

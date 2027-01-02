@@ -5,6 +5,16 @@ All notable SwipeGap changes are documented here. The format follows
 
 ## [Unreleased]
 
+### 中文
+
+- 重构数字自律复盘为证据与节律工作台：统一「全部 / 申请 / 守住 / 拦截」四视角，将取消申请与提前结束剩余时长整合呈现并保持口径独立；修复日视图和注意力河流钻入拦截目标为空、丢失锚定日期以及切视角清空筛选的问题。
+- 升级复盘页视觉与交互：接入滚动联动液态玻璃顶栏与折叠大标题、同源四色语义摘要、可滑动追光节律与趋势画布、可点击下钻分布拆解、顶层惰性按日证据流、单条脱敏证据详情底表与唯一规则直达入口。
+
+### English
+
+- Rebuilt Digital Self-Discipline Review into an evidence and rhythm workbench with unified All, Requests, Restraint, and Blocks lenses that bring cancellations and early-exit unused time together without mixing denominators. Fixed empty intercept drill-downs from daily analytics and the attention river, dropped anchor dates, and cleared target filters when switching lenses.
+- Upgraded review visuals and interactions with a scroll-linked Liquid Glass header and collapsing large title, unified 4-color semantic summaries, interactive scrubbing rhythm and trend canvases, click-to-filter breakdowns, a top-level lazy daily evidence feed, privacy-safe evidence detail sheets, and direct links to matching rules.
+
 ## [27.0101.1] - 2027-01-01
 
 ### 中文

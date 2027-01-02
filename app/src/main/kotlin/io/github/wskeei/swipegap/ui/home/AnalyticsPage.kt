@@ -58,6 +58,14 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
 
+internal fun AnalyticsScale.recordsRoute(selectedDay: LocalDate?, today: LocalDate) =
+    UsageGuardReviewRoute(
+        lens = ReviewLens.All,
+        anchorDateIso = selectedDay?.takeIf { this == AnalyticsScale.Day && it < today }?.toString(),
+        range = toReviewRange(),
+        metric = ReviewMetric.USAGE_GAP,
+    )
+
 @Composable
 fun useAnalyticsPage(): ScaffoldExt {
     val homeResources = LocalResources.current
@@ -126,16 +134,7 @@ fun useAnalyticsPage(): ScaffoldExt {
                             contentDescription = homeResources.getString(R.string.analytics_records_action),
                             onClick = throttle {
                                 LiquidGlassHaptics.softTap(view)
-                                mainVm.navigatePage(
-                                    UsageGuardReviewRoute(
-                                        lens = ReviewLens.All,
-                                        anchorDateIso = if (selectedScale == AnalyticsScale.Day) {
-                                            (selectedDay ?: LocalDate.now()).toString()
-                                        } else null,
-                                        range = selectedScale.toReviewRange(),
-                                        metric = ReviewMetric.USAGE_GAP,
-                                    ),
-                                )
+                                mainVm.navigatePage(selectedScale.recordsRoute(selectedDay, LocalDate.now()))
                             },
                         )
                         PerfIconButton(

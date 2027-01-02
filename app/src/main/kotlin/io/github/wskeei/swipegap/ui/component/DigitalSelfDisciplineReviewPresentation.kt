@@ -3,9 +3,9 @@ package io.github.wskeei.swipegap.ui.component
 import io.github.wskeei.swipegap.R
 import io.github.wskeei.swipegap.ui.home.HomePhrase
 import io.github.wskeei.swipegap.util.coreText
+import io.github.wskeei.swipegap.util.formatReviewDuration
 
 import io.github.wskeei.swipegap.util.DigitalSelfDisciplineReviewPolicy
-import io.github.wskeei.swipegap.util.SelfControlIntervalPolicy
 import io.github.wskeei.swipegap.util.UsageRequestRhythmPolicy
 import java.time.Instant
 import java.time.ZoneId
@@ -375,7 +375,7 @@ object DigitalSelfDisciplineReviewPresentation {
         value == null || !value.isFinite() -> "—"
         metric == DigitalSelfDisciplineReviewPolicy.ReviewMetric.USAGE_RATIO ->
             "${UsageRequestRhythmPolicy.formatRatio(value) ?: "—"}×"
-        else -> SelfControlIntervalPolicy.formatDurationCompact(value.toLong())
+        else -> formatReviewDuration(value.toLong())
     }
 
     private fun metricLabel(metric: DigitalSelfDisciplineReviewPolicy.ReviewMetric): String = when (metric) {

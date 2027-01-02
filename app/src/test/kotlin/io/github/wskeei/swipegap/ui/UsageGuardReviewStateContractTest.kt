@@ -29,12 +29,16 @@ import org.junit.Test
 class UsageGuardReviewStateContractTest {
     @Test
     fun reviewPageUsesOneStateFlowAndUnifiedSummaryOnly() {
-        val source = sourceFile("app/src/main/kotlin/io/github/wskeei/swipegap/ui/UsageGuardReviewPage.kt").readText() +
+        val pageSource = sourceFile("app/src/main/kotlin/io/github/wskeei/swipegap/ui/UsageGuardReviewPage.kt").readText()
+        val source = pageSource +
             sourceFile("app/src/main/kotlin/io/github/wskeei/swipegap/ui/UsageGuardReviewVm.kt").readText()
 
         assertTrue(source.contains("val reviewUiStateFlow"))
         assertTrue(source.contains("val selectedMetric = selected.metric"))
         assertTrue(source.contains("state.selection == selected"))
+        assertTrue(pageSource.contains("vm.onLanguageChanged"))
+        assertFalse(pageSource.contains("DigitalSelfDisciplineReviewPresentation.page"))
+        assertFalse(pageSource.contains("legacySummary"))
         assertFalse(source.contains("usageGuardSummaryFlow"))
         assertFalse(source.contains("UsageRequestSummaryCard"))
         assertFalse(source.contains("legacy_usage_summary"))
@@ -54,6 +58,14 @@ class UsageGuardReviewStateContractTest {
         assertTrue(source.contains("stateDescription"))
         assertTrue(source.contains("widthIn(max = 680.dp)"))
         assertTrue(source.contains("horizontalAlignment = Alignment.CenterHorizontally"))
+        assertTrue(source.contains("pinnedScrollBehavior"))
+        assertTrue(source.contains("inlineTitleAlpha"))
+        assertTrue(source.contains("LiquidGlassLargeTitle"))
+        assertTrue(source.contains("LiquidGlassGroupedCard"))
+        assertTrue(source.contains("LiquidGlassModalBottomSheet"))
+        assertTrue(source.contains("ReviewPulseCanvas"))
+        assertTrue(source.contains("itemsIndexed"))
+        assertTrue(source.contains("row.stableKey"))
         assertTrue(source.contains("UsageGuardReviewPagePreviewUsageData"))
         assertTrue(source.contains("UsageGuardReviewPagePreviewUsageEmpty"))
         assertTrue(source.contains("UsageGuardReviewPagePreviewInterceptData"))
@@ -64,11 +76,18 @@ class UsageGuardReviewStateContractTest {
     @Test
     fun trendChartExposesAxisUnitsAndAtMostSixTimeLabels() {
         val source = sourceFile("app/src/main/kotlin/io/github/wskeei/swipegap/ui/component/DigitalSelfDisciplineTrendChart.kt").readText()
+        val pulseSource = sourceFile("app/src/main/kotlin/io/github/wskeei/swipegap/ui/component/ReviewRhythmCanvas.kt").readText()
         val presentation = sourceFile("app/src/main/kotlin/io/github/wskeei/swipegap/ui/component/DigitalSelfDisciplineReviewPresentation.kt").readText()
 
         assertTrue(source.contains("R.string.i18n_pages_axis_summary"))
         assertTrue(source.contains("R.string.i18n_pages_chart_max"))
         assertTrue(source.contains("R.string.i18n_pages_chart_min"))
+        assertTrue(source.contains("drawWithCache"))
+        assertTrue(source.contains("wheelSpring"))
+        assertTrue(source.contains("scrubTick"))
+        assertTrue(pulseSource.contains("drawWithCache"))
+        assertTrue(pulseSource.contains("wheelSpring"))
+        assertTrue(pulseSource.contains("scrubTick"))
         assertTrue(presentation.contains("fun xAxisLabels"))
         assertTrue(presentation.contains("maxLabels: Int = 6"))
     }

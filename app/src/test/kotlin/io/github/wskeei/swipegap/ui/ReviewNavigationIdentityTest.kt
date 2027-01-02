@@ -3,6 +3,8 @@ package io.github.wskeei.swipegap.ui
 import io.github.wskeei.swipegap.data.SelfControlAttemptEvent
 import io.github.wskeei.swipegap.data.SelfControlIntervalRepository.ReviewSource
 import io.github.wskeei.swipegap.ui.home.AnalyticsDaySummaryPolicy
+import io.github.wskeei.swipegap.ui.home.AnalyticsScale
+import io.github.wskeei.swipegap.ui.home.recordsRoute
 import io.github.wskeei.swipegap.ui.home.resolveDistractionDestination
 import io.github.wskeei.swipegap.util.AttentionRiverPolicy
 import io.github.wskeei.swipegap.util.RuleEffectivenessPolicy.RuleKind
@@ -21,6 +23,20 @@ class ReviewNavigationIdentityTest {
         SelfControlAttemptEvent(it.toLong(), "private-$it", it, "42", "Sample", start, null)
     }
     private val raw = ReviewSource(emptyList(), events)
+
+    @Test
+    fun recordsActionOnlyAnchorsHistoricalDays() {
+        for (selected in listOf(null, today, today.plusDays(1))) {
+            val route = AnalyticsScale.Day.recordsRoute(selected, today)
+            assertFalse(route.hasActiveContext)
+            assertEquals(ReviewLens.All, route.effectiveLens)
+            assertEquals(ReviewRange.Today, route.range)
+        }
+        assertEquals(date.toString(), AnalyticsScale.Day.recordsRoute(date, today).anchorDateIso)
+        for (scale in listOf(AnalyticsScale.Week, AnalyticsScale.Month, AnalyticsScale.Year)) {
+            assertFalse(scale.recordsRoute(date, today).hasActiveContext)
+        }
+    }
 
     @Test
     fun riverToDistractionToFilteredRecordsRetainsTypedIdentityAndExactDay() {
