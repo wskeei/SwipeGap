@@ -212,7 +212,12 @@ def device(args):
         summary = re.sub(r"%[123]\$d", "0", tr["home_overview_briefing_a11y_summary"])
         summary += " " + tr["home_overview_briefing_empty_hint"]
         tap(locate(zh(summary), scroll_to_brief=True), summary)
-        locate(zh(review, today), selected=today)
+        tap(locate(zh(review, today), selected=today), review)
+        # Exercise the real records entry, not merely the presence of its toolbar button.
+        # The zero verdict requires that the ViewModel has actually loaded the empty DB.
+        verdict = re.sub(r"%[123]\$d", "0", tr["review_work_all_title"])
+        locate(zh(verdict, tr["review_work_lens_requests"], tr["review_work_lens_restraint"]))
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
 
     # Navigation only on the disposable AVD; never grant permissions, enable
     # accessibility, add subscriptions, or modify enforcement settings.
@@ -236,7 +241,7 @@ def device(args):
             verify_brief("values-zh")
         with phase("zh-CN.hub"):
             verify_hub(adb, locate, zh)
-        print("Verified zh/en consent, Home summary to Today, Pause hub, Settings app list and legacy links on " + args.serial)
+        print("Verified zh/en consent, Home summary to Today, review workbench, Pause hub, Settings app list and legacy links on " + args.serial)
     except Exception:
         failed = True
         # Snapshot BEFORE resetting the locale, which may restart the process.
