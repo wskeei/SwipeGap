@@ -161,16 +161,26 @@ half4 main(float2 coord) {
     rgb = mix(clamp(mix(float3(lum), rgb, uSaturation), 0.0, 1.0),
               mix(float3(1.0), float3(0.10, 0.10, 0.12), uDark), uVeil);
     float incident = dot(n, normalize(float2(-0.48, -0.88)));
+    float k = max(incident, 0.0);
     float bounce = max(-incident, 0.0);
     float outerWidth = max(uOuterRimPx, 0.5);
     float inner = smoothstep(0.0, 1.0, edge / (outerWidth * 0.9))
-        * exp(-edge / max(uMeniscusShadowPx, 1.0));
+        * exp(-min(edge / max(uMeniscusShadowPx, 1.0), 16.0));
     rgb *= mix(float3(1.0), float3(0.86, 0.89, 0.94), inner * (0.35 + 0.65 * bounce) * uMeniscusShadow);
+    float k2 = k * k;
+    float k4 = k2 * k2;
+    float k5 = k4 * k;
+    float keySpec = uExponent.x < 5.0
+        ? mix(k4, k5, clamp(uExponent.x - 4.0, 0.0, 1.0))
+        : mix(k5, k4 * k2, clamp(uExponent.x - 5.0, 0.0, 1.0));
+    float b2 = bounce * bounce;
+    float b6 = b2 * b2 * b2;
+    float fillSpec = mix(b6, b6 * bounce, clamp(uExponent.y - 6.0, 0.0, 1.0));
     float3 key = mix(float3(1.0), float3(0.94, 0.97, 1.0), uDark);
     float3 fill = mix(float3(0.98, 0.99, 1.0), float3(0.82, 0.92, 1.0), uDark);
-    rgb += exp(-edge / outerWidth) * (
-        key * pow(max(incident, 0.0), uExponent.x) * uLight.x +
-        fill * pow(bounce, uExponent.y) * uLight.y);
+    rgb += exp(-min(edge / outerWidth, 16.0)) * (
+        key * keySpec * uLight.x +
+        fill * fillSpec * uLight.y);
     return half4(clamp(rgb, 0.0, 1.0), 1.0);
 }
 """
@@ -346,6 +356,7 @@ fun Modifier.dropletLens(
     val palette = LocalLiquidGlassPalette.current
     val a11y = LocalLiquidGlassAccessibility.current
     val outlineVariant = MaterialTheme.colorScheme.outlineVariant
+    val primaryColor = MaterialTheme.colorScheme.primary
     val primaryContainer = MaterialTheme.colorScheme.primaryContainer
     val latestPoseProvider by rememberUpdatedState(poseProvider)
 
@@ -468,9 +479,9 @@ fun Modifier.dropletLens(
                 (radiusPx - innerOffset).coerceAtLeast(1f),
             )
 
-            val primaryHighlightTint = if (palette.isDark) Color(0xFFF0F7FF) else Color.White
-            val secondaryBounceTint = if (palette.isDark) Color(0xFFD1EBFF) else Color(0xFFFAFCFF)
-            val meniscusDarkTint = if (palette.isDark) Color(0xFF0A0D14) else Color(0xFF283244)
+            val primaryHighlightTint = palette.dropletPrimaryCrescent
+            val secondaryBounceTint = palette.dropletSecondaryCrescent
+            val meniscusDarkTint = palette.dropletMeniscusShadow
 
             val primaryCrescentBrush = Brush.linearGradient(
                 0f to primaryHighlightTint,
@@ -583,9 +594,14 @@ fun Modifier.dropletLens(
                         DropletRole.FloatingChromeDroplet -> restVeilColor.copy(alpha = 1f)
                         DropletRole.SegmentedDroplet -> palette.opaqueAccessibleFill
                     }
+                    val opaqueBorder = if (role == DropletRole.BottomBarDroplet) {
+                        primaryColor.copy(alpha = if (palette.isDark) 0.45f else 0.30f)
+                    } else {
+                        outlineVariant
+                    }
                     drawRoundRect(color = opaqueFill, cornerRadius = cornerRadius)
                     drawRoundRect(
-                        color = outlineVariant,
+                        color = opaqueBorder,
                         topLeft = outlineInset,
                         size = outlineSize,
                         cornerRadius = cornerRadius,

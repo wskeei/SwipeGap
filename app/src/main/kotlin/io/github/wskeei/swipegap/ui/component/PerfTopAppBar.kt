@@ -113,7 +113,7 @@ fun PerfTopAppBar(
             height = statusBarHeightDp + expandedHeight + 10.dp,
             liveIntensity = {
                 if (isScrolled == null && inlineTitleAlpha == null && actualScrollBehavior == null) {
-                    0.35f
+                    0.28f
                 } else {
                     val collapse = (actualScrollBehavior?.state?.collapsedFraction ?: 0f).coerceIn(0f, 1f)
                     opacity * (1f - collapse * 0.65f)

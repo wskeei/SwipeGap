@@ -6,7 +6,6 @@ import io.github.wskeei.swipegap.R
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,8 +23,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -41,10 +40,7 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -61,13 +57,17 @@ import androidx.compose.ui.unit.dp
 import io.github.wskeei.swipegap.ui.style.DropletMotionPolicy
 import io.github.wskeei.swipegap.ui.style.DropletMotionSpec
 import io.github.wskeei.swipegap.ui.style.DropletPoseOut
+import io.github.wskeei.swipegap.ui.style.DropletVeilPlacement
 import io.github.wskeei.swipegap.ui.style.DropletVelocityState
 import io.github.wskeei.swipegap.ui.style.LiquidGlassHaptics
 import io.github.wskeei.swipegap.ui.style.LiquidGlassMotion
 import io.github.wskeei.swipegap.ui.style.LiquidGlassPolicy
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassAccessibility
 import io.github.wskeei.swipegap.ui.style.LocalLiquidGlassPalette
+import io.github.wskeei.swipegap.ui.style.dropletLens
+import io.github.wskeei.swipegap.ui.style.dropletSource
 import io.github.wskeei.swipegap.ui.style.glassMotionFrameRate
+import io.github.wskeei.swipegap.ui.style.rememberDropletSource
 import kotlin.math.abs
 
 /**
@@ -456,14 +456,27 @@ fun <T> LiquidGlassSegmentedControl(
     val trackPadding = 3.dp
     val labelStyle = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
 
-    val scrub = rememberGlassScrub(safeIndex, items.size)
+    val scrub = rememberGlassScrub(
+        selected = safeIndex,
+        count = items.size,
+        role = LiquidGlassPolicy.DropletRole.SegmentedDroplet,
+    )
+    val segSource = rememberDropletSource()
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val isScrubbing = scrub.dragging
     val activeIndex = if (isScrubbing) scrub.previewIndex else safeIndex
+    val touchEngagement by animateFloatAsState(
+        targetValue = if ((scrub.dragging || scrub.pressed) && !a11y.reduceMotion) 1f else 0f,
+        animationSpec = LiquidGlassMotion.dropletEngagementSpring(a11y.reduceMotion),
+        label = "segmented_droplet_engagement",
+    )
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val innerTrackWidth = (maxWidth - trackPadding * 2).coerceAtLeast(0.dp)
         val segmentWidth = innerTrackWidth / items.size
         val segmentWidthPx = with(density) { segmentWidth.toPx() }
+        val innerTrackWidthPx = with(density) { innerTrackWidth.toPx() }
+        val innerSlotHeightPx = with(density) { 34.dp.toPx() }
         val minHorizontalInsetPx = with(density) { 12.dp.toPx() }
         val maxLabelWidthPx = items.maxOf { item ->
             textMeasurer.measure(labelProvider(item), style = labelStyle, maxLines = 1).size.width.toFloat()
@@ -499,136 +512,132 @@ fun <T> LiquidGlassSegmentedControl(
             return@BoxWithConstraints
         }
 
-        val thumbBrush = remember(palette, a11y.reduceTransparency) {
-            if (a11y.reduceTransparency) {
-                Brush.verticalGradient(listOf(palette.opaqueAccessibleFill, palette.opaqueAccessibleFill))
-            } else {
-                Brush.verticalGradient(listOf(palette.segmentedThumbTop, palette.segmentedThumbBottom))
-            }
+        val trackColor = if (a11y.reduceTransparency) {
+            MaterialTheme.colorScheme.surfaceContainerHighest
+        } else {
+            palette.segmentedTrack
         }
-        val thumbRim = remember(palette, isScrubbing) {
-            Brush.linearGradient(
-                colors = listOf(
-                    if (isScrubbing) Color.White else palette.specularTopHighlight,
-                    palette.specularMidHighlight,
-                    palette.specularBottomBounce,
-                )
-            )
-        }
+        val opaqueTrackBase = trackColor.compositeOver(MaterialTheme.colorScheme.surfaceContainer)
+        val primaryColor = MaterialTheme.colorScheme.primary
 
+        // Outer wrapper stays unclipped so lifted droplet shadows breathe cleanly above the 40dp track
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(40.dp)
-                .clip(CircleShape)
-                .background(
-                    if (a11y.reduceTransparency) {
-                        MaterialTheme.colorScheme.surfaceContainerHighest
-                    } else {
-                        palette.segmentedTrack
-                    }
-                )
-                .border(
-                    width = 0.5.dp,
-                    color = palette.cardHairlineBorder,
-                    shape = CircleShape,
-                )
-                .padding(trackPadding)
                 .glassScrubTrack(scrub, items.size, safeIndex) { index -> onSelect(index, items[index]) },
         ) {
-            // Gliding specular active capsule
+            // Clipped capsule track background
             Box(
                 modifier = Modifier
-                    .width(segmentWidth)
-                    .fillMaxHeight()
-                    .glassScrubLens(scrub, segmentWidthPx)
-                    .shadow(
-                        elevation = if (isScrubbing) 7.dp else if (palette.isDark) 4.dp else 3.dp,
-                        shape = CircleShape,
-                        ambientColor = palette.ambientShadow,
-                        spotColor = palette.ambientShadow,
-                    )
+                    .fillMaxSize()
                     .clip(CircleShape)
-                    .drawWithCache {
-                        val sheen = if (a11y.reduceTransparency) {
-                            null
-                        } else {
-                            Brush.verticalGradient(
-                                0f to Color.White.copy(alpha = if (palette.isDark) 0.14f else 0.45f),
-                                0.48f to Color.Transparent,
-                            )
-                        }
-                        onDrawBehind {
-                            drawRect(thumbBrush)
-                            if (sheen != null) drawRect(sheen)
-                        }
-                    }
+                    .background(trackColor)
                     .border(
-                        border = BorderStroke(
-                            width = if (isScrubbing) 1.dp else 0.75.dp,
-                            brush = if (a11y.reduceTransparency) {
-                                Brush.linearGradient(
-                                    listOf(
-                                        MaterialTheme.colorScheme.outlineVariant,
-                                        MaterialTheme.colorScheme.outlineVariant,
-                                    )
-                                )
-                            } else {
-                                thumbRim
-                            },
-                        ),
+                        width = 0.5.dp,
+                        color = palette.cardHairlineBorder,
                         shape = CircleShape,
                     ),
             )
 
-            Row(modifier = Modifier.fillMaxSize()) {
-                items.forEachIndexed { index, item ->
-                    val isSelected = index == activeIndex
-                    val label = labelProvider(item)
-                    val interactionSource = remember(index) { MutableInteractionSource() }
-                    val labelColor by animateColorAsState(
-                        targetValue = if (isSelected) {
-                            MaterialTheme.colorScheme.onSurface
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        animationSpec = LiquidGlassMotion.colorTween(a11y.reduceMotion, 140),
-                        label = "segment_label_color_$index",
-                    )
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .clip(CircleShape)
-                            .semantics {
-                                selected = index == safeIndex
-                                stateDescription = if (index == safeIndex) pageResources.getString(R.string.i18n_pages_selected, label) else pageResources.getString(R.string.i18n_pages_not_selected, label)
-                            }
-                            .clickable(
-                                interactionSource = interactionSource,
-                                indication = null,
-                                role = Role.RadioButton,
-                                onClick = {
-                                    if (index != safeIndex) {
-                                        LiquidGlassHaptics.segmentTick(view)
-                                    }
-                                    onSelect(index, item)
-                                },
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = labelColor,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 4.dp),
+            // Inner padded lane holding the single label row (DropletSource) and droplet lens
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(trackPadding),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .dropletSource(segSource),
+                ) {
+                    items.forEachIndexed { index, item ->
+                        val isSelected = index == activeIndex
+                        val label = labelProvider(item)
+                        val interactionSource = remember(index) { MutableInteractionSource() }
+                        val labelColor by animateColorAsState(
+                            targetValue = if (isSelected) {
+                                MaterialTheme.colorScheme.onSurface
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            animationSpec = LiquidGlassMotion.colorTween(a11y.reduceMotion, 140),
+                            label = "segment_label_color_$index",
                         )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(CircleShape)
+                                .semantics {
+                                    selected = index == safeIndex
+                                    stateDescription = if (index == safeIndex) {
+                                        pageResources.getString(R.string.i18n_pages_selected, label)
+                                    } else {
+                                        pageResources.getString(R.string.i18n_pages_not_selected, label)
+                                    }
+                                }
+                                .clickable(
+                                    interactionSource = interactionSource,
+                                    indication = null,
+                                    role = Role.RadioButton,
+                                    onClick = {
+                                        if (index != safeIndex) {
+                                            LiquidGlassHaptics.segmentTick(view)
+                                        }
+                                        onSelect(index, item)
+                                    },
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            BasicText(
+                                text = label,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                ),
+                                color = { labelColor },
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 4.dp),
+                            )
+                        }
                     }
                 }
+
+                // Single-pass zero-blur water-droplet lens refracting the label row
+                Box(
+                    modifier = Modifier
+                        .width(segmentWidth)
+                        .fillMaxHeight()
+                        .dropletLens(
+                            source = segSource,
+                            role = LiquidGlassPolicy.DropletRole.SegmentedDroplet,
+                            shape = CircleShape,
+                            baseColor = opaqueTrackBase,
+                            restVeilColor = palette.dropletRestVeil,
+                            activeVeilColor = palette.dropletActiveVeil,
+                            primaryWashColor = primaryColor,
+                            veilPlacement = DropletVeilPlacement.BehindLocalSource,
+                            elevationRest = if (palette.isDark) 4.dp else 3.dp,
+                            elevationActive = 9.dp,
+                            poseProvider = { out ->
+                                scrub.populateDropletPose(
+                                    out = out,
+                                    selectedIndex = safeIndex,
+                                    slotWidthPx = segmentWidthPx,
+                                    slotHeightPx = innerSlotHeightPx,
+                                    trackWidthPx = innerTrackWidthPx,
+                                    safePadXDp = 2.5f,
+                                    safePadYDp = 3f,
+                                    density = density.density,
+                                    rtl = rtl,
+                                    reduceMotion = a11y.reduceMotion,
+                                    touchEngagement = touchEngagement,
+                                )
+                            },
+                        ),
+                )
             }
         }
     }

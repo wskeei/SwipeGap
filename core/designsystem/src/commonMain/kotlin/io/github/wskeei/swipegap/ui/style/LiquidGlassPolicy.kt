@@ -304,7 +304,7 @@ object LiquidGlassPolicy {
             rimOffsetRatio = 0.38f,
             saturationBoost = if (isDark) 1.14f else 1.16f,
             dispersionPx = 0f,
-            restVeilAlpha = if (isDark) 0.56f else 0.74f,
+            restVeilAlpha = if (isDark) 0.66f else 0.84f,
             activeVeilAlpha = if (isDark) 0.10f else 0.12f,
             shaderBaseVeilAlpha = if (isDark) 0.03f else 0.04f,
             primaryWashRestAlpha = if (isDark) 0.10f else 0.06f,
