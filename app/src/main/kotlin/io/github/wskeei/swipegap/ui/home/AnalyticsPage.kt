@@ -37,6 +37,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.wskeei.swipegap.R
 import io.github.wskeei.swipegap.store.storeFlow
 import io.github.wskeei.swipegap.ui.ReviewMetric
+import io.github.wskeei.swipegap.ui.ReviewLens
 import io.github.wskeei.swipegap.ui.UsageGuardReviewRoute
 import io.github.wskeei.swipegap.ui.component.LiquidGlassActionCluster
 import io.github.wskeei.swipegap.ui.component.LiquidGlassLargeTitle
@@ -103,6 +104,7 @@ fun useAnalyticsPage(): ScaffoldExt {
     }
 
     val largeTitleCollapse by rememberHomeTitleCollapse { scrollState.value.toFloat() }
+    val selectedDay by vm.selectedAnalyticsDayFlow.collectAsState()
     val selectedScale by vm.analyticsScaleFlow.collectAsState()
 
     if (showMethodologyDialog) {
@@ -126,6 +128,10 @@ fun useAnalyticsPage(): ScaffoldExt {
                                 LiquidGlassHaptics.softTap(view)
                                 mainVm.navigatePage(
                                     UsageGuardReviewRoute(
+                                        lens = ReviewLens.All,
+                                        anchorDateIso = if (selectedScale == AnalyticsScale.Day) {
+                                            (selectedDay ?: LocalDate.now()).toString()
+                                        } else null,
                                         range = selectedScale.toReviewRange(),
                                         metric = ReviewMetric.USAGE_GAP,
                                     ),
@@ -147,7 +153,6 @@ fun useAnalyticsPage(): ScaffoldExt {
     ) { contentPadding ->
         val palette = rememberAnalyticsPalette()
         val today = remember { LocalDate.now() }
-        val selectedDay by vm.selectedAnalyticsDayFlow.collectAsState()
         val selectedYear by vm.selectedAnalyticsYearFlow.collectAsState()
         val yearMetric by vm.yearLifeMapMetricFlow.collectAsState()
         val digitalGardenEnabled by remember {

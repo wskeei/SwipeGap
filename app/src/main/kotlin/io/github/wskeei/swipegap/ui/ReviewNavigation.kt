@@ -1,6 +1,9 @@
 package io.github.wskeei.swipegap.ui
 
 import androidx.navigation3.runtime.NavKey
+import io.github.wskeei.swipegap.R
+import io.github.wskeei.swipegap.util.ReviewBreakdownItem
+import io.github.wskeei.swipegap.util.RuleEffectivenessPolicy
 import io.github.wskeei.swipegap.data.BlockTimeRule
 import io.github.wskeei.swipegap.data.SubsConfig
 import io.github.wskeei.swipegap.data.SelfControlAttemptEvent
@@ -30,6 +33,26 @@ internal fun reviewId(value: String): String =
     MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).toHexString()
 
 @Serializable
+enum class ReviewLens {
+    All,
+    Requests,
+    Restraint,
+    Blocks,
+}
+
+@Serializable
+enum class ReviewTargetKind {
+    APP_ENTITY,         // 跨维度应用实体（packageName）：可同时匹配该应用的申请、取消、应用/专注拦截
+    USAGE_RULE,         // 规则级使用申请（"rule:subsId:appId:groupKey"）
+    APP_BLOCKER,        // 仅应用拦截（"1:packageName"）
+    SELECTOR_INTERCEPT, // 仅选择器拦截（SHA-256 of "2:eventKey"，严禁存明文）
+    URL_INTERCEPT,      // 仅网址拦截（"3:ruleId"）
+    FOCUS_INTERCEPT,    // 仅专注拦截（"4:subjectId"）
+    CANCELLED_TARGET,   // 仅取消目标（"5:subjectId"）
+    TAG_DIGEST,         // 仅使用申请标签（SHA-256 of trimmed tag，严禁存明文）
+}
+
+@Serializable
 data class UsageGuardReviewRoute(
     val range: ReviewRange = ReviewRange.Today,
     val metric: ReviewMetric = ReviewMetric.USAGE_RATIO,
@@ -39,37 +62,120 @@ data class UsageGuardReviewRoute(
     val tags: Boolean = false,
     val periodIndex: Int? = null,
     val cancellations: Boolean = false,
+    val lens: ReviewLens? = null,
+    val anchorDateIso: String? = null,
+    val targetKind: ReviewTargetKind? = null,
 ) : NavKey {
-    val type: ReviewType get() = if (metric == ReviewMetric.INTERCEPT_INTERVAL) {
+    val effectiveLens: ReviewLens get() = lens ?: when {
+        cancellations -> ReviewLens.Restraint
+        metric == ReviewMetric.INTERCEPT_INTERVAL -> ReviewLens.Blocks
+        else -> ReviewLens.Requests
+    }
+    val type: ReviewType get() = if (effectiveLens == ReviewLens.Blocks || metric == ReviewMetric.INTERCEPT_INTERVAL) {
         ReviewType.InterceptAttempt
     } else ReviewType.UsageRequest
 
-    val filtered: Boolean get() = target != null || exclude.isNotEmpty() || periodIndex != null || cancellations
+    val filtered get() = target != null || exclude.isNotEmpty() || periodIndex != null || anchorDateIso != null
+    val hasActiveContext get() = filtered
+    val resolvedTargetKind get() = targetKind ?: inferLegacyTargetKind(target, tags, effectiveLens)
 
-    internal fun filter(source: ReviewSource, bounds: DigitalSelfDisciplineReviewPolicy.RangeBounds): ReviewSource {
-        if (!filtered) return source
-        val period = periodIndex?.let { HomeDashboardPolicy.periods(bounds)[it] }
-        fun matchesTime(at: Long) = period == null || at in period.startAt until period.endAt
-        fun matches(key: String) = (target == null || key == target) && key !in exclude
-        val digests = mutableMapOf<String, String>()
-        fun id(key: String) = digests.getOrPut(key) { reviewId(key) }
-        fun matchesEvent(event: SelfControlAttemptEvent): Boolean {
-            if (target == null && exclude.isEmpty()) return true
-            val key = DigitalSelfDisciplineReviewPolicy.targetKey(event)
-            return matches(if (event.eventKind == ReviewKind.Selector.eventKind) id(key) else key)
+    fun anchor(today: LocalDate) = anchorDateIso?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        ?.takeIf { it <= today && it.year in 1..9999 }
+
+    fun bounds(today: LocalDate, zone: java.time.ZoneId) = anchor(today)?.let {
+        DigitalSelfDisciplineReviewPolicy.rangeBounds(ReviewRange.Today, it, zone)
+    } ?: DigitalSelfDisciplineReviewPolicy.rangeBounds(range, today, zone)
+
+    internal fun period(bounds: DigitalSelfDisciplineReviewPolicy.RangeBounds) =
+        periodIndex?.takeIf { anchor(bounds.endDateExclusive.minusDays(1)) == null }
+            ?.let { HomeDashboardPolicy.periods(bounds).getOrNull(it) }
+
+    internal fun matchesUsage(key: String): Boolean {
+        if (resolvedTargetKind == ReviewTargetKind.TAG_DIGEST) return false
+        if (target == null && targetKind == null) return key !in exclude
+        val expected = if (key.startsWith("rule:")) ReviewTargetKind.USAGE_RULE else ReviewTargetKind.APP_ENTITY
+        return resolvedTargetKind == expected && (target == null || key == target) && key !in exclude
+    }
+
+    internal fun matchesEvent(event: SelfControlAttemptEvent): Boolean {
+        val key = event.reviewKey()
+        if (key in exclude) return false
+        if (target == null) {
+            if (event.eventKind in listOf(1, 4, 5) && event.subjectId in exclude) return false
+            return resolvedTargetKind != ReviewTargetKind.TAG_DIGEST
         }
-        return if (type == ReviewType.InterceptAttempt || cancellations) {
-            ReviewSource(emptyList(), source.interceptEvents.filter { event ->
-                matchesTime(event.occurredAt) && matchesEvent(event)
-            })
-        } else {
-            ReviewSource(source.usageRows.filter { row ->
-                matchesTime(row.requestedAt) && if (tags) {
-                    row.tagNames.any { it.isNotBlank() && matches(id(it.trim())) }
-                } else matches(row.effectiveTargetKey)
-            }, emptyList())
+        return when (resolvedTargetKind) {
+            ReviewTargetKind.APP_ENTITY -> event.eventKind in listOf(1, 4, 5) && event.subjectId == target
+            ReviewTargetKind.USAGE_RULE -> event.eventKind == 5 && event.subjectId == target
+            ReviewTargetKind.SELECTOR_INTERCEPT -> event.eventKind == 2 && key == target
+            ReviewTargetKind.TAG_DIGEST, null -> false
+            else -> attemptTargetKind(event.eventKind) == resolvedTargetKind &&
+                (key == target || key == "${event.eventKind}:$target")
         }
     }
+
+    internal fun filter(source: ReviewSource, bounds: DigitalSelfDisciplineReviewPolicy.RangeBounds): ReviewSource {
+        val exact = this.bounds(bounds.endDateExclusive.minusDays(1), bounds.zoneId)
+        val period = period(exact)
+        fun inside(time: Long) = exact.contains(time) && (period == null || time in period.startAt until period.endAt)
+        val rows = source.usageRows.filter { row ->
+            inside(row.requestedAt) && if (resolvedTargetKind == ReviewTargetKind.TAG_DIGEST) {
+                effectiveLens in listOf(ReviewLens.Requests, ReviewLens.All) && row.tagNames.any {
+                    it.isNotBlank() && reviewId(it.trim()).let { digest -> (target == null || target == digest) && digest !in exclude }
+                }
+            } else matchesUsage(row.effectiveTargetKey)
+        }
+        val events = source.interceptEvents.filter {
+            inside(it.occurredAt) && matchesEvent(it) && (when (effectiveLens) {
+                ReviewLens.Blocks -> it.eventKind != 5 && (kind == ReviewKind.All || kind.eventKind == it.eventKind)
+                ReviewLens.Restraint -> it.eventKind == 5
+                ReviewLens.Requests -> false
+                ReviewLens.All -> true
+            })
+        }
+        return ReviewSource(if (effectiveLens == ReviewLens.Blocks || effectiveLens == ReviewLens.Restraint) emptyList() else rows, events)
+    }
+
+    fun withLens(next: ReviewLens) = copy(
+        lens = next, cancellations = next == ReviewLens.Restraint,
+        targetKind = resolvedTargetKind,
+        metric = when {
+            next == ReviewLens.Blocks -> ReviewMetric.INTERCEPT_INTERVAL
+            metric == ReviewMetric.INTERCEPT_INTERVAL -> ReviewMetric.USAGE_RATIO
+            else -> metric
+        },
+    )
+
+    fun withRange(next: ReviewRange) = copy(range = next, periodIndex = null, anchorDateIso = null)
+    fun withMetric(next: ReviewMetric) =
+        withLens(if (next == ReviewMetric.INTERCEPT_INTERVAL) ReviewLens.Blocks else ReviewLens.Requests).copy(metric = next)
+    fun withKind(next: ReviewKind) = withLens(ReviewLens.Blocks).copy(kind = next)
+    fun clearTarget() = copy(target = null, targetKind = null, exclude = emptyList(), tags = false)
+}
+
+internal fun attemptTargetKind(kind: Int?) = when (kind) {
+    1 -> ReviewTargetKind.APP_BLOCKER
+    2 -> ReviewTargetKind.SELECTOR_INTERCEPT
+    3 -> ReviewTargetKind.URL_INTERCEPT
+    4 -> ReviewTargetKind.FOCUS_INTERCEPT
+    5 -> ReviewTargetKind.CANCELLED_TARGET
+    else -> null
+}
+
+private val digestPattern = Regex("[0-9a-f]{64}")
+
+internal fun inferLegacyTargetKind(target: String?, tags: Boolean, lens: ReviewLens): ReviewTargetKind? = when {
+    tags -> ReviewTargetKind.TAG_DIGEST
+    target == null -> null
+    target.startsWith("rule:") -> ReviewTargetKind.USAGE_RULE
+    target.getOrNull(1) == ':' -> attemptTargetKind(target.first().digitToIntOrNull()) ?: ReviewTargetKind.APP_ENTITY
+    lens == ReviewLens.Blocks && digestPattern.matches(target) -> ReviewTargetKind.SELECTOR_INTERCEPT
+    else -> ReviewTargetKind.APP_ENTITY
+}
+
+internal fun SelfControlAttemptEvent.reviewKey(): String {
+    val key = DigitalSelfDisciplineReviewPolicy.targetKey(this)
+    return if (eventKind == ReviewKind.Selector.eventKind) reviewId(key) else key
 }
 
 internal fun rankingRoute(
@@ -136,7 +242,7 @@ internal fun attentionRiverReview(
             initialTargetId = id,
         )
     }
-    return when (segment.kind) {
+    val destination = when (segment.kind) {
         AttentionRiverPolicy.RiverKind.SLEEP,
         AttentionRiverPolicy.RiverKind.PRE_SLEEP,
         AttentionRiverPolicy.RiverKind.WAKE_ESTIMATE,
@@ -188,6 +294,18 @@ internal fun attentionRiverReview(
             periodIndex = periodIndex,
         )
     }
+    if (destination !is UsageGuardReviewRoute) return destination
+    val key = segment.reviewTargetKey
+    val lens = if (segment.kind == AttentionRiverPolicy.RiverKind.VOLUNTARY_WIN) {
+        ReviewLens.Restraint
+    } else destination.effectiveLens
+    return destination.copy(
+        anchorDateIso = date.toString(),
+        lens = lens,
+        target = key,
+        targetKind = attemptTargetKind(segment.attemptKind) ?: inferLegacyTargetKind(key, false, lens),
+        kind = ReviewKind.entries.firstOrNull { it.eventKind == segment.attemptKind } ?: ReviewKind.All,
+    )
 }
 
 /** Missing or unidentifiable selector groups fall back to the Pause tab. */
@@ -210,3 +328,62 @@ internal fun ruleManagementRoute(
         }
     }
 }
+
+sealed interface RuleAttribution {
+    data class Unique(
+        val ruleKey: String,
+        val ruleKind: RuleEffectivenessPolicy.RuleKind,
+        val ruleTitle: String,
+        val managementRoute: NavKey?, // 由 ruleManagementRoute(...) 生成；null 表示订阅组已删除，回退知止
+    ) : RuleAttribution
+
+    data class Ambiguous(
+        val moduleLabelRes: Int,
+        val fallbackRoute: NavKey?, // null 表示 openPauseTab()
+    ) : RuleAttribution
+
+    data class HistoricalOrUnmatched(
+        val moduleLabelRes: Int,
+        val fallbackRoute: NavKey?,
+    ) : RuleAttribution
+}
+
+internal fun resolveRuleAttribution(
+    kind: RuleKind,
+    title: String,
+    candidateKeys: List<String>,
+    selectorExists: (SelectorEventKey) -> Boolean = { false },
+): RuleAttribution {
+    val label = when (kind) {
+        RuleKind.USAGE_GUARD_APP, RuleKind.USAGE_GUARD_RULE -> R.string.i18n_pages_usage_requests
+        RuleKind.APP_BLOCKER -> R.string.i18n_pages_app_blocking
+        RuleKind.FOCUS_RULE -> R.string.i18n_pages_focus_mode
+        RuleKind.URL_BLOCKER -> R.string.i18n_pages_url_blocking
+        RuleKind.SELECTOR_INTERCEPT -> R.string.pause_hub_title
+    }
+    val keys = candidateKeys.distinct()
+    val fallback = ruleManagementRoute(kind, "")
+    if (keys.isEmpty()) return RuleAttribution.HistoricalOrUnmatched(label, fallback)
+    if (keys.size > 1) return RuleAttribution.Ambiguous(label, fallback)
+    val key = keys.single()
+    val route = ruleManagementRoute(kind, key, selectorExists)
+        ?: return RuleAttribution.HistoricalOrUnmatched(label, fallback)
+    return RuleAttribution.Unique(
+        if (kind == RuleKind.SELECTOR_INTERCEPT) reviewId("2:$key") else key, kind, title, route,
+    )
+}
+
+internal fun UsageGuardReviewRoute.toggleItem(item: ReviewBreakdownItem): UsageGuardReviewRoute {
+    item.filterInterceptKind?.let { return withKind(if (item.isSelected) ReviewKind.All else it) }
+    if (item.isSelected) return clearTarget()
+    if (item.filterTarget == null && item.filterExclude.isEmpty()) return this
+    return copy(
+        target = item.filterTarget, targetKind = item.filterTargetKind,
+        exclude = item.filterExclude, tags = item.filterIsTag,
+    )
+}
+
+// A selector route carries only the digest. Resolve the actual key inside the local rule catalog.
+internal fun matchesReviewRuleKey(requested: String, kind: RuleKind, key: String): Boolean =
+    requested == key || (kind == RuleKind.SELECTOR_INTERCEPT && digestPattern.matches(requested) &&
+        reviewId("2:$key") == requested)

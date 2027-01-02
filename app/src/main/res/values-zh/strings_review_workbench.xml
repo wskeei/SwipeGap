@@ -1,0 +1,33 @@
+<resources>
+    <string name="review_work_requests">使用申请</string>
+    <string name="review_work_wins">守住</string>
+    <string name="review_work_blocks">规则拦截</string>
+    <string name="review_work_gap">平均间隔</string>
+    <string name="review_work_ratio">平均间用比</string>
+    <string name="review_work_duration">申请时长</string>
+    <string name="review_work_cancel">取消申请</string>
+    <string name="review_work_early">提前结束</string>
+    <string name="review_work_window">提前结束窗口</string>
+    <string name="review_work_saved">剩余时长</string>
+    <string name="review_work_valid">有效间隔</string>
+    <string name="review_work_median">中位间隔</string>
+    <string name="review_work_other">其他</string>
+    <string name="review_work_filter">所选对象</string>
+    <string name="review_work_tag">所选标签</string>
+    <string name="review_work_progress">本期尚未结束，总量仍会变化。</string>
+    <string name="review_work_note">剩余时长不代表实测专注时长。</string>
+    <string name="review_work_all_title">记录到 %1$d 次申请、%2$d 次取消或提前结束、%3$d 次拦截。</string>
+    <string name="review_work_requests_title">共 %1$d 次申请，合计申请 %2$d 分钟。</string>
+    <string name="review_work_wins_title">取消申请 %1$d 次，提前结束 %2$d 次，剩余时长 %3$s。</string>
+    <string name="review_work_blocks_title">共 %1$d 次拦截，平均间隔 %2$s。</string>
+    <string name="review_work_coverage">%2$d 条记录中 %1$d 条间隔有效 · %3$d 条未纳入</string>
+    <string name="review_work_records">共 %1$d 条记录</string>
+    <string name="review_work_active">已结束 %1$d 条 · 进行中 %2$d 条</string>
+    <string name="review_work_minutes">%1$d 分钟</string>
+    <string name="review_work_single_gap">间隔</string>
+    <string name="review_work_single_ratio">间用比</string>
+    <string name="review_work_end">结束状态</string>
+    <string name="review_work_rule">规则</string>
+    <string name="review_work_source">来源</string>
+    <string name="review_work_partial">部分记录暂不可用，统计可能不完整。</string>
+</resources>

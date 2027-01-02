@@ -2,7 +2,6 @@ package io.github.wskeei.swipegap.ui
 
 import io.github.wskeei.swipegap.R
 import io.github.wskeei.swipegap.ui.home.HomePhrase
-import io.github.wskeei.swipegap.ui.home.HomeDashboardPolicy
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -40,24 +39,10 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.flow.onStart
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.Dispatchers
-import io.github.wskeei.swipegap.data.ExecutedActionScope
 import io.github.wskeei.swipegap.data.SelfControlAttempt
 import io.github.wskeei.swipegap.data.SelfControlAttemptEvent
 import io.github.wskeei.swipegap.data.UsageReviewRow
-import io.github.wskeei.swipegap.data.SelfControlIntervalRepository
 import io.github.wskeei.swipegap.ui.component.DigitalSelfDisciplineReviewPresentation
 import io.github.wskeei.swipegap.ui.component.DigitalSelfDisciplineTrendChart
 import io.github.wskeei.swipegap.ui.component.LiquidGlassChip
@@ -67,7 +52,6 @@ import io.github.wskeei.swipegap.ui.component.LiquidGlassTonalButton
 import io.github.wskeei.swipegap.ui.component.PerfIcon
 import io.github.wskeei.swipegap.ui.component.PerfIconButton
 import io.github.wskeei.swipegap.ui.component.PerfTopAppBar
-import io.github.wskeei.swipegap.ui.share.BaseViewModel
 import io.github.wskeei.swipegap.ui.share.LocalMainViewModel
 import io.github.wskeei.swipegap.ui.style.LiquidGlassShapes
 import io.github.wskeei.swipegap.ui.style.itemPadding
@@ -76,98 +60,8 @@ import io.github.wskeei.swipegap.ui.style.scaffoldPadding
 import io.github.wskeei.swipegap.ui.style.surfaceCardColors
 import io.github.wskeei.swipegap.ui.style.AppTheme
 import io.github.wskeei.swipegap.util.DigitalSelfDisciplineReviewPolicy
-import io.github.wskeei.swipegap.util.appInfoMapFlow
 import java.time.LocalDate
 import java.time.ZoneId
-
-sealed interface DigitalSelfDisciplineReviewUiState {
-    data object Loading : DigitalSelfDisciplineReviewUiState
-    data class Ready(
-        val selection: UsageGuardReviewRoute,
-        val summary: DigitalSelfDisciplineReviewPolicy.ReviewSummary,
-    ) : DigitalSelfDisciplineReviewUiState
-    data class Cancelled(
-        val selection: UsageGuardReviewRoute,
-        val total: Int,
-        val recent: List<DigitalSelfDisciplineReviewPresentation.RecentRow>,
-    ) : DigitalSelfDisciplineReviewUiState
-    data class Error(val message: String) : DigitalSelfDisciplineReviewUiState
-}
-
-class UsageGuardReviewVm(initial: UsageGuardReviewRoute) : BaseViewModel() {
-    private val repository by lazy { SelfControlIntervalRepository.fromDb() }
-    val selectionFlow = MutableStateFlow(initial)
-    private val retryFlow = MutableStateFlow(0)
-    private val todayFlow = localDayState(viewModelScope)
-
-    val reviewUiStateFlow = combine(selectionFlow, todayFlow, retryFlow) { route, today, _ ->
-        route to today
-    }.flatMapLatest { (route, today) ->
-        val bounds = DigitalSelfDisciplineReviewPolicy.rangeBounds(route.range, today.date, today.zoneId)
-        val previousBounds = DigitalSelfDisciplineReviewPolicy.rangeBounds(
-            route.range, today.date.minusDays(route.range.days), today.zoneId,
-        )
-        val current = repository.observeReviewSource(bounds.startAt, bounds.endAt)
-        val results: kotlinx.coroutines.flow.Flow<DigitalSelfDisciplineReviewUiState> = if (route.cancellations) {
-            current.map { source ->
-                val events = route.filter(source, bounds).interceptEvents.filter {
-                    it.eventKind == SelfControlAttempt.KIND_USAGE_GUARD_CANCELLED
-                }
-                val formatter = java.time.format.DateTimeFormatter.ofPattern("MM-dd HH:mm").withZone(today.zoneId)
-                DigitalSelfDisciplineReviewUiState.Cancelled(route, events.size, events.asReversed().map {
-                    DigitalSelfDisciplineReviewPresentation.RecentRow(
-                        formatter.format(java.time.Instant.ofEpochMilli(it.occurredAt)),
-                        it.subjectLabel.ifBlank { it.subjectId },
-                    )
-                })
-            }
-        } else {
-            combine(current, repository.observeReviewSource(previousBounds.startAt, previousBounds.endAt)) { now, previous ->
-                val before = route.filter(previous, previousBounds)
-                val filtered = route.filter(now, bounds)
-                val previousSummary = DigitalSelfDisciplineReviewPolicy.summarize(
-                    before.usageRows, before.interceptEvents, previousBounds, route.type, route.kind,
-                )
-                DigitalSelfDisciplineReviewUiState.Ready(route, DigitalSelfDisciplineReviewPolicy.summarize(
-                    filtered.usageRows, filtered.interceptEvents, bounds, route.type, route.kind,
-                    previousSummary = previousSummary,
-                ))
-            }
-        }
-        results.onStart { emit(DigitalSelfDisciplineReviewUiState.Loading) }.catch {
-            emit(DigitalSelfDisciplineReviewUiState.Error(pagesText(R.string.i18n_pages_review_data_temporarily_unavailable)))
-        }.flowOn(Dispatchers.Default)
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, DigitalSelfDisciplineReviewUiState.Loading)
-
-    fun automaticActionScope(route: UsageGuardReviewRoute): ExecutedActionScope {
-        val today = todayFlow.value
-        val bounds = DigitalSelfDisciplineReviewPolicy.rangeBounds(route.range, today.date, today.zoneId)
-        val period = route.periodIndex?.let { HomeDashboardPolicy.periods(bounds).getOrNull(it) }
-        return ExecutedActionScope(period?.startAt ?: bounds.startAt, period?.endAt ?: bounds.endAt)
-    }
-
-    fun retry() = retryFlow.update { it + 1 }
-
-    fun updateRange(range: ReviewRange) = selectionFlow.update {
-        it.copy(range = range, periodIndex = null)
-    }
-
-    fun updateReviewType(type: ReviewType) = selectionFlow.update {
-        UsageGuardReviewRoute(it.range, DigitalSelfDisciplineReviewPresentation.defaultMetric(type))
-    }
-
-    fun updateMetric(metric: ReviewMetric) = selectionFlow.update { it.copy(metric = metric) }
-
-    fun updateInterceptFilter(filter: ReviewKind) = selectionFlow.update {
-        UsageGuardReviewRoute(it.range, it.metric, filter)
-    }
-
-    fun openCancellations() = selectionFlow.update {
-        UsageGuardReviewRoute(it.range, ReviewMetric.USAGE_GAP, cancellations = true)
-    }
-
-    fun clearFilter() = selectionFlow.update { UsageGuardReviewRoute(it.range, it.metric) }
-}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -175,6 +69,8 @@ fun UsageGuardReviewPage(route: UsageGuardReviewRoute = UsageGuardReviewRoute())
     val pageResources = LocalResources.current
     val mainVm = LocalMainViewModel.current
     val vm = viewModel<UsageGuardReviewVm> { UsageGuardReviewVm(route) }
+    val tags = androidx.compose.ui.platform.LocalConfiguration.current.locales.toLanguageTags()
+    androidx.compose.runtime.LaunchedEffect(tags) { vm.onLanguageChanged(tags) }
     val selected by vm.selectionFlow.collectAsState()
     val selectedRange = selected.range
     val selectedType = selected.type
@@ -185,7 +81,7 @@ fun UsageGuardReviewPage(route: UsageGuardReviewRoute = UsageGuardReviewRoute())
 
     if (showDefinitionsDialog) {
         val readyUsage = (reviewState as? DigitalSelfDisciplineReviewUiState.Ready)
-            ?.summary
+            ?.model?.legacySummary
             ?.let { it to it.usageDetails }
         AlertDialog(
             onDismissRequest = { showDefinitionsDialog = false },
@@ -256,34 +152,7 @@ fun UsageGuardReviewPage(route: UsageGuardReviewRoute = UsageGuardReviewRoute())
                     ) {
                         if (selected.filtered) {
                             val readyState = (reviewState as? DigitalSelfDisciplineReviewUiState.Ready)?.takeIf { it.selection == selected }
-                            val readyPeriodLabel = readyState?.let { st ->
-                                selected.periodIndex?.let { idx ->
-                                    HomeDashboardPolicy.periods(st.summary.bounds).getOrNull(idx)?.fullLabel
-                                }
-                            }
-                            val readyTargetLabel = readyState?.let { st ->
-                                if (selected.target == null) null
-                                else if (selected.tags) {
-                                    st.summary.usageDetails?.tagBreakdown?.find { reviewId(it.key) == selected.target }?.label
-                                } else {
-                                    st.summary.rankedTargets.firstOrNull()?.label
-                                }
-                            }
-                            val appInfoMap by appInfoMapFlow.collectAsState()
-                            val fallbackTargetLabel = selected.target?.let { targetKey ->
-                                if (selected.tags) null
-                                else appInfoMap[targetKey]?.name?.takeIf { it.isNotBlank() }
-                                    ?: targetKey.substringAfter(':', "").takeIf { it.isNotBlank() }?.let { appInfoMap[it]?.name }
-                            }
-                            val activeFilterName = when {
-                                selected.cancellations -> HomePhrase.CANCEL.text()
-                                selected.exclude.isNotEmpty() -> HomePhrase.OTHER.text()
-                                !readyPeriodLabel.isNullOrBlank() && !readyTargetLabel.isNullOrBlank() -> "$readyTargetLabel · $readyPeriodLabel"
-                                !readyTargetLabel.isNullOrBlank() -> readyTargetLabel
-                                !readyPeriodLabel.isNullOrBlank() -> readyPeriodLabel
-                                !fallbackTargetLabel.isNullOrBlank() -> fallbackTargetLabel
-                                else -> HomePhrase.FILTER.text()
-                            }
+                            val activeFilterName = readyState?.model?.activeContextLabel ?: HomePhrase.FILTER.text()
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(12.dp),
@@ -356,7 +225,7 @@ fun UsageGuardReviewPage(route: UsageGuardReviewRoute = UsageGuardReviewRoute())
                                 label = pageResources.getString(R.string.i18n_pages_quick_cancellations),
                                 selected = selected.cancellations,
                                 onClick = {
-                                    if (selected.cancellations) vm.clearFilter() else vm.openCancellations()
+                                    if (selected.cancellations) vm.updateLens(ReviewLens.Requests) else vm.openCancellations()
                                 },
                                 modifier = Modifier.minimumInteractiveComponentSize(),
                             )
@@ -393,45 +262,46 @@ fun UsageGuardReviewPage(route: UsageGuardReviewRoute = UsageGuardReviewRoute())
                         }
                     }
                 }
-                is DigitalSelfDisciplineReviewUiState.Cancelled -> if (state.selection == selected) {
-                    item(key = "cancelled_recent") {
-                        RecentRowsCard(
-                            rows = state.recent,
-                            title = "${HomePhrase.CANCEL.text()} · ${selectedRange.label}",
-                            subtitle = HomePhrase.RECENT.text(state.total),
-                            footer = {
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                    itemVerticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    LiquidGlassTonalButton(onClick = { mainVm.navigatePage(UsageGuardRoute) }) {
-                                        Text(
-                                            pageResources.getString(
-                                                R.string.i18n_pages_rules_destination,
-                                                pageResources.getString(R.string.i18n_pages_usage_requests),
-                                            ),
-                                        )
-                                        PerfIcon(
-                                            imageVector = PerfIcon.KeyboardArrowRight,
-                                            modifier = Modifier.size(18.dp),
-                                            contentDescription = null,
-                                        )
-                                    }
-                                    TextButton(onClick = vm::clearFilter) {
-                                        Text(HomePhrase.CLEAR.text())
-                                    }
-                                }
-                            },
-                        )
-                    }
-                }
                 is DigitalSelfDisciplineReviewUiState.Ready -> if (state.selection == selected) {
-                    val page = DigitalSelfDisciplineReviewPresentation.page(state.summary, selectedMetric)
-                    val summary = state.summary
-                    val period = selected.periodIndex?.let {
-                        HomeDashboardPolicy.periods(summary.bounds).getOrNull(it)?.fullLabel
+                    if (selected.effectiveLens == ReviewLens.Restraint) {
+                        item(key = "cancelled_recent") {
+                            RecentRowsCard(
+                                rows = state.model.evidenceGroups.flatMap { group ->
+                                    group.rows.map { DigitalSelfDisciplineReviewPresentation.RecentRow(it.title, "${it.fullTimeText} · ${it.subtitleText}") }
+                                },
+                                title = pageResources.getString(R.string.review_work_wins),
+                                subtitle = HomePhrase.RECENT.text(state.model.totalEvidenceCount),
+                                footer = {
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        itemVerticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        LiquidGlassTonalButton(onClick = { mainVm.navigatePage(UsageGuardRoute) }) {
+                                            Text(
+                                                pageResources.getString(
+                                                    R.string.i18n_pages_rules_destination,
+                                                    pageResources.getString(R.string.i18n_pages_usage_requests),
+                                                ),
+                                            )
+                                            PerfIcon(
+                                                imageVector = PerfIcon.KeyboardArrowRight,
+                                                modifier = Modifier.size(18.dp),
+                                                contentDescription = null,
+                                            )
+                                        }
+                                        TextButton(onClick = vm::clearFilter) {
+                                            Text(HomePhrase.CLEAR.text())
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                        return@LazyColumn
                     }
+                    val page = DigitalSelfDisciplineReviewPresentation.page(state.model.legacySummary, selectedMetric)
+                    val summary = state.model.legacySummary
+                    val period = selected.anchorDateIso ?: selected.period(summary.bounds)?.fullLabel
                     val label = if (selected.target == null) null else if (selected.tags) {
                         summary.usageDetails?.tagBreakdown?.find { reviewId(it.key) == selected.target }?.label
                     } else {

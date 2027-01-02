@@ -29,7 +29,8 @@ import org.junit.Test
 class UsageGuardReviewStateContractTest {
     @Test
     fun reviewPageUsesOneStateFlowAndUnifiedSummaryOnly() {
-        val source = sourceFile("app/src/main/kotlin/io/github/wskeei/swipegap/ui/UsageGuardReviewPage.kt").readText()
+        val source = sourceFile("app/src/main/kotlin/io/github/wskeei/swipegap/ui/UsageGuardReviewPage.kt").readText() +
+            sourceFile("app/src/main/kotlin/io/github/wskeei/swipegap/ui/UsageGuardReviewVm.kt").readText()
 
         assertTrue(source.contains("val reviewUiStateFlow"))
         assertTrue(source.contains("val selectedMetric = selected.metric"))
@@ -208,11 +209,11 @@ class UsageGuardReviewStateContractTest {
 
         // Today -> Range.Today
         assertEquals(
-            UsageGuardReviewRoute(ReviewRange.Today, ReviewMetric.USAGE_GAP, periodIndex = null),
+            UsageGuardReviewRoute(ReviewRange.Today, ReviewMetric.USAGE_GAP, periodIndex = null, lens = ReviewLens.Requests, anchorDateIso = today.toString()),
             attentionRiverReview(today, today, seg(RiverKind.USAGE_REQUEST)),
         )
         assertEquals(
-            UsageGuardReviewRoute(ReviewRange.Today, ReviewMetric.USAGE_RATIO, periodIndex = null),
+            UsageGuardReviewRoute(ReviewRange.Today, ReviewMetric.USAGE_RATIO, periodIndex = null, lens = ReviewLens.Requests, anchorDateIso = today.toString()),
             attentionRiverReview(today, today, seg(RiverKind.ENTERTAINMENT)),
         )
 
@@ -230,7 +231,7 @@ class UsageGuardReviewStateContractTest {
             attentionRiverReview(today, today, window.copy(windowTargets = emptyList(), targetKey = "example.game")),
         )
         assertEquals(
-            UsageGuardReviewRoute(ReviewRange.Today, ReviewMetric.USAGE_RATIO),
+            UsageGuardReviewRoute(ReviewRange.Today, ReviewMetric.USAGE_RATIO, lens = ReviewLens.Requests, anchorDateIso = today.toString()),
             attentionRiverReview(today, today, window.copy(id = "usage_7")),
         )
         val sevenRoute = attentionRiverReview(fourDaysAgo, today, seg(RiverKind.INTERCEPTION)) as UsageGuardReviewRoute
@@ -254,7 +255,7 @@ class UsageGuardReviewStateContractTest {
 
         // Voluntary win subtypes, sleep, focus
         assertEquals(
-            UsageGuardReviewRoute(ReviewRange.Today, ReviewMetric.USAGE_GAP, cancellations = true),
+            UsageGuardReviewRoute(ReviewRange.Today, ReviewMetric.USAGE_GAP, cancellations = true, lens = ReviewLens.Restraint, anchorDateIso = today.toString()),
             attentionRiverReview(today, today, seg(RiverKind.VOLUNTARY_WIN, id = "res_7")),
         )
         assertEquals(
