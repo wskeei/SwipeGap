@@ -5,17 +5,21 @@ All notable SwipeGap changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [27.0102.1] - 2027-01-02
+
 ### 中文
 
 - 升级液态玻璃悬浮控件为单 Pass 零预模糊「活水滴」光学引擎：底部导航栏、分段选择器、开关滑块与顶部悬浮操作胶囊在 Android 13 及以上支持中心凸面轻放大、边缘弯月面局部折射、双月牙 Fresnel 高光与内侧暗线，按住、拖动和点击切项时瞬间退雾晶化并随时间与密度归一速度产生投影面积守恒拉伸及松手弹性落位；同时在 Android 12、老系统、节电模式、减弱动效与降低透明度下保持分级降级与无障碍可读性。
 - 重构数字自律复盘为证据与节律工作台：统一「全部 / 申请 / 守住 / 拦截」四视角，将取消申请与提前结束剩余时长整合呈现并保持口径独立；修复日视图和注意力河流钻入拦截目标为空、丢失锚定日期以及切视角清空筛选的问题。
 - 升级复盘页视觉与交互：接入滚动联动液态玻璃顶栏与折叠大标题、同源四色语义摘要、可滑动追光节律与趋势画布、可点击下钻分布拆解、顶层惰性按日证据流、单条脱敏证据详情底表与唯一规则直达入口。
+- 修复历史应用组提前结束记录的归属，减少长证据列表不必要的完整明细计算；运行时着色器不可用时保留文字重放的光学降级效果，减少开关动画造成的不必要界面重组。
 
 ### English
 
 - Upgraded floating Liquid Glass controls to a single-pass, zero-pre-blur water-droplet optical engine: on Android 13 and later, the floating bottom tab bar, segmented control, toggle switch thumb, and top-bar floating pills feature subtle convex center magnification, meniscus rim refraction, dual-crescent Fresnel highlights, and an inner meniscus shadow; pressing, scrubbing, and tapping clear the veil into crystal clarity with frame-rate-independent velocity stretch and spring release momentum, while preserving graceful fallbacks for Android 12, older Android versions, Power Save, Reduce Motion, and Reduce Transparency.
 - Rebuilt Digital Self-Discipline Review into an evidence and rhythm workbench with unified All, Requests, Restraint, and Blocks lenses that bring cancellations and early-exit unused time together without mixing denominators. Fixed empty intercept drill-downs from daily analytics and the attention river, dropped anchor dates, and cleared target filters when switching lenses.
 - Upgraded review visuals and interactions with a scroll-linked Liquid Glass header and collapsing large title, unified 4-color semantic summaries, interactive scrubbing rhythm and trend canvases, click-to-filter breakdowns, a top-level lazy daily evidence feed, privacy-safe evidence detail sheets, and direct links to matching rules.
+- Fixed group attribution for historical early exits and avoided unnecessary full-detail computation in long evidence lists. Preserve label replay in the optical fallback when runtime shaders are unavailable, and reduce unnecessary switch animation recomposition.
 
 ## [27.0101.1] - 2027-01-01
 
